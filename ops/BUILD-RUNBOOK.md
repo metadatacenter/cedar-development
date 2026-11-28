@@ -406,8 +406,10 @@ dependencies and builds the REST MCP jar from the MCP repositories' `main`, sinc
 of these beside the stack. A train run records the captured commits rather than working trees, and
 refuses to start, or fails, when any container runs an image other than the digest the train
 verified. The record step judges that run with the same `smoke_gate` code the dispatch preflight
-uses, so a train completes only on a passing smoke, whether `cedarcli publish train` or the Actions
-page dispatched it. The completion record carries `freshStackAcceptance` and `wholeStackSmoke`, each
+uses. That verdict is advisory for now: the tiers do not yet run cleanly on this stack, so the
+record keeps their findings with the status `advisory-failed` and the train still completes when the
+fresh stack and its page acceptance pass. The backend roadmap tracks making the verdict blocking
+again. The completion record carries `freshStackAcceptance` and `wholeStackSmoke`, each
 with the workflow URL and report hash; the `docker-fresh-stack-acceptance` artifact retains
 screenshots, the smoke reports and the performance reports for 30 days. Sanitized diagnostics remain for 14 days. The runner stops its stack on
 success or failure and never uses a workstation.

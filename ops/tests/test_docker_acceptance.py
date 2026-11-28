@@ -46,7 +46,14 @@ class AcceptanceTest(unittest.TestCase):
                         if defect=='different-images':candidate['metadata']['deployment']['images']=[]
                         target.write_text(json.dumps(completion));before=target.read_bytes()
                         report_path=root/'report.json';report_path.write_text(json.dumps(candidate))
-                        if defect:
+                        if defect=='smoke':
+                            # The Docker smoke is advisory: a failed tier is recorded, not raised.
+                            acceptance.record(root/'CEDAR',state,report_path,smoke_path,judge)
+                            smoke_proof=json.loads(target.read_text())['wholeStackSmoke']
+                            self.assertEqual(smoke_proof['status'],'advisory-failed')
+                            self.assertEqual(smoke_proof['findings'],['the browser smoke was FAIL'])
+                            self.assertIs(smoke_proof['blocking'],False)
+                        elif defect:
                             with self.assertRaises(ValueError):acceptance.record(root/'CEDAR',state,report_path,smoke_path,judge)
                             self.assertEqual(target.read_bytes(),before)
                         else:
@@ -89,5 +96,10 @@ class AcceptanceTest(unittest.TestCase):
                  'Record required fresh-stack acceptance','Advance the completed Docker-train pointer']
         positions=[names.index(name) for name in ordered]
         self.assertEqual(positions,sorted(positions))
+        advisory=names.index('Run every whole-stack smoke tier against the candidate')
         for position in positions:
+            if position==advisory:
+                self.assertRegex(steps[position],r'(?m)^        continue-on-error: true$')
+                self.assertNotRegex(steps[position],r'(?m)^        if:')
+                continue
             self.assertNotRegex(steps[position],r'(?m)^        (?:if|continue-on-error):')
