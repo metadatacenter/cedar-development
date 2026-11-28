@@ -3,6 +3,9 @@
 Operating guide for native CEDAR, backend contracts, tests and artifact audits. Open work belongs
 in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
 
+Paths beginning `ops/` are relative to `"$CEDAR_HOME/cedar-development"`. See the
+[runbook index and command conventions](../README.md#find-a-runbook) for other workflows.
+
 ## Find the Procedure
 
 | Task | Start here |
@@ -10,8 +13,9 @@ in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
 | Configure or start a native stack | [Environment](#environment-select-the-native-mode-first), [bring-up](#bring-up-sequence) |
 | Restart, inspect health or logs | [Native controller](#the-controller-cedarcli-native), [ports](#port-map), [gotchas](#known-gotchas-and-fixes-the-expensive-ones) |
 | Diagnose authorization or queued work | [Artifact routes](#artifact-route-ownership), [permissions](#artifact-and-folder-permissions), [queues](#the-redis-queues-and-where-failed-permission-events-go), [log backlog](LOG-QUEUE-RUNBOOK.md) |
-| Build and test | [Build](#building-cedar), [tests](#testing-cedar), [whole-stack smoke](#end-to-end-smoke-test-opse2e), [CI](#continuous-integration) |
-| Audit or repair stored artifacts | [REST inventory](#auditing-production-artifacts-through-rest), [validation](#validating-every-stored-artifact-with-the-library), [repair](#repairing-a-defect-across-the-stored-population) |
+| Build and test | [Build](#building-cedar), [test selection](#testing-cedar), [test environment](#default-test-environment), [whole-stack smoke](#end-to-end-smoke-test-opse2e), [CI](#continuous-integration) |
+| Audit or repair stored artifacts | [REST inventory](#auditing-production-artifacts-through-rest), [snapshots](#keeping-a-snapshot-of-production), [validation](#validating-every-stored-artifact-with-the-library), [repair](#repairing-a-defect-across-the-stored-population) |
+| Compare Java and TypeScript artifact handling | [Corpus gates](#comparing-the-two-model-libraries), [snapshot audit](#reading-every-artifact-with-both-libraries), [YAML round trip](#round-tripping-every-instance-through-yaml) |
 | Docker or hybrid operation | [Docker runbook](DOCKER-RUNBOOK.md) |
 | Publish a train, release or deploy | [Build trains](BUILD-RUNBOOK.md), [releases](RELEASE-RUNBOOK.md), [production](PROD-DEPLOY-RUNBOOK.md) |
 | Frontends, terminology or MCPs | [Frontend](FRONTEND-RUNBOOK.md), [versioning](VERSIONING-RUNBOOK.md), [MCP](MCP-RUNBOOK.md) |
@@ -73,6 +77,19 @@ before selecting native. The complete transition commands are in the
 [Docker runbook](./DOCKER-RUNBOOK.md#prerequisites). Do not select a second mode over a running
 deployment.
 
+For a direct script, Maven or npm invocation that needs CEDAR variables, load the native profile
+into the calling shell after checking `cedarcli env status`. Match the profile recorded for this
+host; `develop` below is only for a workstation:
+
+```bash
+export CEDAR_HOME=$HOME/CEDAR
+export CEDAR_PROFILE=develop  # use server on a staging or production host
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-native.sh"
+```
+
+This prepares the shell; it does not select or change the CLI's persisted mode. CLI commands need
+only `CEDAR_HOME` and load the selected profile themselves.
+
 Use JDK 17 for direct Java or Keycloak commands outside `cedarcli`. Newer default JDKs (23/25)
 can crash Keycloak with `Failed to start caches … getSubject is supported only if a security
 manager is allowed`. On macOS:
@@ -102,14 +119,18 @@ cedarcli native status
 # Log in
 open https://cedar.metadatacenter.orgx    # test1@test.com / test1   (also test2@test.com / test2)
 
-# Optional: prove the stack end to end (login, folder + template round-trip; ~30 s)
-(cd ops/e2e && npm run smoke)
+# After confirming a current frontend reactor selection, run every smoke tier:
+cedarcli test e2e
 ```
 
 `cedarcli native start all` starts infrastructure and applications headlessly. Each application
 has a PID file and log. Login and smoke remain separate steps.
 
-`start` adopts services already listening. Use `cedarcli native restart` to redeploy running
+If frontend inputs have changed or no verified runtime selection exists, use
+`cedarcli build frontends` to build, check, redeploy and smoke them. A standalone smoke run does
+not establish component freshness; see the [reactor contract](FRONTEND-RUNBOOK.md#the-reactor).
+
+`start` adopts services already listening. Use `cedarcli native restart all` to redeploy running
 applications with fresh binaries.
 
 Start waits for infrastructure, then launches and polls applications together. It reports
@@ -247,6 +268,11 @@ cedarcli native watch                 # auto-refreshing status
 cedarcli native logs <name>           # tail -f a service log
 cedarcli native health                # per-service health + summary; exit 0 only if all healthy
 ```
+
+On a server that serves static frontend payloads through nginx, use
+`cedarcli native health --group microservices`; the default `all` group also expects frontend
+development processes. Verify served pages separately, following the
+[production acceptance checks](PROD-DEPLOY-RUNBOOK.md#verify).
 
 `start`, `stop`, and `restart` name one application through `microservice <name>` or
 `frontend <name>`, and accept the `microservices` and `frontends` application groups.
@@ -424,11 +450,12 @@ management handle returned with the key in the user profile. The profile UI and 
 clients regenerate or delete a key through the user server with that handle:
 
 ```text
-POST   /users/{userId}/api-keys/{keyId}/regenerate
-DELETE /users/{userId}/api-keys/{keyId}
+POST   /users/{user_id}/api-keys/{id}/regenerate
+DELETE /users/{user_id}/api-keys/{id}
 ```
 
-Never substitute the credential for `{keyId}` or put it in a URL. URLs are routinely retained in
+`{user_id}` may be `me`, which names the caller. Never substitute the credential for `{id}` or put
+it in a URL. URLs are routinely retained in
 nginx access logs, browser history, traces and monitoring. New keys receive an independent UUID when
 they are created, and regeneration preserves that ID while replacing only the credential. A key
 stored before IDs were introduced is exposed with a deterministic `legacy-<sha256>` management ID;
@@ -471,11 +498,11 @@ The credential is shared by the trusted resource and worker services; it does no
 grant either one a new user role, or encrypt HTTP. Keep artifact on the private backend network and
 use a protected transport across untrusted networks.
 
-OpenView's four artifact reads proxy to resource's JSON-only anonymous endpoints:
-GET /open/templates/{id}, /open/template-elements/{id}, /open/template-fields/{id}, and
-/open/template-instances/{id}. Both bare identifiers and encoded full IRIs resolve to the same
-document. Resource alone checks explicit or inherited openness; owner credentials and workspace
-grants cannot broaden these anonymous reads. The shared anonymous context never resolves supplied
+OpenView's four artifact reads and its folder listing proxy to resource's JSON-only anonymous
+endpoints: GET /open/templates/{id}, /open/template-elements/{id}, /open/template-fields/{id},
+/open/template-instances/{id} and /open/folders/{id}. Both bare identifiers and encoded full IRIs
+resolve to the same artifact or folder. Resource alone checks explicit or inherited openness; owner
+credentials and workspace grants cannot broaden these anonymous reads. The shared anonymous context never resolves supplied
 credentials. OpenView sends no Authorization, cookies or service key downstream, follows no
 redirects, and returns resource's status and JSON without a Mongo fallback. Both hops use no-store
 because openness can change without changing the document revision. The ordinary resource routes
@@ -484,11 +511,26 @@ still require authentication.
 After proving openness, resource reads artifact using the configured internal service key and its
 existing backend administrator identity; it never uses the anonymous HTTP caller's credentials.
 OpenView receives only resource host/port and no artifact service credential. Its artifact Mongo
-initialization and document-operation dependency are removed. Its folder listings still use the
-workspace graph, and the shared bootstrap retains the estate's user-details Mongo configuration.
+initialization and document-operation dependency are removed, and no OpenView route reads the
+workspace graph, and OpenView builds no user-summary cache. It keeps the Neo4j user service, because
+the shared insight and server-report routes it serves, which the monitor relays, authorize their
+caller through it. It retains the estate's user-details Mongo configuration.
+
+OpenView stays as a relay. Its routes keep the links already published under its host resolving,
+while the resource server's `/open` routes are the canonical anonymous reads that a new client
+calls.
+
+The folder listing forwards only the parameters its route declares (`resource_types`, `version`,
+`publication_status`, `sort`, `limit` and `offset`), never the caller's raw query, and refuses
+`page`, `pageSize` and `page_size` before relaying, as every paging route does. Resource builds
+the listing's `paging` links from its own URL, so on a 200 OpenView moves each link onto its own
+request path and keeps the normalized query resource wrote. Every other answer, refusals included,
+is relayed byte for byte.
 
 Deploy the changed config/shared libraries and resource first, verify the new /open reads, then
-redeploy OpenView. Existing public OpenView URLs and successful JSON bodies remain unchanged.
+redeploy OpenView. An OpenView that relays folders answers 404 for every folder against a resource
+server without `/open/folders`. Existing public OpenView URLs and successful JSON bodies remain
+unchanged.
 Errors use resource's common error response; identifiers in those errors are resolved IRIs, and
 an unavailable resource hop returns a sanitized 503. Rolling OpenView
 back requires its old configuration and document-store connectivity; no stored artifacts need
@@ -886,6 +928,55 @@ Whether the limit would have ended the wait seen during the 2026-11-10 soak is n
 That transaction was in the wait loop that checks the limit. Terminating it did not end it, and the
 same loop checks for termination.
 
+### Graph Transaction Time Limits
+
+Every graph transaction a backend service opens carries a time limit, which Neo4j enforces. The
+limits are in `GraphTransactionTimeouts` in `cedar-workspace-operations-library`:
+
+| Transactions | Limit |
+| --- | --- |
+| Every query a proxy runs, through the helpers in `AbstractNeo4JProxy`, and every transaction of the outboxes, their relays and the version projection | 30 seconds |
+| A transaction that holds a lock on its own job while it calls another service: the restore relay's put-back and the create-cleanup relay's delete | 60 seconds |
+| The worker's read of every resource a group can see, during a permission recalculation, and the schema statements a service runs at start-up | 10 minutes |
+
+The 30 seconds equal the restore relay's deadline, after which a save whose graph update has not
+committed is put back. Production's query log set the rest. From February to November 2026 no write
+took longer than 1.2 seconds, and no read longer than 26 seconds apart from two searches and the
+worker's read, which took 49 seconds. The outboxes' and the version projection's transactions each
+read or write a few nodes found through unique constraints, and finish in milliseconds. The 60
+seconds exceed the longest response a call to another CEDAR service waits for, 20 seconds by default,
+so the limit cannot end the transaction while its call is still out.
+
+A transaction that calls another service is an explicit transaction rather than a transaction
+function. The driver runs a transaction function again after a transient failure to commit, and the
+call with it. Once the restore relay has marked a put-back as started, the next pass settles a
+put-back whose outcome failed to commit.
+
+A transaction that reaches its limit fails with
+`Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration`. That is a client error, so
+the driver does not retry it, and the request fails with a 500. The resource server logs `Cypher
+query exceeded its transaction time limit` with the query's parameter names. On Neo4j 5.26.32 a
+query ended within 1.2 seconds of a 300-millisecond limit.
+
+Two query shapes keep the permission checks behind search within the limit. Production's measurements
+set both, as of 2026-11-23: a typical user's groups reach about 112,000 of the store's 310,000
+resources.
+
+- **A check on a single resource walks up from it.** The queries that test candidate resources one
+  at a time, such as the search for a template's instances, ask whether the user owns the resource or
+  a folder above it, or whether the user or one of their groups holds a role there. Written as a path
+  from the user, the group check walked down through everything the groups could see once for every
+  candidate: a search over a template's 592 instances took 137 seconds. Walking up, it takes 63 ms.
+- **A listing walks down from the user once.** The listing behind `GET /search` without a query
+  collects what the user owns and what is shared with them, then sorts and pages that set, so its cost
+  follows what the user can reach rather than the size of the store. For a user reaching 112,000
+  resources a page takes about 0.3 seconds. A user who reads every resource is not walked at all: the
+  listing reads the store directly.
+
+The limit is set by the driver, not by `db.transaction.timeout`, which stays unset on every host.
+`ops/tests/test_graph_transaction_time_limit_policy.py` fails on any session call in a backend
+repository's main sources that names no limit.
+
 ### After an Artifact Graph Update Commits
 
 Ordinary saves, DOI writes and inclusion propagation commit a `CedarVersionProjection` job in the
@@ -971,13 +1062,16 @@ the workspace node. A lost graph-commit acknowledgement or a subsequent indexing
 cannot cause successful content to be deleted.
 
 The request attempts pending cleanup immediately; resource and worker relays resume jobs after thirty
-seconds and poll every five seconds. Cleanup commits its registration fence before calling the
-artifact server, then holds the shared lifecycle lock while checking for a workspace node and issuing
-`DELETE` with the recorded `If-Match`. If the delete succeeds but its acknowledgement is lost, the
-fence still prevents a delayed create from registering the missing document. Retrying a missing
+seconds and poll every five seconds. Cleanup commits its registration fence under the shared
+lifecycle lock before calling the artifact server. From then on every registration of the record
+refuses, so the delete takes only a lock on the record itself while it checks for a workspace node
+and issues `DELETE` with the recorded `If-Match`. Other graph changes go ahead while the call is
+out. A record whose revision arrived after its fence ran is not deleted on that pass. It is due again
+at once, and the next pass fences it first. If the delete succeeds but its acknowledgement is lost,
+the fence still prevents a delayed create from registering the missing document. Retrying a missing
 artifact (404) finishes the job. A changed or recreated document (412) is retained and the job parked.
 
-A create by `PUT`, a copy with `copyId` and a draft with `draftId` or `draft_id` each write at an
+A create by `PUT`, a copy with `copyId` and a draft with `draftId` each write at an
 identity their caller chose, and each records that identity with its intent. When such a create
 loses its answer, the resource server reads the identity back, and a document found there is
 recorded with its revision and removed unless the graph registers it. The write can also be stored
@@ -1204,9 +1298,18 @@ Call the resource server directly rather than through nginx, which answers an un
 discards the index the alias is serving, so prefer a replay when the dead-letter queue explains the
 drift.
 
-The rebuild is queued rather than performed, so the command answers `202` with the job it started:
-the body carries the job's `jobId` and state, and a `Location` header names where to poll it. Add
-`-D-` to the call above to see that header. Poll it until the state leaves `RUNNING`. It reports the
+A rebuild first lists every resource from the graph, then builds their documents on eight workers
+and writes them a thousand at a time. Each document takes several small graph reads and, for an
+artifact, a request to the artifact server. One thread used to make them in turn, which at
+production size meant about five hours. On the workstation, a copy of production's 305,028
+resources took 52 minutes: 15 to list them and 37 to index them. Listing pages through the graph by offset, so each page costs
+more than the last. The job's status, at `GET /jobs/{id}`, reports the phase and the rate while it
+runs.
+
+The rebuild is queued rather than performed, so the command answers `202` with the job it started.
+The body carries the job's `jobId` and state, and a `Location` header names the job as
+`/jobs/{id}`. Add `-D-` to the call above to see that header. Poll it until the state leaves
+`RUNNING`. It reports the
 job this command started rather than whichever job ran last over the index, so a rebuild somebody
 started after yours cannot be mistaken for it, and a `FAILED` carries the reason — which the resource
 server log has in full.
@@ -1218,13 +1321,15 @@ alias but its own: two together leave the alias naming an index that no longer e
 command over a busy index is refused with a 409 that names the job holding it and carries the same
 `Location` a 202 would, so a caller refused a rebuild can watch the one already under way.
 
-Two routes report a job. `GET /command/index-job-status` says what became of the last rebuild of each
-index and whether one is running now, which is the question to ask about an index. Appending a job
-identifier — `GET /command/index-job-status/{jobId}` — asks about one job instead, and that is the
-question to ask about a rebuild you started. Jobs are held in memory, so an identifier from before
-the last restart, or one that twenty later jobs have pushed out, is no longer known and answers 404.
-The same exclusion and the same pair of routes cover the value sets ontology import, under
-`GET /command/load-valuesets-ontology-status`.
+Every server that runs jobs reports them under `/jobs`, in one document shape whatever the kind of
+job. `GET /jobs/{id}` says what became of one job, which is the question to ask about a rebuild you
+started. `GET /jobs?kind=search-index` lists the rebuilds the resource server knows, newest first,
+so its first job is the one running now or the one that ran last, which is the question to ask
+about an index. Jobs are held in memory, so an identifier from before the last restart, or one that
+twenty later jobs of its kind have pushed out, is no longer known and answers 404. The rebuild a
+restart interrupted is the exception, and answers as `INTERRUPTED`. The same exclusion covers the
+value sets ontology import, whose jobs are listed under `kind=value-sets-import` and carry the
+`importStatus` the caDSR ingestor reads. The monitor relays both routes at the same paths.
 
 Possible-value indexing loads `CADSR-VS.owl` lazily in each process that indexes a CADSR-constrained
 field, including the resource server and projection worker. Both need the file at
@@ -1236,16 +1341,18 @@ file on its next relevant projection. Loading alone does not populate already-in
 the controlled search rebuild above after verifying the ontology and its required value-set URIs.
 The load-command status tracks that administrative command, not every process's lazy snapshot.
 
-A job that throws releases the index whatever it threw. A job that never returns cannot, so a claim
-is believed for six hours. Past that the status reports it as `overdue`, and the refusal names the
-command that takes the index back:
+A job that throws releases the index whatever it threw. A job that never returns cannot, so a
+rebuild's claim is believed while it reports progress and for an hour after its last report, and an
+import's for six hours. Past that the status reports it as `overdue`, and the refusal names the job
+and the command that takes its claim back:
 
 ```bash
-curl -s -X POST http://localhost:9007/command/reset-search-index-job -H "Authorization: apiKey $CEDAR_ADMIN_USER_API_KEY"
+curl -s -X POST http://localhost:9007/jobs/<jobId>/reset -H "Authorization: apiKey $CEDAR_ADMIN_USER_API_KEY"
 ```
 
-`reset-valuesets-import` is the same command for the value sets import's claim.
-A reset does not stop the abandoned job, so read the resource server log first and run it only once
+The same command takes back a value sets import's claim. A reset names the job because a claim is
+held by the job that took it: only the running job of a kind holds one, and a finished job answers
+409 with nothing to reset. A reset does not stop the abandoned job, so read the resource server log first and run it only once
 that job has stopped making progress; the job it abandons can no longer report, so it cannot say
 COMPLETE over the rebuild that follows it. A claim still within its deadline is left alone and
 answers 409, and the reset asks for the same permission as the rebuild it unblocks.
@@ -1414,7 +1521,7 @@ survives is the owner's decision rather than a repair. With a clean count, build
 mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { print(n, db[n].createIndex({"@id":1},{unique:true})); }'
 ```
 
-On the pinned Mongo 5.0 the build runs online, taking an exclusive lock only briefly at each end, and
+On the pinned MongoDB 8.0 the build runs online, taking an exclusive lock only briefly at each end, and
 a collection of 150,000 small documents takes seconds. `createIndex` returns the index name on
 success and raises on a duplicate-key violation, so its output is the proof.
 
@@ -1568,9 +1675,9 @@ Two things to know before relying on it:
   version while retaining the document-root artifact identifier and dropping nested artifact IDs.
   Writing it back is rejected with a `400` naming the compact form. Write the full form, or omit
   `id` to author minimally. Semantic IDs used as controlled-term or link values are data and remain.
-- **A template instance takes `?format=` ahead of `Accept`.** That parameter already names the
-  representation (`jsonld`, `json`, `rdf-nquad`), so YAML negotiation applies only when it is absent.
-  An `Accept` of `application/n-quads` asks for the representation `rdf-nquad` names.
+- **Artifact reads and downloads take `?format=` ahead of `Accept`.** Use `jsonld`, `json`,
+  `yaml`, or `rdf-nquad`; `compact=true` selects compact YAML. N-Quads is supported for instances;
+  schema artifacts return 406 because their JSON Schema terms have no RDF mapping.
 
 Storage stays JSON on both servers: YAML is a request and response representation, transcoded per
 request, never a stored form.
@@ -2298,28 +2405,15 @@ TypeScript, while both emit the same bytes for it.
   place. The reload is the only step that needs your password (the master is a root process; there is no
   passwordless sudo).
 
-- **`brew services start mongodb-community@5.0` breaks MongoDB** → it fails with
-  `launchctl bootstrap gui/<uid> ... exited with 5`, and running it again keeps failing because it
-  is the cause, not the victim. The formula ships its own `macos_mongodb.plist` and its `service`
-  block only names it, which is the old Homebrew convention; current `brew services` ignores that
-  and *generates* a plist from the `service` block instead. That block defines no `run`, so the
-  generated plist has an empty `ProgramArguments` and launchd has nothing to start. Each attempt
-  overwrites the good plist with the empty one.
-
-  Reinstall the formula's own plist and load it:
+- **Homebrew refuses to install or start MongoDB** → `Refusing to load formula
+  mongodb/brew/mongodb-community@8.0 from untrusted tap mongodb/brew`. The formula comes from
+  MongoDB's own tap, which Homebrew loads only once it is trusted, and `@8.0` also loads the
+  unversioned `mongodb-community` formula. Trust both, or the whole tap with `brew trust mongodb/brew`:
   ```bash
-  cp /opt/homebrew/opt/mongodb-community@5.0/homebrew.mxcl.mongodb-community@5.0.plist \
-     ~/Library/LaunchAgents/
-  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/homebrew.mxcl.mongodb-community@5.0.plist
+  brew trust --formula mongodb/brew/mongodb-community@8.0
+  brew trust --formula mongodb/brew/mongodb-community
   ```
-  It then runs under launchd with `RunAtLoad`, survives a reboot, and `brew services list` reports
-  it started. To restart it afterwards use
-  `launchctl kickstart -k gui/$(id -u)/homebrew.mxcl.mongodb-community@5.0` rather than
-  `brew services`, which would regenerate the empty plist.
-
-  The underlying cause is the pinned version: the tap has moved to MongoDB 8.x while the deployment
-  is locked to 5.0, so the 5.0 formula carries a convention Homebrew no longer honours. Expect this
-  to return after a Homebrew upgrade.
+  Until then `startmongo.sh` starts the installed `mongod` directly, and `stopmongo.sh` stops it.
 
   A `mongod` whose executable is under `~/.embedmongo` belongs to an embedded test run, not the
   native stack. An abnormally terminated test JVM can leave one behind with its ephemeral loopback
@@ -2540,8 +2634,17 @@ Maven 3 would only warn and build the servers against whatever libraries `~/.m2`
 `cedarcli build libraries` and `cedarcli build project` still run their own reactors. The
 embedded-Mongo guards surround each Maven process. Test classes remain serial
 within each test JVM; Maven thread count does not enable JUnit concurrent execution.
-The resource application uses four isolated reusable Surefire JVMs as described below;
-other modules retain their existing fork settings.
+Surefire runs `cedar.test.forkCount` test JVMs per module at once, a property `cedar-parent` sets
+to 1. Each JVM is reused for the classes Surefire assigns it, so a test class shares the
+process-global environment, the service singletons and the embedded stores only with the classes
+in its own JVM, and every JVM starts its stores on ports the OS assigns. Any count is therefore
+safe, and the choice is one of speed. A module tested on its own gains from more: the artifact
+server's suite took 47 seconds in one JVM and 28 in four with `-Dcedar.test.forkCount=4`, all
+2,058 tests passing each time. The full build loses: it already tests up to sixteen modules at
+once, and took 270 seconds with a quarter of the cores per module against 220 with one (measured
+2026-11-24). A test that writes outside the JVM, such as the admin tool's export and import
+directories, takes a path of its own per JVM from `${surefire.forkNumber}`. The resource
+application sets its own count, as described below.
 Embedded MariaDB instances use private extraction and data directories beneath the
 executable build scratch space, even when Maven workers share `java.io.tmpdir`.
 CLI command timings and exit codes are retained under `.cedar/build-reports/`. Each Maven command's
@@ -2559,10 +2662,9 @@ process-global CEDAR environment, service singletons and class cleanup isolated.
 fixtures request OS-assigned ports. Each JVM has its own Neo4j store, and every class in that JVM
 shares it: `EmbeddedCedarNeo4j` keeps one static harness, seeded once, so data and jobs one class
 leaves behind can reach the next class's assertions. Surefire writes
-class-specific reports, and each class is assigned to one fork. This adds at most three
-test JVMs beyond the reactor's usual module concurrency, rather than multiplying forks
-across the estate. The module's Maven property `cedar.resource.test.forks` defaults to
-four; setting it to one restores its serial diagnostic path. Four were chosen on 2026-11-16, when the
+class-specific reports, and each class is assigned to one fork. The module's Maven property
+`cedar.resource.test.forks` defaults to four, whatever the host's core count, and takes the place
+of `cedar.test.forkCount`; setting it to one restores its serial diagnostic path. Four were chosen on 2026-11-16, when the
 module's suite took 83.9 seconds at four forks against 120.5 at two, run back to back on one copy of
 the sources, with all 1,354 tests passing both times. `--jobs 1` controls reactor
 threads alone and does not override this module property.
@@ -2681,9 +2783,10 @@ turns the sweep into a diff to read rather than a search to conduct.
 
 Two consequences worth stating. External callers hold API keys and get no migration window, so a
 breaking release needs a note that reaches them. And a correction that can be made additively should
-be: accepting a second spelling of a parameter, adding a field to an error body, adding a `GET`
-alongside an existing `POST`, or sending a header nobody reads yet costs no caller anything and needs
-no release to be coordinated around it.
+be: adding a field to an error body, adding a `GET` alongside an existing `POST`, or sending a
+header nobody reads yet costs no caller anything and needs no release to be coordinated around it. A
+rename is not additive in this sense, because the [REST Naming Convention](#rest-naming-convention)
+deletes the old name in the same change.
 
 The committed `swagger.json` and `swagger.yaml` in each server are the machine-readable side of the
 same contract. Maven regenerates them from the resource annotations and `src/main/swagger/openapi-base.yaml`
@@ -2698,6 +2801,120 @@ the bytes on the wire did not move. Never add a JAX-RS method parameter merely t
 see a body, and keep open JSON-LD artifacts open with `additionalProperties: true` rather than publishing
 a closed schema the server does not enforce. Focused `OpenApiContractTest` classes pin the high-value
 request and response schemas in resource, artifact, group, messaging, and worker server CI.
+`cedarcli check openapi` also checks that every URL placeholder has a required path parameter and
+that every declared path parameter occurs in the URL. It resolves shared parameter references and
+operation overrides, so a phantom argument cannot silently enter a generated client.
+
+### REST Naming Convention
+
+Every route follows one set of naming and shape rules, so that a caller who has learned one CEDAR
+server can predict the next. The core create, read, update and delete routes already follow them.
+A route that does not is moved onto them, and the backend roadmap tracks the routes still to move.
+
+Names follow four layers, each consistent within itself:
+- A literal path segment is a lowercase kebab-case noun: `/template-instances`, `/value-sets`,
+  `/api-keys`.
+- A query parameter is snake_case: `resource_types`, `folder_id`, `source_acronym`. A parameter
+  that takes several values takes them comma-separated in one parameter, and a boolean is `true` or
+  `false`.
+- A JSON body property is camelCase: `folderId`, `uiPreferences`, `notificationStatus`. The JSON-LD
+  keys of an artifact belong to the model and are outside this rule.
+- A path variable is named for what it holds. `{id}` is the identifier of the resource the path ends
+  at, a parent the path passes through is `{<kind>_id}`, as in `/users/{user_id}/api-keys/{id}`, and
+  a value that is not an identifier is named for what it is, such as `{acronym}`, `{server}` or
+  `{column}`. A path variable's name never travels on the wire, so renaming one changes only the
+  OpenAPI document and the argument names of a client generated from it.
+
+One concept has one name everywhere. A term IRI is `term_iri` in a query and `termIri` in a body, a
+property IRI is `property_iri` and `propertyIri`, and a version identifier is `version_id` and
+`versionId`. A parameter never carries two meanings. Where a path would hold the caller's own
+identifier, it also accepts `me`, as `/users/me` and `/membership/me` do.
+
+Methods mean what HTTP defines. `GET` reads, `POST` creates or acts, `PUT` replaces a whole
+representation, `PATCH` changes part of one, and `DELETE` removes. A partial update is never a
+`PUT`, and a read is a `POST` only when its query outgrows a URL, as `POST /logs/query` and
+`POST /search` do. An operation's inputs travel in its body, and query parameters only filter, page
+or shape a read.
+
+A change to one resource's state is a `PATCH` on that resource. Making a folder open, for example, is
+`PATCH /folders/{id}` with `{"isOpen": true}`. `/command/*` holds only operations that span several
+resources or start a job, such as copying, moving and reindexing, and each is a flat verb-noun name
+under `/command`.
+
+The rest of a route's shape is fixed as follows:
+- Artifact, folder, group and category paths accept the bare UUID, a matching type-qualified selector
+  such as `groups/UUID` encoded as one segment, or the full stored IRI encoded as one segment.
+  These addresses share the stored identity, authorization and ETag, including group membership and
+  category permissions and ownership transfer. A wrong-type selector is a 400. Full IRIs are never
+  rewritten to the current host; UUIDs resolve only within the deployment's configured namespace.
+  Responses retain full IRIs. The `/categories/root` and `/categories/tree` reads and built-in group
+  and root-category protections remain in force. JSON-body identifier contracts are unchanged.
+  User routes accept their Keycloak UUID and the caller alias `me`; terminology routes use the
+  identifier named by their parameter.
+- A listing pages by `limit`, from 1 to 500 with a default of 100, and `offset`, with a default of
+  0, and refuses `page`, `pageSize` and `page_size`. A listing that grows while it is read may page by
+  `cursor` instead. A limit out of range is refused, never adjusted.
+- A time is an ISO-8601 instant. A filter on a field is `<field>_after` and `<field>_before`, as with
+  `modified_after`. A window over the data itself is `from`, inclusive, and `to`, exclusive. Bounds
+  that are versions rather than times are `from_version` and `to_version`.
+- `Accept` chooses an output format. Every artifact read and download also takes
+  `?format=jsonld|json|yaml|rdf-nquad`, which overrides `Accept`, including an incompatible header.
+  `jsonld` preserves the stored document, `json` omits JSON-LD structure, `yaml` renders YAML, and
+  `rdf-nquad` requests N-Quads. Schema artifacts contain JSON Schema terms with no RDF mapping;
+  those requests return 406 rather than silently discarding the schema. `compact=true` applies to YAML.
+  An unknown or repeated format is a 400. The override applies to reads only; it does not change write-response negotiation.
+- A job's start answers 202 with a `Location` header that identifies the job. Each server that runs
+  jobs serves `GET /jobs/{id}` for a job's status, in one document shape across job kinds, and
+  `GET /jobs?kind=` to list a kind's jobs newest first. Where a job holds a claim that can outlive
+  it, `POST /jobs/{id}/reset` clears the claim. The monitor relays the status of the jobs it reports.
+- A refusal is a CedarError body. 401 means no valid credential, 403 a credential without the right,
+  404 nothing at that address, and 405 a method the route does not take.
+
+A route moves onto the convention in one change. Its CEDAR callers and the `ops/e2e` suites move with
+it, the old name is deleted rather than kept as an alias, and the change is listed for the release
+notice. A name that a published npm package sends stays until a release of that package sends the
+new one and its hosts have taken it. The compatibility exceptions are the term picker's camelCase query
+parameters and the `iri` property sent by released CEE/CED term-verification clients. Canonical
+queries are `source_acronym`, `version_id`, `property_iri` and `term_iri`; verification bodies use
+`termIri`. The server accepts the published spellings until new package releases and host adoption
+permit withdrawal. Sending both spellings is a 400. Artifact value-constraint properties, including
+an action's `termUri`, remain part of the artifact model and are not REST parameter names.
+
+**Client-visible changes: remaining REST route migration.** Include these changes in the release
+notice. CEDAR callers move with the server; the old routes are absent.
+
+| Previous request | Current request |
+| --- | --- |
+| `POST /command/rename-resource` | `PATCH /{collection}/{id}` with `schema:name` and/or `schema:description` |
+| `POST /command/transfer-resource-ownership` | `PATCH /{collection}/{id}/permissions` with `newOwnerId` |
+| `POST /command/transfer-category-ownership` | `PATCH /categories/{id}/permissions` with `newOwnerId` |
+| `POST /command/set-doi` | `PATCH /{collection}/{id}/annotations` with `doi` |
+| `POST /command/publish-artifact` | `PATCH /{schema-collection}/{id}/publication` with `newVersion` |
+| `POST /command/check-update-template/{id}` | `POST /template-update-checks/{id}` with the proposed template |
+| `POST /command/publish-create-draft-template/{id}` | `POST /template-drafts/{id}` with `template`, optional `newFolderName` and `draftId` |
+| `POST /command/validate?resource_type={type}` | `POST /artifact-validations/{resource_type}` on resource and artifact |
+| `POST /command/convert?format={format}` | `POST /artifact-conversions?format={format}` |
+| `POST /command/inclusions-subgraph-preview` | `POST /inclusion-subgraphs/query` |
+| `POST /command/inclusions-subgraph-update` | `POST /command/update-inclusions-subgraph` |
+| `GET /bioportal/property_search` | `GET /bioportal/property-search` |
+| `GET /bioportal/search?source=…&subtree_root_id=…` | `GET /bioportal/search?source_acronym=…&term_iri=…`; `sources` keeps its existing meaning |
+| `GET /bioportal/classes/version-current?uri=…` | `GET /bioportal/classes/version-current?term_iri=…` |
+
+`collection` is `folders`, `templates`, `template-elements`, `template-fields` or
+`template-instances`, as applicable. A DOI annotation is for an artifact, and publication is for a
+schema artifact. The path supplies the identifier; mutation bodies no longer carry `@id`. Rename
+uses the artifact/folder ETag; ownership uses the permissions ETag. Publication retains its
+owner-only rule and DOI annotation retains its immutable, idempotent behavior. The existing
+`PATCH {"isOpen": …}` remains a separate body shape: it cannot be mixed with a rename.
+
+The command review retains copying and moving (source and destination), draft creation (source,
+new artifact and destination), category attachment/detachment (artifact and categories), user
+initialization (user and home-folder state), ontology loading, index generation/regeneration, and
+inclusion-subgraph updates (multiple artifacts or jobs). Pure validation/conversion and a large
+read query have named operation routes above; single-resource changes use PATCH. Renaming
+ontology path variables to `{acronym}` and value-set variables to `{id}` changes the OpenAPI
+parameter names only, not request URLs.
+
 
 ### Request-body boundaries
 
@@ -2722,6 +2939,78 @@ A nonempty patch whose values already match still returns 200 with the same ETag
 still removes the description, and cannot remove the name. Include this change in the release
 notice to external API callers. Messaging merge patches already require `notificationStatus`.
 
+**Client-visible change:** the routes below were renamed or removed, and every CEDAR caller moved
+with them. The production request log from 2026-07-29 to 2026-11-24 holds no API-key call to any of
+them. Include them in the release notice to external API callers.
+- `POST …/download` for templates, elements, fields and instances is gone. `GET …/download` takes
+  the same `Accept` header and `?compact` parameter.
+- `POST /command/attach-category` is gone. `POST /command/attach-categories` takes a list of
+  category identifiers.
+- Messaging's `GET /summary` is now `GET /messages/summary`.
+- A profile update is `PATCH /users/{id}`, with the same body and rules. `PUT` answers 405.
+- The bridge's `GET /datacite/create-doi` is now `GET /datacite/doi-form`, and
+  `GET /datacite/get-doi-metadata/{id}` is now `GET /datacite/doi-metadata/{id}`.
+  `POST /datacite/create-doi` is unchanged. Both DataCite routes now answer 403 rather than 401 to
+  a caller who cannot edit the source artifact.
+- The monitor serves `/healthcheck/{server}`, `/resources/{kind}/{id}` and
+  `/resources/lookup?input=` in place of `/health-check/{server}`, `/resource/{kind}?id=` and
+  `/command/resource-id-lookup?input=`.
+- Every route that pages by `limit` and `offset` refuses `page`, `pageSize` and `page_size` with
+  400, and the error names the parameter. Before, only the terminology server refused all three.
+- The monitor's structured log query takes a raw-row `limit` from 1 to 2000 and a grouped one from
+  1 to 500, and `GET /logs/db-share` takes one from 1 to 500. A limit outside the range answers 400
+  instead of a shortened result.
+
+**Client-visible change:** `POST /command/publish-create-draft-template/{id}` takes its inputs in
+its body, as `{"template": <definition>, "newFolderName": "…", "draftId": "…"}`, the last two
+optional. The `folder_name` and `draft_id` query parameters it took before answer 400 with an error
+that names them. `POST /command/annotations/doi` is now `POST /command/set-doi`, with the same body,
+and the old path answers 404. The user server accepts `me` wherever a path holds the caller's own
+identifier, as in `/users/me` and `/users/me/api-keys`. The resource and user servers' path
+variables now follow the naming rule, so a client generated from their OpenAPI documents sees
+`{id}` for the resource a path ends at and `{user_id}` for the user an API-key path passes through.
+Include these in the release notice to external API callers.
+
+**Client-visible change:** the monitor's request and Cypher explorers take `min_duration_ms`, and its
+trace route, now documented as `/logs/trace/{id}`, takes `max_spans`. The old `minDurationMs` and
+`maxSpans` answer 400 with an error that names them. Only the monitoring application calls these
+routes, and it sends neither old name.
+
+**Client-visible change:** a folder or artifact is made open or not open by a `PATCH` on its own
+route, as in `PATCH /templates/{id}` with `{"isOpen": true}` or `{"isOpen": false}`. The body takes
+no other property, and a body without a boolean `isOpen` answers 400. The permission, the If-Match
+requirement, the statuses and the response are those of the commands it replaces:
+`POST /command/make-artifact-open`, `make-artifact-not-open`, `make-folder-open` and
+`make-folder-not-open`, which now answer 404. The Template Editor and the Workspace moved with the
+change. Include it in the release notice to external API callers.
+
+**Client-visible change:** a job is read at `GET /jobs/{id}` on the server that runs it, and a stuck
+claim is taken back with `POST /jobs/{id}/reset`. The commands that start a job are unchanged, and
+their 202 `Location` now names `/jobs/{id}`. Every job answers in one `JobStatus` document with
+`jobId`, `kind`, `command`, `state`, the timestamps, `deadlineAt`, `overdue` and `failure`, and the
+resource server's `GET /jobs?kind=search-index` or `?kind=value-sets-import` lists its jobs newest
+first. A value sets import also carries `importStatus`. The resource server's
+`GET /command/index-job-status[/{jobId}]` and `GET /command/load-valuesets-ontology-status[/{jobId}]`,
+its `POST /command/reset-search-index-job` and `POST /command/reset-valuesets-import`, the worker's
+`GET /command/regenerate-inclusion-subgraph/{jobId}` and the monitor's `GET /search-index/job-status`
+now answer 404. The monitor serves `GET /jobs` and `GET /jobs/{id}` in their place, relaying the
+resource server's. The worker's job document renames `id`, `status`, `completedAt` and `error` to
+`jobId`, `state`, `finishedAt` and `failure`, and reports a succeeded job as `COMPLETE`. The
+monitoring application, the caDSR ingestor and the `ops/e2e` suites moved with the change. Include
+it in the release notice to external API callers.
+
+**Client-visible change:** `modified_after` and `modified_before` on folder contents, the contents
+extract, `/search` and `/search-deep` take ISO-8601 instants, such as `2026-11-25T00:00:00Z`, in
+place of epoch milliseconds. An offset such as `+01:00` may replace `Z`, percent-encoded as `%2B01:00`
+in a query string. `modified_after` is inclusive and `modified_before` exclusive, as before. A number,
+a date alone or a value given twice answers 400 with an error that names the parameter, and a paging
+link carries each bound as an instant in UTC. The terminology server's
+`GET /bioportal/ontologies/{id}/versions/diff` takes its two versions as `from_version` and
+`to_version`. The old `from` and `to` answer 400 with an error that names them, and so does a
+request that leaves out either version. The monitor's `from` and `to` were already instants bounding an
+inclusive-exclusive window and are unchanged. The Workspace and the `ops` search tools moved with the
+change. Include it in the release notice to external API callers.
+
 ## Artifact Versioning Contract
 
 Schema artifacts form linear version series. Normal creation starts an independent Draft `0.0.1`;
@@ -2733,8 +3022,8 @@ confer publication or drafting authority, and instances are not versioned.
 
 A client may choose the new artifact's identifier, so that a lost reply can be settled by reading
 it. `POST /command/create-draft-artifact` accepts `draftId`, `POST /command/copy-artifact-to-folder`
-accepts `copyId`, and `POST /command/publish-create-draft-template/{id}` accepts the `draft_id` query
-parameter. Each is a full IRI in the source's collection. A malformed identifier, or one in another
+accepts `copyId`, and `POST /command/publish-create-draft-template/{id}` accepts `draftId` beside
+the `template` definition in its body. Each is a full IRI in the source's collection. A malformed identifier, or one in another
 collection, returns 400. One that either store already holds returns 412 with `nodeAlreadyPresent`
 and writes nothing. Without one, the server mints the identifier. Registration is the same either
 way, and so is cleanup, with one addition for a chosen identity. A create whose answer was lost can
@@ -2745,7 +3034,7 @@ within about thirty-five seconds of its being stored, and a retry after that suc
 `publish-create-draft-template` publishes the source, creates its draft and applies the submitted
 definition as one operation, which either does all three or changes nothing. Before publishing, it
 refuses what a later step would refuse: 403 when the owner may not create in the source's folder,
-412 for an occupied `draft_id`, and 400 with the validator's report for a definition the artifact
+412 for an occupied `draftId`, and 400 with the validator's report for a definition the artifact
 server's PUT would refuse. The definition is judged exactly as that PUT judges the body it stores,
 transforms included, without storing anything. A step that still fails after publication, through
 an outage or a race, is undone. Any successor the command created is removed from both stores,
@@ -3050,16 +3339,50 @@ Artifact-server verification calls `POST /bioportal/validate-term` on terminolog
 and complete `_valueConstraints`, or the authority-specific bridge `POST /ext-auth/{authority}/verify`.
 Wire field types map to existing bridge routes: `ext-pubmed` → `pmid`, `ext-pfas` → `comp-tox`,
 `ext-nih-grant-id` → `nih-grant`; ORCID, ROR, RRID and DOI retain their names. Calls forward caller
-authorization and use request-local caching keyed by endpoint and the complete request, a twenty-five-second
-per-call timeout, thirty-second request budget and 256 unique checks. There is no persistent success cache.
+authorization and use request-local caching keyed by endpoint and the complete request. Each call may
+take five seconds, and a write's checks share thirty seconds and at most 256 unique checks. A call that
+fails or runs out of time marks its service unresponsive for the rest of the write, and every later check
+of that service is unavailable without a call. A save therefore waits at most five seconds for a service
+that does not answer, which is what the terminology service does while BioPortal hangs. There is no
+persistent success cache.
+
+The terminology service asks BioPortal about every term whose source the local store does not serve.
+Measured against the production snapshot of 2026-11-16 and staging's store, 8% of instances hold such
+a term, mostly SNOMEDCT, and a few hold WHO-ART or NDDF terms by the hundred. On 2026-11-23 the
+workstation saved three such instances with its terminology server pointed at a BioPortal that
+accepted connections and never answered. Each was saved three times and stored every time.
+
+| Instance | Distinct checks | Save time | Checks recorded as unavailable |
+|---|---|---|---|
+| Four terms from served sources | 4 | 0.11–0.20 s | 0 |
+| One SNOMEDCT term among six | 6 | 5.1–5.2 s | 4–5 |
+| Largest WHO-ART and NDDF instance | 309 | 5.3 s | 306 |
+
+Before the per-call limit, the last two waited thirty seconds. The unresponsive mark applies to the
+terminology service as a whole, not to one vocabulary, so after BioPortal's first timeout the write's
+checks of served terms go unasked too. When
+BioPortal answers, the cost is small: on staging, which shares BioPortal's campus, the six-term save
+took 0.37 s and the 309-check save 13.6 s, falling to 0.17 s and 2.2 s once BioPortal had cached its
+answers. That save reached the limit of 256 checks and recorded its other 53 values as unavailable.
 
 The artifact server builds both addresses from `CEDAR_TERMINOLOGY_SERVER_HOST`,
 `CEDAR_TERMINOLOGY_HTTP_PORT`, `CEDAR_BRIDGE_SERVER_HOST` and `CEDAR_BRIDGE_HTTP_PORT`, which
 `CedarConfigEnvironmentDescriptor` declares for it. Before 2026-11-10 it declared none of them, so
 the host was held back, the port took the placeholder 0, and neither service could be requested:
 from 2026-10-18 every check answered `unavailable` in every environment, which a save tolerates.
-An unavailable check now logs its reason in the artifact server's log, at most once a minute with
-a count of the checks that failed in between. The REST smoke's validation suite saves a DOID term
+A write whose checks were unavailable logs one warning, which counts those values by service and
+reason. The largest instance's save logged this, on the workstation, with BioPortal not answering:
+
+```text
+Semantic verification was unavailable for 306 values of this write:
+1 because http://127.0.0.1:9004/bioportal/validate-term java.net.http.HttpTimeoutException: request timed out;
+252 because http://127.0.0.1:9004/bioportal/validate-term an earlier check of this write found it unresponsive;
+53 because http://127.0.0.1:9004/bioportal/validate-term the write reached its limit of 256 distinct checks
+```
+
+The warning is one line in the log and is wrapped here at each reason. The validation report the
+artifact server logs for the write leaves those values out, and the report returned to the caller
+still lists each one. The REST smoke's validation suite saves a DOID term
 and requires it to come back verified, and skips that check when the local store does not serve DOID.
 
 Semantic facts distinguish `passed`, `failed`, `notChecked`, and `unavailable`. An outage, missing
@@ -3132,8 +3455,7 @@ record above was identified by matching the truncated source-local number and st
 No stored occurrence of the reported coal-metagenome RRID was found. The audit itself made no writes.
 The scripts, snapshot identity, registry responses, resolver checks, full occurrence inventory and
 `findings.csv`/`findings.jsonl` with artifact identifiers and JSON Pointer paths are retained under
-`$CEDAR_HOME/.cedar/audits/2026-11-15-rrid-snapshot/`. Re-read each current instance before using
-these snapshot findings to plan a repair; the backend roadmap tracks the remaining decisions.
+`$CEDAR_HOME/.cedar/audits/2026-11-15-rrid-snapshot/`.
 
 On 2026-11-15 all fourteen candidate values were re-read from production and still matched the
 snapshot findings. The two `JAX:000664` values and the `5649640` value were corrected to their
@@ -3143,6 +3465,17 @@ modification provenance. Only the intended field `@id` changed. Originals and th
 records are retained in the audit directory as `repair-apply-preimages/` and `repair-apply.jsonl`.
 The other eleven instances were left unchanged because their corrections require further evidence
 or an owner decision.
+
+On 2026-11-22 the same inventory was run over the 2026-11-16 snapshot (`2026-11-16T0828Z.tar.zst`,
+SHA-256 `88bb3f81…4931c40`), which was captured after these repairs. It read 150,599 instances and
+found 592 candidate values with 84 distinct values, the same totals as before. Compared occurrence
+by occurrence, the two snapshots differ only in the three repaired values, which appear in their
+corrected form. All eleven remaining values are still stored unchanged, and no instance adds a new
+case. Five of the eleven bodies changed between the snapshots, through `@context` terms and one
+`@type` added by other repairs. The RRID values in them did not change. The rescan and its
+`refresh-summary.json` are retained under `$CEDAR_HOME/.cedar/audits/2026-11-22-rrid-refresh/`.
+The same day all eleven were re-read live from production. Each still held its snapshot value, and
+the reads are retained beside the rescan as `live-reread.jsonl`.
 
 A subsequent authoritative-source review on the same day established no additional unambiguous
 repair. Cellosaurus has no current `CVCL_YA72` entry or mapping in its
@@ -3161,6 +3494,9 @@ All eleven values were confirmed unchanged in production, and the earlier three 
 intact. No further writes were issued. Per-artifact assessments and source evidence are retained
 in the audit directory under `followup/`.
 
+The eleven values stay as stored, by decision. They sit in old fields that predate the RRID field
+type, so no repair is planned.
+
 A green health check means a server's dependencies answer, not that its process is alive. Two
 outcomes are available when a probe fails, and `CedarDependencyHealthCheck` names them. A *gating*
 dependency is one the server cannot serve requests without, and its failure makes the server
@@ -3174,22 +3510,20 @@ argues at length for the Bridge server's view of the EPA registry.
 The shared bootstrap probes what every microservice opens. Neo4j is gating: it resolves the caller
 of every authenticated request, so a server that cannot reach it can serve nothing. The realm's
 signing keys are gating too. Every browser request carries a bearer token, and each server verifies
-it against keys it fetches from `https://auth.<host>`, so a server that cannot fetch them refuses
-every signed-in user. The Redis application log queue is reporting: enqueueing is best-effort by
+it against keys it fetches from `https://auth.<host>`, so a server without a usable cached key
+cannot authenticate a signed-in user. The Redis application log queue is reporting: enqueueing is best-effort by
 design and drops events rather than failing the request that produced them. Every server therefore
 carries `neo4j`, `keycloak-signing-keys` and `app-log-queue` in addition to Dropwizard's own
 `deadlocks`.
 
-`keycloak-signing-keys` exists because the failure it reports is otherwise silent. The Keycloak
-adapter loads the realm's discovery document on the first token it verifies, and when that load
-fails it logs a warning and carries on without the key set's address. Each signed-in request then
-ends in a `NullPointerException` and a 500 with no message, while API keys, which never consult
-Keycloak, keep working. The probe makes the same two requests through the adapter's own client,
-with its TLS settings and timeouts, and names the real cause, such as `SocketException: Connection
-reset`. The adapter retries discovery on every request, so a server recovers without a restart once
-Keycloak is reachable again. The adapter's client gives up after 2 seconds connecting and 5 seconds
-waiting for a response. Without those limits it waited as long as the operating system allowed, and
-each signed-in request hung for about 30 seconds before failing.
+`keycloak-signing-keys` fetches discovery and JWKS through the same Apache HttpClient 5 client
+as bearer verification, with 2-second connect/pool-acquisition limits and 5-second socket/response
+limits. The health probe always contacts Keycloak; verification may use a known signing key for up
+to 24 hours. Unknown keys trigger refresh at most once per ten seconds, including failed fetches.
+An unavailable upstream produces 503 when verification needs a fresh key, and the diagnostic names
+the failing address. API keys do not depend on this path. Discovery must name the configured issuer
+and a JWKS on its origin, redirects are refused, and TLS verification is on unless the explicit
+local-development bypass is configured. The bootstrap closes the client on shutdown.
 
 Servers add what they own on top of that. `initMongoServices` builds the document-store probe and
 the shared bootstrap registers it, so artifact carries `mongo`; repo, OpenView and monitor proxy document access and no longer register that store probe.
@@ -3226,17 +3560,30 @@ error text when one is unreachable. Insight endpoints are operationally sensitiv
 
 Inclusion-subgraph regeneration is a tracked single-flight worker job. An authorized
 `POST /command/regenerate-inclusion-subgraph` returns `202 Accepted`, a job document, and a
-`Location` header for `GET /command/regenerate-inclusion-subgraph/{jobId}`. While that job is queued
-or running, another POST returns `409 Conflict` in the common `CedarError` envelope, with the active
-job in `objects.job` and the same status location.
-Status records expose queued, running, succeeded and failed states, including timestamps and an
-error for failures. A succeeded record also lists `unreadableArtifacts`: the templates and elements
+`Location` header for the worker's `GET /jobs/{id}`. While that job is queued or running, another
+POST returns `409 Conflict` in the common `CedarError` envelope, with the active job in
+`objects.job` and the same status location.
+The job document has the shape the resource server's jobs have. Its `state` is `QUEUED`,
+`RUNNING`, `COMPLETE` or `FAILED`, with timestamps and a `failure` for a failed job. A complete job
+also lists `unreadableArtifacts`: the templates and elements
 the artifact server answered with anything but 200 for, whose arcs the run left as they were rather
-than rewriting them from an error body. Check that list before treating a succeeded run as a
-complete rebuild. The latest 100 records are retained in worker memory, so a worker restart loses
+than rewriting them from an error body. Check that list before treating a `COMPLETE` job as a
+full rebuild. The latest 100 records are retained in worker memory, so a worker restart loses
 history and interrupts a running regeneration; resubmit after confirming the old process stopped.
 
 ## Testing CEDAR
+
+| Need | Command or procedure |
+| --- | --- |
+| Full Java build with unit and embedded integration tests | `cedarcli build java` |
+| Understand fixtures, tags and external-service requirements | [Default test environment](#default-test-environment) |
+| Run the OpenSearch integration suites | [OpenSearch setup and profile](#default-test-environment) |
+| Verify a deployed change across services | [Whole-stack smoke](#end-to-end-smoke-test-opse2e); `cedarcli test e2e` |
+| Reproduce test-order failures | [Class-order reproducer](#reproducing-a-flake-that-depends-on-class-order) |
+| Review coverage and performance evidence | [Test coverage](#test-coverage), [code coverage](#code-coverage), [REST performance](#rest-performance-testing) |
+
+The dated audit records below explain regression coverage at their recorded revisions; their
+counts and timings do not establish the current checkout's test result.
 
 <a id="backend-sequence-audit-reproducers"></a>
 
@@ -3813,11 +4160,20 @@ wildcard and a loopback listener, after which a loopback request may reach the w
 Outage tests keep their allocated listener bound and fail traffic through `TcpFaultProxy`; they do
 not stop a dependency and assume its former port remains unused. Redirection goes through
 `CedarEnvironmentSource.setOverride(map)`, a process-global test override read by the whole config
-layer. `cedar-test-support-library` contributes an auto-detected JUnit extension that clears that
-override after every test class; abstract harnesses reapply their embedded-backend redirect in each
-inherited `@BeforeAll`. This prevents one class's allocated dependency port from becoming the next
-class's configuration when surefire's `reuseForks=true` shares a JVM. `CedarConfig` rebuilds whenever
-the active environment changes, and no reflective `--add-opens` environment mutation is involved.
+layer. A test builds its map by copying `CedarEnvironmentSource.getAll()` and redirecting the stores
+it embeds, so whatever that copy holds for the other stores reaches the application it boots.
+
+In a JVM that carries `cedar-test-support-library`, that copy is never the shell's environment. The
+library's launcher-session listener installs `CedarTestBaseline` as the override when the JVM's test
+session opens. The baseline is the process environment with its addresses replaced: every
+`CEDAR_*_HOST` becomes `127.0.0.1`, every server's HTTP, admin and stop port becomes `0`, and every
+other `CEDAR_*_PORT` becomes `1`. A store a test does not embed is therefore unreachable rather
+than the developer's own, and a server a test boots without choosing its port binds one the OS
+assigns. An auto-detected JUnit extension restores the baseline after every test class, so one
+class's allocated dependency port never becomes the next class's configuration. Abstract harnesses
+reapply their embedded-backend redirect in each inherited `@BeforeAll`. `CedarConfig` rebuilds
+whenever the active environment changes, and no reflective `--add-opens` environment mutation is
+involved.
 
 The same support library registers a JUnit launcher-session listener that explicitly stops its
 shared embedded MongoDB and MariaDB once the suite closes. The JVM shutdown hook remains a fallback
@@ -4251,8 +4607,9 @@ one template through `update_template`. Each step is confirmed through the resou
 fails when the jar is missing or older than its sources, so run `mvn package` in
 `mcp/cedar-artifact-rest-mcp` first. The report's `mcpSources` records the head commit and
 uncommitted state of the four MCP repositories under `$CEDAR_HOME/mcp`, and the REST MCP jar's
-SHA-256. `cedarcli test e2e` refuses REST evidence that names no clean commit of
-`cedar-artifact-rest-mcp`, since a jar built from uncommitted changes holds code no commit does.
+SHA-256. Native development smoke accepts an uncommitted REST MCP build when the report
+identifies its jar by SHA-256, and marks that evidence development-only. Train smoke and release
+gates still require a clean MCP commit; a development result cannot authorize a release.
 
 `errors` sends each server only the kinds of refusal its operations allow, so a server whose
 operations take no JSON body gets no malformed-body check. It requires 401 for every operation
@@ -5157,28 +5514,151 @@ redeploy, and run `cedarcli test e2e` before trusting green suites.
 The full gate, in order:
 
 ```bash
-cedarcli build java                                                # authoritative full build
-cedarcli native restart          # all managed applications — pass no names
+cedarcli build java              # authoritative full build
+cedarcli native restart all      # all managed applications; infrastructure stays running
 cedarcli native health           # exit 0 only if all healthy
 cedarcli native status           # every BINARY entry must read current
 cedarcli test e2e                # complete smoke gate and recorded evidence
 ```
 
-Pass `restart` no service names. With no arguments it restarts everything the script manages,
-which includes frontends as well as the Dropwizard services. Naming services explicitly narrows
-that and is easy to get wrong: a list of the Java
-services alone leaves the frontend running whatever it started with, so the gate cannot catch a
-frontend regression at all. Gate on `health` rather than reading the status table. It no longer
-waits on the bridge: a CompTox registry that has not loaded leaves the bridge healthy and says so in
-its health message, so an EPA outage cannot block the gate (see the PFAS `503` entry above).
+Use `restart all` for this local full-stack gate: it restarts the frontend processes as well as
+the Dropwizard services. Restarting Java services alone leaves the frontend processes unchanged.
+A restart does not rebuild frontend sources; if they changed, complete
+`cedarcli build frontends` before accepting smoke. Gate on `health` rather than reading the status
+table. A CompTox registry that has not loaded leaves the bridge healthy and reports that condition
+in its health message, so an EPA outage does not block the gate (see the PFAS `503` entry above).
 
 A full `restart` can be cut short — a shell timeout,
 an interrupt — partway through, leaving some services on the previous build. So after it, run
 `status` and confirm the **BINARY** column reads `current` for every service (see the BINARY/`~pid`
 explanation above); a `STALE` warning means that service kept its old jar. Restart just the
-stragglers by name — `cedarcli native restart <name...>` — and re-check. A `health` gate alone
+stragglers with `cedarcli native restart microservice <name>` or
+`cedarcli native restart frontend <name>`, then re-check. A `health` gate alone
 will not catch this: a stale service is still healthy. This bit more than once during a fix-and-
 redeploy pass, where a truncated `restart` left the group and messaging servers a build behind.
+
+### The Large Store
+
+The workstation's own store holds a few hundred artifacts, so every profile above measures an almost
+empty graph and index. A cost that grows with the data does not show there: a label scan, a
+version-series traversal, a folder with tens of thousands of children, a search page drawn from
+300,000 documents. The large store holds a production snapshot instead, so the same profiles can
+measure those costs. Run them against it before a release that changes graph queries, search,
+lifecycle commands or permissions, when proving a performance fix before and after, and after taking
+a new snapshot.
+
+The store lives in three containers, Mongo 5.0.31, Neo4j 5.26.0 and OpenSearch 2.19.1, with the
+versions and settings the native stores had when it was built. The native stack has since moved to
+MongoDB 8.0.38 and Neo4j 5.26.32. The large store keeps the older engines because its volumes hold
+data they wrote. A 5.0 data directory does not open under 8.0, so moving it means loading it
+again. For the same reason its Neo4j installs the APOC release built for its own engine rather
+than the native one's. Their volumes, `cedar_large_store_mongo`, `cedar_large_store_neo4j` and
+`cedar_large_store_opensearch`, belong to the large store alone, so the native data is never
+written. The native microservices, Keycloak, MySQL and Redis stay as they are
+and serve whichever store is switched in. Production data stays on the workstation: the snapshot
+holds private artifacts, so the store is never built in CI or on a shared host.
+`ops/e2e/rest-perf/large-store/large_store.py` builds, loads and switches it:
+
+```bash
+python3 ops/e2e/rest-perf/large-store/large_store.py build     # snapshot to import tree
+python3 ops/e2e/rest-perf/large-store/large_store.py load      # import tree to containers
+python3 ops/e2e/rest-perf/large-store/large_store.py serve     # native stack onto the large store
+python3 ops/e2e/rest-perf/large-store/large_store.py release   # native stack back onto its own
+python3 ops/e2e/rest-perf/large-store/large_store.py status
+```
+
+`build` reads the newest snapshot under `$CEDAR_HOME/.cedar/snapshots/production/`, or the archive
+`--snapshot` names. It exports the native graph's users, groups and folders through the admin tool's
+`impex-exportAll`, which only reads, and writes them with every artifact the snapshot served as an
+import tree in the admin tool's format. Production identifiers are rewritten onto the local
+repository base. Each version series, and the instances of each template, get one of the fifty perf
+identities as owner, chosen from a hash of the identifier, so a rebuild from the same snapshot gives
+the same store. Artifacts sit in a `Large store` folder in their owner's home: schema artifacts in
+folders of 1,000, and instances in one folder per template of up to 20,000. A body the importer would
+refuse, such as one with a duplicated key, is left out and listed in `excluded.json`. The snapshot of
+2026-11-16 loads all 302,441 artifacts it served, with none left out, into 1,841 folders.
+
+`load` starts the containers on side ports (Mongo 27018, Neo4j 7475 and 7688, OpenSearch 9201), so
+the native stack keeps serving, and imports the tree with `impex-importAll`. The import writes
+documents and graph nodes directly, as an export restore does. Nothing is validated or changed on
+the way in, so the store holds what production holds, invalid artifacts included. The load of
+2026-11-23 took about 95 minutes: 63 for Neo4j to create the 305,087 nodes and 31 for their arcs,
+each in a transaction of its own.
+
+Copied documents carry no indexes, and the export carries no categories, so `load` provisions what
+an installation normally has. `artifactServer-initDB` builds the unique `@id` index on each artifact
+collection. Without it, every lookup by identifier scans its collection, and the first search
+rebuild ran at 17 resources a second. `graphDb-createGlobalObjects` creates the root category after
+the import, which empties the graph first. Without it, every artifact report answers 500 and the
+category tree 404. The importer's last step records each folder's parent, and the graph refuses two
+sibling folders whose names differ only in case. Two templates can share a name, so `build` gives
+the second instance folder of such a pair a suffix, `[2]`.
+
+`serve` stops the native microservices and the native Mongo, Neo4j and OpenSearch, publishes the
+containers on the native ports and starts the microservices against them. The first `serve` after a
+load also rebuilds the search index, which took 52 minutes, 15 of them listing the resources, and
+records the time in `state.json`. `release` reverses the switch and
+leaves the large store's volumes as they are, so the next `serve` takes minutes. Both commands stop
+and start the microservices, which interrupts anyone else using the stack, so check that no other
+session needs it first.
+
+A profile run says which store it measured. `run-rest.mjs` reads `.cedar/large-store/state.json`,
+writes the store and its snapshot to the run's `store.json`, and refuses a run whose `--store` does
+not match the store being served. `--store=native`, the default, therefore cannot measure the large
+store by accident:
+
+```bash
+cd ops/e2e && npm run perf:rest:finding -- --store=large
+```
+
+The containers have no restart policy, so a Docker Desktop restart stops them and they stay down.
+Start them again with `docker compose up -d` from the large-store directory, with the port variables
+of whichever side they were on.
+
+The first runs, on 2026-11-23 against the snapshot of 2026-11-16, show where the size of the store
+costs. Search costs most. A search for 50 results took 1,259 ms at the 95th percentile against 16 ms
+on the native store, and a sorted search 1,242 ms against 15 ms. Searches of 10 results, deep
+searches, the shared-with-me search and folder listings took 3 to 23 times as long. The first
+finding run after the rebuild, against cold caches, took ten times as long again. Under the 50-user
+soak, search, move and OpenView preflights and folder contents took about 3.5 times as long, and
+conditional saves about 2.9 times as long, around 3 seconds. Writes whose cost does not depend on
+the data hardly moved. Creating templates, instances and folders, copying and publishing all stayed
+within about 1.5 times the native figure. So did reading a single artifact. Recursive deletion took
+twice as long, and its inventory 3.4 times as long, because both walk the tree.
+
+| Route | Native p95 | Large p95 |
+|---|---|---|
+| Search of 50 | 16 ms | 1,259 ms |
+| Sorted search | 15 ms | 1,242 ms |
+| Search in a time window | 16 ms | 598 ms |
+| Sorted folder contents | 164 ms | 538 ms |
+| Deep search | 22 ms | 328 ms |
+| Soak search | 400 ms | 1,490 ms |
+| Soak conditional template save | 1,058 ms | 3,121 ms |
+| Deletion inventory | 196 ms | 664 ms |
+| Recursive deletion | 1,161 ms | 2,211 ms |
+| First publish | 201 ms | 263 ms |
+
+The native finding and lifecycle figures come from 2026-11-10 and the native soak from 2026-11-23,
+all on the engine versions the large store runs. Every request to the large store also crosses
+Docker's port forwarding, which adds a little to each store round trip. Routes that read little,
+such as group membership, ran no slower there, so that overhead is not what separates the two
+columns. No graph transaction stayed open longer than 5 seconds at any of the samples taken every
+20 seconds through the rebuild and all three profiles.
+
+The finding profile also found a defect that only size exposes. A deep-search walk keeps its
+OpenSearch point in time open between requests and releases it on its last page. On the native
+store most walks end on their first page. On the large store the profile's walks stop after three
+pages of a longer result set, so their contexts stayed open until their keep alive ran out. Within
+a minute they reached OpenSearch's limit of 300, and from then on every deep search failed with a
+500. The resource server now holds at most 200 walks open. It closes the walk that has gone longest
+without a page to make room, and closes expired contexts at once rather than waiting for
+OpenSearch's reaper. A closed walk's next page asks the client to start again. Under the same
+profile, open contexts peaked at 200 and no deep search failed.
+
+The state, the import tree and the logs of each step are under `$CEDAR_HOME/.cedar/large-store/`.
+`discard` removes the containers and their volumes once the store is released. The import tree
+stays, so `load` can rebuild the store without another `build`.
 
 ### Integration Coverage Matrix
 
@@ -5272,8 +5752,24 @@ proves an endpoint correct.
 `openview` accepts anonymous requests, so a blanket missing-credential 401 is not its contract.
 OpenView strips caller credentials and proxies resource's anonymous artifact responses.
 `OpenViewProxyTest` covers success, 401, 404 and upstream failures without fallback;
-`OpenViewResourceOutageTest` covers unavailable resource service. `OpenViewFolderReadTest` covers
-inherited folder openness, public projection and 401 for a closed tree.
+`OpenViewResourceOutageTest` covers unavailable resource service. `OpenViewFolderProxyTest` covers
+the folder relay: only declared parameters travel, paging links point back at OpenView, refusals pass
+through unchanged, and page numbers are refused before anything is relayed.
+
+`terminology` answers fifteen routes without a credential, and each handler declares it with
+`@AnonymousAccess`:
+- the index `GET /` and the BioPortal icon;
+- `GET /bioportal/search`, class descendants, integrated search and integrated retrieve;
+- the versioned routes `POST /search`, `GET /search/hierarchy` and the five under `/properties`;
+- `POST /bioportal/validate-term` and `POST /resources/description`.
+
+The embeddable editor, the embeddable designer and the term picker call these from browsers that
+hold no CEDAR session, often on a third party's page, so a login would break every host that embeds
+them. Five of them can reach BioPortal on the deployment's key, which is what the edge rate limit
+bounds: search, descendants, integrated search, integrated retrieve and `validate-term`.
+`AnonymousRouteSetTest` sends every operation in the published document without a credential and
+fails if the set that answers changes, or if any route in it lacks the annotation. The first-generation
+`/bioportal` class and property routes still require a login.
 
 ### Known Gaps
 
@@ -5350,13 +5846,14 @@ OpenSearch to verify permission-filter semantics rather than merely the shape of
 `cedar-monitor-server`'s suites boot the embedded MariaDB and Neo4j that its other suites share,
 with the graph and OpenSearch on dead ports where a test needs neither, so a new dependence on a
 running store fails rather than reading the developer's. One other exception comes from a real
-dependency rather than from CEDAR code: the embedded MongoDB that `cedar-artifact-server` and
-`cedar-admin-tool` boot is the 5.0 line the deployment runs, whose only Linux build links against
-OpenSSL 1.1. Ubuntu 24.04
-and later ship OpenSSL 3, so those jobs, and the jobs of `cedar-project`, `cedar-openview-server`
-and `cedar-repo-server`, install `libssl1.1` on the runner first. Without it `mongod` cannot start
-and every resource test errors out. Moving the tests onto a newer MongoDB would drop that step, at
-the cost of testing against a different engine than production runs.
+dependency rather than from CEDAR code. The embedded MongoDB that `cedar-artifact-server` and
+`cedar-admin-tool` boot was the 5.0 line, whose only Linux build links against OpenSSL 1.1, while
+Ubuntu 24.04 and later ship OpenSSL 3. Those jobs, and the jobs of `cedar-project`,
+`cedar-openview-server` and `cedar-repo-server`, therefore install `libssl1.1` on the runner first.
+Without it `mongod` cannot start and every resource test errors out. The suites now boot MongoDB
+8.0, the line production runs, which also has Linux builds linked against OpenSSL 3. Whether the
+step is still needed depends on which build flapdoodle chooses for the runner's Ubuntu release, so
+remove it only after a CI run without it passes.
 
 The runners also need flapdoodle to recognize their Ubuntu release, because it chooses the MongoDB
 build by release. The `de.flapdoodle.os` 1.10.0 that flapdoodle 4.22.0 brings predates Ubuntu
@@ -5520,7 +6017,7 @@ dashboard approval. It holds Java at 17, the Jakarta EE APIs with Jersey and Hib
 EE 10 lines, Logback below 1.6 and logback-access below 2.0.14, Netty on 4.1, embedded Mongo below
 4.23.0, and the OpenSearch client on the server's 2.19 line. It offers nothing for the pins that
 carry another artifact's choice: Lucene and reactor-core follow OpenSearch, hk2-locator follows
-Jersey, Jandex follows RESTEasy and protobuf-java follows Connector/J. Nor does it offer the MariaDB
+Jersey and protobuf-java follows Connector/J. Nor does it offer the MariaDB
 test binaries, whose single version property has to exist for three platforms. Those move by hand.
 
 What the backend repositories have in common is one preset, `renovate-backend.json` in
@@ -5566,6 +6063,38 @@ only that the POM resolves, so a version change still needs `cedarcli build java
 client versions from the parent POM against the locked server images in the Docker manifest. That
 check is the invariant Renovate cannot infer: a syntactically valid update is not safe when it moves
 only one half of a client/server pair.
+
+### The Dependency Graph and Dependabot
+
+Dependabot alerts come from GitHub's dependency graph, and the graph takes versions only from the
+files a repository holds. A CEDAR pom inherits every version from `cedar-parent`, so the graph built
+from it lists dependencies without versions, and Dependabot can check none of them. `cedar-parent`'s
+own graph holds the versions its `dependencyManagement` names, which is why its alerts were long the
+only Java alerts in the organization. An artifact that arrives transitively appeared in no graph at
+all. On 2026-11-18 that hid 13 advisories against Bouncy Castle 1.74, which the Keycloak adapter
+brings into every server, and one against the org.json release Jedis brings. `cedar-parent` now
+manages the fixed releases of both.
+
+Every Java repository that resolves dependencies of its own, the three Java MCP servers included,
+therefore carries `.github/workflows/dependency-graph.yml`. It runs GitHub's Maven dependency
+submission action, which resolves the complete tree with `depgraph-maven-plugin` and submits it to
+the graph. Dependabot reads only the default branch, so the workflow runs on pushes to `main` and on
+manual dispatch. In the CEDAR repositories a push to `main` happens at each release, so their alerts
+describe what the last release ships, and a fix on `develop` closes its alert only at the next
+release. The MCP servers work on `main`, and their graphs follow every push. Four repositories carry
+no such workflow. `cedar-parent`'s own graph already holds the versions it manages, `cedar-clients`
+declares no dependencies, and `cedar-libraries` and `cedar-project` cannot resolve their sibling
+paths from a lone checkout.
+
+To see what a repository resolves before a release reaches the graph, run the action's goal in its
+checkout. It writes `target/depgraph.json` in each module:
+
+```bash
+./mvnw -B --settings .m2/nexus-settings.xml com.github.ferstl:depgraph-maven-plugin:4.0.3:graph -DgraphFormat=json
+```
+
+When a transitive artifact carries an advisory, manage its fixed release in `cedar-parent`, as the
+parent does for Bouncy Castle and org.json, rather than in the repository that resolves it.
 
 ### Mutable Development Snapshots and Immutable Build Trains
 
@@ -5639,11 +6168,16 @@ Four of those six moved on 2026-08-08, deliberately and as part of containerizin
 development: Redis to 7.2.7, OpenSearch to 2.19.1, Mongo to 5.0.31 and Neo4j to 5.26.0, each set to
 the version already running natively. MySQL and Keycloak have not moved in the images.
 
+Two moved again on 2026-11-23, to the versions production runs: Mongo to 8.0.38 and Neo4j to
+5.26.32, on the workstation, in the embedded store the suites start, and in the images. The
+MongoDB image needs Docker Desktop 4.93.0 or later, and an existing Docker volume needs migrating,
+as the [Docker runbook](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80) describes.
+
 The native workstation stack holds the lock only where Homebrew is told to. MongoDB comes from the
-versioned `mongodb-community@5.0` formula. MySQL comes from the versioned `mysql@8.4` formula, the
-8.4 LTS line the images pin and the newest line Keycloak supports. `redis`, `opensearch` and
-`mysql@8.4` are also pinned with `brew pin`. Check `brew list --pinned` before upgrading Homebrew
-on a workstation.
+versioned `mongodb-community@8.0` formula, with its data in `/opt/homebrew/var/mongodb-8.0`. MySQL
+comes from the versioned `mysql@8.4` formula, the 8.4 LTS line the images pin and the newest line
+Keycloak supports. `mongodb-community@8.0`, `redis`, `opensearch` and `mysql@8.4` are also pinned
+with `brew pin`. Check `brew list --pinned` before upgrading Homebrew on a workstation.
 
 A workstation that still runs the unversioned `mysql` formula has whatever Innovation release
 Homebrew last installed, and `startmysql.sh` refuses to start it. An 8.4 server cannot open a data
@@ -5673,13 +6207,39 @@ links against. To dump such a server, start `mysqld` directly with `DYLD_LIBRARY
 `nohup` nor `mysqld_safe` can pass that variable on, because macOS strips `DYLD_*` variables from
 protected system binaries.
 
-**Keycloak is held at 22 by CEDAR's own code, not by the lock.** The current release is 26.8.2, and
-the one thing in the way is `keycloak-adapter-core` — the legacy Java OIDC adapter, last published at
-25.0.3 in August 2024 — which the bearer-token path of all eleven servers is built on. Everything
-else that was thought to block it does not: the admin client, the event-listener SPI and the login
-theme are a coordinate change, no change at all, and two FreeMarker files respectively. The evidence
-and the two routes forward are on the roadmap under upgrading the persistence and infrastructure
-servers; do not restate them here.
+**The Keycloak target is 26.8.2, on Java 17.** `cedar-parent` manages `keycloak-core` and the
+listener SPIs at 26.8.2 and the separately released `keycloak-admin-client` at 26.0.13. The retired
+Java adapter is absent: `KeycloakTokenVerifier` uses Keycloak's `TokenVerifier` and rotating RSA
+JWKS, explicitly retaining the subject check removed from Keycloak 26's defaults. The listener's
+`keycloak-provider` profile follows the host's versions and exclusions; run
+`python3 cedar-keycloak-event-listener/scripts/check_keycloak_platform.py` from `$CEDAR_HOME`
+with the native profile loaded to compare its complete provided graph.
+
+The classic `keycloak` parent theme still ships in 26.8.2. `cedar-03` keeps its existing layout;
+its login template tests registration availability directly and an empty social-provider list with
+`?has_content`. Its `register.ftl` preserves the classic field order and controls instead of inheriting
+26's reordered form and added password controls; server-side user-profile validation still applies.
+Do not switch it to `keycloak.v2` as part of this upgrade. Both realm seeds restore
+`nonce` and `session_state` for the three browser clients while the legacy JavaScript adapters remain.
+Both seeds also exclude `iss` from authentication responses for those legacy adapters, preventing
+a failed silent sign-in from contaminating the next redirect URI; token issuer validation remains
+enabled. Existing realms need those settings added separately: importing an updated seed does not
+update one. Retire the compatibility settings with the browser-adapter upgrade in the frontend roadmap.
+Pin `hostname=https://auth.${CEDAR_HOST}` so direct HTTP and proxied browser requests produce the
+same HTTPS issuer. Use `proxy-headers=xforwarded` in place of the removed `proxy=reencrypt` option, keeping the existing
+HTTP setting appropriate to nginx's upstream. The image manifest pins the distribution and SHA-256.
+`cedarcli native status` probes Keycloak's master-realm discovery endpoint rather than its root,
+which 26 redirects to the public admin URL.
+The [Keycloak upgrade procedure](./PROD-DEPLOY-RUNBOOK.md#keycloak-22-to-2682) covers existing realms,
+production data, verification and backout; the roadmap tracks deployment still outstanding.
+
+On the developer workstation, the 2026-11-26 upgrade uses `cedar_keycloak_upgrade_2682`; the original
+`cedar_keycloak` schema and `.cedar/upgrades/keycloak-26.8.2/keycloak-22.0.5` installation are retained.
+The migration preserved all 58 original users and credentials and every user identifier. A subsequent
+acceptance registration provisioned a CEDAR user and usable home folder; that disposable account is
+disabled. The upgrade directory holds the protected dump, non-secret verification reports and visual
+comparisons. Both login and registration matched the earlier 1280×900 screenshots byte for byte.
+This is local evidence, not verification of production's account history or a promoted Docker image.
 
 Current framework baseline (Jakarta EE 10, all on Java 17): Dropwizard 5.0.2, Jetty 12.1.14, Jersey
 3.1.12, Hibernate 6.6.59.Final, Servlet 6, Persistence 3.1 and Jackson 2.22.4. Jetty, Jersey,
@@ -5710,6 +6270,41 @@ any resolved Jersey module at another version. Until 2026-10-19 the parent manag
 `jersey-container-servlet` and `jersey-hk2`, so `jersey-common`, `jersey-server`, `jersey-client`
 and every other Jersey module ran the 3.1.11 that the Dropwizard bundle names, beside those two at
 3.1.12.
+
+Metrics follows it too. `cedar-parent` imports `io.dropwizard.metrics:metrics-bom` at the
+`dropwizard.metrics.version` property, and the inherited `enforce-metrics-alignment` rule rejects
+any resolved Metrics artifact at another version. The BOM and its parent manage Metrics artifacts
+and nothing else. Until 2026-11-24 the parent managed only `metrics-annotation` and
+`metrics-healthchecks`, so the other ten Metrics artifacts ran the 4.2.39 that Dropwizard 5.0.2
+names, beside those two at 4.2.40.
+
+**Every server names Jersey's `RuntimeDelegate`.** Every server carries two JAX-RS
+implementations: Jersey for its own resources, and RESTEasy as the Keycloak admin client's
+transport. Both register a `jakarta.ws.rs.ext.RuntimeDelegate`, the class behind `Response`,
+`UriBuilder`, `Link` and the header delegates. The API consults `ServiceLoader` before a system
+property, so without a choice made in code the first line of the shaded jar's merged service file
+answers, and that line follows the order of dependency declarations. Until 2026-11-24 RESTEasy's
+delegate answered in the artifact, messaging, resource and terminology servers and Jersey's in the
+other seven, and the admin tool's jar supplied Jersey's server-side variant. Now
+`JaxRsRuntime.useJerseyRuntimeDelegate()` in `cedar-server-rest-library` installs Jersey's, and
+both `CedarMicroserviceApplication` and the admin tool's `CedarAdmin` call it in their static
+initializers, so the order no longer matters. RESTEasy never installs its own delegate. When the
+installed one is not RESTEasy's, its client builds a provider factory of its own, and a heap
+histogram of the user and monitor servers showed Jersey's delegate still installed after each had
+built the admin client.
+
+**One Jandex.** RESTEasy declares `org.jboss:jandex` 2.4.5 and Hibernate declares
+`io.smallrye:jandex` 3.2.0, and both releases hold classes of the same names in `org.jboss.jandex`.
+A shaded jar keeps the first copy of each class, so with both present nine servers carried all 120
+classes of 2.4.5 together with the 78 that only 3.2.0 has, a mixture neither release ships. The
+admin tool and the group and messaging servers carried 3.2.0 with the 5 classes only 2.4.5 has.
+Nothing failed because nothing loads Jandex: only RESTEasy's resource scanner and Java SE bootstrap
+and Hibernate's bootstrap refer to it, and no running server had loaded a single Jandex class.
+RESTEasy needs Jandex only to scan for server resources, which CEDAR never does with it, so the
+parent's `cedar-application` profile manages `resteasy-core` with `org.jboss:jandex` excluded.
+Every application now carries 3.2.0 alone. The profile is active wherever the Keycloak provider
+registration is missing, so a provider module still takes RESTEasy and Jandex at the Keycloak
+platform's versions, and the parent no longer pins `org.jboss:jandex` at all.
 
 **The Keycloak event listener follows its host platform.** The service registration file
 `META-INF/services/org.keycloak.events.EventListenerProviderFactory` activates the parent's
@@ -5765,14 +6360,47 @@ that share a class or a service. In the bridge and repo servers it put RESTEasy'
 order of `org.jboss:jandex` and `io.smallrye:jandex`, which hold 115 classes of the same name. It
 was withdrawn.
 
-The declarations that stand met two conditions on every module's runtime classpath. No resolved
-version or scope changed. Every pair of jars that hold an entry of the same name, or classes in the
-same package, kept its relative order. Each declaration sits directly after the dependency that
-already brought the artifact, which moves it least. 187 of the 319 met both conditions. Of the 278
-artifacts still undeclared, 132 would change such an order or a version, 65 are JUnit artifacts that
-arrive through the `junit-jupiter` aggregator, 51 have no version in `cedar-parent`, 22 are in the
-MCP servers and the Keycloak provider, and 7 are Keycloak and Neo4j harness artifacts that another
-module declares with exclusions. Hold any new declaration to the same two conditions.
+A declaration stands when two conditions hold on every module's test classpath, which contains the
+runtime one. No resolved artifact, version or scope changes. No two jars whose order decides what
+runs change places: two jars that hold the same class or resource, or that register different
+providers of a service whose consumers take the first. Jars may change places when they share only
+a package, a resource that nothing reads at runtime or that is read as every copy, or a service
+whose consumers load every provider. Neo4j's `PublicApi.txt`, Netty's version properties, GraalVM
+and ProGuard configuration and Log4j's plugin cache are such resources. Jackson's `JsonFactory` and
+`ObjectCodec` registrations are such services: the only classes on any CEDAR classpath that call
+`ServiceLoader` and name either type are `ObjectMapper` and `MapperBuilder`, and both load `Module`.
+Each declaration sits directly after the dependency that already brought the artifact, which moves
+it least.
+
+`ops/cedar_dependency_order_check.py` holds declarations to those conditions. It plans one
+declaration per used-undeclared artifact, applies them, compares every module's resolved tree and
+classpath with the state before, and blames each violation on the applied declarations that moved
+either jar. Withdraw what it blames, apply again from clean POMs, and repeat until nothing is
+blamed.
+
+On 2026-11-24 the analysis reported 278 used-undeclared artifacts across 38 modules. The 63 JUnit
+artifacts that arrive through the `junit-jupiter` aggregator and the 18 with no version in
+`cedar-parent` are not declared. Of the other 197, 158 meet both conditions and are declared. Seven
+stayed undeclared because they would change what resolved. The Keycloak adapter and transitional
+Jakarta admin client from that measurement have since been replaced. `keycloak-admin-client` and
+`neo4j-harness` are declared elsewhere with exclusions that a second declaration would not carry, and `dropwizard-configuration` would move `jakarta.el-api` from
+5.0.1 to 5.0.0. The remaining 32 stay undeclared because they would reorder Jersey's and RESTEasy's
+`RuntimeDelegate` or `ClientBuilder` registrations, or commons-logging against `jcl-over-slf4j` and
+`spring-jcl`. Most of them declare `cedar-config-library` or a Dropwizard or Jersey module. Hold any
+new declaration to the same two conditions.
+
+An artifact that modules import but receive only through another dependency gets a version in
+`cedar-parent` when it belongs to a family the parent already versions under one property, and
+the entry uses that property. The MongoDB driver core and BSON, four OpenSearch artifacts,
+`dropwizard-util`, `resteasy-client-api`, `lucene-join`, `mariaDB4j-core`, `hk2-api` and the Neo4j
+harness's `neo4j-configuration` and `neo4j-graphdb-api` are managed on that rule, and adding them
+changed no resolved artifact, version or scope in any of the 52 reactor modules. An artifact whose
+version comes from its owner's POM stays unmanaged, because an entry would be a pin to move by hand
+whenever the owner moves. On 2026-11-24 that left nine: `exec` from MariaDB4j, Flapdoodle's
+`embed.process` and `reverse` from embedded Mongo, `commons-pool2` from Jedis, `httpasyncclient`
+from the OpenSearch client, `hibernate-validator` from Dropwizard, `sesame-model` and
+`sesame-rio-api` from the terminology ingest's RDF stack, and `opentest4j` from JUnit. Managing a
+version moves no jar on a classpath. Only a declaration does.
 
 The test stack pins Mockito 5.24.0 and manages both `byte-buddy` and `byte-buddy-agent` at
 1.18.17-jdk5 in `cedar-parent`. Mockito's own POM names byte-buddy 1.17.7 and Dropwizard Hibernate
@@ -7859,8 +8487,8 @@ python3 ops/cedar_termdiff.py verify --matrix matrix.jsonl --goldens goldens \
 `record` is resumable (one file per atom; already-recorded atoms are skipped, failures left
 unrecorded to retry). Equivalence bar for the enumerate path (`inputText=""`): set-equality on result
 IRIs plus preferred-label agreement — ordering and BioPortal-only metadata are ignored, since the
-snapshot holds hierarchy plus preferred labels. The endpoint caps `pageSize` (~5000) and its
-`page`/`nextPage` are inert, so the harness fetches each set in one request sized to `totalCount`;
+snapshot holds hierarchy plus preferred labels. The endpoint serves at most 500 rows a request, so
+the harness walks each set by `offset` until it has `totalCount` rows;
 sets larger than `--max-results` are marked truncated and excluded from the gate (whole-ontology
 enumeration is not a browse test). `verify` emits a per-ontology readiness report; an ontology that is
 100% set-equal with no errors is safe to add to `localOntologies`. The migration plan this feeds is
@@ -7914,7 +8542,7 @@ Quick check (integrated-search serves anonymous callers, so no token is needed):
 ```bash
 curl -s -X POST 'http://localhost:9004/bioportal/integrated-search?lang=fr' \
   -H 'Content-Type: application/json' \
-  -d '{"parameterObject":{"valueConstraints":{"ontologies":[{"acronym":"ONTOPARON"}],"branches":[],"valueSets":[],"classes":[]},"inputText":"occupational"},"page":1,"pageSize":3}' \
+  -d '{"parameterObject":{"valueConstraints":{"ontologies":[{"acronym":"ONTOPARON"}],"branches":[],"valueSets":[],"classes":[]},"inputText":"occupational"},"limit":3}' \
   | python3 -c 'import sys,json;[print(c["prefLabel"]) for c in json.load(sys.stdin)["collection"]]'
 # -> professionnel / accident du travail / ergothérapie  (English by default)
 ```
@@ -7960,6 +8588,12 @@ and mutate a template, populates and re-edits an instance in CEE, presents the t
 in OpenView, and conditionally deletes its artifacts. Pass = exit 0; a failure leaves a screenshot
 in `ops/e2e/failures/`. The direct commands below run the legacy browser tier for diagnosis;
 they do not replace the full CLI smoke gate or its development freshness prerequisite.
+
+The same tiers run against a completed Docker train with `cedarcli test e2e --train <TRAIN_ID>
+--train-state <build-trains checkout>`. The record then names the commits the train captured, and the
+run is refused unless every container runs an image whose digest the train verified. The train
+workflow runs it before it completes a train, and `whole-stack-smoke.yml` repeats it nightly; the
+[build runbook](BUILD-RUNBOOK.md) describes both.
 
 ```bash
 cd ops/e2e
@@ -8279,7 +8913,7 @@ MATCH (r:CedarDoiRegistration {sourceArtifactId: $id})
 RETURN r.doi, r.state, r.supersededDois, r.createdBy, r.createdAt, r.updatedAt
 ```
 
-Recording a DOI by hand through `POST /command/annotations/doi`, as
+Recording a DOI by hand through `POST /command/set-doi`, as
 [Recovering an Existing DOI Attachment](#recovering-an-existing-doi-attachment) does, leaves the
 record as it stands until the next DOI request for the artifact. That request finds the artifact
 carrying the recorded DOI, answers 409, and moves the record to `ATTACHED`.
@@ -8287,7 +8921,8 @@ carrying the recorded DOI, answers 409, and moves the record to `ATTACHED`.
 ### Recovering an existing DOI attachment
 
 When a document already carries a DOI but its graph projection does not, production 2.9.19 can
-repair the attachment through `POST /command/annotations/doi`, with `@id` set to the full artifact
+repair the attachment through `POST /command/annotations/doi`, which later releases serve as
+`POST /command/set-doi`, with `@id` set to the full artifact
 identifier and `doi` set to the exact stored `_annotations["https://datacite.com/doi"]["@id"]` value.
 This endpoint does not mint a DOI or call DataCite. The existing-document branch updates the graph
 only; it rejects a different DOI and is idempotent for the same DOI.

@@ -1,4 +1,6 @@
 import {createHash} from 'node:crypto';
+import {richScenarios} from './rich-definitions.mjs';
+import {describeScenario} from './state-descriptions.mjs';
 
 export const DESIGNER_STATES = [
   'empty', 'empty-panel-a', 'empty-panel-b', 'single', 'single-panel-a', 'single-panel-b',
@@ -7,13 +9,26 @@ export const DESIGNER_STATES = [
   'width-1440', 'width-1100', 'width-900', 'width-768', 'width-375', 'nested',
   'both-panels-1440', 'both-panels-1100', 'both-panels-1024', 'both-panels-900', 'both-panels-768',
   'phone-preview-375', 'phone-editor-375', 'phone-preview-short', 'phone-editor-short',
-  'configuration-end-768', 'configuration-end-375',
+  'configuration-end-900', 'configuration-end-768', 'configuration-end-375',
+  'multiple-1100-creation-page-break-reached', 'overview-selection-header-reached',
+  'type-doi-configuration-end', 'type-section-break-configuration-end', 'type-page-break-configuration-end',
   'both-panels-multiple-1100', 'both-panels-multiple-768', 'phone-preview-multiple-375', 'phone-editor-multiple-375',
   'required-preview-1100', 'required-preview-768', 'required-preview-375',
   'required-configuration-1100', 'required-configuration-768', 'required-configuration-375',
   'required-overview-1440', 'required-overview-768',
   'saved', 'reopened', 'save-unconfirmed', 'save-status-checked',
-  'last-field-removed', 'removed-panel-a', 'removed-panel-b', 'keyboard',
+  'draft-offered', 'draft-restored', 'draft-offered-375',
+  'keyboard', 'field-type-picker',
+  'missing-template', 'disabled-move-checked', 'nested-hover-checked', 'nested-activation-checked',
+  'type-checkboxes-configuration-end', 'type-email-configuration-end', 'attribute-value-readonly-checked',
+  'type-controlled-terms-configuration-end', 'type-pfas-configuration-end',
+  'attribute-name-keyboard-focus', 'attribute-value-keyboard-focus',
+  'preview-top-checked', 'phone-scroll-restored', 'phone-editor-top-checked',
+  'preferences-modal', 'field-library-sidebar', 'preset-definitions-modal', 'child-picker',
+  'element-settings', 'types-manual-iri', 'property-detail',
+  ...[1440,375].flatMap(width=>['import-search-failed','import-search-recovered'].map(state=>`${state}-${width}`)),
+  ...['single', 'nested', 'multiple-1100'].flatMap(prefix => ['idle', 'pointer', 'pointer-open', 'keyboard', 'keyboard-open']
+    .map(state => `${prefix}-creation-${state}`)),
 ];
 // Every type the Designer's field picker offers, by state slug and picker label. Rich Text renders
 // nothing in Preview until given content, and Page Break shows only as the Preview's page selector,
@@ -26,6 +41,11 @@ export const DESIGNER_TYPES = [
   ['doi','DOI'], ['image','Image'], ['rich-text','Rich Text'], ['youtube','YouTube'], ['section-break','Section Break'],
   ['page-break','Page Break'],
 ];
+// Attribute Value and the two break types have no value-settings tab. The remaining types expose
+// Constraints, or Content for authored media; both widths must show that distinct editing surface.
+export const FIELD_DESIGNER_VALUE_TABS = DESIGNER_TYPES
+  .filter(([slug]) => !['attribute-value', 'section-break', 'page-break'].includes(slug))
+  .map(([slug, label]) => [slug, label, ['image', 'rich-text', 'youtube'].includes(slug) ? 'Content' : 'Constraints']);
 export const PREVIEWLESS_TYPES = ['rich-text', 'page-break'];
 // The fields of the shared corpus template that holds one field per input type, by state slug and
 // field label, in form order.
@@ -35,11 +55,20 @@ export const METADATA_TYPES = [
   ['ror','ROR'], ['pfas','PFAS'], ['rrid','RRID'], ['pubmed','PubMed'], ['nih-grant-identifier','NIH grant identifier'],
   ['doi','DOI'], ['number','Number'], ['date','Date'], ['controlled-term','Controlled term'],
 ];
+// Input types given a value they refuse, by state slug, field label and the value entered.
+export const METADATA_INVALID = [['email','Email','not an address'], ['phone','Phone','call me'], ['link','Link','example dot org']];
 // The Designer's controlled-term picker, opened from a controlled-terms field's constraints.
-export const TERM_PICKER_STATES = ['term-picker-open', 'term-picker-results', 'term-picker-term', 'term-picker-branches',
-  'term-picker-ontologies', 'term-picker-done'];
+export const TERM_PICKER_STATES = ['term-picker-initial-feedback', 'term-picker-open', 'term-picker-loading', 'term-picker-settled', 'term-picker-results', 'term-picker-term', 'term-picker-branches',
+  'term-picker-ontologies', 'term-picker-done', 'term-picker-term-scrolled', 'term-picker-branches-scrolled', 'term-picker-ontologies-scrolled',
+  'term-picker-ontologies-release-first', 'term-picker-ontologies-release-last', 'term-picker-search-restored'];
 export const TERM_PICKER_WIDTHS = [1440, 375];
-export const APPS = ['designer', 'workspace', 'metadata-editor', 'openview'];
+export const APPS = ['designer', 'field-designer', 'workspace', 'metadata-editor', 'openview'];
+export const ROOT_ELEMENT_STATES = ['empty', 'populated', 'presentation', 'annotations', 'metadata', 'version', 'saved', 'reopened'];
+export const FIELD_DESIGNER_STATES = [
+  'chooser-open', 'chooser-dismissed', 'name-empty', 'name-invalid', 'validation-expanded',
+  'name-corrected', 'collapsed', 'presentation', 'constraints', 'annotations', 'metadata', 'version',
+  'saved', 'reopened', 'save-unconfirmed', 'save-status-checked', 'draft-offered', 'draft-restored', 'long-name',
+];
 // Browser profiles a capture can run under. The default drives Chromium with a mouse; the touch
 // profile drives WebKit as a touch device, where nothing can hover and every activation is a tap.
 // A profile with defaultFontSize can change the browser's default text size, as a user does in the
@@ -57,6 +86,27 @@ export function profile(name = 'chromium') {
   return PROFILES[name];
 }
 export const WIDTHS = [1440, 768, 375];
+// States collected at the widest and narrowest layouts only.
+export const PAIRED_WIDTHS = [1440, 375];
+const paired = rows => PAIRED_WIDTHS.flatMap(width => rows.map(([scenario, category]) => ({id: `${scenario}-${width}`, scenario, category, width})));
+// Conditions the harness causes in the review browser alone: slow loading, a backend the browser
+// cannot reach and a save someone else's has overtaken. Workspace adds a write whose reply is lost.
+const WORKSPACE_PAIRED = [
+  ...['selected','description-saved','member-search','member-added','administrator-confirmation','administrator-added','remove-confirmation','member-removed','delete-confirmation'].map(state=>['group-'+state,'group-administration']),
+  ['ownership-confirmation','sharing'],
+  ...['publication-version','published','published-version','draft-version','draft-created','draft-version-chain'].map(state=>[state,'publication']),
+  ['listing-loading', 'failures'], ['backend-unreachable', 'failures'], ['rename-conflict', 'failures'],
+  ['description-editing', 'editing'], ['description-saved', 'editing'], ['selection-delete-dialog', 'dialogs'],
+  ['share-search', 'sharing'], ['shared', 'sharing'], ['discard-confirmation', 'dialogs'],
+  ['write-unconfirmed', 'failures'], ['write-rechecked', 'failures'],
+  ['profile', 'account'], ['settings', 'account'], ['groups', 'account'], ['privacy', 'account'],
+  ['user-menu', 'account'], ['actions-menu', 'account'], ['groups-create', 'account'],
+  ['groups-name-entered', 'account'], ['groups-delete', 'account'],
+];
+const METADATA_PAIRED = [['loading', 'failures'], ['save-unreachable', 'failures'], ['save-conflict', 'failures'], ['leave-confirmation', 'editing'],
+  ['draft-offered', 'recovery'], ['draft-restored', 'recovery'], ['utc-offset-open', 'field-types']];
+// Dragging needs a pointer that can press and move: Playwright's touch screen can only tap.
+const workspaceDrag = profileName => profile(profileName).context.hasTouch ? [] : [{id: 'drag-preview-1440', scenario: 'drag-preview', category: 'pointer', width: 1440}];
 const workspace = [
   ['empty-list','empty'], ['empty-grid','empty'], ['populated-list','listing'], ['next-page','pagination'],
   ['previous-page','pagination'], ['row-actions','pointer'], ['details-open','navigation'], ['details-closed','navigation'],
@@ -66,6 +116,8 @@ const workspace = [
   ['keyboard','keyboard'], ['reloaded','navigation'], ['breadcrumb-return','navigation'],
   ['template-details','navigation'], ['search','search'], ['home','navigation'],
   ['mixed-list','listing'], ['mixed-grid','listing'], ['mixed-filtered','filters'],
+  ['rename-dialog','dialogs'], ['copy-dialog','dialogs'], ['move-dialog','dialogs'], ['permissions-dialog','dialogs'],
+  ['publish-dialog','dialogs'], ['delete-dialog','dialogs'], ['folder-delete-dialog','dialogs'],
   ['preview-short','preview'], ['preview-long','preview'], ['preview-nested','preview'], ['preview-tryout','preview'], ['preview-return','preview'],
 ];
 // States collected at one width only, where an earlier review found the width mattered.
@@ -92,21 +144,43 @@ const metadata = [
 ];
 export function scenarios(app, profileName = 'chromium') {
   if (!APPS.includes(app)) throw new Error('Unknown UI review application: '+app);
-  return baseScenarios(app).concat(profile(profileName).defaultFontSize ? textSizeStates() : []);
+  return baseScenarios(app, profileName).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
+    .map(scenario => ({...describeScenario(app, scenario), ...scenario}));
 }
-function baseScenarios(app) {
+function baseScenarios(app, profileName) {
+  if (app === 'field-designer') return PAIRED_WIDTHS.flatMap(width => FIELD_DESIGNER_STATES.map(scenario => ({
+    id: `${scenario}-${width}`, scenario,
+    category: /saved|reopened|save-|draft-/.test(scenario) ? 'save-and-recovery'
+      : /invalid|validation/.test(scenario) ? 'validation' : 'field-authoring', width,
+  }))).concat(DESIGNER_TYPES.map(([slug]) => ({id: `type-${slug}-1440`, scenario: 'standalone-field-type', category: 'field-types', width: 1440})))
+    .concat(PAIRED_WIDTHS.flatMap(width => FIELD_DESIGNER_VALUE_TABS.map(([slug, , tab]) => ({
+      id: `type-${slug}-${tab.toLowerCase()}-${width}`, scenario: 'standalone-field-values', category: 'field-types', width,
+    }))));
   if (app === 'designer') return DESIGNER_STATES.map(id=>({id,scenario:id,category:'authoring',width:Number(id.match(/(?:^|-)(1440|1100|1024|900|768|375)$/)?.[1])||null}))
     .concat(DESIGNER_TYPES.map(([slug])=>({id:'type-'+slug,scenario:'field-type-settings',category:'field-types',width:1440})))
     .concat(DESIGNER_TYPES.filter(([slug])=>!PREVIEWLESS_TYPES.includes(slug))
       .map(([slug])=>({id:'type-'+slug+'-preview',scenario:'field-type-preview',category:'field-types',width:1440})))
-    .concat(TERM_PICKER_WIDTHS.flatMap(width=>TERM_PICKER_STATES.map(scenario=>({id:`${scenario}-${width}`,scenario,category:'term-picker',width}))));
-  if (app === 'openview') return WIDTHS.flatMap(width=>openview.map(([scenario,category])=>({id:`${scenario}-${width}`,scenario,category,width})));
+    .concat(TERM_PICKER_WIDTHS.flatMap(width=>TERM_PICKER_STATES.map(scenario=>({id:`${scenario}-${width}`,scenario,category:'term-picker',width}))))
+    .concat(PAIRED_WIDTHS.flatMap(width=>ROOT_ELEMENT_STATES.map(state=>({id:`root-element-${state}-${width}`,scenario:`root-element-${state}`,category:'element-authoring',width}))));
+  if (app === 'openview') return WIDTHS.flatMap(width=>openview.map(([scenario,category])=>({id:`${scenario}-${width}`,scenario,category,width})))
+    .concat(paired([['folder-preview', 'folder'], ['folder-preview-tryout', 'folder'], ['folder-preview-return', 'folder'],
+      ['folder-empty', 'folder'], ['loading', 'loading']]))
+    .concat(richScenarios(app,PAIRED_WIDTHS));
   const rows = app === 'workspace' ? workspace : metadata;
   return WIDTHS.flatMap(width=>rows.map(([scenario,category])=>({id:`${scenario}-${width}`,scenario,category,width})))
-    .concat(app === 'workspace' ? workspaceOnce : METADATA_TYPES.map(([slug])=>({id:`type-${slug}-1440`,scenario:'field-type',category:'field-types',width:1440}))
+    .concat(paired(app === 'workspace' ? WORKSPACE_PAIRED : METADATA_PAIRED))
+    .concat(app === 'workspace' ? workspaceOnce.concat(workspaceDrag(profileName)) : METADATA_TYPES.map(([slug])=>({id:`type-${slug}-1440`,scenario:'field-type',category:'field-types',width:1440}))
+      .concat(METADATA_INVALID.map(([slug])=>({id:`type-${slug}-invalid-1440`,scenario:'field-type-invalid',category:'field-types',width:1440})))
+      .concat([{id:'type-single-select-list-open-1440',scenario:'field-type-open',category:'field-types',width:1440},
+        {id:'type-date-open-1440',scenario:'field-type-open',category:'field-types',width:1440}])
       .concat([{id:'static-fields-1440',scenario:'static-fields',category:'field-types',width:1440},
         {id:'static-fields-page-2-1440',scenario:'static-fields',category:'field-types',width:1440},
-        {id:'attribute-value-1440',scenario:'attribute-value',category:'field-types',width:1440}]));
+        {id:'attribute-value-1440',scenario:'attribute-value',category:'field-types',width:1440},
+        {id:'type-temporal-1440',scenario:'field-type',category:'field-types',width:1440},
+        {id:'list-too-short-1440',scenario:'list-too-short',category:'validation',width:1440},
+        {id:'readonly-link-1440',scenario:'readonly-field-types',category:'preview',width:1440},
+        {id:'readonly-choices-1440',scenario:'readonly-field-types',category:'preview',width:1440}]))
+    .concat(app==='metadata-editor'?richScenarios(app,PAIRED_WIDTHS):[]);
 }
 export const requiredStates = (app, profileName = 'chromium') => scenarios(app, profileName).map(s=>s.id);
 // Page regions whose geometry each capture records. Every selector must match in at least one
@@ -114,6 +188,8 @@ export const requiredStates = (app, profileName = 'chromium') => scenarios(app, 
 // without any error.
 const CEE_REGIONS = ['.field-type-icon', '.aligned-up', 'app-cedar-multi-pager', 'mat-expansion-panel-header'];
 export const REGIONS = {
+  'field-designer': ['cedar-embeddable-field-designer', '.field-editor', 'app-field-card',
+    '.field-header', 'app-field-settings', 'app-field-type-picker', '.validation-summary', '#save'],
   designer: ['.overview-panel', '.preview-panel', '.field-header', '.field-heading', '.field-header-details',
     '.field-type-icon', '.field-name-caption', '.field-type-label', '.occurrence-range', '.required-mark',
     '.field-actions', '.container-type-label', '.template-field-label', '.version-group', 'app-field-card',
@@ -129,11 +205,12 @@ export function regions(app) {
 }
 export const unmatchedRegions = (app, states) =>
   regions(app).filter(selector => !states.some(state => state.regionsMatched?.includes(selector)));
-// Identifies the states and regions a capture was held to. A packet validates only against the
+// Identifies the states and regions a capture was held to. Descriptive wording is sealed by the
+// collector source and evidence hashes, but does not change the required coverage denominator. A packet validates only against the
 // catalog it was captured with: a later catalog may require states the packet never collected, or
 // no longer require states it did.
 export const catalogSha256 = (app, profileName = 'chromium') =>
-  createHash('sha256').update(JSON.stringify({scenarios: scenarios(app, profileName), regions: regions(app)})).digest('hex');
+  createHash('sha256').update(JSON.stringify({scenarios: scenarios(app, profileName).map(({title,description,...scenario}) => scenario), regions: regions(app)})).digest('hex');
 export function coverageFor(capture, review) {
   const inspected = new Set(review?.inspectedStates ?? []);
   return {app:capture.app??'designer',catalogSha256:capture.catalogSha256??null,scope:'Scenario coverage, not proof of exhaustive UI quality',

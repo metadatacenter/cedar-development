@@ -1,15 +1,16 @@
 # CEDAR Frontend — Runbook
 
-Running, building, testing and releasing the embeddable editor (CEE/CEF), designer
-(CED), and the TypeScript model library used by them. Commands in each component
-section run from that repository unless stated otherwise.
+Running, building, testing and releasing CEDAR's browser applications, embeddable editor (CEE/CEF),
+designer (CED/CEFD), and TypeScript model library. Commands in each component section run from
+that repository unless stated otherwise. See the
+[runbook index and command conventions](../README.md#find-a-runbook) for shared setup.
 
 For a development frontend build, run `cedarcli build frontends`. It has Maven-like SNAPSHOT
 semantics: build current local sources, including uncommitted edits, supply their packages to every
-consumer, verify, redeploy and smoke. The request authorizes that complete local workflow without
-follow-up questions. There is no prerequisite to publish, move pins, commit, push or wait for CI.
-Use `cedarcli test frontends` when only the source build and checks are requested. Releases and
-build trains use their separate captured-source workflows.
+consumer, verify, redeploy and smoke. Use `cedarcli test frontends` for the source build and checks
+without deployment. Neither requires registry publication or tracked pin changes. The
+[reactor contract](#the-reactor) defines completion and recovery; releases and build trains use
+their separate captured-source workflows.
 
 Use [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components
 and the main browser applications. Shared design values belong in
@@ -31,856 +32,681 @@ and the main browser applications. Shared design values belong in
 | Public npmjs releases | [Npmjs release runbook](NPMJS-RELEASE-RUNBOOK.md) |
 | Term-picker operation | [Versioning runbook](VERSIONING-RUNBOOK.md) |
 | What a host serves against its components | [Component staleness](#component-staleness) |
-| Page load and interaction performance | [Reporting-only performance suite](#reporting-only-performance-suite) |
+| Page load and interaction performance | [Paired standalone checks](#paired-standalone-performance-checks), [full-stack reporting suite](#reporting-only-performance-suite) |
 | How each component measures against WCAG 2.2 | [Accessibility conformance](#accessibility-conformance) |
+| Inspect shared styling and validation contracts | [Surface inventory](#surface-inventory-and-token-coverage), [text policies](#shared-text-policies-in-browser-consumers) |
 
-## Paired standalone performance checks
+<a id="component-staleness"></a>
 
-`cedarcli test frontend-performance-paired` compares prebuilt standalone CEE/CED JavaScript bundles, or two staged
-Template Designer `app/` directories with `--component designer`, without backend services, Keycloak, accounts or repository fixtures.
-The command does not build, deploy or publish anything. Use the normal reactor/CI production output;
-never pass a development-server bundle. Finish builds and other tests before measurement.
+## Component Staleness
 
-```bash
-cedarcli test frontend-performance-paired --component cee \
-  --baseline /path/to/before/cedar-embeddable-editor.js \
-  --candidate /path/to/after/cedar-embeddable-editor.js \
-  --output /path/to/new-report --samples 5
-# Use --component ced with the standalone cedar-embeddable-designer.js bundle.
+A component change reaches a host only after the host resolves and serves the new package.
+A passing host suite alone does not prove that its component is current.
+
+```shell
+cedarcli check components            # report findings
+cedarcli check components --strict   # also fail on advisory freshness findings
+cedarcli check components --all      # show every comparison
 ```
 
-The runner freezes and hashes both inputs, uses the same fixed 5/100-field fixtures and
-readiness/editing checks as the full-stack suite, and records browser, Node, machine, suite
-and artifact identities. Five sequential pairs alternate baseline/candidate order and rotate
-fixture order. Each version has a fresh browser context, cold then warm cache, with the
-constrained profile (4× CPU, 1.6 Mbit/s down, 150 ms latency). The static HTTPS server uses
-gzip and browser caching without Playwright routing. Unknown hostnames fail DNS; unexpected
-origins are failures. There are no backend writes or cleanup credentials.
+The check compares source commits, locked package bytes and the custom elements the host creates.
 
-Missing assets, failed requests, duplicate script requests, pending requests at the observation
-cutoff, broken rendering/editing, uncaught errors or incomplete coverage fail the command.
-Reports contain all attempts; failed samples cannot improve a median. Existing output directories
-are refused. `report.json`, `summary.md` and screenshots are retained; the local directory also
-keeps frozen inputs. CI uploads only reports/screenshots, not ephemeral TLS keys.
-
-Readiness, blocking time over 50 ms and CLS are **advisory**, pending runner calibration.
-A timing warning requires the median paired increase to exceed both 10% and 100 ms for
-readiness, or both 15% and 50 ms for blocking. CLS uses a provisional 0.02 increase.
-These are investigation triggers, not approved budgets. Fewer than five pairs, missing metrics
-or median absolute deviation above the tolerance produce an explicit inconclusive assessment.
-In CI, a complete but inconclusive comparison gets one further full paired run. Both attempts
-are retained, with the second selected; persistent noise stays explicitly inconclusive. Broken
-loading or incomplete coverage never retries into a pass. A clear regression does not rerun
-to seek a faster result. A complete advisory run still exits zero; load/measurement failures
-always exit nonzero.
-
-This measures standalone rendering, not sign-in, production latency, host integration, field
-INP or Lighthouse TBT. Bare CED uses fallback summaries; it cannot substitute for the
-Designer-equivalent CED+CEF measurement. The existing raw/gzip build budgets remain enforced
-independently. Run the full-stack suite below for authenticated hosts and real APIs.
-
-The Designer selection measures both the real host and the equivalent bare page with its
-exact shared CEE/CEF/CETP/CED bundle. Both wait for every real CEF summary. Only copied runtime
-configuration and the session boundary change; the shipped host JS/CSS/markup and components
-remain byte-identical. Fixed HTTP API responses have real deployment-shaped resource origins,
-ETags, CORS and no-store caching. Unknown API reads and every write are refused. This excludes
-real SSO/API latency; it must not be compared as an application speedup against the full-stack
-Designer results. Normal-load checks require recovery controls to remain absent and deferred
-RDF/compatibility-validator code to remain unloaded.
-
-The equivalent page's cross-origin fonts now receive CORS headers from the lab server. The
-2026-11-07 equivalent-page measurements below predate this correction: font requests failed and
-fallback fonts could render. Their within-fixture comparisons remain recorded, but they are not
-font-equivalent comparisons with Designer. Host and standalone CEE/CED measurements are
-unaffected. Use fresh pairs with this lab for equivalent-renderer comparisons.
-
-A corrected control on 2026-11-08 completed 80/80 Designer/equivalent measurements, with both
-inputs pointing to the same staged app. All loading, editing and normal-screen checks passed;
-all paired results were within advisory tolerances. Constrained warm medians were approximately
-0.62/1.40 s for the equivalent 5/100-field pages and 1.02/1.79 s for the fixture-backed Designer.
-These validate the new benchmark and do not represent an optimization to product code.
-
-The CEE and CED `Test` workflows and Designer's `Build and package` workflow call the pinned reusable
-`.github/workflows/frontend-performance-paired.yml`. Pull requests compare their base SHA
-with the tested merge candidate; pushes compare the previous branch head with the candidate.
-The existing candidate build artifact is reused. The comparison also builds the fixed source
-reference in `ops/e2e/frontend-perf/references.json`, so small regressions cannot disappear by
-merging them one at a time. The reference never advances automatically: changing it requires
-an explicit reviewed source change and matching harness-pin updates. Byte-identical reference
-and PR-base outputs share measurements while both source revisions remain recorded. All
-comparison builds/installations finish before Chromium starts. Both versions are measured
-sequentially on the same Ubuntu 24.04 runner with the harness lockfile's Chromium.
-No performance job runs inside the development reactor, and no package pins are rewritten.
-
-Loading failures fail the CI job; CEE dev publication also waits for that job. Timing/CLS
-warnings and inconclusive assessments appear in the job summary and workflow annotations.
-Reports, every retry and screenshots are retained for 30 days. `comparison.json` records the
-selected attempts and source references; each attempt retains its complete `report.json`. A baseline that cannot build is a setup
-failure, never a passing comparison. To update the harness, update both the reusable-workflow
-SHA and its `harness-ref` input together. The release-tooling CI tests measurement/failure
-semantics without a CEDAR stack on Linux and macOS.
-
-The initial local control check on 2026-11-08 ran 40 measurements for CEE and 40 for CED,
-comparing each production bundle with itself. All loads and editing checks passed; every
-paired readiness/blocking/CLS result was within its advisory tolerance. CEE's bundle SHA-256
-was `ae1034b229734c180136573898c06c40f05ea1d6e8776ebda1aaa43d909ab485` and CED's was
-`cf5f6442c5dd5720f88a0c5f03343f1a6bdfd0fe679a92372d8f6771b6147731`.
-This validates the comparison machinery, not a speed improvement or a Linux CI budget.
-
-The daily `Frontend performance calibration` workflow runs at 02:17 UTC on GitHub-hosted
-Ubuntu 24.04 runners. It pins the validated harness and source references, builds each input
-once, then compares identical bytes for standalone CEE, standalone CED and Designer/equivalent
-CEF. Each control retains every observation, including noisy results, without retrying. Reports
-and screenshots are retained for 30 days. The workflow must exist on the default branch,
-`main`, for GitHub's schedule to run; its identical file also lives on `develop` so release
-integration does not lose it. The pinned harness checkout keeps default-branch scheduling
-independent of the release source tree.
-
-Collect at least 14 distinct daily controls per stable machine/browser/suite/artifact cohort
-before reviewing hard timing limits. Inspect paired differences, noise, false warnings and
-host integration results together; a passing control alone does not approve a budget. Keep
-reviewed limits and reference updates explicit, with retained evidence. Runner or harness
-changes start a new cohort rather than silently mixing distributions.
-
-### Hosted readiness review and notifications
-
-`Frontend performance readiness review` runs entirely on GitHub-hosted Ubuntu runners after
-calibration or full-stack measurement workflows complete, daily at 05:47 UTC as a fallback, and on manual dispatch. Its
-workflow lives identically on `main` and `develop` and checks out a pinned, tested review
-implementation. It never executes downloaded artifact contents as code. Updating the implementation
-requires updating that pin on both branches, keeping release integration consistent.
-
-The review counts one earliest complete successful control per UTC date, separately for each
-component and comparable CPU/platform, browser, Node, suite, reference artifact and measurement
-settings. Failed/missing/expired reports, incomplete coverage and duplicate same-day runs cannot
-inflate the count. Noisy successful controls count and remain in the review. CEE, CED and Designer/
-equivalent CEF can reach readiness independently; full-stack results are reviewed separately
-from these paired component controls.
-
-After 14 dates, a fixed rolling window of the latest 14 daily controls is assessed for readiness,
-blocking and CLS. It reports paired median changes, ranges, median absolute deviation, baseline
-ranges, false warnings and inconclusive rows. Zero false warnings and zero inconclusive rows in
-that window support reviewing the existing provisional thresholds; otherwise the result needs
-investigation and collection continues. This is a conservative automated screen, not a statistical
-guarantee, human approval or automatic activation of timing gates.
-
-The first eligible cohort opens a GitHub issue assigned to and mentioning `@martinjoconnor`.
-Subsequent newly eligible or newly stable cohorts comment on that issue once per milestone;
-daily unchanged results do not send duplicate issue notifications. GitHub delivers those through
-the account's notification settings. The issue includes the assessment and links to source runs.
-Every run also has a job summary and machine-readable `review.json`.
-
-`performance-calibration-history` retains compact measurement reports, exact cohort identities,
-source run/artifact IDs and canonical source-report digests for 90 days. Each successful default-
-branch review restores the prior archive and carries it forward, preserving collected evidence
-beyond raw reports' 30-day retention. Download/API failures fail the review instead of pretending
-there is no history. If the review itself stops for longer than artifact retention, missing evidence
-must be collected again. Repository code, package pins and gate settings are never modified by the
-review. The earlier app-based review is superseded by this hosted workflow.
-
-`full-stack-performance-history` separately retains complete hosted full-stack reports and carries
-its archive forward on each successful default-branch review. A usable day requires all 340 samples
-(17 scenarios × two profiles × cold/warm × five repetitions), successful setup and verified fixture
-cleanup. Train images, standalone package sources, CLI/deployment tooling, suite, CPU, browser, Node
-and resource limits define a cohort; newly generated runtime configuration does not split it.
-The earliest complete run per UTC day counts, including slow observations. After 14 comparable
-dates, the review notifies the same GitHub issue that full-stack variability is ready for human
-review. Per-scenario daily medians, ranges, within-run and between-day median absolute deviations
-are retained in `full-stack-review.json`. These daily measurements are unpaired: they do not
-establish a false-positive rate or automatically approve timing thresholds.
-
-## Reporting-only performance suite
-
-`cedarcli test frontend-performance` runs a separate local performance laboratory. It is not
-part of the frontend reactor, whole-stack smoke, train or release gates. No performance budget
-fails a run. A broken page, failed/pending asset request, duplicate script request, unexpected external
-origin, unavailable account or failed fixture cleanup does produce a nonzero exit and an explicitly
-incomplete report; failed measurements never enter medians.
-Browser operations have a 90-second availability timeout, and sign-in setup has 60 seconds.
-Workspace and Bridging landing pages must keep the standalone editor deferred. Designer and
-the equivalent CED+CEF page must keep RDF and compatibility validation code deferred. These
-loading contracts cover every modern scenario in the full-stack sweep; they do not impose
-machine-dependent timing budgets. The old equivalent-page font CORS defect is fixed by the
-shared lab server and now fails the suite if it returns. Chromium marks successful HTTP 204
-iframe responses as canceled; these no-content responses are accepted, while interrupted
-asset downloads still fail. A 2026-11-08 verification covered all 17 modern scenarios with
-normal/constrained profiles and cold/warm loads: 68/68 passed, with no setup or cleanup errors.
-This one-repetition run verifies coverage and loading contracts, not timing budgets.
-
-Use the pinned Node version and a running local `.orgx` backend/Keycloak stack. Run it while
-builds, smoke tests and other benchmarks are idle. It neither restarts nor redeploys the stack.
-
-```bash
-cedarcli test frontend-performance --plan
-cedarcli test frontend-performance --check
-cedarcli test frontend-performance --samples 5
-# A shorter investigation of the standalone components:
-cedarcli test frontend-performance --samples 3 --scenarios cee-standalone-small,cee-standalone-large,ced-standalone-small,ced-standalone-large
-```
-
-### Hosted full-stack measurements
-
-`Full-stack frontend performance` runs daily at **03:17 UTC** and on manual dispatch. Its
-identical workflow lives on `main` (required for GitHub scheduling) and `develop`, with a pinned
-harness checkout independent of release source changes. It provisions a fresh Ubuntu 24.04
-GitHub-hosted runner and runs all modern scenarios against real Docker-hosted CEDAR APIs and
-Keycloak. It consumes the completed immutable train `2.9.33-dev.20261107.2016`; image digests and
-standalone CEE/CED/term-picker tarball hashes are verified before measuring. The train’s resource
-image omitted its fresh-database
-bootstrap admin-tool JAR; CI mounts the matching train JAR read-only, verifies its pinned SHA-256,
-and records that dependency separately. New image builds fail if that JAR is missing or corrupt.
-CI also mounts the corrected Designer entrypoint from the pinned Docker tooling: it verifies
-the published page inventory and only generates runtime configuration, without recompiling UI
-assets. The train image’s older entrypoint attempted a build without the source lockfile. Both
-bootstrap additions are recorded as calibration inputs; train image tags remain unchanged.
-This is a fixed calibration baseline, not a moving develop build. Updating the train or pinned
-tooling intentionally starts a new comparable cohort.
-
-The job generates private ephemeral datastore/service credentials and a fresh read-only monitoring
-identity, uses only synthetic fixtures, and contacts no production CEDAR deployment. It uses the
-existing Nexus image credentials to pull published images. No self-hosted runner, workstation
-session, local monitoring account or open application is needed. Fixed text-field scenarios need
-no production terminology corpus and do not benchmark external BioPortal searches.
-
-Published application assets are copied from the verified containers into the existing HTTPS
-performance lab, with real SSO/API calls still reaching the isolated stack. Standalone bundles come
-from the same train's verified npm completion record. `--deployment-manifest` selects these inputs
-without a local reactor build; the default developer command continues to use local sources.
-All resource ceilings, source identities, image digests, browser/Node versions and machine metadata
-are recorded. OpenView, Monitoring and Bridging in this train compile the production domain into
-one environment literal rather than reading the container's domain setting. The lab verifies the
-captured bytes first, changes only that literal to `.orgx` in its copy, and records before/after
-hashes. Chromium blocks production `.org` hostnames before authentication; this DNS guard preserves
-HTTP caching, unlike request interception. Java services have 512 MiB heaps / 768 MiB limits,
-OpenSearch and Neo4j 512 MiB heaps / 1536 MiB limits, and Keycloak a 512 MiB heap / 1024 MiB limit.
-These are CI fixture settings, not production sizing guidance. Shared hosted hardware can be
-noisy; timings stay reporting-only.
-
-Reports, CSV, screenshots and immutable input evidence are retained as `full-stack-performance`
-for 90 days, sanitized service diagnostics for 14 days. The readiness review archives compact
-measurements beyond individual artifact retention. The job stops its stack even after failures;
-GitHub disposes of the runner and its temporary volumes. Broken pages, loading contracts and
-fixture cleanup still fail the job; timing values alone do not.
-
-Manual dispatch accepts five repetitions for calibration or one for a coverage check. A single-
-repetition run has 68 samples and never counts toward the 14-day full-stack review.
-
-The [initial hosted baseline](https://github.com/metadatacenter/cedar-development/actions/runs/42497465804)
-on 2026-11-08 passed all 340 samples with verified fixture cleanup. Its
-[automatic review](https://github.com/metadatacenter/cedar-development/actions/runs/42499993039)
-retained the evidence as the first comparable daily run. Hosted and workstation measurements are
-separate cohorts; their timings are not a before/after comparison.
-
-The fixed baseline's executable inputs are retained in place under narrow Nexus cleanup
-exceptions: all 27 images of this exact train, its three standalone CEE/CED/term-picker packages,
-and its matching admin-tool component. Their URLs and bytes remain unchanged, preserving the
-existing calibration cohort. Both the three-day and thirty-day policies exclude these inputs;
-the same exceptions retain the fixed isolated CEE control's exact model and design-token
-dependencies. The isolated CED and Designer controls already resolve their internal dependencies
-from the retained npm registry.
-Downloads alone do not extend ordinary artifact retention. The reviewed policy changes and
-server-side preview evidence are in [frontend-performance-retention.json](frontend-performance-retention.json).
-The previews simulated all artifact ages and proved that every other cleanup selection remained
-unchanged. Retire these exceptions explicitly when this baseline is no longer needed; do not
-remove them merely because individual reports have been archived. A future baseline requires
-equivalent input retention before it begins collecting comparable daily runs.
-
-### Optional workstation scheduling
-
-The unattended sweep uses hosted CI; the former workstation LaunchAgent is removed. The local
-CLI remains available for explicitly requested workstation investigations. If deliberately
-installed again, its sweep runs at **03:30 Europe/Madrid**, with DST handled
-explicitly. Install or inspect it through the CLI:
-
-```bash
-cedarcli test frontend-performance-schedule --install
-cedarcli test frontend-performance-schedule --status
-cedarcli test frontend-performance-schedule --check
-# Stop future scheduled runs:
-cedarcli test frontend-performance-schedule --remove
-```
-
-The macOS user LaunchAgent checks hourly at minute 30 but runs measurements only during the
-03:30–03:39 Madrid window. It does not wake the machine or catch up outside that window.
-The user must be logged in and the local stack running. No GitHub self-hosted runner is installed.
-`--check` only reports the time/activity decision; it does not measure or modify state.
-
-A sweep needs ten minutes without keyboard/mouse input, other processes using at most 60% of
-one logical CPU, the local stack lock available, clean relevant source trees, current component
-bytes, the existing private monitoring account, and 10 GiB free disk space. It never stashes,
-pulls, deploys, publishes, starts the stack or changes permissions. It performs the normal
-isolated production preparation and five repetitions of all 17 modern scenarios (340 loads).
-Clean trees are an unattended measurement safeguard, not a prerequisite for development builds.
-
-Activity is checked every 15 seconds, excluding this sweep's own descendants. If work resumes,
-activity becomes unreadable or measurements reach 45 minutes, the suite is interrupted gracefully:
-preparation stops, Chromium closes and temporary fixtures are deleted and verified. Cleanup
-is allowed to finish. An unverified completion or cleanup error blocks later sweeps pending
-investigation; do not remove that guard without checking `fixtures.json` against the local stack.
-
-Evidence lives under `.cedar/reports/frontend-performance/scheduled/`: `latest.json` records the
-latest decision, `last-run.json` preserves the last started run and its cleanup status, and each
-`nightly-*` directory holds the report and `scheduled.json`. Skipped hours cannot erase an
-unverified run. `latest.log` records the latest sweep; `launchd.log` records scheduler invocations.
-Owned reports are retained for 30 days and their frozen lab files for seven days. Cleanup-failure
-evidence is retained for investigation. The LaunchAgent contains no credentials; the existing
-mode-0600 monitoring account file is read only into the child process environment.
-
-### Measurement coverage and method
-
-The default covers Workspace's dashboard and metadata editor, Template Designer, OpenView
-template pages, Bridging and Monitoring dashboards, the content index, standalone CEE and
-CED, and the standalone term picker. Editor pages use fixed 5-field and 100-field text
-templates. OpenView's root redirects away, so the suite measures useful artifact pages
-instead. No legacy application is opened. The term-picker measurement ends when its empty
-search control is usable; external terminology searches and DOI submissions are outside
-this baseline. Editing measurements type an answer or change a displayed field label;
-they do not save to the server.
-
-The suite copies the staged production Workspace and Template Designer into its report
-directory. OpenView, Monitoring, Bridging and Content are built there with their production
-configuration and existing dependencies. The only source adjustment in those disposable
-copies is the deployment domain, from `.org` to `.orgx`. Standalone components come from the
-hash-verified packages selected by `.reactor/runtime.json`. If application sources have
-changed since the last development build, refresh them with `cedarcli build frontends`
-before measuring. `lab/artifacts.json` records checkout revisions/status, the reactor
-selection and SHA-256/size of every served file, plus the measurement-suite files.
-In the copied Workspace/Designer `config/version.js`, `cedarDevelopmentMode` is set to false
-to select server cache behavior; otherwise native development's per-navigation URL cache
-busting would invalidate the warm measurement. These lab-only adjustments are recorded.
-
-A Chromium-private host mapping serves those files over an isolated loopback HTTPS/HTTP/1.1 server;
-normal local APIs and SSO still go through nginx. HTML uses `no-store`; assets use gzip when
-appropriate and a one-hour cache. These are explicit laboratory delivery settings, not a
-measurement of production nginx/CDN/TLS latency. Browser request interception is not used,
-because it disables the HTTP cache. Sign-in happens before measurement and its credentials
-stay in memory. Subsequent silent SSO and redirects count toward page readiness.
-
-Monitoring requires an account with `MONITOR_READ`. The suite never changes roles. To use
-an existing authorized local account, provide `CEDAR_PERF_MONITOR_LOGIN` and
-`CEDAR_PERF_MONITOR_PASSWORD` in the invocation environment; it gets a separate browser
-session. Otherwise Monitoring uses the ordinary test account. A denial is reported as missing
-coverage, and the other pages continue. See the backend runbook's read-only Monitor access
-procedure before granting access.
-
-The local baseline uses the dedicated `frontend-perf-monitor@test.com` identity with
-`normal` plus `monitorViewer`, leaving existing users unchanged. Its generated password is
-stored only in `$CEDAR_HOME/.cedar/secrets/frontend-perf-monitor.json` (owner read/write,
-mode 0600), with `username` and `password` keys; load those values into the two invocation
-environment variables above for subsequent runs. Never commit that file or include its
-contents in a report. The local realm required the documented `monitorViewer` role setup;
-CEDAR's stored permissions were then updated for this account alone using its existing
-permission-expansion/user-service libraries. The added permission was exactly
-`permission_monitor_read`, and the protected `/health-check/monitor` endpoint returned 200.
-
-Each repetition starts with a fresh browser context and cleared HTTP cache. It measures a
-cold navigation, leaves the page, then measures a warm navigation in the same tab. Interaction
-measurements follow the warm load only, so retained editing drafts cannot change the next
-load's content. Repetitions rotate scenario/profile order and run sequentially. Temporary
-local templates live in a dedicated folder and are deleted, with GET verification, at the
-end; `fixtures.json` records their identities and cleanup outcome. An interrupt closes the
-browser and still attempts cleanup.
-Workspace's dashboard opens that controlled two-template folder rather than a test user's
-changing home-folder contents.
-
-The default now includes two `ced-integrated-small` / `ced-integrated-large` scenarios
-(17 scenarios, 340 samples at five repetitions). These load the exact hash-verified shared
-CEE/CEF, term-picker and CED bundle from Designer's staged component manifest, plus its host
-fonts, into a minimal standalone page. They do not authenticate or fetch a repository artifact.
-Both integrated CED and Designer wait for every real CEF field summary through the components'
-shadow roots. Bare `ced-standalone-*` remains unchanged and exercises CED's lightweight fallback
-summaries without CEE. Use the integrated comparison to separate host overhead from richer
-field rendering; the bare comparison alone cannot establish wrapper cost. Capture a fresh
-before/after pair when changing this readiness predicate, rather than mixing earlier timings.
-
-| Profile | CPU | Network |
-| --- | --- | --- |
-| Normal | No slowdown | No artificial network limits |
-| Constrained | 4× slowdown | 1.6 Mbit/s download, 0.75 Mbit/s upload, 150 ms latency |
-
-The CPU multiplier is relative to the recorded machine, not a calibrated phone model.
-Reports include browser/Node versions, viewport, machine identity and load samples.
-They report median and min–max, rather than estimating population percentiles from five runs.
-Readiness/action probes target the fixture's input elements directly. CPU profiling found
-that broad accessible-name queries in the original baseline walked all 100 fields and
-contributed their own long tasks. Compare optimization results only against a rerun using
-the same direct probes; a lower measurement after changing the probe is not an application
-speedup. The original baseline below remains historical evidence, including that overhead.
-
-Workspace dashboard readiness also waits for the two fixture templates' action-report responses.
-The listing's `aria-busy` clears before that background enrichment finishes, so listing readiness
-alone can truncate real requests on a cold deployment. The probe waits for completed Resource
-Timing entries, retaining failures for missing, failed or unfinished requests; it does not add a
-fixed delay or suppress loading errors. Do not compare this readiness value with the earlier
-listing-only probe as an application speed change. The pinned daily calibration harness remains
-unchanged and retains its existing cohort.
-
-Outputs default to `.cedar/reports/frontend-performance/<timestamp>/`: `report.html`,
-`report.json`, `samples.csv`, first-run screenshots and build/fixture evidence. `--output`
-selects an **empty** directory; earlier measurements are never overwritten. JSON retains
-per-request transfer/cache/timing information without URL query strings, layout-shift and
-long-task entries, and failures. Paint and layout metrics cover the final top-level document
-through one second after controls and fonts are ready. CEDAR readiness includes navigation
-and any redirects. LCP can describe an early header rather than an editor becoming usable,
-so always read it alongside readiness. `blockingOver50Ms` is the sum of long-task duration
-beyond 50 ms in that window, **not Lighthouse TBT**. Scripted action completion and observed
-Event Timing entries are **not real-user INP** or proof of Core Web Vitals compliance.
-The [Web Vitals reference](https://web.dev/articles/vitals) describes the real-user targets
-and their 75th-percentile assessment; these five-run laboratory distributions are diagnostic.
-In particular, the lab's HTTP/1.1 connection behavior can differ from a production HTTP/2 or
-HTTP/3 delivery. Compare identical lab settings, and verify deployment timings separately.
-
-<a id="frontend-performance-baseline"></a>
-
-### Baseline — 2026-11-07
-
-Across two runs, the baseline contains **300 valid samples covering all 15 scenarios**:
-two profiles × two cache states × five repetitions per scenario. All temporary templates
-and their folders were deleted and GET-verified absent.
-
-The 12:53–13:08 UTC run collected 280 samples for 14 scenarios. Its original report remains
-explicitly incomplete (exit 1): the ordinary test account lacked `MONITOR_READ`, and no denial
-page was counted as a fast dashboard. The separate **13:29–13:30 UTC Monitoring supplement**
-used the authorized dedicated account described above and collected the remaining 20 samples.
-It completed with exit 0, no setup/sample failures and no cleanup errors. Original reports
-are preserved separately rather than rewriting the first run's coverage or source identity.
-
-Evidence is under `$CEDAR_HOME/.cedar/reports/frontend-performance/baseline-20261107/`:
-`report.html`, `report.json`, `samples.csv`, `fixtures.json` and `lab/artifacts.json`.
-Measurement code: `cedar-development@10387aaf`; CLI: `cedar-cli@323f7d0`.
-The machine was an Apple M4 Max, 16 logical CPUs, 64 GiB RAM, macOS/Darwin 25.6.0,
-Chromium 156.0.8078.4 and Node 24.22.1, at 1440×1000. Desktop applications remained running;
-a backup process used roughly one CPU before the run. One-minute load was 4.32 at the start
-and 3.35 at the end. No other build or test was launched by this suite during measurement.
-
-Monitoring evidence is under
-`$CEDAR_HOME/.cedar/reports/frontend-performance/monitoring-20261107/`, with the same report,
-CSV, fixture and artifact files. It used the same machine, browser, Node, viewport and
-measurement profiles; one-minute load was 2.99 at the start and 3.77 at the end.
-Measurement code: `cedar-development@26fd9500`; CLI: `cedar-cli@323f7d0`.
-Monitoring source was clean at `e24c81139f55bd399ef451e1b2e0788e2b8f012c`; the served output
-inventory SHA-256 is `71318f25d754d6bf55e8f876ab89f375520f787c25195c3ab298f61d29e9884d`.
-All 20 Monitoring samples recorded CLS 0. The dashboard screenshot confirms the useful page,
-and the protected Monitor endpoint returned 200 for the dedicated account before measurement.
-
-The selected reactor graph was
-`3ac338512087a00bed874724072406fe24f705785a0c5ef2f270fce888bd6771`.
-Standalone CEE used package `52517b1ad7f885f4ec7cc5e0b89b3e860ff609737ad7db3e9e86afcc649b3d5b`;
-standalone CED used `f5580c287bc35e90a65621ebf3069778309e89c49234986b24df55c9ff97e847`.
-Workspace's staged reactor input was base `6a43eede` with source digest `cf092c45c6e8`,
-and Designer's was base `040db154` with source digest `0b3b2fa6c43b`; both reactor inputs
-included uncommitted edits when built. The retained output inventories identify the measured
-bytes, and the report separately records checkout heads at capture. Standalone components
-remain the self-contained package variants, including their fonts.
-
-**Page readiness, seconds: median (minimum–maximum).** Small means five text fields;
-large means 100. These are full navigations to the page, not an in-app route transition.
-Readiness includes useful controls and font readiness, with the exact predicate in the report.
-
-| Page | Normal, cold | Normal, warm | Constrained, cold | Constrained, warm |
-| --- | --- | --- | --- | --- |
-| Workspace dashboard | 0.32 (0.31–0.34) | 0.26 (0.24–0.27) | 3.67 (3.65–3.73) | 2.14 (2.13–2.21) |
-| Monitoring dashboard (supplement) | 0.34 (0.34–0.34) | 0.24 (0.22–0.33) | 3.63 (3.62–3.69) | 2.05 (2.05–2.07) |
-| Bridging dashboard | 0.24 (0.24–0.24) | 0.24 (0.21–0.24) | 3.21 (3.20–3.23) | 2.03 (2.03–2.04) |
-| Content index | 0.04 (0.04–0.04) | 0.04 (0.04–0.04) | 0.38 (0.37–0.39) | 0.22 (0.21–0.22) |
-| Standalone term picker | 0.07 (0.07–0.09) | 0.06 (0.05–0.06) | 1.53 (1.50–1.53) | 0.25 (0.23–0.26) |
-| Standalone CEE, small | 0.14 (0.14–0.17) | 0.07 (0.07–0.07) | 3.93 (3.92–3.94) | 0.49 (0.48–0.49) |
-| Standalone CEE, large | 0.21 (0.21–0.21) | 0.12 (0.12–0.12) | 4.18 (4.16–4.20) | 0.69 (0.66–0.69) |
-| Standalone CED, small | 0.17 (0.17–0.21) | 0.12 (0.11–0.12) | 3.38 (3.35–3.40) | 0.61 (0.58–0.62) |
-| Standalone CED, large | 0.51 (0.51–0.52) | 0.42 (0.42–0.44) | 4.73 (4.70–4.76) | 1.90 (1.88–1.93) |
-| Template Designer, small | 0.94 (0.94–0.96) | 0.84 (0.84–0.86) | 10.23 (10.09–10.24) | 2.75 (2.71–2.77) |
-| Template Designer, large | 1.12 (1.09–1.12) | 0.92 (0.91–0.96) | 12.49 (12.32–13.24) | 4.92 (4.86–4.96) |
-| Workspace metadata editor, small | 0.87 (0.82–0.91) | 0.34 (0.34–0.37) | 7.85 (7.80–7.88) | 2.53 (2.51–2.54) |
-| Workspace metadata editor, large | 0.96 (0.84–0.98) | 0.84 (0.36–0.86) | 8.11 (8.03–8.14) | 3.17 (3.11–3.22) |
-| OpenView template, small | 0.19 (0.17–0.26) | 0.09 (0.09–0.24) | 4.88 (4.85–4.89) | 0.52 (0.51–0.53) |
-| OpenView template, large | 0.26 (0.24–0.26) | 0.14 (0.14–0.16) | 5.01 (5.00–5.03) | 0.67 (0.63–0.68) |
-
-The original constrained medians identified these costs (historical findings, addressed below):
-
-- **Designer loading/layout:** small/large readiness is 10.23/12.49 s cold and 2.75/4.92 s
-  warm. Recorded CLS is 0.884 for both sizes and cache states. The largest shift happens
-  before editing, changing a nearly unstyled 1424×55 rectangle at (8,8) into a 1440×1000
-  rectangle at (0,0). The host inserts its stylesheet dynamically and imports further
-  stylesheets; late styling is a candidate to trace, not a proved sole cause. An early
-  header can become LCP while the editor is still loading.
-- **Large-form CPU work:** standalone CED records 1,292 ms of long-task time over 50 ms cold
-  and 1,005 ms warm; the Designer host records 2,476/2,148 ms. Standalone CEE records
-  380/145 ms. These are the explicitly defined observation-window diagnostics, not TBT.
-  Warm scripted action medians are 395 ms for typing and blurring the CEE answer, 543 ms
-  for the CED label edit, 613 ms for the hosted Designer label edit and 578 ms for the
-  Workspace answer sequence. They cover different whole gestures, not comparable INP values.
-- **OpenView layout:** the small/large template records CLS 0.097/0.134 in both cold and
-  warm constrained loads. Capture the contributing render transitions before choosing a fix.
-- **An avoidable Workspace request:** every metadata-editor sample requests
-  `/assets/i18n-cee/en.json`, receives 404 and falls back to CEE's built-in English map.
-  This also returns 404 on the normally served local Workspace. The failed request takes
-  a median 163 ms under the constrained profile; its contribution to the critical path
-  needs tracing. The configured prefix should either name a real override or be omitted
-  when built-in translations are intended.
-
-The [measured optimization comparison](#frontend-performance-optimizations) records the fixes
-and corrected before/after measurements. None of these figures is a production SLA or a field
-Core Web Vitals verdict.
-
-<a id="frontend-performance-optimizations"></a>
-
-### Measured optimizations — 2026-11-07
-
-Four changes preserve the existing completed pages and independent standalone CEE/CED use:
-
-- Workspace uses CEE's built-in translations directly, retaining language selection and
-  fallback without requesting the nonexistent external map.
-- Designer registers its versioned stylesheet in the document head before the body paints,
-  fetches independent startup modules concurrently, and shares one versioned core/state/
-  translation module graph. It retains the existing shared-editor delivery arrangement.
-- CED creates each field's settings controls when first opened, then retains their DOM and
-  unfinished input through collapse/reopen. Validation can reveal an unopened panel;
-  standalone field-document mode still starts expanded. Card summaries and previews remain.
-- OpenView reveals the footer after content or its existing error state is ready. This
-  approved change affects loading presentation only; the final footer layout and content
-  stay the same, including error pages.
-
-The corrected **before** run, `2026-11-07T13:35:28.456Z` to `2026-11-07T13:47:04.058Z`,
-contains 200 valid samples for the ten editor/form scenarios. The **after** run,
-`2026-11-07T14:24:25.041Z` to `2026-11-07T14:38:45.993Z`, contains 300 valid samples for all
-15 modern scenarios. Both use five repetitions, both profiles, both cache states, the same
-machine/browser/viewport and the same direct probes. No build or test ran alongside either
-measurement loop. Both runs completed without sample/setup failures or cleanup errors;
-temporary fixtures were deleted and GET-verified absent. Legacy pages are excluded.
-
-Evidence directories under `$CEDAR_HOME/.cedar/reports/frontend-performance/` are
-`optimization-before-20261107/` and `optimization-after-20261107/`, each containing
-`report.html`, `report.json`, `samples.csv`, screenshots and `lab/artifacts.json`.
-The measurement-suite inventory is identical:
-`41b21f4e255e8a28a4657fb9469165aeddf861cdffaf6cfadbf4efd8f6158801`
-(`cedar-development@dcc395cb`; the before capture recorded its then-uncommitted probe change).
-For the five unchanged landing/picker pages, the comparison below uses the original baseline
-and Monitoring supplement described above: their probes were unchanged by that correction.
-Thus those five rows compare separate earlier captures, not the ten-scenario corrected run.
-The report files retain every range and request rather than just the medians below.
-
-| Application | Verified and pushed change |
+| Finding | Default result |
 | --- | --- |
-| Workspace | `6bcb6757` |
-| Standalone CED and its host consumers | `9f3ad3d` |
-| Template Designer host | `aa9173a9` |
-| OpenView | `101c676` |
+| Served bytes inconsistent with the lock, an element absent from locked bundles, or a pin unexplained by source history | Failure |
+| Host behind a published component, explicit local bundle override, or version without a recoverable source commit | Advisory; fails with `--strict` |
 
-The before reactor graph is `3ac338512087a00bed874724072406fe24f705785a0c5ef2f270fce888bd6771`;
-the after graph is `5ac9a38f46b3134d7239e4d9b4fcabdb4242b5f226bc0ed38905a0426ada4e02`.
-The standalone CED package changed from
-`f5580c287bc35e90a65621ebf3069778309e89c49234986b24df55c9ff97e847` to
-`90265f601eb3032b83e8db1d77610acd5576733f1fb842fb45abe181238403b5`.
-Standalone CEE is byte-for-byte the same package,
-`52517b1ad7f885f4ec7cc5e0b89b3e860ff609737ad7db3e9e86afcc649b3d5b`.
-The reactor captured the application edits before their commits; its input/output hashes
-identify the tested bytes. The after report records the clean committed application heads.
+Train and release preflights use the default severity. They exclude local staged overrides because
+both build isolated copies from locks. Use strict checks for a served payload, and the reactor's
+source/package/runtime evidence for current-development acceptance.
 
-**Constrained page readiness, seconds: before → after medians.**
+### Advancing a Pin
 
-| Page | Cold | Warm |
-| --- | --- | --- |
-| Workspace dashboard | 3.67 → 3.65 | 2.14 → 2.15 |
-| Monitoring dashboard | 3.63 → 3.62 | 2.05 → 2.05 |
-| Bridging dashboard | 3.21 → 3.20 | 2.03 → 2.03 |
-| Content index | 0.38 → 0.37 | 0.22 → 0.22 |
-| Standalone term picker | 1.53 → 1.52 | 0.25 → 0.25 |
-| Standalone CEE, 5 fields | 3.95 → 3.93 | 0.48 → 0.48 |
-| Standalone CEE, 100 fields | 4.18 → 4.19 | 0.68 → 0.68 |
-| Standalone CED, 5 fields | 3.39 → 3.29 | 0.60 → 0.51 |
-| Standalone CED, 100 fields | 4.50 → 3.68 | 1.66 → 0.85 |
-| Template Designer, 5 fields | 10.08 → 8.14 | 2.71 → 2.62 |
-| Template Designer, 100 fields | 12.40 → 9.33 | 5.00 → 3.80 |
-| Workspace editor, 5 fields | 7.83 → 7.82 | 2.52 → 2.52 |
-| Workspace editor, 100 fields | 8.10 → 8.03 | 3.17 → 3.15 |
-| OpenView, 5 fields | 4.88 → 4.90 | 0.52 → 0.52 |
-| OpenView, 100 fields | 5.06 → 5.08 | 0.68 → 0.68 |
+For a local snapshot build, run `cedarcli build frontends` directly (or `cedarcli test frontends`
+for the source build and checks). Both use current working-tree components automatically,
+including uncommitted changes. They require no commit, push, CI publication or manual pin update.
+The registry workflow below is for recording dependencies that standalone installs will use.
 
-**Normal page readiness, seconds: before → after medians.**
+npm consumers keep exact immutable versions in manifests and lockfiles; `npm ci` does not follow a
+moving dist-tag. To advance tracked registry pins, use [Recording a Pin](#recording-a-pin).
+The local reactor instead wires packages built from current sources into isolated consumers,
+leaving tracked pins unchanged. Both routes must verify the installed and served bytes.
 
-| Page | Cold | Warm |
-| --- | --- | --- |
-| Workspace dashboard | 0.32 → 0.27 | 0.26 → 0.24 |
-| Monitoring dashboard | 0.34 → 0.32 | 0.24 → 0.24 |
-| Bridging dashboard | 0.24 → 0.24 | 0.24 → 0.21 |
-| Content index | 0.04 → 0.04 | 0.04 → 0.04 |
-| Standalone term picker | 0.07 → 0.07 | 0.06 → 0.06 |
-| Standalone CEE, 5 fields | 0.14 → 0.16 | 0.07 → 0.07 |
-| Standalone CEE, 100 fields | 0.21 → 0.21 | 0.12 → 0.12 |
-| Standalone CED, 5 fields | 0.17 → 0.16 | 0.11 → 0.09 |
-| Standalone CED, 100 fields | 0.46 → 0.26 | 0.37 → 0.17 |
-| Template Designer, 5 fields | 0.93 → 0.89 | 0.36 → 0.34 |
-| Template Designer, 100 fields | 1.06 → 0.89 | 0.86 → 0.59 |
-| Workspace editor, 5 fields | 0.87 → 0.86 | 0.34 → 0.34 |
-| Workspace editor, 100 fields | 0.94 → 0.92 | 0.40 → 0.39 |
-| OpenView, 5 fields | 0.19 → 0.19 | 0.09 → 0.09 |
-| OpenView, 100 fields | 0.24 → 0.24 | 0.14 → 0.14 |
+### The Reactor
 
-**Constrained large-form CPU observation, milliseconds over 50 ms: median (minimum–maximum).**
+**Mandatory: a frontend reactor build and every development E2E acceptance run must use packages
+built from the current development sources of ALL CEDAR components in every consumer. No component is exempt.**
+This includes the TypeScript model library, design tokens, CEE/CEF, CED/CEFD and CETP, their
+transitive CEDAR dependencies, and any components added later. It applies to all hosts, including
+the combined editor, Workspace, Designer, OpenView, Bridging and the component demos.
 
-| Page | Cold before | Cold after | Warm before | Warm after |
-| --- | --- | --- | --- | --- |
-| Standalone CEE, 100 fields | 411 (397–505) | 416 (376–619) | 155 (142–219) | 153 (145–272) |
-| Standalone CED, 100 fields | 1360 (1353–1411) | 586 (522–764) | 1054 (1026–1132) | 304 (301–431) |
-| Template Designer, 100 fields | 2691 (2525–2797) | 1569 (1473–2087) | 2416 (2294–2884) | 1396 (1212–1793) |
+“Latest development” means the current development sources, including the edits under test,
+built together in dependency order. Ordinary local builds do not fetch or switch branches. If the
+request explicitly includes updating from remote development heads, do that while preserving local
+work before the build; do not make it a prerequisite for testing local edits. A registry
+`dev` tag, a version containing `dev`, a matching pair of displayed versions, or a healthy process
+does not prove freshness. The selected package must match the current source fingerprint, and
+every installed and served copy must match that selected artifact.
 
-**Constrained CLS medians (the cold and warm values agree).**
+The local reactor selects immutable local artifact hashes and records resolved dependency locks,
+leaving tracked registry pins unchanged. **Every** consumer must resolve and serve that fresh
+selection. Registry publication is a separate delivery workflow. An old
+checked-in pin must never determine the component used by a development E2E run.
 
-| Page | Before | After |
-| --- | --- | --- |
-| Template Designer, 5 fields | 0.884 | 0.013 |
-| Template Designer, 100 fields | 0.884 | 0.013 |
-| OpenView, 5 fields | 0.097 | 0.000 |
-| OpenView, 100 fields | 0.134 | 0.000 |
+**Fail closed on stale, missing or unverified components.** Do not restore old pins or an old
+`.reactor/runtime.json`, remove the active selection, substitute a stable release, disable a
+freshness/integration gate, or skip a failing component to obtain a green build or smoke result.
+After a failure, the previous runtime may remain available for diagnosis; it cannot be accepted
+as the latest development build. Fix the failure, rebuild affected consumers, redeploy and verify
+the complete selection before rerunning all smoke tiers.
 
-Large standalone CED warm readiness fell 49%, with 71% less observed long-task time beyond
-50 ms. Large hosted Designer readiness fell 25% cold and 24% warm. Its remaining loading and
-preview work is still included in these timings. Standalone CEE has no product change;
-variation in its timings is a useful
-control when interpreting small differences elsewhere. Workspace's improvement is removal
-of the failed request, not a demonstrated general load-time speedup.
+`cedarcli test e2e` does not itself rebuild the frontend dependency graph or establish that all
+components came from the latest sources. A standalone passing smoke result is therefore
+insufficient. First complete `cedarcli build frontends`, which includes deployment and smoke,
+or reuse its verified runtime only while all relevant source fingerprints, resolved pins and
+served artifacts still match. If sources change, rebuild before accepting another E2E run.
+Retain the reactor build record and runtime selection alongside the smoke report so freshness
+and test success can both be checked. These requirements also apply to direct `ops/e2e` commands.
 
-All 40 after samples for the Workspace editor omit `/assets/i18n-cee/en.json`; there is no
-fallback 404. Designer's real-browser gate verifies one request each for its core, state,
-i18n module and both language maps. OpenView records zero CLS in all 40 after samples.
-Its readiness timings remain broadly comparable; the intended gain is layout stability.
+**“Full frontend reactor” means `cedarcli build frontends`.** The agreed completion contract is:
 
-The authoritative frontend reactor passed build/checks, local redeployment, served-bundle
-verification and every whole-stack smoke tier. CED passed 14,454 unit tests, 1,137 browser
-tests (one existing skip), and all 25 unchanged visual baselines. Designer passed 633 unit
-and 404 browser tests; OpenView passed 283 unit and 186 browser tests. Workspace's existing
-unit/browser checks passed too. No screenshot baseline was updated. Comparing the ten
-before/after performance screenshots found nine pixel-identical images; standalone CED's
-small image differed only at ten antialiased border pixels. Manual review also confirmed
-the normal forms and footer retain their appearance. Tests cover retained unfinished input,
-validation opening a lazy panel, and OpenView's delayed success and failure presentations.
+1. Build all frontend libraries, embeddable components and browser applications from their
+   current local sources in dependency order, including the working-tree changes being tested.
+2. Make every downstream consumer use the components produced by that build. This is the
+   development equivalent of Maven SNAPSHOT resolution. The CLI builds and wires local packages
+   automatically, including for narrow frontend targets. No registry publication, manual pin
+   change, Git action or follow-up approval is needed.
+3. Run the applicable component, integration and visual regression checks, or reuse a result
+   that passed for exactly the same inputs. Review intentional visual changes before updating
+   baselines; do not accept failed screenshots automatically.
+4. Redeploy all local frontends, verify the bundles actually served match the selected build,
+   and run the whole-stack smoke tests. Preserve that selection across restarts and dependency
+   reinstalls so old pins cannot silently restore an earlier component.
+5. Report completion only when the full sequence passes. Identify any unfinished stage precisely;
+   compilation alone does not fulfill a request for a full frontend reactor.
 
-The suite remains reporting-only. These are local laboratory measurements under the stated
-network/CPU profiles, not production load times, Lighthouse TBT or real-user INP.
+After the smoke passes, the build captures UI review evidence if the Designer, Workspace, CEE, CED,
+the term picker, OpenView or the design tokens changed since the last complete capture. The packet
+lands under `$CEDAR_HOME/.cedar/reports/ui-review/automatic/`, which keeps the five most recent,
+and waits there for an independent review. The capture never fails the build: an incomplete packet
+is reported with its path, and the next build tries again. `--no-ui-review` skips the step. A
+capture is evidence, not a review, so it neither accepts nor rejects the interface.
 
-<a id="designer-equivalent-performance"></a>
+The frontend build guard checks the frontend source repositories and CLI tooling. Within
+`cedar-development`, it checks `bin/`, `ops/frontend-train.json`, `ops/cedar-services.sh`
+and `ops/frontend_reactor_runtime.py`:
+profiles and frontend build/runtime configuration. Concurrent edits or commits to backend audits,
+repairs and documentation do not invalidate a frontend build. A guard failure means tracked inputs
+changed during the run; it does not establish that the build itself changed them.
 
-### Designer startup and equivalent rendering — 2026-11-07
+This contract does not require a release, a production deployment, or a Git commit/push.
+Registry delivery and release-version changes have their own workflows. Commit/push remains
+subject to the user’s instruction.
 
-The bare standalone CED page uses fallback summaries; Designer loads real CEF summaries,
-CEE preview and the term picker. The `ced-integrated-*` benchmark uses Designer's exact
-shared component bundle and fonts without authentication or repository reads. Comparing
-this page with Designer separates host startup from richer field rendering. Both wait for
-all five or 100 real summaries, so these results use a fresh matched baseline rather than
-reusing the earlier Designer readiness measurements.
+Before it builds anything, the command runs the strict design-token style policy over every
+token consumer's checkout. Consumers in the reactor resolve the vocabulary from the local token
+source: a token added there need not be published and pinned before consumers can build with it.
+The report retains registry-pin findings separately; standalone `cedarcli check design-tokens --strict`
+and CI still validate those pins. Missing declarations, mismatched locks, style violations and
+missing/stale baselines still fail. Vendored copies such as MCP keep their byte and pin checks.
+The subsequent producer/consumer build and runtime verification prove the selected package bytes.
+`cedarcli build all` runs the same source-aware preflight unless `--skip-tests` is given.
 
-| Piece | Pushed source |
-| --- | --- |
-| Equivalent benchmark and large-only authenticated scenario selection | `cedar-development@0fa20014` |
-| Component download alongside SSO; authenticated artifact/permission reads alongside profile | `cedar-template-designer@ac958e8a` |
-| One bundled host module and stylesheet, including translations, with content-based cache identities | `cedar-template-designer@f9365046` |
-| Independent CEE/CEF translation roots, avoiding sibling language broadcasts | `cedar-embeddable-editor@299265b2` |
+Deployment refreshes a live frontend's dependencies when they are absent or older than its
+lockfile, then installs the selected local reactor components. Isolated verification does not
+populate those live `node_modules` trees, so this also handles a first deployment without a
+separate npm command or approval. Unchanged installed dependencies are retained.
 
-The startup overlap preserves the authorization boundary: no private API reads before
-sign-in, and the designer stays hidden/inert until access is known. Early rejected work is
-observed and still reaches the existing error handling. Bundling preserves stylesheet
-order, existing hashed font URLs, deferred validation/RDF loading and host interactions.
-No tracked registry pin or release version changes are needed for the local reactor.
+A repository whose inputs match an earlier passing result is not verified again. Each passing
+repository leaves a record in `.reactor/results/`, keyed by source contents, exact commands,
+resolved CEDAR package bytes, integration bundles, Node/npm/platform, installed Playwright
+container image identities, relevant environment and reactor tooling. CLI runtime sources and
+frontend inputs in `cedar-development` count; CLI tests, documentation and separately executed
+smoke/search gates do not. Ignored local `.env*` and `.npmrc` configuration also counts.
+Worker allocations, scratch paths and time do not. Environment values are stored as hashes.
+The hit is checked before copying source or installing dependencies. A component package must
+still exist and match its SHA-256. Reused build evidence retains the manifests and resolved locks
+from the actual earlier install, including sibling browser packages; it does not substitute the
+checkout's development lock.
 
-The language change also fixes a demonstrated embedding defect. In the frozen before bundle,
-creating an English CEF followed by a Hungarian CEF changed the English instance to Hungarian
-(`en → hu`). The same probe against the after bundle leaves it English (`en → en`), while
-the second instance remains Hungarian. Browser tests also cover independent CEE and CEF
-instances together. Their public embedding inputs and standalone packaging remain intact.
+Task records under `.reactor/task-results/` handle edits within a repository. CEE, CED, the model,
+Workspace, Monitoring, Bridging and OpenView have explicit build/check boundaries. Their keys
+include applicable source groups, actual resolved locks, runtime/tooling and, for browser checks,
+the built bundles they consume. Builds retain their declared outputs in checksummed archives;
+a hit verifies and restores those outputs into the disposable copy before dependent checks run.
+Missing or malformed records, missing outputs and damaged archives cause execution again.
+Successful stage logs are retained beside the records. Reports print each reused task or gate
+stage, its key and original pass time.
+The JavaScript gate bounds each optional cache subprocess to one minute. A timeout is reported
+as unavailable cache evidence: the executed check keeps its actual result, and the build continues.
+It never turns a failed check into a pass or saves an incomplete cache entry as passing evidence.
 
-Evidence under `$CEDAR_HOME/.cedar/reports/frontend-performance/`:
+A unit specification edit in Workspace reuses its production build and browser result. A browser
+specification edit keeps the build and unit result, then runs the browser suite. Shared fixtures,
+configuration, scripts and ordinary production sources remain conservative inputs. CED's own
+build-provenance rules still apply. Source edits that affect runtime behavior rerun relevant
+verification; this is not individual-test selection. Other frontend repositories retain whole
+repository reuse until their outputs and task boundaries are declared. Installs still use private
+`node_modules` with the shared npm download cache. Workspace's disposable copies omit old staged
+hashed bundles, leaving the live checkout intact. CEE's second identical packaging step reuses the
+first verified package when its inputs have not changed.
 
-- `designer-equivalent-before-20261107/`: 160 valid samples, eight editor scenarios,
-  `2026-11-07T14:52:25.148Z`–`2026-11-07T15:00:31.714Z`.
-- `designer-equivalent-after-20261107/`: 340 valid samples, all 17 modern scenarios,
-  `2026-11-07T15:29:35.525Z`–`2026-11-07T15:45:14.003Z`.
-- `designer-overlap-after-20261107/`: intermediate diagnostic after startup overlap alone;
-  18 samples, three repetitions under the constrained profile, with unchanged component
-  bytes. Small/large Designer cold medians were 6.61/7.86 seconds. This shorter capture
-  isolates that piece but is not the final five-repetition comparison.
-- `designer-equivalent-profile-before-20261107/` and
-  `designer-equivalent-profile-after-20261107/`: warm CPU profiles and the language-isolation
-  probe against the respective frozen bundles; collected outside timing loops.
+A browser success that required retries is not saved as reusable task or repository evidence.
+Completed tasks stay private until the repository source guard passes, so editing a checkout while
+it builds cannot publish new stage results from the invalidated run. A failed later check can still
+leave earlier clean stages reusable when the source guard passes. Stage candidates from a cancelled
+build are discarded with its workspace. `.reactor/stage-results/` is the older, conservative
+failure-resume store; new declared tasks use `.reactor/task-results/`.
 
-Both main runs use five repetitions, normal/constrained profiles and cold/warm cache states,
-Chromium 156.0.8078.4 on the same Apple M4 Max, 1440×1000 viewport, and identical measurement
-suite `0fa20014` (inventory SHA256
-`fd9a3b4ab6d51c02d7bf9879a5fdf7c1dbe9e5fe6fbba2e3a173d6f86d1686ba`).
-No builds or tests ran during measurement. All samples passed; both runs completed with no
-setup failures or cleanup errors, and temporary fixtures were deleted and GET-verified absent.
-Reports retain per-sample ranges, requests, source identities and screenshots. Legacy pages
-are excluded from this performance suite.
+For the edit/test loop, use `cedarcli test frontends`. It builds current local sources, runs the
+same component/application checks and conditional consumer-demo gate, and reuses matching evidence.
+It does not activate a runtime, restart applications or record a whole-stack smoke pass.
+`cedarcli build frontends` retains the full deployment and acceptance contract. A compilation
+failure leaves the previous runtime selection intact; a deployment or smoke failure leaves the
+new selection available for diagnosis and does not report completion.
 
-**Constrained readiness, seconds: before → after medians.**
+Both commands accept `--no-reuse` to execute every repository and stage again. That option disables
+both reading and writing passing-result caches; it still records the build graph and command
+timings. After changing an external input such as a Java conformance JAR, a subsequent normal run
+must populate the new cache entry before another unchanged run can reuse it. To discard local
+verification evidence, remove `.reactor/results/`, `.reactor/task-results/` and
+`.reactor/stage-results/`; missing evidence is rebuilt automatically. Concurrency options follow
+`test frontends` and precede `frontends` under `build`. Development still consumes the latest local
+sources automatically; caching does not change SNAPSHOT resolution or release requirements.
 
-| Page | Cold | Warm |
-| --- | --- | --- |
-| Standalone CEE, 5 fields | 3.93 → 3.97 | 0.48 → 0.49 |
-| Standalone CEE, 100 fields | 4.15 → 4.18 | 0.68 → 0.68 |
-| Bare standalone CED, 5 fields | 3.28 → 3.28 | 0.52 → 0.52 |
-| Bare standalone CED, 100 fields | 3.62 → 3.63 | 0.85 → 0.84 |
-| Equivalent CED with CEF, 5 fields | 4.56 → 4.56 | 0.63 → 0.62 |
-| Equivalent CED with CEF, 100 fields | 5.45 → 5.36 | 1.45 → 1.40 |
-| Template Designer, 5 fields | 8.13 → 5.54 | 2.63 → 2.14 |
-| Template Designer, 100 fields | 9.29 → 6.65 | 3.62 → 3.18 |
+All eight modern frontend suites run without retries. Workspace Firefox retains failure traces
+by default, including action timings, DOM snapshots and network records, but omitting the screenshot
+filmstrip and source copies. Passing traces are discarded. The other engines and suites keep full
+failure traces opt-in. For full first-attempt diagnosis, run
+`CEDAR_TEST_TRACE=on cedarcli test frontends` or set that variable on the owning npm visual command.
+Screenshots retain zero allowed differing pixels and a 0.02 color threshold.
+Workspace and CEE Chromium projects disable partial rasterization (`--disable-partial-raster`): each
+changed tile is painted completely. Reusing partially painted tiles can retain stray pixels after
+selection clears the information panel, even when the DOM and consecutive screenshots are stable.
+Keep this browser setting when updating Playwright; it requires no application CSS or baseline change.
 
-**Normal readiness, seconds: before → after medians.**
+Whole-command timing reports live under `.cedar/build-reports/frontend-runs/`, separately from
+the dependency graph reports. They record preflight, build/checks, consumer demos, deployment,
+served-bundle verification and whole-stack smoke, including a failing phase. Gate stage timings
+also record granted workers and seconds waiting once a stage is queued, so worker
+contention is visible separately from execution. A graph-only timing is not a complete reactor time.
 
-| Page | Cold | Warm |
-| --- | --- | --- |
-| Standalone CEE, 5 fields | 0.14 → 0.14 | 0.07 → 0.07 |
-| Standalone CEE, 100 fields | 0.21 → 0.21 | 0.12 → 0.12 |
-| Bare standalone CED, 5 fields | 0.16 → 0.16 | 0.09 → 0.09 |
-| Bare standalone CED, 100 fields | 0.24 → 0.24 | 0.17 → 0.17 |
-| Equivalent CED with CEF, 5 fields | 0.21 → 0.21 | 0.12 → 0.12 |
-| Equivalent CED with CEF, 100 fields | 0.42 → 0.41 | 0.32 → 0.31 |
-| Template Designer, 5 fields | 0.89 → 0.36 | 0.84 → 0.35 |
-| Template Designer, 100 fields | 0.91 → 0.57 | 0.84 → 0.55 |
+An isolated build runs an install once more when npm drops an optional dependency. npm drops
+one whose download or install fails, records the drop only in its debug log, and leaves the
+partial package on disk until the install scripts have run. A platform binary truncated by a
+failed download then fails esbuild's postinstall with `Unknown system error -88`, or rolldown
+reports `Cannot find native binding` once the build loads it. A second drop fails the install
+and names the package, even when npm itself reports success. The debug log names the dropped
+package but not the error behind the drop. In the build report, each install run in which npm
+dropped a package carries `droppedOptionalDependencies`, and the run after it shows whether
+installing again recovered.
 
-Designer cold readiness fell 32% for five fields and 28% for 100; warm readiness fell 19%
-and 12%. Cold requests fell from 46 to 24 (warm 43 to 21). Large cold transfer fell from
-832,293 to 805,670 bytes, so eliminating request chains and overlapping work accounts for
-more of the gain than the roughly 27 KB transfer reduction. Cold constrained Designer CLS
-is now zero; warm CLS remains approximately 0.013.
+Before a failed isolated frontend build is cleaned up, the CLI retains its command log,
+npm's debug logs, and available `test-results`, `playwright-report`, `surefire-reports`,
+`failsafe-reports`, and `coverage` files under
+`$CEDAR_HOME/.cedar/build-reports/failures/`. The failure prints the exact directory.
+npm writes its debug logs into a directory the build owns, outside the copied repository, and a
+bundle keeps them under `npm-logs/`. Each bundle is capped at 250 MiB of copied files;
+`manifest.json` lists retained files and files omitted for size. Within the cap, named
+Playwright traces, screenshots and error contexts are copied before temporary recordings, so the
+cap cannot discard the failure's own evidence. Dependencies, Git metadata and symlinks are
+excluded.
+Successful builds do not retain these diagnostic copies. Remove old bundles when no
+longer needed; the cap is per failure, not a total retention quota.
 
-For 100 fields, constrained observed blocking time beyond 50 ms fell from 1,579 to 1,462 ms
-cold and 1,219 to 1,067 ms warm in Designer. Equivalent CED fell from 1,183 to 1,105 ms cold
-and 878 to 824 ms warm. The equivalent renderer's readiness change is small and its sample
-ranges overlap (warm before 1,433–1,578 ms; after 1,384–1,618 ms); this is not evidence of a
-large rendering speedup. Bare CED and standalone CEE remain essentially unchanged. Real CEF
-DOM/style construction still costs more than fallback summaries; the host additionally
-performs SSO and repository/permission reads. The page is therefore not just a negligible
-wrapper around the bare benchmark.
+`cedarcli build diagnostics` previews age/size retention (14 days and 1024 MiB by
+default). Set `--days` and `--max-mib` to choose a policy; add `--apply` to delete
+the selected bundles. Only completed bundles carrying the CLI's diagnostic marker
+are eligible. Older unmarked reports, interrupted captures, unrelated directories and
+symlinks are preserved. A preview does not delete anything or alter release evidence.
 
-The other nine modern scenarios were rerun as coverage/control measurements. Their after
-constrained cold/warm medians, in seconds, are Workspace dashboard 3.71/2.19, Monitoring
-3.67/2.05, Bridging 3.20/2.04, content index 0.39/0.22, term picker 1.53/0.25, Workspace editor
-5 fields 7.84/2.52 and 100 fields 8.12/3.20, OpenView 5 fields 4.88/0.52 and 100 fields
-5.08/0.68. These have no newly captured matched before run in this comparison. All 40
-OpenView samples retain zero CLS. All 40 Workspace editor samples omit the missing external
-translation request and record no network failures.
+For a compile-only estate build, `cedarcli build all --skip-tests` skips both Java
+and frontend verification suites while retaining dependency-ordered frontend builds.
+It does not claim full reactor verification or run the frontend deployment/smoke sequence.
+`cedarcli build frontends` always retains its verification and completion contract.
 
-The after reactor graph is
-`a7e1b8ce31b1685f4746891131fcff6704f5424cec974b12466fe0bf5f9a08f0`, compared with before
-`5ac9a38f46b3134d7239e4d9b4fcabdb4242b5f226bc0ed38905a0426ada4e02`.
-CEE package SHA256 changed from
-`52517b1ad7f885f4ec7cc5e0b89b3e860ff609737ad7db3e9e86afcc649b3d5b` to
-`a405e3844f8a25fe3c7cff33384c7a32106c4dd88630a015d157879d34088265`.
-Bare CED remains the identical package
-`90265f601eb3032b83e8db1d77610acd5576733f1fb842fb45abe181238403b5`.
-The report's artifact inventory identifies the host output and shared component bytes too.
+The TypeScript model's reactor checks read the corpus vendored inside its isolated
+checkout. Their child-process `CEDAR_HOME` points there, so a server's `/srv/cedar`
+does not redirect those checks to an absent or stale sibling `cedar-test-artifacts`.
+The Java-defaults parity check also needs Java implementation declarations. The reactor snapshots
+`cedar-artifact-library/src/main/java/org/metadatacenter/artifacts/model/core` beside that vendored
+corpus, records its content digest as a test dependency, and rejects sources changing during the
+build. Changing those declarations invalidates a reused model verification result; the corpus
+location remains unchanged.
 
-The full reactor passed build/checks, all three CEE framework consumer demos, deployment,
-served-bundle verification and every whole-stack smoke tier. Designer passed 634 unit and
-406 browser tests; CEE passed 1,265 unit, 5,825 domain, 100 coordinator and 1,600 browser/visual
-tests (104 existing skips). CED passed 14,454 unit, 1,137 browser tests (one existing skip) and
-25 unchanged visual baselines. The benchmark's eight checks passed, including large-only
-authenticated selection. No visual baseline was updated. Five of eight matched performance
-screenshots are pixel-identical, including both Designer pages and both standalone CEE pages;
-the other three CED images differ only at 2, 10 and 14 border pixels by one colour level.
-Manual inspection confirms the same completed layout, controls and summaries. Measurements
-remain reporting-only local laboratory results, not production timings or real-user INP.
+#### Bounded parallel builds and test gates
 
-<a id="cef-summary-performance"></a>
+The Angular, React and Ember CEE consumer demos are a separate conditional gate,
+not ordinary reactor applications. `cedarcli build frontends` (and test-enabled
+`build all`) omits their installs/builds from the main graph, then checks all three
+against the exact CEE tarball just built when their embedding inputs have changed.
+The first run also checks them. A successful fingerprint under `.cedar/cee-demos/`
+covers CEE's public declarations, custom-element registration/bootstrap, host wrappers
+and configuration, packaging scripts/manifests, every declared CEE consumer manifest
+and lock, and demo sources/tooling. Internal field-rendering changes alone do not
+invalidate it. Missing, corrupt or failed evidence never suppresses a check.
+Failures stop completion before runtime activation. Deployment, served-byte checks
+and whole-stack smoke remain required.
 
-### CEF summary initialization — 2026-11-07
+Force all three demos with `cedarcli test cee-demos`. By default this verifies their
+checked-out pins. To test a release candidate, use
+`cedarcli test cee-demos --cee-package /absolute/path/to/staged-package-or.tgz`.
+Both modes lint, integration-test and production-build all three in disposable copies;
+candidate pins/locks are rewritten only in those copies. The explicit command always
+runs, even when a matching local check exists. Consumer-demo CI checks its pins on
+push/PR; CEE CI checks every newly staged candidate, including release-preparation
+PRs, before dev publication. Build trains and platform release verification retain
+all three demo surfaces. Before publishing a public CEE release, explicitly test
+the final staged package as described in the npmjs release runbook.
 
-`cedar-embeddable-editor@8797a77e` removes a second model read from single-field
-initialization. CEF still strictly reads the supplied field, constructs its one-field
-template, and retains the canonical JSON source for validation. It passes the already-read
-model through the same model-to-component mapper used by ordinary templates, instead of
-reading its own serialized wrapper again. Each field still gets its own model, instance,
-validation state and translation service. Public embedding inputs, UI, styles and ordinary
-standalone CEE template parsing are unchanged.
+The demo gate reserves one allocation from the shared host pool, divides it between at most
+three concurrent framework builds, then gives the allocation to one Playwright matrix over their
+production output. A twelve-worker allocation means three builds with four workers each, followed
+by up to twelve browser workers. Angular, React and Ember each run three consumer contracts in
+Chromium, Firefox and WebKit: object inputs/configured rendering, change-event and serialized-value
+agreement, and a fresh mount after navigation. All 27 cases must pass without skips or retries.
+The gate checks the report's nine framework/engine projects before recording success. A forced
+failure removes previous passing evidence. Browser sources and lockfile plus Node/npm/platform
+identity participate in reuse; scheduling changes do not. Command logs, per-stage timings, browser
+results and failure traces remain under `.cedar/cee-demos/runs/`, outside the disposable copies.
+Consumer CI runs all three engines per framework; CEE candidate CI runs the complete matrix.
 
-This is a small initialization saving, not a major page-load reduction. Five paired
-repetitions of frozen before/after builds show the following constrained medians:
+On the 16-core macOS workstation, the pinned-package gate took 42.2 seconds and the local
+reactor-candidate gate took 37.7 seconds (2026-11-13, warm npm/browser caches, twelve workers).
+Both passed all 27 browser cases on the first attempt; the browser stage took 7.8–7.9 seconds.
+Unchanged candidate reuse took 0.38 seconds. Swap usage did not increase in either full run.
+These are complete demo-gate wall times, including installs, framework checks and production
+builds; they are not estimates for a cold CI runner.
 
-| 100-field page | Cold readiness, seconds | Warm readiness, seconds |
-| --- | --- | --- |
-| Standalone CEE | 4.152 → 4.151 | 0.667 → 0.668 |
-| Bare standalone CED | 3.617 → 3.619 | 0.835 → 0.835 |
-| Equivalent CED with real CEF summaries | 5.385 → 5.321 | 1.402 → 1.364 |
-| Template Designer | 6.619 → 6.584 | 3.183 → 3.114 |
+In GitHub Actions on 2026-11-13, the consumer repository's three concurrent jobs took 94–141
+seconds, including 51–68 seconds installing browser tools/engines and 17–19 seconds exercising
+each framework in all three engines. CEE's complete candidate-consumer job took 154 seconds,
+versus 98 seconds before the browser gate. It remained below the existing visual suite's critical
+path: in the preceding passing CEE run, visual shard 1 took 803 seconds while the other three took
+363–533 seconds. See the [consumer run](https://github.com/metadatacenter/cedar-component-demo/actions/runs/43385904749),
+[CEE candidate run](https://github.com/metadatacenter/cedar-embeddable-editor/actions/runs/43385934102)
+and [preceding CEE run](https://github.com/metadatacenter/cedar-embeddable-editor/actions/runs/43340276452).
 
-Equivalent CED is about 2.7% faster warm, and Designer about 2.2%. All five pairs favor the
-optimized path for both pages, cold and warm. Equivalent CED warm savings per pair are
-31–83 ms; Designer's are 16–122 ms. Unchanged standalone controls remain stable. These five
-observations do not establish population percentiles or production latency.
+On hosts with at least 16 logical cores, `cedarcli build frontends` defaults to three
+repository jobs and twelve workers per repository, the same as
+`cedarcli build --jobs 3 --workers 12 frontends`. The shared pool still bounds total workers
+to the host CPU count. Smaller hosts retain two jobs and half their cores (up to eight)
+per repository. The full reactor uses four REST smoke workers with the twelve-worker budget. With reuse, most builds run only the
+repositories that changed, and a repository running on its own gains most from more workers.
+Measured on 2026-10-24 UTC on the 16-core M4 Max with 64 GB RAM, using the 3/12 defaults
+and a warm npm download cache. These are whole `test frontends` command timings, including
+input guards and the conditional demo gate; deployment and whole-stack smoke are outside this scope.
 
-Observed constrained blocking time beyond 50 ms also falls:
+| Edit/run | Before or control | Task/output caching | Savings |
+| --- | --- | --- | --- |
+| Nothing changed | 32.8 s | 21.8 s | 34% |
+| Workspace unit specification only | 101.9 s | 36.4 s | 64% |
+| Workspace browser specification only | 101.9 s | 88.9 s | 13% |
+| Workspace production source | 101.9 s | 98.9 s | All checks correctly rerun; normal timing variation |
 
-| 100-field page | Cold, milliseconds | Warm, milliseconds |
-| --- | --- | --- |
-| Equivalent CED with CEF | 1122 → 1067 | 824 → 789 |
-| Template Designer | 1447 → 1406 | 1089 → 1017 |
+The Workspace control disables only its task cache; the unchanged comparison uses the earlier cache
+implementation. Unit edits rerun units while reusing the build and browser checks; browser edits
+rerun browser checks; production edits rerun all three. These are
+single workstation measurements, not a deployment/E2E speedup claim. Full cold verification in the
+same investigation took roughly 8–10 minutes. Evidence is retained under
+`.cedar/build-reports/frontend-runs/`, including `20261024T084129Z-0092f32b.json` (control),
+`20261024T084246Z-8c35726e.json` (unit), `20261024T084443Z-f945dcd8.json` (browser), and
+`20261024T084730Z-3ddd3320.json` (production source). Use the current command's timing report for
+capacity planning; older scheduling and pre-cache measurements used different verification inputs.
 
-**Why the paired replay matters.** Fresh ordinary before and after runs each completed 160
-valid samples: five repetitions of eight editor scenarios, both profiles and cache states.
-Other browser activity coincided with the after capture; unchanged bare CED warm readiness
-shifted from 0.83 to 1.00 seconds and standalone CEE from 0.67 to 0.77 seconds. Equivalent CED
-shifted 1.39 → 1.56 seconds and Designer 3.17 → 3.22 seconds in those separate runs. Those
-comparisons cannot isolate this source change. All original samples are retained; none were
-removed as outliers.
+`cedarcli build --jobs 2 --workers 2 frontends` runs at most two isolated frontend
+repositories at once, with two workers per repository. The defaults above choose 3/12 on
+the 16-core workstation; 2/2 is an explicit lower-resource override. Put
+build options before the target; `--jobs 1 --workers 1` provides a serial comparison.
+The scheduler reads dependencies from nested package manifests (including npm aliases)
+and the inventory's integration bundle inputs. A consumer waits for its current-source
+producers' immutable local artifacts. Other build commands remain exclusive barriers, and
+deployment and the smoke tiers run after all frontend checks pass. A failed producer blocks
+its consumers, including in continue mode.
 
-The supplemental replay alternates the frozen before/after artifact roots within each
-scenario/repetition, reverses version order on alternate repetitions, and rotates scenario
-order. It uses the existing suite's HTTPS/gzip server, real SSO/backend fixtures, readiness,
-font settling, instrumentation and action probes. Every version gets a fresh browser context,
-a cold navigation and then a warm navigation. Four large-form scenarios × five pairs × two
-versions × two cache states give 80 valid samples. No build, test or second benchmark ran
-alongside either ordinary capture or the paired replay. Paired controls settled near their
-original baselines. All three runs completed without sample or cleanup errors; temporary
-backend fixtures were deleted and GET-verified absent.
+Every frontend build on the machine shares one pool of workers, as many as the host has cores, so
+concurrent builds started by different sessions share it as well. `--workers` caps what one
+repository uses, and the pool caps what every build uses together, so a third job or a second
+build fills idle cores without oversubscribing busy ones. A command takes its workers from the pool
+when it starts and returns them when it ends. An npm script asks for the repository's whole budget,
+and an install or a browser download asks for one. The model library's, CEE's and CED's gate
+scripts take workers stage by stage instead. Requests are served in the order they arrive, and
+each starts once at least half of what it asked for is free, so a stage that needs several workers
+is never overtaken by smaller ones. The log names any command or stage that started with fewer
+workers than it asked for.
 
-Evidence under `$CEDAR_HOME/.cedar/reports/frontend-performance/`:
+The pool is the directory `$CEDAR_HOME/.cedar/worker-pool`, named to each command in
+`CEDAR_WORKER_POOL`. It holds a `size`, one `slot-<n>` subdirectory per worker in use and a `queue`
+of waiting requests. Each slot and request records its process and the boot that process started
+in. It is taken back once that process has exited, once the machine has restarted, or after twelve
+hours, longer than any command holds a slot. A pool found idle with another size, as after moving
+an estate to a new machine, takes the host's core count. Removing the directory while no build
+runs resets it.
 
-- `cef-summary-before-20261107/`: 160 samples,
-  `2026-11-07T15:52:23.257Z`–`2026-11-07T15:59:51.553Z`.
-- `cef-summary-after-20261107/`: 160 samples,
-  `2026-11-07T16:17:12.871Z`–`2026-11-07T16:24:54.552Z`.
-- `cef-summary-paired-20261107/`: 80 samples,
-  `2026-11-07T16:25:20.084Z`–`2026-11-07T16:31:18.082Z`; `report.json`, `report.html`,
-  `samples.csv`, version-specific screenshots, full before/after artifact inventories,
-  fixture cleanup ledger, and `replay.mjs` retain the paired method and results.
-- `cef-summary-profile-before-20261107/`: stylesheet instrumentation and a diagnostic
-  alternating eight-pair clone experiment against the previous frozen integrated bundle.
-  Cloning a cached `<style>` node did not help: warm medians were 1,086 ms unchanged and
-  1,128 ms with cloning in that probe. No stylesheet change was adopted. This probe omits
-  the standard font/frame settling and is not directly comparable to readiness above.
-- `cef-summary-profile-after-20261107/`: CPU profiles of frozen bare/equivalent CED and a
-  language-isolation probe; English stays English after a Hungarian sibling is created.
+Plain Playwright and `npm --prefix browser test` invocations do not acquire reactor worker leases.
+Use `cedarcli test frontends` for bulk verification across sessions. Keep focused direct runs within
+the workers left free on the host, and run timing comparisons without another uncoordinated browser
+suite. A reactor staying within its own pool does not bound processes a separate runner starts.
 
-The ordinary suite inventory remains
-`fd9a3b4ab6d51c02d7bf9879a5fdf7c1dbe9e5fe6fbba2e3a173d6f86d1686ba`
-(`cedar-development@4f1ab150`). Both ordinary runs use Chromium 156.0.8078.4, the same M4 Max
-and 1440×1000 viewport. The paired replay uses that same browser, viewport and constrained
-profile. It adds no performance gate and excludes legacy pages.
+A surface in `frontend-train.json` may declare a `package` phase between `setup` and
+`verify`: the commands that build and stage what it publishes. The model library and CEE
+declare one. When that phase passes, the reactor stores the artifact and starts the
+consumers waiting for it, while the producer's own checks continue in the same job slot.
+Such an artifact is offered only to the consumers in this build. When the producer's checks
+pass, its package is packed again and must match the stored artifact byte for byte. Only
+then is it advertised in `.reactor/refs/`, and a consumer built on it is advertised only
+after that. If the producer's checks fail, its waiting consumers are blocked, any already
+running finish, the build fails, and nothing built on that artifact is advertised. Trains
+and every other runner of a surface's commands run setup, the package phase and verify in
+that order. Each task in the build report carries a `timeline`: the seconds into the build
+at which it started, packaged and passed or failed.
 
-The reactor graph changes from
-`a7e1b8ce31b1685f4746891131fcff6704f5424cec974b12466fe0bf5f9a08f0` to
-`405dcf9e20f5cb6e6a379478913afc914f945b2221dc69cb21426f6060965dc2`.
-CEE package SHA256 changes from
-`a405e3844f8a25fe3c7cff33384c7a32106c4dd88630a015d157879d34088265` to
-`2f490c30da8c290a2922ddc1d0aca04ad526288b6e75d4ad524f8b97d6e48d75`.
-CED remains the identical package
-`90265f601eb3032b83e8db1d77610acd5576733f1fb842fb45abe181238403b5`;
-Designer host source remains `f9365046`. The reactor captured the optimized working-tree
-sources before their commit; its hashes identify the actual built and measured bytes.
+The CEE gate overlaps independent build, domain, unit, lint and type-check stages within
+`CEDAR_TEST_WORKERS`. The Angular build and coordinator tests remain ordered because they
+share a cache. The domain harness has its own Vite cache and `harness/coverage/`
+reports, so it cannot clear another tier's output. Visual checks follow those stages; packaging follows the visual gate.
+The reactor builds, bundles and stages CEE's package first, as its package phase, and then
+runs `test:ci:prebuilt` against those built bytes.
+`test:ci`, `test:ci:prebuilt` and `test:ci:nonvisual:prebuilt` retain their original checks.
+Direct npm gate invocations use the same CPU-based worker default. Each stage prints its elapsed time.
 
-The full reactor passed build/checks, all three CEE framework consumer demos, deployment,
-served-bundle verification and whole-stack smoke. CEE passed 1,265 unit, 5,926 domain,
-100 coordinator and 1,600 browser/visual tests (104 existing skips). The 101 new domain
-cases compare all 25 field kinds in required/optional and editable/read-only modes, including
-rendered metadata, instance data, validation reports and source immutability, plus independent
-instances sharing a supplied field object. The targeted single-field suite passes 231 tests.
-CED passed 14,454 unit, 1,137 browser tests (one existing skip), and 25 unchanged visual
-baselines; Designer passed 634 unit and 406 browser tests. No visual baseline was updated.
-Six of eight ordinary before/after screenshots are pixel-identical, including both Designer
-pages and all four standalone CEE/CED pages. The two equivalent-CED images differ only at 6 and 10
-border pixels by one colour level. Manual review confirms the same controls, field summaries,
-labels and layout. The retained cost includes real field rendering and stylesheet insertion;
-no further stylesheet optimization was established by this investigation.
+The model's `test:ci` gate overlaps lint, types, coverage, YAML parity, JSON parity,
+default-value parity and the packaged-consumer smoke. Default-value parity reads the Java
+artifact library's sources from `$CEDAR_HOME/cedar-artifact-library` where `CEDAR_HOME` is
+set, and from the sibling checkout otherwise, so the gate fails where neither exists. Jest receives most of the worker budget rather
+than being forced into `--runInBand`; pretest fixture generation still completes
+once before any of the checks start (parity reads the same generated module). Each parity invocation owns its temporary output tree,
+and only packaging writes `dist/`. In the reactor, `npm run build` first produces the package
+its consumers receive. The gate's packaging stage rebuilds `dist/`, and that rebuild must
+match the package already given out byte for byte.
+
+The designer's `test:ci` overlaps unit, lint, types, import-boundary, packaging and conformance
+checks. Its Angular unit tests and distribution build remain ordered because they share a cache.
+The unit stage, in the gate and in CI, is `npm run test:unit:ci`: the unit tests with coverage of
+`src/app`, spec files, `.testing.ts` helpers and the development host left out. `angular.json`
+holds the floors they must clear, each a whole number just under what the suite measured on
+2026-11-15: statements 82%, branches 76%, functions 83% and lines 84%. A change that lowers one
+below its floor fails the stage.
+The short container pixel gate then takes two workers when the budget is at least six, one
+otherwise. After it passes, the browser suite receives the full worker budget. Playwright fixes
+its worker count at startup: the earlier simultaneous split left two workers unused for most of
+the expanded browser suite. Cached pixel evidence still releases the browser stage, and a pixel
+failure prevents it from starting. CEE gives its domain/unit tiers two workers each when the
+budget permits, and fixture opening waits for finite animations instead of an unconditional
+300 ms delay. No screenshot tolerance, baseline, browser project or integration input is removed.
+
+The designer's complete functional gate runs Chromium, Firefox and WebKit; the shared recipe
+installs all three. Workspace builds before running its whole three-engine browser suite and
+original Chromium pixel baselines in the pinned container. OpenView builds before its hermetic
+three-engine surface checks. These checks run in the reactor and train as well as each application's CI. CED, CETP and Workspace use the
+same 0.02 per-pixel colour threshold as CEE, with zero differing pixels allowed.
+
+The CLI passes the worker budget into Angular builds and the component browser suites.
+CEE's Vitest suites also honor it. The component gates pass `VITEST_MAX_WORKERS`
+explicitly into Angular's Vitest runner as well as bounding Angular build workers.
+Container browser dependencies use private anonymous volumes removed with
+`--rm`, so concurrent reactor copies cannot race through `npm ci`. Reports and generated
+fixtures stay in each isolated copy. This does not make two runs against the same checkout
+safe: use separate reactor copies for concurrent runs. The browser image, architecture,
+snapshot tolerances and baseline files are unchanged.
+
+Every actual CLI build writes command durations, task dependency edges and exit codes to
+`.cedar/build-reports/<timestamp>-<id>.json`, including failed/interrupted runs. Independent
+running jobs drain after a test failure; Ctrl-C cancels owned subprocess groups. Increase
+one concurrency setting at a time and compare elapsed times and failures before increasing
+both. The shared pool bounds the workers running at once, so a larger `--jobs` no longer
+multiplies them.
+
+On a 16-core M4 with 64 GB RAM (2026-09-24), `--jobs 2 --workers 8` completed the
+full frontend build and test gates in 320.8 seconds, before deployment and whole-stack
+smoke. CEE's gate took 123.2 seconds, including 645 passing visual/browser checks.
+These are measured elapsed times; no serial frontend comparison was recorded.
+
+A subsequent component comparison on that machine used isolated copies with
+installed dependencies, the same source/dependency inputs on both sides, and no
+baseline updates. Before used eight workers and the older gate scheduling:
+
+| Complete component gate | Before | New gate, 8 workers | New gate, 12 workers |
+| --- | ---: | ---: | ---: |
+| TypeScript model (all six checks) | 39.2 s | 20.0 s | 21.4 s |
+| CEE (including visual and packaging) | 130.5 s | 103.3 s | 88.2 s |
+| Designer (including browser integration) | 88.0 s | 78.4 s | 59.4 s |
+
+The model comparison used committed source because unrelated working-tree model
+changes failed the initial baseline. Its unchanged 3,529-test coverage suite also
+passed with Jest's cache disabled: 26.2 s serial, 11.0 s at four workers, 10.3 s at
+eight. CEE retained all 645 browser/visual checks; the designer retained 368 browser
+checks and its existing one skip, with its separate 15-baseline visual gate passing.
+The designer browser stage alone measured 64.5 s at eight workers, 45.6 s at twelve,
+and 42.7 s at sixteen, so twelve captured most of the available gain.
+
+These are component timings, not a full-reactor before/after result: dependency
+installation, deployment and whole-stack smoke are outside the comparison, and
+build/transform caches were warm except in the explicitly uncached Jest sweep.
+Twelve is therefore the setting for this M4, and eight remains the portable default.
+Preserve all gates when comparing.
+
+After aligning designer expectations with the model's derived-title policy, the
+current-source reactor at two jobs and twelve workers passed in 332.2 seconds for
+builds and test gates, or 612.1 seconds including local deployment, served-component
+verification and both smoke tiers. REST smoke passed 1,063 assertions in 81.4 seconds;
+browser smoke also passed. This successful total uses newer sources than the component
+comparison above and is not a controlled end-to-end speedup measurement.
+
+#### Current artifact transport
+
+`cedarcli build java` never consults a pin: it builds the repositories in dependency order,
+installing each into `~/.m2`, so every consumer compiles against the sibling that came out of the
+working tree a moment earlier. `cedarcli build frontends` now does the same, with no flag to ask
+for it, because the pinned build belongs to the train rather than to a developer command.
+
+npm has no moving coordinate to borrow, so each CEDAR dependency is rewritten to a local path in
+the copy being built. That path is the sibling's published package, which is not its checkout: the
+model library builds a `dist/` whose package.json is `package-dist.json`, CEE and the two Web
+Components stage under `dist-npm/`, and the design tokens publish their root. Each repository
+declares which it is. After it builds, `npm pack --ignore-scripts` packages that output using
+npm's published file selection. The tarball is stored under its SHA-256 in
+`$CEDAR_HOME/.reactor/artifacts`, with an atomically updated reference under `refs/`.
+Consumers install the immutable tarball; they do not link to a shared directory or rerun a
+producer's `prepare` script. Missing or invalid package output and packing or storage failures
+fail the producer task.
+
+`npm ci` becomes `npm install` for the same build, since a rewritten manifest no longer matches the
+lock, and the resolved manifests and locks are retained as evidence before the copy is discarded. A development build is therefore not
+lockfile-reproducible, which is why the pinned build stays the release path.
+
+Every development frontend plan starts with an empty package selection and supplies its own
+producers' outputs, including results reused for identical source and dependency fingerprints.
+Narrow selectors (`build this`, `split-frontends` and `server-frontends` without `--server-payload`)
+automatically include their transitive local producers. Missing source, an unregistered CEDAR
+producer or a failed producer stops the build; neither an older local reference nor a registry pin
+is a fallback. There is no development option to select registry pins instead. Third-party
+dependencies retain their declared constraints. Concurrent builds cannot change another build's
+selection or installed bytes. Old directory entries from the earlier store format are
+ignored; rebuilding the producers populates the tarball store. Keep immutable artifacts while
+builds are active; removing the whole `.reactor` cache is safe when no build is using it.
+
+`ops/frontend-train.json` owns the shared `surfaces` inventory: source directories,
+reactor identities, setup and verification commands, release build commands, and
+integration bundle inputs. The reactor, npm train and release preparation read those
+recipes. Every declared producer and consumer must have verification commands or an
+explicit `verificationExemption`; missing coverage fails preflight. Add new surfaces
+there alongside their dependency wiring, rather than editing separate gate lists.
+
+A successful `cedarcli build frontends` records its exact component selection in
+`.reactor/runtime.json`. Local `cedarcli native start|restart` in the develop profile installs
+those tarballs with `npm install --no-save` before starting each frontend, retaining the
+application lock for other dependencies. Existing verified installs are reused. A failed full
+build leaves the previous selection intact, and concurrent producer refs cannot change a
+completed selection. The runtime checker verifies the selected tarball hash, install provenance
+and served bytes, so no publication is needed for local smoke tests.
+
+An npm hidden lock can name the selected tarball while installed package bytes still belong to
+an older build. The runtime installer compares the actual package files and removes only a
+selected package proved stale before reinstalling it; otherwise npm can report an up-to-date
+installation and retain the mismatch. Verification remains read-only and refuses that state.
+
+The compilation stage leaves running frontends alone; after compilation and component checks,
+`build frontends` restarts them to serve the selected build. Its local-tarball transport
+does not publish to a registry or modify tracked manifests or locks: the build rewrite happens
+in the throwaway copy. Registry publication and tracked pin updates are separate delivery work.
+An explicitly selected server payload builds in place
+and still installs its locks, and the train resolves exact Nexus aliases in its own checkouts, so
+neither sees the reactor.
+
+Because development no longer exercises the locks, the pinned composition is checked elsewhere:
+each repository's CI runs `npm ci` on every push, and `cedarcli check components` with the release
+and train preflights judge the composition. The isolated compilation stage proves the sources compose. Completing the local reactor
+contract also requires runtime verification and smoke; release and train gates still verify
+the separately pinned shipping composition.
+
+#### Reading reactor evidence
+
+`cedarcli check design-tokens --runtime --strict` combines source adoption with a
+read-only comparison of token sources and consumers against the selected reactor.
+It verifies the build-record digest, selected artifact hashes, dependency edges and
+current source fingerprints, including uncommitted inputs. `--json` includes a
+separate `runtime` result; `--repo` narrows consumers while still checking tokens.
+Missing, corrupt or stale evidence fails with `--strict`. It does not contact a
+deployment or replace the build's served-byte verification and smoke. Source-only
+CI omits `--runtime`; the flag cannot be combined with baseline/helper writes.
+
+`.reactor/runtime.json` names the selected package hashes and its `build` record under
+`.reactor/builds/<SHA256>.json`. That immutable record contains each built source's Git revision,
+fingerprint of tracked and nonignored source files (including uncommitted changes), executed
+commands, local dependency edges, integration-test sibling hashes, and resolved manifests and locks.
+All source fingerprints are captured before the first task, checked before each copy is built, and
+checked again when the graph is recorded. The disposable copy holds exactly the files the
+fingerprint covers, so an ignored file in the checkout, such as a `dist/` an earlier local build
+left, never reaches the build. The copy is fingerprinted as soon as it is made and must match the
+recorded fingerprint, since an edit made after the first check and reverted before the last would
+otherwise be built and recorded under the original source. Package version labels are
+not source identities: a package compiled today can retain an older development version string.
+Use the source fingerprint and artifact hash to identify what was built.
+
+The train never searches this machine for a previous reactor. It captures committed sources and
+builds its own graph, publishing immutable packages before wiring their consumers. A local reactor
+can therefore test uncommitted work, but a train requires committed, pushed sources and smoke
+evidence for those commits. Finish controller changes and runbook updates before the final smoke
+and train capture; moving a captured head invalidates release eligibility.
+
+A fresh model can expose failures hidden by an older checked-in pin. In particular, the model's
+empty-string description default requires new designer child deployments to use the built
+child's effective schema description rather than assuming an absent value is always null. Otherwise YAML restores `""` where JSON omitted the override, and the
+designer's loss-detection guard refuses valid exports. Preserve the loss-detection guard and align
+the producer/consumer default; do not bypass the gate or restore an older library to make it green.
+
+The designer's browser suite conditionally enables real-sibling tests through `CEF_BUNDLE` and
+`PICKER_BUNDLE`. The reactor supplies both from its selected immutable packages and records their
+hashes. A test suite passing with these inputs absent does not prove the CEE/picker/designer
+integration, because those cases are ignored or skipped.
+Keep the extracted test bundles beside the isolated checkout, outside its source tree. Tailwind
+scans local JavaScript: placing them inside the designer added 1,772 bytes of sibling-only CSS and
+tripped its raw bundle limit. Moving the test inputs out restored the original output without
+raising either size budget.
+
+CEE's container visual gate mounts the local reactor artifact directory read-only at its original
+absolute path. Without that mount, the host can install a `file:` dependency while the container
+cannot resolve the same generated lock. The mount exposes only immutable tarballs.
+
+### Recording a Pin
+
+This updates checked-in registry dependencies. It is not a prerequisite for a local snapshot build.
+The commit/CI requirements in this section apply to this publication command only.
+
+```shell
+cedarcli publish components                # report what would move
+cedarcli publish components --apply        # publish, repoint, re-stage
+cedarcli publish components --component ced
+cedarcli publish components --apply --push --settle   # after a release: every pass, committed
+```
+
+Each component is declared in `cedar-development/ops/frontend-train.json` under `components`. A
+declaration names the repository, the published package, the package it stages, the command that
+builds it, and every consumer whose pin follows it. The design tokens publish from their checkout
+root and declare `"."`; the term picker and the designer stage under `dist-npm/`. A published
+component is built from its checkout and named after its pushed `develop` head, so the checkout must
+stand at that head. One left on another branch, or whose `develop` is not pushed, is held back with
+the reason in the report.
+
+A component that something else publishes is followed instead: `publish components` never builds
+or publishes it, and only its declared pins move. The model library and CEE are the two. Each one's
+CI publishes a development package from every push to `develop` and names it
+`<base>-dev.<date>.<sha7>` after the commit it built, so the command derives that name from the
+component's `develop` head and asks Nexus whether it holds the package. The model library is
+declared under `components` with `publishedBy` and `followsHead`, and its consumers are CEE and the
+designer. A run that repoints CEE's model pin also repoints its visual suite's, which the
+configuration records under `cee.additionalModelConsumers`. CEE's consumers are not declared under
+`components`: they are the inventory a release pins the public CEE into, each frontend's
+`ceeConsumer` and the `additionalCeeConsumers`, so the two lists cannot disagree. A declaration can
+instead name a `reference` consumer whose pin gives the version to follow, and nothing uses that form
+now.
+
+A followed component's consumers take the package CI built from its pushed `origin/develop` head,
+fetched when the command runs, as a Maven build takes the newest snapshot. Unpushed commits and
+uncommitted edits in the local checkout do not hold them back, because a development build takes
+those from the checkout. They stay where they are, and the plan says why, only while that head is a
+release-preparation commit or names a package Nexus does not hold yet. A run that moves one of
+the component's own pins, such as CEE's design tokens, skips
+it, because its CI package predates that change: commit and push it, let its CI publish, and run the
+command again. After a release, this is the only command that moves the consumers from the public
+CEE to the newest development package. The build train publishes and wires its own model, CEE and
+shared-component versions in disposable checkouts and changes no source checkout, so do not use this
+command as evidence that a reactor's complete dependency graph was published.
+
+Applying it derives the component's development version from its pushed `develop` head,
+`<base>-dev.<commit date>.<head>`, and publishes it unless the registry already holds that version.
+It writes the version into the component's manifest and lock only while it runs the dist command and
+publishes the staged package under the `dev` tag, then restores both files. Nothing is left to
+commit in the component itself: a committed stamp would be a new head, which the next run would
+publish again. It then repoints each consumer's manifest, moves its lock, and re-stages its served
+bundles. A component whose pins moved earlier in the same run is not published from a head that
+lacks them: commit and push it, then run the command again. A consumer that names the published
+package itself gets a plain version. One that knows the package by another name gets npm's alias
+form, as every CEE consumer does: it names `cedar-embeddable-editor`, and the development package is
+scoped.
+
+When a development reactor is active, pin updates only change manifests and locks
+(`npm install --package-lock-only --ignore-scripts`): they leave installed packages and served
+bundles intact and skip consumer restaging. Publishing must not roll a running local frontend back
+to its older registry pins. Component publication itself starts with `npm ci`, so it builds against
+the declared dependencies even when a local reactor installation differs. Use `cedarcli build frontends` and the native frontend restart to activate a new development
+composition; verify served
+bundle identities again after any packaging or publication work.
+
+Reporting is the default because an npm version once taken cannot be republished. Every repository it would write to must be clean in its tracked
+files first, so the diffs left behind are its own. By default nothing is committed.
+
+`--commit` commits each repository's moves, with a subject naming the pins it moved and a body
+listing each package and version. A later pass amends the command's own commit while that commit is
+unpushed, so a consumer takes one commit however many passes move it. `--push` commits and pushes.
+`--settle`, which needs `--push`, runs the passes a release's aftermath takes. A pass that moves a
+component's own pins pushes that component, waits up to thirty minutes for CI to publish what its
+consumers follow, and passes again until nothing moves, at most four times. Consumers are pushed
+after the last pass. After release 2.9.35 this took two passes, with CEE's CI publishing in
+between.
+
+Run the consumers' suites before committing what a run moved. A library change that passes its own
+CI can still fail a consumer whose fixtures or size budgets it tightens, because a consumer's CI runs
+only when the consumer is pushed. On 2026-10-26 a run moved every consumer to a model library that
+refuses a field written on its own that says it is required, and CEE and the designer stayed red on
+`develop` until their fixtures and size ceilings followed. `cedarcli test frontends` builds and tests
+every consumer against the local sources, which are the commits the new pins name, so it settles
+the question before anything is pushed.
+
+The train captures the term picker and the designer, so a train's recorded source names their
+`develop` heads and its preflight asks the same questions of them as of every other source
+repository.
+
+`cedarcli build frontends` builds both components with `npm ci && npm run dist`, which is what
+makes it produce a bundle and a staged package rather than only installed dependencies. Measured on
+a development workstation with the stack running, the dist runs cost 4s for the term picker and 6s
+for the designer, against 5s each for the `npm ci` that precedes them either way. A cold
+`.angular/cache` made no appreciable difference: these are web components of 435 kB and 1.37 MB, and
+Angular's own build reports 1.6s and 3.2s.
+
+The check reads the workspace rather than the repository registry, so a component counts
+as one as soon as a sibling installs it.
 
 ## Browser Metadata Editing
 
@@ -1422,672 +1248,6 @@ invoking their workers. The native controller preserves that PATH and passes it,
 into launchd children. A native frontend launched on 2026-11-06 was verified against its actual
 executable at Node 24.22.1, even though the shell's unversioned Node was 26.
 
-<a id="component-staleness"></a>
-
-## Component Staleness
-
-A component change reaches a host only after the host resolves and serves the new package.
-A passing host suite alone does not prove that its component is current.
-
-```shell
-cedarcli check components            # report findings
-cedarcli check components --strict   # also fail on advisory freshness findings
-cedarcli check components --all      # show every comparison
-```
-
-The check compares source commits, locked package bytes and the custom elements the host creates.
-
-| Finding | Default result |
-| --- | --- |
-| Served bytes inconsistent with the lock, an element absent from locked bundles, or a pin unexplained by source history | Failure |
-| Host behind a published component, explicit local bundle override, or version without a recoverable source commit | Advisory; fails with `--strict` |
-
-Train and release preflights use the default severity. They exclude local staged overrides because
-both build isolated copies from locks. Use strict checks for a served payload, and the reactor's
-source/package/runtime evidence for current-development acceptance.
-
-### Advancing a Pin
-
-For a local snapshot build, run `cedarcli build frontends` directly (or `cedarcli test frontends`
-for the source build and checks). Both use current working-tree components automatically,
-including uncommitted changes. They require no commit, push, CI publication or manual pin update.
-The registry workflow below is for recording dependencies that standalone installs will use.
-
-npm consumers keep exact immutable versions in manifests and lockfiles; `npm ci` does not follow a
-moving dist-tag. To advance tracked registry pins, use [Recording a Pin](#recording-a-pin).
-The local reactor instead wires packages built from current sources into isolated consumers,
-leaving tracked pins unchanged. Both routes must verify the installed and served bytes.
-
-### The Reactor
-
-**Mandatory: a frontend reactor build and every development E2E acceptance run must use packages
-built from the current development sources of ALL CEDAR components in every consumer. No component is exempt.**
-This includes the TypeScript model library, design tokens, CEE/CEF, CED/CEFD and CETP, their
-transitive CEDAR dependencies, and any components added later. It applies to all hosts, including
-the combined editor, Workspace, Designer, OpenView, Bridging and the component demos.
-
-“Latest development” means the current development sources, including the edits under test,
-built together in dependency order. Ordinary local builds do not fetch or switch branches. If the
-request explicitly includes updating from remote development heads, do that while preserving local
-work before the build; do not make it a prerequisite for testing local edits. A registry
-`dev` tag, a version containing `dev`, a matching pair of displayed versions, or a healthy process
-does not prove freshness. The selected package must match the current source fingerprint, and
-every installed and served copy must match that selected artifact.
-
-The local reactor selects immutable local artifact hashes and records resolved dependency locks,
-leaving tracked registry pins unchanged. **Every** consumer must resolve and serve that fresh
-selection. Registry publication is a separate delivery workflow. An old
-checked-in pin must never determine the component used by a development E2E run.
-
-**Fail closed on stale, missing or unverified components.** Do not restore old pins or an old
-`.reactor/runtime.json`, remove the active selection, substitute a stable release, disable a
-freshness/integration gate, or skip a failing component to obtain a green build or smoke result.
-After a failure, the previous runtime may remain available for diagnosis; it cannot be accepted
-as the latest development build. Fix the failure, rebuild affected consumers, redeploy and verify
-the complete selection before rerunning all smoke tiers.
-
-`cedarcli test e2e` does not itself rebuild the frontend dependency graph or establish that all
-components came from the latest sources. A standalone passing smoke result is therefore
-insufficient. First complete `cedarcli build frontends`, which includes deployment and smoke,
-or reuse its verified runtime only while all relevant source fingerprints, resolved pins and
-served artifacts still match. If sources change, rebuild before accepting another E2E run.
-Retain the reactor build record and runtime selection alongside the smoke report so freshness
-and test success can both be checked. These requirements also apply to direct `ops/e2e` commands.
-
-**“Full frontend reactor” means `cedarcli build frontends`.** The agreed completion contract is:
-
-1. Build all frontend libraries, embeddable components and browser applications from their
-   current local sources in dependency order, including the working-tree changes being tested.
-2. Make every downstream consumer use the components produced by that build. This is the
-   development equivalent of Maven SNAPSHOT resolution. The CLI builds and wires local packages
-   automatically, including for narrow frontend targets. No registry publication, manual pin
-   change, Git action or follow-up approval is needed.
-3. Run the applicable component, integration and visual regression checks, or reuse a result
-   that passed for exactly the same inputs. Review intentional visual changes before updating
-   baselines; do not accept failed screenshots automatically.
-4. Redeploy all local frontends, verify the bundles actually served match the selected build,
-   and run the whole-stack smoke tests. Preserve that selection across restarts and dependency
-   reinstalls so old pins cannot silently restore an earlier component.
-5. Report completion only when the full sequence passes. Identify any unfinished stage precisely;
-   compilation alone does not fulfill a request for a full frontend reactor.
-
-After the smoke passes, the build captures UI review evidence if the Designer, Workspace, CEE, CED,
-the term picker, OpenView or the design tokens changed since the last complete capture. The packet
-lands under `$CEDAR_HOME/.cedar/reports/ui-review/automatic/`, which keeps the five most recent,
-and waits there for an independent review. The capture never fails the build: an incomplete packet
-is reported with its path, and the next build tries again. `--no-ui-review` skips the step. A
-capture is evidence, not a review, so it neither accepts nor rejects the interface.
-
-The frontend build guard checks the frontend source repositories and CLI tooling. Within
-`cedar-development`, it checks `bin/`, `ops/frontend-train.json`, `ops/cedar-services.sh`
-and `ops/frontend_reactor_runtime.py`:
-profiles and frontend build/runtime configuration. Concurrent edits or commits to backend audits,
-repairs and documentation do not invalidate a frontend build. A guard failure means tracked inputs
-changed during the run; it does not establish that the build itself changed them.
-
-This contract does not require a release, a production deployment, or a Git commit/push.
-Registry delivery and release-version changes have their own workflows. Commit/push remains
-subject to the user’s instruction.
-
-Before it builds anything, the command runs the strict design-token style policy over every
-token consumer's checkout. Consumers in the reactor resolve the vocabulary from the local token
-source: a token added there need not be published and pinned before consumers can build with it.
-The report retains registry-pin findings separately; standalone `cedarcli check design-tokens --strict`
-and CI still validate those pins. Missing declarations, mismatched locks, style violations and
-missing/stale baselines still fail. Vendored copies such as MCP keep their byte and pin checks.
-The subsequent producer/consumer build and runtime verification prove the selected package bytes.
-`cedarcli build all` runs the same source-aware preflight unless `--skip-tests` is given.
-
-Deployment refreshes a live frontend's dependencies when they are absent or older than its
-lockfile, then installs the selected local reactor components. Isolated verification does not
-populate those live `node_modules` trees, so this also handles a first deployment without a
-separate npm command or approval. Unchanged installed dependencies are retained.
-
-A repository whose inputs match an earlier passing result is not verified again. Each passing
-repository leaves a record in `.reactor/results/`, keyed by source contents, exact commands,
-resolved CEDAR package bytes, integration bundles, Node/npm/platform, installed Playwright
-container image identities, relevant environment and reactor tooling. CLI runtime sources and
-frontend inputs in `cedar-development` count; CLI tests, documentation and separately executed
-smoke/search gates do not. Ignored local `.env*` and `.npmrc` configuration also counts.
-Worker allocations, scratch paths and time do not. Environment values are stored as hashes.
-The hit is checked before copying source or installing dependencies. A component package must
-still exist and match its SHA-256. Reused build evidence retains the manifests and resolved locks
-from the actual earlier install, including sibling browser packages; it does not substitute the
-checkout's development lock.
-
-Task records under `.reactor/task-results/` handle edits within a repository. CEE, CED, the model,
-Workspace, Monitoring, Bridging and OpenView have explicit build/check boundaries. Their keys
-include applicable source groups, actual resolved locks, runtime/tooling and, for browser checks,
-the built bundles they consume. Builds retain their declared outputs in checksummed archives;
-a hit verifies and restores those outputs into the disposable copy before dependent checks run.
-Missing or malformed records, missing outputs and damaged archives cause execution again.
-Successful stage logs are retained beside the records. Reports print each reused task or gate
-stage, its key and original pass time.
-
-A unit specification edit in Workspace reuses its production build and browser result. A browser
-specification edit keeps the build and unit result, then runs the browser suite. Shared fixtures,
-configuration, scripts and ordinary production sources remain conservative inputs. CED's own
-build-provenance rules still apply. Source edits that affect runtime behavior rerun relevant
-verification; this is not individual-test selection. Other frontend repositories retain whole
-repository reuse until their outputs and task boundaries are declared. Installs still use private
-`node_modules` with the shared npm download cache. Workspace's disposable copies omit old staged
-hashed bundles, leaving the live checkout intact. CEE's second identical packaging step reuses the
-first verified package when its inputs have not changed.
-
-A browser success that required retries is not saved as reusable task or repository evidence.
-Completed tasks stay private until the repository source guard passes, so editing a checkout while
-it builds cannot publish new stage results from the invalidated run. A failed later check can still
-leave earlier clean stages reusable when the source guard passes. Stage candidates from a cancelled
-build are discarded with its workspace. `.reactor/stage-results/` is the older, conservative
-failure-resume store; new declared tasks use `.reactor/task-results/`.
-
-For the edit/test loop, use `cedarcli test frontends`. It builds current local sources, runs the
-same component/application checks and conditional consumer-demo gate, and reuses matching evidence.
-It does not activate a runtime, restart applications or record a whole-stack smoke pass.
-`cedarcli build frontends` retains the full deployment and acceptance contract. A compilation
-failure leaves the previous runtime selection intact; a deployment or smoke failure leaves the
-new selection available for diagnosis and does not report completion.
-
-Both commands accept `--no-reuse` to execute every repository and stage again. That option disables
-both reading and writing passing-result caches; it still records the build graph and command
-timings. After changing an external input such as a Java conformance JAR, a subsequent normal run
-must populate the new cache entry before another unchanged run can reuse it. To discard local
-verification evidence, remove `.reactor/results/`, `.reactor/task-results/` and
-`.reactor/stage-results/`; missing evidence is rebuilt automatically. Concurrency options follow
-`test frontends` and precede `frontends` under `build`. Development still consumes the latest local
-sources automatically; caching does not change SNAPSHOT resolution or release requirements.
-
-All eight modern frontend suites run without retries and keep full failure traces opt-in. For first-attempt diagnosis, run
-`CEDAR_TEST_TRACE=on cedarcli test frontends` or set that variable on the owning npm visual command.
-Screenshots retain zero allowed differing pixels and a 0.02 color threshold.
-Workspace and CEE Chromium projects disable partial rasterization (`--disable-partial-raster`): each
-changed tile is painted completely. Reusing partially painted tiles can retain stray pixels after
-selection clears the information panel, even when the DOM and consecutive screenshots are stable.
-Keep this browser setting when updating Playwright; it requires no application CSS or baseline change.
-
-Whole-command timing reports live under `.cedar/build-reports/frontend-runs/`, separately from
-the dependency graph reports. They record preflight, build/checks, consumer demos, deployment,
-served-bundle verification and whole-stack smoke, including a failing phase. Gate stage timings
-also record granted workers and seconds waiting once a stage is queued, so worker
-contention is visible separately from execution. A graph-only timing is not a complete reactor time.
-
-An isolated build runs an install once more when npm drops an optional dependency. npm drops
-one whose download or install fails, records the drop only in its debug log, and leaves the
-partial package on disk until the install scripts have run. A platform binary truncated by a
-failed download then fails esbuild's postinstall with `Unknown system error -88`, or rolldown
-reports `Cannot find native binding` once the build loads it. A second drop fails the install
-and names the package, even when npm itself reports success. The debug log names the dropped
-package but not the error behind the drop. In the build report, each install run in which npm
-dropped a package carries `droppedOptionalDependencies`, and the run after it shows whether
-installing again recovered.
-
-Before a failed isolated frontend build is cleaned up, the CLI retains its command log,
-npm's debug logs, and available `test-results`, `playwright-report`, `surefire-reports`,
-`failsafe-reports`, and `coverage` files under
-`$CEDAR_HOME/.cedar/build-reports/failures/`. The failure prints the exact directory.
-npm writes its debug logs into a directory the build owns, outside the copied repository, and a
-bundle keeps them under `npm-logs/`. Each bundle is capped at 250 MiB of copied files;
-`manifest.json` lists retained files and files omitted for size. Within the cap, named
-Playwright traces, screenshots and error contexts are copied before temporary recordings, so the
-cap cannot discard the failure's own evidence. Dependencies, Git metadata and symlinks are
-excluded.
-Successful builds do not retain these diagnostic copies. Remove old bundles when no
-longer needed; the cap is per failure, not a total retention quota.
-
-`cedarcli build diagnostics` previews age/size retention (14 days and 1024 MiB by
-default). Set `--days` and `--max-mib` to choose a policy; add `--apply` to delete
-the selected bundles. Only completed bundles carrying the CLI's diagnostic marker
-are eligible. Older unmarked reports, interrupted captures, unrelated directories and
-symlinks are preserved. A preview does not delete anything or alter release evidence.
-
-For a compile-only estate build, `cedarcli build all --skip-tests` skips both Java
-and frontend verification suites while retaining dependency-ordered frontend builds.
-It does not claim full reactor verification or run the frontend deployment/smoke sequence.
-`cedarcli build frontends` always retains its verification and completion contract.
-
-The TypeScript model's reactor checks read the corpus vendored inside its isolated
-checkout. Their child-process `CEDAR_HOME` points there, so a server's `/srv/cedar`
-does not redirect those checks to an absent or stale sibling `cedar-test-artifacts`.
-The Java-defaults parity check also needs Java implementation declarations. The reactor snapshots
-`cedar-artifact-library/src/main/java/org/metadatacenter/artifacts/model/core` beside that vendored
-corpus, records its content digest as a test dependency, and rejects sources changing during the
-build. Changing those declarations invalidates a reused model verification result; the corpus
-location remains unchanged.
-
-#### Bounded parallel builds and test gates
-
-The Angular, React and Ember CEE consumer demos are a separate conditional gate,
-not ordinary reactor applications. `cedarcli build frontends` (and test-enabled
-`build all`) omits their installs/builds from the main graph, then checks all three
-against the exact CEE tarball just built when their embedding inputs have changed.
-The first run also checks them. A successful fingerprint under `.cedar/cee-demos/`
-covers CEE's public declarations, custom-element registration/bootstrap, host wrappers
-and configuration, packaging scripts/manifests, every declared CEE consumer manifest
-and lock, and demo sources/tooling. Internal field-rendering changes alone do not
-invalidate it. Missing, corrupt or failed evidence never suppresses a check.
-Failures stop completion before runtime activation. Deployment, served-byte checks
-and whole-stack smoke remain required.
-
-Force all three demos with `cedarcli test cee-demos`. By default this verifies their
-checked-out pins. To test a release candidate, use
-`cedarcli test cee-demos --cee-package /absolute/path/to/staged-package-or.tgz`.
-Both modes lint, integration-test and production-build all three in disposable copies;
-candidate pins/locks are rewritten only in those copies. The explicit command always
-runs, even when a matching local check exists. Consumer-demo CI checks its pins on
-push/PR; CEE CI checks every newly staged candidate, including release-preparation
-PRs, before dev publication. Build trains and platform release verification retain
-all three demo surfaces. Before publishing a public CEE release, explicitly test
-the final staged package as described in the npmjs release runbook.
-
-The demo gate reserves one allocation from the shared host pool, divides it between at most
-three concurrent framework builds, then gives the allocation to one Playwright matrix over their
-production output. A twelve-worker allocation means three builds with four workers each, followed
-by up to twelve browser workers. Angular, React and Ember each run three consumer contracts in
-Chromium, Firefox and WebKit: object inputs/configured rendering, change-event and serialized-value
-agreement, and a fresh mount after navigation. All 27 cases must pass without skips or retries.
-The gate checks the report's nine framework/engine projects before recording success. A forced
-failure removes previous passing evidence. Browser sources and lockfile plus Node/npm/platform
-identity participate in reuse; scheduling changes do not. Command logs, per-stage timings, browser
-results and failure traces remain under `.cedar/cee-demos/runs/`, outside the disposable copies.
-Consumer CI runs all three engines per framework; CEE candidate CI runs the complete matrix.
-
-On the 16-core macOS workstation, the pinned-package gate took 42.2 seconds and the local
-reactor-candidate gate took 37.7 seconds (2026-11-13, warm npm/browser caches, twelve workers).
-Both passed all 27 browser cases on the first attempt; the browser stage took 7.8–7.9 seconds.
-Unchanged candidate reuse took 0.38 seconds. Swap usage did not increase in either full run.
-These are complete demo-gate wall times, including installs, framework checks and production
-builds; they are not estimates for a cold CI runner.
-
-In GitHub Actions on 2026-11-13, the consumer repository's three concurrent jobs took 94–141
-seconds, including 51–68 seconds installing browser tools/engines and 17–19 seconds exercising
-each framework in all three engines. CEE's complete candidate-consumer job took 154 seconds,
-versus 98 seconds before the browser gate. It remained below the existing visual suite's critical
-path: in the preceding passing CEE run, visual shard 1 took 803 seconds while the other three took
-363–533 seconds. See the [consumer run](https://github.com/metadatacenter/cedar-component-demo/actions/runs/43385904749),
-[CEE candidate run](https://github.com/metadatacenter/cedar-embeddable-editor/actions/runs/43385934102)
-and [preceding CEE run](https://github.com/metadatacenter/cedar-embeddable-editor/actions/runs/43340276452).
-
-On hosts with at least 16 logical cores, `cedarcli build frontends` defaults to three
-repository jobs and twelve workers per repository, the same as
-`cedarcli build --jobs 3 --workers 12 frontends`. The shared pool still bounds total workers
-to the host CPU count. Smaller hosts retain two jobs and half their cores (up to eight)
-per repository. The full reactor uses four REST smoke workers with the twelve-worker budget. With reuse, most builds run only the
-repositories that changed, and a repository running on its own gains most from more workers.
-Measured on 2026-10-24 UTC on the 16-core M4 Max with 64 GB RAM, using the 3/12 defaults
-and a warm npm download cache. These are whole `test frontends` command timings, including
-input guards and the conditional demo gate; deployment and whole-stack smoke are outside this scope.
-
-| Edit/run | Before or control | Task/output caching | Savings |
-| --- | --- | --- | --- |
-| Nothing changed | 32.8 s | 21.8 s | 34% |
-| Workspace unit specification only | 101.9 s | 36.4 s | 64% |
-| Workspace browser specification only | 101.9 s | 88.9 s | 13% |
-| Workspace production source | 101.9 s | 98.9 s | All checks correctly rerun; normal timing variation |
-
-The Workspace control disables only its task cache; the unchanged comparison uses the earlier cache
-implementation. Unit edits rerun units while reusing the build and browser checks; browser edits
-rerun browser checks; production edits rerun all three. These are
-single workstation measurements, not a deployment/E2E speedup claim. Full cold verification in the
-same investigation took roughly 8–10 minutes. Evidence is retained under
-`.cedar/build-reports/frontend-runs/`, including `20261024T084129Z-0092f32b.json` (control),
-`20261024T084246Z-8c35726e.json` (unit), `20261024T084443Z-f945dcd8.json` (browser), and
-`20261024T084730Z-3ddd3320.json` (production source). Use the current command's timing report for
-capacity planning; older scheduling and pre-cache measurements used different verification inputs.
-
-`cedarcli build --jobs 2 --workers 2 frontends` runs at most two isolated frontend
-repositories at once, with two workers per repository. The defaults above choose 3/12 on
-the 16-core workstation; 2/2 is an explicit lower-resource override. Put
-build options before the target; `--jobs 1 --workers 1` provides a serial comparison.
-The scheduler reads dependencies from nested package manifests (including npm aliases)
-and the inventory's integration bundle inputs. A consumer waits for its current-source
-producers' immutable local artifacts. Other build commands remain exclusive barriers, and
-deployment and the smoke tiers run after all frontend checks pass. A failed producer blocks
-its consumers, including in continue mode.
-
-Every frontend build on the machine shares one pool of workers, as many as the host has cores, so
-concurrent builds started by different sessions share it as well. `--workers` caps what one
-repository uses, and the pool caps what every build uses together, so a third job or a second
-build fills idle cores without oversubscribing busy ones. A command takes its workers from the pool
-when it starts and returns them when it ends. An npm script asks for the repository's whole budget,
-and an install or a browser download asks for one. The model library's, CEE's and CED's gate
-scripts take workers stage by stage instead. Requests are served in the order they arrive, and
-each starts once at least half of what it asked for is free, so a stage that needs several workers
-is never overtaken by smaller ones. The log names any command or stage that started with fewer
-workers than it asked for.
-
-The pool is the directory `$CEDAR_HOME/.cedar/worker-pool`, named to each command in
-`CEDAR_WORKER_POOL`. It holds a `size`, one `slot-<n>` subdirectory per worker in use and a `queue`
-of waiting requests. Each slot and request records its process and the boot that process started
-in. It is taken back once that process has exited, once the machine has restarted, or after twelve
-hours, longer than any command holds a slot. A pool found idle with another size, as after moving
-an estate to a new machine, takes the host's core count. Removing the directory while no build
-runs resets it.
-
-Plain Playwright and `npm --prefix browser test` invocations do not acquire reactor worker leases.
-Use `cedarcli test frontends` for bulk verification across sessions. Keep focused direct runs within
-the workers left free on the host, and run timing comparisons without another uncoordinated browser
-suite. A reactor staying within its own pool does not bound processes a separate runner starts.
-
-A surface in `frontend-train.json` may declare a `package` phase between `setup` and
-`verify`: the commands that build and stage what it publishes. The model library and CEE
-declare one. When that phase passes, the reactor stores the artifact and starts the
-consumers waiting for it, while the producer's own checks continue in the same job slot.
-Such an artifact is offered only to the consumers in this build. When the producer's checks
-pass, its package is packed again and must match the stored artifact byte for byte. Only
-then is it advertised in `.reactor/refs/`, and a consumer built on it is advertised only
-after that. If the producer's checks fail, its waiting consumers are blocked, any already
-running finish, the build fails, and nothing built on that artifact is advertised. Trains
-and every other runner of a surface's commands run setup, the package phase and verify in
-that order. Each task in the build report carries a `timeline`: the seconds into the build
-at which it started, packaged and passed or failed.
-
-The CEE gate overlaps independent build, domain, unit, lint and type-check stages within
-`CEDAR_TEST_WORKERS`. The Angular build and coordinator tests remain ordered because they
-share a cache. The domain harness has its own Vite cache and `harness/coverage/`
-reports, so it cannot clear another tier's output. Visual checks follow those stages; packaging follows the visual gate.
-The reactor builds, bundles and stages CEE's package first, as its package phase, and then
-runs `test:ci:prebuilt` against those built bytes.
-`test:ci`, `test:ci:prebuilt` and `test:ci:nonvisual:prebuilt` retain their original checks.
-Direct npm gate invocations use the same CPU-based worker default. Each stage prints its elapsed time.
-
-The model's `test:ci` gate overlaps lint, types, coverage, YAML parity, JSON parity,
-default-value parity and the packaged-consumer smoke. Default-value parity reads the Java
-artifact library's sources from `$CEDAR_HOME/cedar-artifact-library` where `CEDAR_HOME` is
-set, and from the sibling checkout otherwise, so the gate fails where neither exists. Jest receives most of the worker budget rather
-than being forced into `--runInBand`; pretest fixture generation still completes
-once before any of the checks start (parity reads the same generated module). Each parity invocation owns its temporary output tree,
-and only packaging writes `dist/`. In the reactor, `npm run build` first produces the package
-its consumers receive. The gate's packaging stage rebuilds `dist/`, and that rebuild must
-match the package already given out byte for byte.
-
-The designer's `test:ci` overlaps unit, lint, types, import-boundary, packaging and conformance
-checks. Its Angular unit tests and distribution build remain ordered because they share a cache.
-The unit stage, in the gate and in CI, is `npm run test:unit:ci`: the unit tests with coverage of
-`src/app`, spec files, `.testing.ts` helpers and the development host left out. `angular.json`
-holds the floors they must clear, each a whole number just under what the suite measured on
-2026-11-15: statements 82%, branches 76%, functions 83% and lines 84%. A change that lowers one
-below its floor fails the stage.
-The short container pixel gate then takes two workers when the budget is at least six, one
-otherwise. After it passes, the browser suite receives the full worker budget. Playwright fixes
-its worker count at startup: the earlier simultaneous split left two workers unused for most of
-the expanded browser suite. Cached pixel evidence still releases the browser stage, and a pixel
-failure prevents it from starting. CEE gives its domain/unit tiers two workers each when the
-budget permits, and fixture opening waits for finite animations instead of an unconditional
-300 ms delay. No screenshot tolerance, baseline, browser project or integration input is removed.
-
-The designer's complete functional gate runs Chromium, Firefox and WebKit; the shared recipe
-installs all three. Workspace builds before running its whole three-engine browser suite and
-original Chromium pixel baselines in the pinned container. OpenView builds before its hermetic
-three-engine surface checks. These checks run in the reactor and train as well as each application's CI. CED, CETP and Workspace use the
-same 0.02 per-pixel colour threshold as CEE, with zero differing pixels allowed.
-
-The CLI passes the worker budget into Angular builds and the component browser suites.
-CEE's Vitest suites also honor it. The component gates pass `VITEST_MAX_WORKERS`
-explicitly into Angular's Vitest runner as well as bounding Angular build workers.
-Container browser dependencies use private anonymous volumes removed with
-`--rm`, so concurrent reactor copies cannot race through `npm ci`. Reports and generated
-fixtures stay in each isolated copy. This does not make two runs against the same checkout
-safe: use separate reactor copies for concurrent runs. The browser image, architecture,
-snapshot tolerances and baseline files are unchanged.
-
-Every actual CLI build writes command durations, task dependency edges and exit codes to
-`.cedar/build-reports/<timestamp>-<id>.json`, including failed/interrupted runs. Independent
-running jobs drain after a test failure; Ctrl-C cancels owned subprocess groups. Increase
-one concurrency setting at a time and compare elapsed times and failures before increasing
-both. The shared pool bounds the workers running at once, so a larger `--jobs` no longer
-multiplies them.
-
-On a 16-core M4 with 64 GB RAM (2026-09-24), `--jobs 2 --workers 8` completed the
-full frontend build and test gates in 320.8 seconds, before deployment and whole-stack
-smoke. CEE's gate took 123.2 seconds, including 645 passing visual/browser checks.
-These are measured elapsed times; no serial frontend comparison was recorded.
-
-A subsequent component comparison on that machine used isolated copies with
-installed dependencies, the same source/dependency inputs on both sides, and no
-baseline updates. Before used eight workers and the older gate scheduling:
-
-| Complete component gate | Before | New gate, 8 workers | New gate, 12 workers |
-| --- | ---: | ---: | ---: |
-| TypeScript model (all six checks) | 39.2 s | 20.0 s | 21.4 s |
-| CEE (including visual and packaging) | 130.5 s | 103.3 s | 88.2 s |
-| Designer (including browser integration) | 88.0 s | 78.4 s | 59.4 s |
-
-The model comparison used committed source because unrelated working-tree model
-changes failed the initial baseline. Its unchanged 3,529-test coverage suite also
-passed with Jest's cache disabled: 26.2 s serial, 11.0 s at four workers, 10.3 s at
-eight. CEE retained all 645 browser/visual checks; the designer retained 368 browser
-checks and its existing one skip, with its separate 15-baseline visual gate passing.
-The designer browser stage alone measured 64.5 s at eight workers, 45.6 s at twelve,
-and 42.7 s at sixteen, so twelve captured most of the available gain.
-
-These are component timings, not a full-reactor before/after result: dependency
-installation, deployment and whole-stack smoke are outside the comparison, and
-build/transform caches were warm except in the explicitly uncached Jest sweep.
-Twelve is therefore the setting for this M4, and eight remains the portable default.
-Preserve all gates when comparing.
-
-After aligning designer expectations with the model's derived-title policy, the
-current-source reactor at two jobs and twelve workers passed in 332.2 seconds for
-builds and test gates, or 612.1 seconds including local deployment, served-component
-verification and both smoke tiers. REST smoke passed 1,063 assertions in 81.4 seconds;
-browser smoke also passed. This successful total uses newer sources than the component
-comparison above and is not a controlled end-to-end speedup measurement.
-
-#### Current artifact transport
-
-`cedarcli build java` never consults a pin: it builds the repositories in dependency order,
-installing each into `~/.m2`, so every consumer compiles against the sibling that came out of the
-working tree a moment earlier. `cedarcli build frontends` now does the same, with no flag to ask
-for it, because the pinned build belongs to the train rather than to a developer command.
-
-npm has no moving coordinate to borrow, so each CEDAR dependency is rewritten to a local path in
-the copy being built. That path is the sibling's published package, which is not its checkout: the
-model library builds a `dist/` whose package.json is `package-dist.json`, CEE and the two Web
-Components stage under `dist-npm/`, and the design tokens publish their root. Each repository
-declares which it is. After it builds, `npm pack --ignore-scripts` packages that output using
-npm's published file selection. The tarball is stored under its SHA-256 in
-`$CEDAR_HOME/.reactor/artifacts`, with an atomically updated reference under `refs/`.
-Consumers install the immutable tarball; they do not link to a shared directory or rerun a
-producer's `prepare` script. Missing or invalid package output and packing or storage failures
-fail the producer task.
-
-`npm ci` becomes `npm install` for the same build, since a rewritten manifest no longer matches the
-lock, and the resolved manifests and locks are retained as evidence before the copy is discarded. A development build is therefore not
-lockfile-reproducible, which is why the pinned build stays the release path.
-
-Every development frontend plan starts with an empty package selection and supplies its own
-producers' outputs, including results reused for identical source and dependency fingerprints.
-Narrow selectors (`build this`, `split-frontends` and `server-frontends` without `--server-payload`)
-automatically include their transitive local producers. Missing source, an unregistered CEDAR
-producer or a failed producer stops the build; neither an older local reference nor a registry pin
-is a fallback. There is no development option to select registry pins instead. Third-party
-dependencies retain their declared constraints. Concurrent builds cannot change another build's
-selection or installed bytes. Old directory entries from the earlier store format are
-ignored; rebuilding the producers populates the tarball store. Keep immutable artifacts while
-builds are active; removing the whole `.reactor` cache is safe when no build is using it.
-
-`ops/frontend-train.json` owns the shared `surfaces` inventory: source directories,
-reactor identities, setup and verification commands, release build commands, and
-integration bundle inputs. The reactor, npm train and release preparation read those
-recipes. Every declared producer and consumer must have verification commands or an
-explicit `verificationExemption`; missing coverage fails preflight. Add new surfaces
-there alongside their dependency wiring, rather than editing separate gate lists.
-
-A successful `cedarcli build frontends` records its exact component selection in
-`.reactor/runtime.json`. Local `cedarcli native start|restart` in the develop profile installs
-those tarballs with `npm install --no-save` before starting each frontend, retaining the
-application lock for other dependencies. Existing verified installs are reused. A failed full
-build leaves the previous selection intact, and concurrent producer refs cannot change a
-completed selection. The runtime checker verifies the selected tarball hash, install provenance
-and served bytes, so no publication is needed for local smoke tests.
-
-An npm hidden lock can name the selected tarball while installed package bytes still belong to
-an older build. The runtime installer compares the actual package files and removes only a
-selected package proved stale before reinstalling it; otherwise npm can report an up-to-date
-installation and retain the mismatch. Verification remains read-only and refuses that state.
-
-The compilation stage leaves running frontends alone; after compilation and component checks,
-`build frontends` restarts them to serve the selected build. Its local-tarball transport
-does not publish to a registry or modify tracked manifests or locks: the build rewrite happens
-in the throwaway copy. Registry publication and tracked pin updates are separate delivery work.
-An explicitly selected server payload builds in place
-and still installs its locks, and the train resolves exact Nexus aliases in its own checkouts, so
-neither sees the reactor.
-
-Because development no longer exercises the locks, the pinned composition is checked elsewhere:
-each repository's CI runs `npm ci` on every push, and `cedarcli check components` with the release
-and train preflights judge the composition. The isolated compilation stage proves the sources compose. Completing the local reactor
-contract also requires runtime verification and smoke; release and train gates still verify
-the separately pinned shipping composition.
-
-#### Reading reactor evidence
-
-`cedarcli check design-tokens --runtime --strict` combines source adoption with a
-read-only comparison of token sources and consumers against the selected reactor.
-It verifies the build-record digest, selected artifact hashes, dependency edges and
-current source fingerprints, including uncommitted inputs. `--json` includes a
-separate `runtime` result; `--repo` narrows consumers while still checking tokens.
-Missing, corrupt or stale evidence fails with `--strict`. It does not contact a
-deployment or replace the build's served-byte verification and smoke. Source-only
-CI omits `--runtime`; the flag cannot be combined with baseline/helper writes.
-
-`.reactor/runtime.json` names the selected package hashes and its `build` record under
-`.reactor/builds/<SHA256>.json`. That immutable record contains each built source's Git revision,
-fingerprint of tracked and nonignored source files (including uncommitted changes), executed
-commands, local dependency edges, integration-test sibling hashes, and resolved manifests and locks.
-All source fingerprints are captured before the first task, checked before each copy is built, and
-checked again when the graph is recorded. The disposable copy holds exactly the files the
-fingerprint covers, so an ignored file in the checkout, such as a `dist/` an earlier local build
-left, never reaches the build. The copy is fingerprinted as soon as it is made and must match the
-recorded fingerprint, since an edit made after the first check and reverted before the last would
-otherwise be built and recorded under the original source. Package version labels are
-not source identities: a package compiled today can retain an older development version string.
-Use the source fingerprint and artifact hash to identify what was built.
-
-The train never searches this machine for a previous reactor. It captures committed sources and
-builds its own graph, publishing immutable packages before wiring their consumers. A local reactor
-can therefore test uncommitted work, but a train requires committed, pushed sources and smoke
-evidence for those commits. Finish controller changes and runbook updates before the final smoke
-and train capture; moving a captured head invalidates release eligibility.
-
-A fresh model can expose failures hidden by an older checked-in pin. In particular, the model's
-empty-string description default requires new designer child deployments to use the built
-child's effective schema description rather than assuming an absent value is always null. Otherwise YAML restores `""` where JSON omitted the override, and the
-designer's loss-detection guard refuses valid exports. Preserve the loss-detection guard and align
-the producer/consumer default; do not bypass the gate or restore an older library to make it green.
-
-The designer's browser suite conditionally enables real-sibling tests through `CEF_BUNDLE` and
-`PICKER_BUNDLE`. The reactor supplies both from its selected immutable packages and records their
-hashes. A test suite passing with these inputs absent does not prove the CEE/picker/designer
-integration, because those cases are ignored or skipped.
-Keep the extracted test bundles beside the isolated checkout, outside its source tree. Tailwind
-scans local JavaScript: placing them inside the designer added 1,772 bytes of sibling-only CSS and
-tripped its raw bundle limit. Moving the test inputs out restored the original output without
-raising either size budget.
-
-CEE's container visual gate mounts the local reactor artifact directory read-only at its original
-absolute path. Without that mount, the host can install a `file:` dependency while the container
-cannot resolve the same generated lock. The mount exposes only immutable tarballs.
-
-### Recording a Pin
-
-This updates checked-in registry dependencies. It is not a prerequisite for a local snapshot build.
-The commit/CI requirements in this section apply to this publication command only.
-
-```shell
-cedarcli publish components                # report what would move
-cedarcli publish components --apply        # publish, repoint, re-stage
-cedarcli publish components --component ced
-cedarcli publish components --apply --push --settle   # after a release: every pass, committed
-```
-
-Each component is declared in `cedar-development/ops/frontend-train.json` under `components`. A
-declaration names the repository, the published package, the package it stages, the command that
-builds it, and every consumer whose pin follows it. The design tokens publish from their checkout
-root and declare `"."`; the term picker and the designer stage under `dist-npm/`. A published
-component is built from its checkout and named after its pushed `develop` head, so the checkout must
-stand at that head. One left on another branch, or whose `develop` is not pushed, is held back with
-the reason in the report.
-
-A component that something else publishes is followed instead: `publish components` never builds
-or publishes it, and only its declared pins move. The model library and CEE are the two. Each one's
-CI publishes a development package from every push to `develop` and names it
-`<base>-dev.<date>.<sha7>` after the commit it built, so the command derives that name from the
-component's `develop` head and asks Nexus whether it holds the package. The model library is
-declared under `components` with `publishedBy` and `followsHead`, and its consumers are CEE and the
-designer. A run that repoints CEE's model pin also repoints its visual suite's, which the
-configuration records under `cee.additionalModelConsumers`. CEE's consumers are not declared under
-`components`: they are the inventory a release pins the public CEE into, each frontend's
-`ceeConsumer` and the `additionalCeeConsumers`, so the two lists cannot disagree. A declaration can
-instead name a `reference` consumer whose pin gives the version to follow, and nothing uses that form
-now.
-
-A followed component's consumers take the package CI built from its pushed `origin/develop` head,
-fetched when the command runs, as a Maven build takes the newest snapshot. Unpushed commits and
-uncommitted edits in the local checkout do not hold them back, because a development build takes
-those from the checkout. They stay where they are, and the plan says why, only while that head is a
-release-preparation commit or names a package Nexus does not hold yet. A run that moves one of
-the component's own pins, such as CEE's design tokens, skips
-it, because its CI package predates that change: commit and push it, let its CI publish, and run the
-command again. After a release, this is the only command that moves the consumers from the public
-CEE to the newest development package. The build train publishes and wires its own model, CEE and
-shared-component versions in disposable checkouts and changes no source checkout, so do not use this
-command as evidence that a reactor's complete dependency graph was published.
-
-Applying it derives the component's development version from its pushed `develop` head,
-`<base>-dev.<commit date>.<head>`, and publishes it unless the registry already holds that version.
-It writes the version into the component's manifest and lock only while it runs the dist command and
-publishes the staged package under the `dev` tag, then restores both files. Nothing is left to
-commit in the component itself: a committed stamp would be a new head, which the next run would
-publish again. It then repoints each consumer's manifest, moves its lock, and re-stages its served
-bundles. A component whose pins moved earlier in the same run is not published from a head that
-lacks them: commit and push it, then run the command again. A consumer that names the published
-package itself gets a plain version. One that knows the package by another name gets npm's alias
-form, as every CEE consumer does: it names `cedar-embeddable-editor`, and the development package is
-scoped.
-
-When a development reactor is active, pin updates only change manifests and locks
-(`npm install --package-lock-only --ignore-scripts`): they leave installed packages and served
-bundles intact and skip consumer restaging. Publishing must not roll a running local frontend back
-to its older registry pins. Component publication itself starts with `npm ci`, so it builds against
-the declared dependencies even when a local reactor installation differs. Use `cedarcli build frontends` and the native frontend restart to activate a new development
-composition; verify served
-bundle identities again after any packaging or publication work.
-
-Reporting is the default because an npm version once taken cannot be republished. Every repository it would write to must be clean in its tracked
-files first, so the diffs left behind are its own. By default nothing is committed.
-
-`--commit` commits each repository's moves, with a subject naming the pins it moved and a body
-listing each package and version. A later pass amends the command's own commit while that commit is
-unpushed, so a consumer takes one commit however many passes move it. `--push` commits and pushes.
-`--settle`, which needs `--push`, runs the passes a release's aftermath takes. A pass that moves a
-component's own pins pushes that component, waits up to thirty minutes for CI to publish what its
-consumers follow, and passes again until nothing moves, at most four times. Consumers are pushed
-after the last pass. After release 2.9.35 this took two passes, with CEE's CI publishing in
-between.
-
-Run the consumers' suites before committing what a run moved. A library change that passes its own
-CI can still fail a consumer whose fixtures or size budgets it tightens, because a consumer's CI runs
-only when the consumer is pushed. On 2026-10-26 a run moved every consumer to a model library that
-refuses a field written on its own that says it is required, and CEE and the designer stayed red on
-`develop` until their fixtures and size ceilings followed. `cedarcli test frontends` builds and tests
-every consumer against the local sources, which are the commits the new pins name, so it settles
-the question before anything is pushed.
-
-The train captures the term picker and the designer, so a train's recorded source names their
-`develop` heads and its preflight asks the same questions of them as of every other source
-repository.
-
-`cedarcli build frontends` builds both components with `npm ci && npm run dist`, which is what
-makes it produce a bundle and a staged package rather than only installed dependencies. Measured on
-a development workstation with the stack running, the dist runs cost 4s for the term picker and 6s
-for the designer, against 5s each for the `npm ci` that precedes them either way. A cold
-`.angular/cache` made no appreciable difference: these are web components of 435 kB and 1.37 MB, and
-Angular's own build reports 1.6s and 3.2s.
-
-The check reads the workspace rather than the repository registry, so a component counts
-as one as soon as a sibling installs it.
-
 ## Seeded history tests
 
 The ordinary test gates include bounded, repeatable generated histories in CED,
@@ -2187,18 +1347,17 @@ is the source of truth for which.
 
 CEE and the model library use the same Node version for development, builds and tests.
 
-Install it with Homebrew, keg-only so it does not displace the Node the other
-CEDAR frontends use:
+`cedarcli` provisions that exact version itself when no installed Node is 24.22.1. It downloads
+the archive nodejs.org publishes, checks it against the SHA-256 the CLI pins, and keeps it under
+`$CEDAR_HOME/.cedar/toolchains`. Homebrew's `node@24` serves only while its patch is the pinned one.
+For `npm` and `ng` run outside the CLI, put the provisioned Node in front. On Apple silicon:
 
 ```bash
-brew install node@24
+export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 ```
 
-Then put it in front for CEE work:
-
-```bash
-export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
-```
+An Intel Mac uses `darwin-x64` in that path, and Linux uses `linux-x64` or `linux-arm64`. Any
+`cedarcli build frontends` run provisions the directory if it is missing.
 
 Verify with `node -v` before blaming anything else: a version outside Angular's
 range fails in ways that read as unrelated breakage.
@@ -2217,7 +1376,7 @@ CEE's standalone dev mode serves everything it needs from this repository, so
 one command runs it.
 
 ```bash
-export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
+export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm install && npx ng serve
 ```
 
@@ -2326,7 +1485,7 @@ checks sentinel host overrides and overlays under a host root-font reset.
 This is the real deliverable — a single JS file embeddable in any page.
 
 ```bash
-export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
+export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm run build:production
 npm --prefix visual run bundle
 ```
@@ -2366,8 +1525,9 @@ bytes on every run — the redirection emptied the staged file before `cat` fail
 on the missing inputs. The CLI has no separate copy of the packaging rules now,
 so that class of drift cannot recur.
 
-`cedarcli` selects the shared Node toolchain and verifies the actual interpreter against
-the repository requirement before installing or compiling. The current baseline is 24.22.1.
+`cedarcli` selects the shared Node toolchain, provisioning it when no installed Node is the
+pinned version, and verifies the actual interpreter against the repository requirement before
+installing or compiling. The current baseline is 24.22.1.
 
 `resolve-build-output.mjs` decides between two operations, and the difference is
 scope rather than filenames. Webpack wraps each chunk in an IIFE, so joining them
@@ -2388,7 +1548,7 @@ The canonical, non-interactive verification command is run from the CEE
 repository root:
 
 ```bash
-export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
+export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm run test:ci
 ```
 
@@ -2465,7 +1625,7 @@ clear its Angular build cache and restart:
 
 ```bash
 cd $CEDAR_HOME/cedar-openview/cedar-openview-src && rm -rf .angular/cache
-cedarcli native restart ui-openview
+cedarcli native restart frontend openview
 ```
 
 The cache is gitignored and rebuilds itself, so deleting it costs a slower first
@@ -2567,7 +1727,8 @@ workspace and leaves the repository's own `dist/` untouched, so reach for it to 
 a host still compiles against the new bundle, not to put one in front of a server.
 
 ```bash
-cedarcli native restart ui-openview ui-bridging
+cedarcli native restart frontend openview
+cedarcli native restart frontend bridging
 ```
 
 Compilation is seconds, not minutes: `ng serve` reports `Compiled successfully` in
@@ -2675,32 +1836,30 @@ on a commit. Inside the gate it would break an unrelated pull request with an er
 its author cannot fix there, and would teach people to expect a red gate for reasons
 that are not theirs.
 
-The supported frontend toolchain uses Node **24.22.1**, Angular CLI and build **22.2.6**,
-Angular CDK and Material **22.2.6**, and Angular core **22.2.4**. Angular's 22.2.6 builder
-selects Vite 8.3.5. The development-server advisories against the Vite 8.3 line are fixed from
-8.3.3, so no project overrides Vite.
+The supported frontend toolchain uses Node **24.22.1** and Angular **22.3.0** throughout: CLI,
+build, core, CDK and Material. Angular's 22.3.0 builder selects Vite 8.3.8. The
+development-server advisories against the Vite 8.3 line are fixed from 8.3.3, so no project
+overrides Vite.
 
-CEE, CED, CETP and Workspace hold `@ngx-translate/core` at 18.0.x with a `~18.0.0` range.
-Release 18.1.0 changes how often the service announces a translation change, which fails
-CEE's late-language specification, and it enlarges CED's bundle past its size ceilings.
-The upgrade is tracked in [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md). OpenView, Bridging and
-Monitoring take 18.1 with a `^18.1.0` range and register it through its provider functions; none of
-them selects a language at run time.
+Every Angular frontend takes `@ngx-translate/core` 18.1. Release 18.1.0 deletes a language's
+stored map before `reloadLang` fetches it again, and announces the deletion as a change to an
+empty map. CEE therefore never calls `reloadLang`. When a host names a new language map source
+after CEE has loaded its maps, CEE fetches each language through its translation loader and
+stores it with `setTranslation`, which replaces the map and announces it once. OpenView,
+Bridging and Monitoring register the service through its provider functions, and none of them
+selects a language at run time.
 
-A fresh audit of the eight changed modern frontend locks on 2026-11-06 reports zero moderate,
-high or critical findings, including development dependencies. Seven report no findings; the
-TypeScript model library retains the six low findings described below. Every one of the 24
+On 2026-11-25 every registered modern frontend lock records no audit findings at any severity,
+including development dependencies. The six low findings the TypeScript model library
+used to carry came from GHSA-gcqx-w48m-w2h4, against `deepmerge` 4.3.1, which GitHub withdrew on
+2026-11-16. Every one of the 24
 registered frontend locks matches its reviewed baseline. The registered locks include the
 Playwright test packages in the `browser/` directories of
 Workspace, the Template Designer host, OpenView, Monitoring, Bridging, CETP and CED. Each
 declares an empty `allowScripts` policy, because none of them locks a package with an
 install script, and the train holds them to it as it holds every other registered lock.
-The TypeScript model library's lock reports six low findings, all from one advisory,
-GHSA-gcqx-w48m-w2h4, which reports prototype poisoning in `deepmerge` 4.3.1. The package
-reaches the library through `jest-config`, and Jest runs only the library's tests. No
-patched `deepmerge` exists, and the fix `npm audit` offers is Jest 25, a downgrade. The
-train baseline records the six findings. The legacy Template Editor is separate from that
-result.
+The legacy Template Editor, whose npm dependencies are frozen, is separate from that result,
+and its baseline records the findings its frozen tree carries.
 
 The affected modern tool trees override only `minimatch@>=7 <11.0.1` to 11.0.5; the model
 library and Ember demo also override `glob@>=9 <14.0.2` to 14.0.4. These remove
@@ -2895,7 +2054,7 @@ The harness depends on the published model library, resolved from Nexus like
 CEE's own dependency, so no local build of it is needed.
 
 ```bash
-export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
+export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm run test:domain
 ```
 
@@ -3321,7 +2480,7 @@ focused root command builds a fresh `dist/`, prepares the visual fixtures and
 runs Playwright:
 
 ```bash
-export PATH="/opt/homebrew/opt/node@24/bin:$PATH"
+export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm run test:visual
 ```
 
@@ -3381,7 +2540,7 @@ review. It does **not** mean the interface passed.
 
 ###### Capturing
 
-`cedarcli test ui-review --app designer|workspace|metadata-editor|openview|all --plan` prints the
+`cedarcli test ui-review --app designer|field-designer|workspace|metadata-editor|openview|all --plan` prints the
 catalog and the browser profiles. The default application is `designer`. Capture against the current local
 frontend build:
 
@@ -3389,7 +2548,12 @@ frontend build:
 cedarcli test ui-review --app all --output /absolute/path/to/new-run
 ```
 
-`all` collects the four applications in turn, keeping each application's evidence in its own
+Capture holds the shared local-stack lock from the provenance check through collector cleanup.
+It waits for deployments, whole-stack smoke and load tests that use that lock, and prevents a
+deployment from replacing the interface midway through capture. Planning, sealing, validation
+and coordinated review of existing evidence remain offline and do not take the stack lock.
+
+`all` collects the five applications in turn, keeping each application's evidence in its own
 subdirectory. The root `index.html`, `summary.json` and `coverage.json` link and summarize the
 packets, and a failure in one application does not skip the others. Together they cover the
 Designer with CED, CEE in its Preview and the term picker, Workspace, the Metadata Editor and
@@ -3398,6 +2562,13 @@ design-token change. Capture runs Chromium
 with a mouse by default. `--profile webkit-touch` captures the same catalog in WebKit as a touch
 device, where nothing can hover and every activation is a tap. Each packet records its profile and
 the browser engine that ran, and capture stops if the two disagree.
+
+Collectors also isolate independently initialized journeys within an application. If one fails,
+its failed and unreached states remain incomplete; subsequent independent journeys can still
+contribute screenshots. Recovery releases held responses and temporary request faults, leaves the
+failed document, then releases any pressed pointer. The context's fixture-write guard remains in
+force. A failed cleanup stops that application's collector instead of continuing with an unknown
+request state. Dependent steps within the failed journey are not resumed or claimed as captured.
 
 Run the affected application's capture after a UI change has been built and deployed. Use
 `--app all` for shared-component and design-token changes and before accepting a cross-application
@@ -3414,26 +2585,206 @@ sources are newer. Such a packet can hold useful findings but can never receive 
 so do not use it to claim current-source verification. `--plan`, sealing and review validation do
 not build, deploy, sign in or create fixtures.
 
-On the 16-core workstation a warm, already-built stack collects all 313 states in about four
-minutes in Chromium and about three under the touch profile. Rebuilding and the reviewer's
-inspection are separate.
+The 27 November 2026 catalog captured 827 Chromium states in 997 collector seconds (about
+16.6 minutes), and 816 touch states in 809 seconds (about 13.5 minutes). These are the sums of the
+successful application captures, excluding preflight, calibration generation and unsuccessful
+attempts. Allow additional time for those steps; building and independent review are separate.
+
+| Application | Chromium seconds | Touch seconds |
+| --- | ---: | ---: |
+| Designer | 352 | 278 |
+| Field Designer | 84 | 65 |
+| Workspace | 177 | 150 |
+| Metadata Editor | 295 | 235 |
+| OpenView | 80 | 61 |
 
 ###### What the Catalog Covers
 
-The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **366 states** under the Chromium profile and 358 under the touch profile:
+The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:
 
 | Application | Required states | Coverage |
 | --- | ---: | --- |
-| Designer | 117 | Empty/populated forms, Overview and Preview transitions, six settings tabs, long and required names, repeated/nested content, keyboard traversal, save/reopen and interrupted-save recovery; desktop, tablet and phone layouts. At 1440 pixels, a card with its settings open for each of the 25 types the field picker offers, and each type in Preview except Rich Text and Page Break, which Preview shows only once given content or as its page selector. At 1440 and 375 pixels, the controlled-term picker opened, searched, with a term chosen, on its Branches and Ontologies tabs, and closed. |
-| Workspace | 106 | Empty/populated list and grid, a folder holding one resource of each type in list and grid and filtered to templates, real next/previous pages, row actions, details open/close, every panel arrangement, the New menu and new-folder dialog, type and last-modified filters, sort, breadcrumbs, reload, template details, search, the home folder, keyboard traversal, short/long/nested Preview and try-out/return at 1440, 768 and 375 pixels. At one width only: new-folder dialog keyboard traversal and Escape, the last type choice checked at its displayed position, both tablet panels and displayed-position paging. |
-| Metadata Editor | 108 | 0/1/2/5/6/12 occurrences, last/previous pages, short/long and nested fields, keyboard traversal, edit/save/backend readback/reopen, adding, copying and deleting occurrences, collapse-all, the download menu, Workspace's read-only preview, a new record saved without a required value and its warning list, a generated name for an empty record name, and empty templates at 1440, 768 and 375 pixels. At 1440 pixels, a new record with each input type centred, the static types on both pages of their template, and an attribute-value field. |
-| OpenView | 35 | An open template from top to end, an open record and its repeated field, an open element, field and folder, the corpus template holding every input type from top to end, a template that is not open and an identifier no artifact has, at 1440, 768 and 375 pixels. |
+| Designer | 198 | Empty/populated forms, Overview and Preview transitions, six settings tabs, long and required names, repeated/nested content, keyboard traversal, save/reopen and interrupted-save recovery, the retained draft offered after a reload and restored, the field-type picker open, and a template address no artifact has; desktop, tablet and phone layouts. Trailing creation controls are inspected at rest, with the pointer, reached by Tab and activated by both pointer and Enter, after panel toggles, with nested content and after enabling multiple values at 1100 pixels. At 1440 pixels, a card with its settings open for each of the 25 types the field picker offers, and each type in Preview except Rich Text and Page Break, which Preview shows only once given content or as its page selector. At 1440 and 375 pixels, the controlled-term picker opened, during a deliberately held initial search, after that query settles, searched, with a term inspected, on its Branches and Ontologies tabs, and closed. Follow-ups scroll to and activate source release controls on each tab; attempt edits and record normal Tab entry into both read-only Attribute Value controls; check disabled reorder activation, nested pointer reveal and activation, settings footers, Preview top reachability, and phone authoring scroll restoration. Further states verify DOI and break-setting footer reachability, the 900-pixel Property IRI row, the Page Break chooser tile, the settled card header after Overview selection, initial search feedback without delayed responses, first/last release rows and return to search. The retained-draft offer is also captured at 375 × 667 pixels. At 1440 pixels: the preferences and preset-definitions dialogs, the field library sidebar its preference turns on, the dialog that imports reusable fields and elements, an element's settings with its labels, a type entered by IRI, and a property found in the term picker and opened to its detail. Root elements use their real standalone host at 1440 and 375 pixels: empty, populated, all four root-settings tabs, save with backend readback, and reopen. At both widths, import search with resource connections refused and the settled populated results after repeating that search with connectivity restored. |
+| Field Designer | 109 | The real authenticated standalone-field host: type chooser open and dismissed, empty/invalid/corrected names, expanded validation, collapsed settings, all five Text-field tabs, save/backend readback/reopen, interrupted-save recovery, retained-draft offer and restore, and long names at 1440 and 375 pixels. Presentation settings for all 25 field types at 1440 pixels; all 22 available Constraints or Content panels at both widths. No parent Configuration tab. Includes two Chromium text-size states; the touch profile requires 107 states. |
+| Workspace | 200 | Empty/populated list and grid, a folder holding one resource of each type in list and grid and filtered to templates, each dialog a row's actions open (Rename, Copy, Move, Permissions, Publish, Delete and folder deletion) left unconfirmed, real next/previous pages, row actions, details open/close, every panel arrangement, the New menu and new-folder dialog, type and last-modified filters, sort, breadcrumbs, reload, template details, search, the home folder, keyboard traversal, short/long/nested Preview and try-out/return at 1440, 768 and 375 pixels. At one width only: new-folder dialog keyboard traversal and Escape, the last type choice checked at its displayed position, both tablet panels and displayed-position paging. At 1440 and 375 pixels: the next listing page while its responses are held, the previous page with the CEDAR servers unreachable, and a rename the server refuses as overtaken by another save. Also at 1440 and 375 pixels: a description being edited and then saved with its toast, the selection's deletion dialog, sharing with the second test account by name and the saved share, the confirmation that cancelling an edited dialog asks for, a new folder whose reply is lost and the recheck that follows, and the profile, settings, groups and privacy pages. Under Chromium alone, a template dragged over a folder. User and Actions menus, the empty and named Create group form, and the Delete group tab at 1440 and 375 pixels; those initial forms remain unsubmitted. Temporary owned groups also cover selection, description save/readback, member search/add/remove, administrator confirmation and grant/readback, and deletion confirmation (cancelled). The ownership-transfer confirmation is captured and cancelled. Real publication at version 1.0.0, the published Version panel, creation of draft 1.1.0 and its previous-version chain are captured at both widths, with backend readback and journalled cleanup. |
+| Metadata Editor | 233 | 0/1/2/5/6/12 occurrences, last/previous pages, short/long and nested fields, keyboard traversal, edit/save/backend readback/reopen, adding, copying and deleting occurrences, collapse-all, the download menu, Workspace's read-only preview, a new record saved without a required value and its warning list, a generated name for an empty record name, and empty templates at 1440, 768 and 375 pixels. At 1440 pixels, a new record with each input type centred, a value the email, phone and link types refuse, the single-select list and the date picker open, the static types on both pages of their template, and an attribute-value field. At 1440 and 375 pixels: a record opening while its responses are held, a save with the CEDAR servers unreachable, and a save the server refuses as overtaken by another save, and the confirmation that leaving with unsaved edits asks for. At 1440 pixels: the time and offset controls of corpus template 010, a stored record with fewer list entries than its template asks for, and a saved link and the choice fields in Workspace's read-only preview. At 1440 and 375 pixels: retained-draft offer and restoration with the recovered field value asserted, and the UTC-offset menu open. Input-type targets must be visible and intersect the viewport before capture. |
+| OpenView | 87 | An open template from top to end, an open record and its repeated field, an open element, field and folder, the corpus template holding every input type from top to end, a template that is not open and an identifier no artifact has, at 1440, 768 and 375 pixels. At 1440 and 375 pixels: a folder row's preview, and the spinner while a page waits for its artifact. An empty public folder, Try out with an entered Subject, and return to read-only preview at 1440 and 375 pixels. |
+
+The populated-state extension adds 102 Metadata Editor states and 42 OpenView states, at 1440
+and 375 pixels. A separate stored specimen holds long text, multiline notes, contact values,
+selected radio/checkbox/list options, seven labelled authority identifiers, a number, date and
+controlled term. Every field is captured in the editable form, Workspace's saved read-only preview
+and anonymous OpenView. These are separate from the original empty-input states. Authority labels
+are explicitly fixture data, not a claim that an external authority resolved them during capture.
+The editor still performs its ordinary semantic checks. In the November 26 capture, the stored NIH
+identifier was not found and the DOI was outside DataCite’s coverage; both warnings remain visible.
+They do not block saving or invalidate the fixture’s structure, and are not suppressed by the harness.
+
+Additional paired-width journeys open a populated multi-select and change its selection, show and
+correct inline email validation, select melanoma from real local terminology suggestions and clear
+it, and enter an attribute name with a long value before saving and inspecting its read-only
+counterpart. Saves read back the selected list/term value where those interactions persist it.
+Each width edits its own registered temporary record. Related editing/reading and before/after
+states are linked for targeted reviews.
+
+The authored-content fixture includes formatted rich text with a heading, list and link, and an
+embedded SVG collection diagram with a caption. The ordinary CEE widgets render the content; no
+network response or screenshot is substituted. Capture checks that the named target is visible
+and that the image actually loaded. These states do not establish external video playback or
+caption quality.
+
+Populated-state verification evidence is retained under `$CEDAR_HOME/.cedar/reports/ui-review/`:
+
+| Profile | Metadata Editor | OpenView |
+| --- | --- | --- |
+| Chromium | `rich-states-metadata-20261126-d` — 227/227, 281 seconds | `rich-states-openview-20261126-a` — 81/81, 82 seconds |
+| WebKit touch | `rich-states-metadata-touch-20261126-c` — 225/225, 227 seconds | `rich-states-openview-touch-20261126-a` — 79/79, 59 seconds |
+
+These packets have no missing states, runtime errors or cleanup errors, and their coordinator
+plan checks verify the evidence files. They await independent assessment; the retained automatic
+target-size findings are not accepted design. A separate terminology lookup error from an earlier
+WebKit diagnostic packet remains tracked in the frontend roadmap. A focused check of the final term-picker
+positioning also passed at both widths in both browsers.
+
+The November 26 target-size follow-up (WCAG 2.2 criterion 2.5.8) is retained under
+`$CEDAR_HOME/.cedar/reports/target-size-triage-20261126/`. The read-only Open link and authority
+page actions use 24 × 24 click targets, and the BioPortal link uses 60 × 24, while retaining the
+16 × 16 action icons and 60 × 20 BioPortal artwork. The extra clickable area occupies existing
+padding; compensated margins preserve row height and wrapping. A wrapped identifier's line box
+must not intercept the badge's edge, and the targets must not cover the identifier's rectangle.
+`visual/tests/readonly-targets.spec.ts` checks all four edges at 375 and 1440 pixels in Chromium,
+Firefox and WebKit. `visual-comparison/` retains six pixel-identical before/after screenshots:
+the populated input-types, controlled-term and authority fixtures at both widths, with the original
+CSS restored in the same browser for comparison. No screenshot baseline was regenerated.
+`source-provenance.json` records the tested working-tree source and bundle hashes and Playwright
+browser distribution.
+
+The `cedar-editable-target-probe/` evidence checks the reported editable controls fully in view in
+Chromium and touch WebKit at both widths. The CEE header logo is 40 or 50 pixels high, toolbar actions
+are 30 × 30, choice-clear is 28 × 28, and the RRID, PubMed, PFAS and DOI open/clear actions are
+36 × 36. Their reports concern portions clipped by the current scroll position. In particular,
+the 271 × 21 input reported in the phone's cleared-term state is the **numeric input above it**,
+partly under the sticky toolbar, not the controlled-term input. `cedar-input-target-probe/`
+identifies that element and shows its target-size findings disappear when it is centered, in both
+browser profiles. Clicking the controlled field's surrounding padding also focuses its input.
+These observations do not suppress any automatic rule: original packets and scroll-edge findings
+remain available, and a new finding still requires inspection in its actual layout.
+
+The latest complete 27 November coverage is **827/827 Chromium and 816/816 touch states**.
+Under `$CEDAR_HOME/.cedar/reports/ui-review/`, use these exact packets:
+
+- Chromium: `automatic/20261127T182613Z-ccec56fd/` for all five applications.
+- Touch: `capture-reliability-touch-20261127/` for Designer, Field Designer, Workspace and OpenView;
+  `state-coverage-touch-20261127/metadata-editor` for the retained clean Metadata Editor packet.
+
+All ten selected packets have every required state, verified file hashes, and no runtime or cleanup
+errors. Nine were freshly captured against the current build. The retained Metadata Editor touch
+packet has exactly the same served asset digests as the current deployment; the comparison is in
+`$CEDAR_HOME/.cedar/reports/capture-reliability-20261127/metadata-touch-served-comparison.json`.
+Two fresh Metadata Editor attempts are retained as incomplete, as described below.
+Workspace retains one supplemental paging image per profile,
+so the board shows 828 mouse and 817 touch images; supplemental images do not increase the
+required-state counts. The workflow expansion adds 36 required states per profile: four import
+search failure/recovery states, eighteen group-administration states, two ownership confirmations
+(cancelled), and twelve publication/draft/version-chain states. Group membership, publication and
+draft changes use real backend writes and readback; their temporary fixtures are removed and
+verified absent. The final phone member screenshots dismiss the existing success notification
+before capture so it cannot cover the changed member controls.
+
+Workspace and Designer have no automatic findings in either selected profile. The preceding
+`workflow-coverage-{mouse,touch}-20261127/designer` packets had one
+`scrollable-region-focusable` group per profile, affecting the empty selected-items table in the
+phone import failure and recovery screens. The keyboard fix and its replacement evidence are
+described below; the original findings remain in their frozen packets. Metadata Editor retains
+11 Chromium and 13 touch target-size groups; Field Designer and
+OpenView have none. The two PFAS targets additionally grouped in the touch cleared-term state are
+each 36 × 36 pixels, partly under the sticky warnings bar with 7.5 pixels exposed. Their comparison
+remains in `$CEDAR_HOME/.cedar/reports/state-coverage-20261127/touch-target-size-comparison.json`.
+
+`$CEDAR_HOME/.cedar/reports/capture-reliability-20261127/` holds `final-evidence-audit.json`,
+`component-coverage.json`, `reviewer-preparation.json` and the board screenshots. All ten packets
+pass independent-review preparation, including their 16 calibration cases; this is not an LLM
+assessment. Plans are retained under `ui-review-coordinator/capture-reliability-20261127/`.
+The board selects the complete replacement packets. Earlier diagnostic packets remain retained:
+import recovery initially captured before the search settled, and an empty-results assumption was
+incorrect; the final collector waits for a successful search response and rendered result rows.
+The `workflow-import-touch-20261127` run also hit an execution-context loss while checking the
+missing-template screen. Its replacement passes, without establishing the cause of that isolated
+navigation failure. The earlier `state-coverage-touch-20261127/workspace` packet failed during
+Chromium calibration screenshot generation despite capturing its application states; use the
+complete replacements above. These reliability failures remain distinguishable from completed
+state evidence. The new packets await independent human/LLM assessment.
+
+The fresh `capture-reliability-touch-20261127/metadata-editor` packet and the focused
+`capture-reliability-metadata-touch-20261127` recheck captured all 231 states and completed
+calibration/cleanup, but both remain incomplete because WebKit emitted four uncaught report-fetch
+access-control errors. The timestamped recheck places them on Workspace's dashboard 5 ms before
+navigation into the next editing journey, after confirming departure at 1440px and before the
+375px draft-restoration journey. It also reproduces the previously tracked terminology error:
+a cancelled `POST /bioportal/integrated-search` at 19:03:00.380 UTC is followed 1–2 ms later by
+CEE's `terminology lookup failed for "null"` and an HTTP status-0 error, immediately after the phone
+cleared-term capture. This is retained evidence for follow-up, not a suppressed error or a claim
+that navigation teardown is fixed. Both diagnostic packets have 12 target-size groups; their
+cleared-term state reports the RRID link and Clear button with 36 × 16.5 pixels exposed, rather than
+the earlier packet's clipped PFAS pair. The board keeps the clean, byte-identical baseline and
+retains the incomplete attempts for diagnosis.
+
+The import selected-items region is now keyboard-focusable when empty or saving, and arrow keys
+scroll the focused region in Safari as well as Chromium and Firefox. Populated selections retain
+the existing row controls without an extra region Tab stop. Arrow-key reordering retains focus
+and announces the moved row through the existing move-button path. No layout or styles changed.
+The Designer's 17,132 unit tests, 3,516 browser cases and 25 unchanged visual baselines passed,
+as did framework consumers, deployment, served-bundle verification and whole-stack smoke for build
+`ccec56fdbefd2d9c716048a0c9121b27c003b26c8b44a93c16426ee8eed73654`.
+Its CED package identity is `740a9b9c7450b345e3dcced3aee576b5055081e7213f36760d709a125e49c60d`.
+The replacement Chromium Designer packet is `automatic/20261127T182613Z-ccec56fd/designer`:
+198/198 states and zero automatic findings. The deployed keyboard probe under
+`import-keyboard-fixed-20261127/{chromium,webkit-touch}` verifies focus and actual horizontal
+scrolling, with no runtime or cleanup errors. All eight normal import failure/recovery screenshots
+are pixel-identical to their pre-fix counterparts (`pixel-comparison.json` beside those profiles). The added keyboard regression covers empty,
+populated, reordered and emptied selections in all three browser engines. The phone heading's
+axe contrast uncertainty is settled by live contrast measurement and character-level visibility
+checks; deliberate low contrast and partial occlusion still fail the gate.
+
+Readiness polling stays in Node so Angular's patched promises cannot report a false ready state.
+If navigation destroys the evaluated document, the next read checks the replacement document
+within the original deadline; predicate errors and closed pages still fail immediately. Session
+records include main-frame navigation and uncaught-page-error timestamps with the current action;
+recorded document/navigation URLs have credentials, queries and fragments removed. Browser regressions deliberately destroy the context in Chromium,
+Firefox and WebKit, then prove the helper waits for the destination's actual readiness condition.
+
+Calibration screenshots wait for fonts and two rendered frames. Only Chromium's specific
+`Page.captureScreenshot: Unable to capture screenshot` error gets one further screenshot attempt,
+on the same page after another paint check. No action or calibration case is replayed. Changed
+DOM, input values, selected options, geometry, focus or scroll state prevents that retry. Readiness has a
+5-second deadline and each screenshot a 10-second deadline. The first failure and recovery or
+final failure are retained in `$CEDAR_HOME/.cedar/ui-review-keys/diagnostics/`, keyed by the SHA-256
+of the absolute calibration directory and carrying its path and browser version. They stay outside
+the reviewer packet, alongside the concealed keys. A successful retry does not establish the
+underlying native Chromium cause.
+
+Before calibration starts, `capture.json` carries a pending calibration blocker; failure leaves an
+explicit failed blocker while preserving all captured application states. Only completed calibration
+removes that blocker. The board therefore cannot treat an interrupted or failed calibration as a
+complete packet. The coverage report, HTML index and reviewer brief are republished with the final
+capture digest. All 100 capture-harness tests pass, including injected screenshot failures, no-action-
+replay and changed-state guards, persistent operator diagnostics, and pending/failed packet status.
+
+The reactor timing report is
+`.cedar/build-reports/frontend-runs/20261127T184303Z-0fc5f472.json`: the full command took
+2,581.7 seconds, including 1,011.6 seconds of automatic review capture. The root-element captures
+also verify save/backend readback/reopen at both widths. An unsaved root element keeps its local
+identity separate from its stable export identity, so opening Version before the first save does
+not request nonexistent repository history.
 
 Each Chromium count includes two text-size states per application, at 1440 and 375 pixels, which
 every collector records last. They set Chromium's default text size to 32 pixels, twice the usual
 16, as a user does in the browser's settings: text sized in rem, em or percentages follows it and
 text fixed in pixels does not, which is what the states show. Playwright reaches that setting only
 in Chromium, so the touch profile's catalog omits them, and the catalog hash differs by profile.
+On macOS, WebKit uses Option-Tab to include every control under Safari's default keyboard
+settings. Designer's touch catalog retains all six trailing-creation keyboard states; only the
+two Chromium-specific default-text-size states are omitted, giving 196 touch states. Workspace's drag state needs a pointer that can press and move, which Playwright's touch screen cannot, so the touch profile omits it.
 
 The repeated-field counts cover zero, one, several, the page boundary, one past it and several
 pages, because a review that only ever shows two occurrences never displays a paginator. The
@@ -3458,6 +2809,101 @@ regressions compare related controls and identities, such as shared centers, tex
 collisions and page boundaries, not only individual dimensions. Do not remove a scenario because it
 fails.
 
+Every state is one a user reaches in ordinary use of a correct deployment. A collector may hold or
+drop a request where that reproduces what users meet, such as a slow first search or a connection
+lost during a save. An overtaken write is sent with the revision before the one the page read, so
+the server answers with the refusal it gives when someone else saved first, and nothing is written.
+
+Each such state's note says the harness caused the condition, so the reviewer judges how the
+product handles it rather than its cause. A collector must not answer a request with a response the product prevents, such as a
+server refusal of a save the client's own validation accepts. A review of such a screen judges
+behavior no user sees, and its findings mislead the triage that follows.
+
+Metadata loading captures hold only the intended record's GET and begin after that request is
+intercepted. An unrelated request left over from the previous screen must not satisfy this wait:
+WebKit may still be completing the new document's authentication redirect, and an audit started
+then can lose its execution context. The regression reproduces the competing background read in
+both Chromium and WebKit. Live WebKit diagnosis reproduced audit failures in five of eight trials
+with the broad wait and none of eight with the record-specific wait. The sanitized traces are in
+`$CEDAR_HOME/.cedar/reports/ui-review-diagnostics/webkit-loading-20261126/`.
+The full touch capture `webkit-record-loading-fixed-20261126` reached 225/225 states in
+222 seconds with no runtime or cleanup errors; its coordinator plan verified the packet.
+
+`session.json` retains console-error timestamps, the preceding action and action count, document
+and source location, and allowlisted error-object metadata such as HTTP status. `networkFailures`
+records transport cancellations/failures and HTTP responses of 400 or greater with the same action
+context. These are diagnostic records, not new acceptance exemptions: unexpected console errors
+still count as runtime errors, and a cancellation does not itself prove the application failed.
+The added metadata excludes request/response bodies, headers, URL credentials, queries and
+fragments. If navigation destroys an error object before it can be read, the record says unavailable.
+
+New captures retain a readable title, category and scenario description with each state. These
+describe the intended setup, not an assertion that the rendered interface is correct. The board
+labels this text “Scenario setup”; the coordinator passes it separately from the collector's notes,
+recorded actions and observed evidence. Field-type descriptions distinguish authoring settings,
+read-only Preview, invalid input and an open input picker. Older packets keep their original
+metadata; they are never rewritten to add descriptions. Descriptive wording is sealed by the
+collector and evidence hashes but does not change the catalog's required-state denominator.
+
+###### Measuring What the Captures Show
+
+The catalog says which states a capture must hold, but not what those states leave out. Every
+capture therefore also records two measures, neither of which costs model tokens. Both files are
+written after `capture.json`, so neither enters the evidence a reviewer is given.
+
+- `component-census.json` lists, for each state, the custom elements the page renders, shadow roots
+  included, and those on screen. An element is on screen when it, or something it holds, has a
+  size, is not hidden and lies at least partly in the viewport, so a dialog host with no box of its
+  own counts once its dialog is open.
+- `code-coverage.json`, under Chromium alone, gives the share of each served script the capture
+  ran, from V8's block coverage. The served bundles carry no source maps, so the share is per
+  bundle rather than per source file. OpenView's figure comes from its development server's
+  unminified bundles, and is not comparable with the others. The profiler is drained and restarted
+  every 25 captures, with a garbage-collection checkpoint to reclaim unreachable instrumentation
+  and audit allocations during large catalogs. Execution masks are
+  unioned across samples for identical source hashes; changed script versions remain distinct.
+
+`cedarcli test ui-review-coverage --capture DIR [--capture DIR ...] [--output report.json]` holds
+the censuses of any set of captures against every component the sources declare: the Angular
+element selectors in Workspace, CEE, CED, the term picker and OpenView, outside tests. A package that
+registers custom elements renders its root components under those elements' tags, and
+`COMPONENT_SOURCES` in `ops/e2e/ui-review/ui-coverage.mjs` lists each tag with the selector it
+stands for. The inventory refuses a listed tag the source no longer registers. For each repository
+the report gives the components shown in at least one state, those rendered but never on screen,
+and those never rendered. Attribute selectors name no element and are counted apart.
+Some declared components no capture can show, and `UNCAPTURABLE` in `ui-coverage.mjs` lists each
+with its reason. The report names them apart from its count. The three font registrars render
+nothing of their own. The standalone field designer is mounted by the authenticated Designer host
+and is included in its own collector; the earlier census incorrectly excluded it. Workspace's sign-out
+page shows only while the browser navigates to the authentication server, and a page cannot be read
+during a navigation. OpenView's root page sends the browser to the CEDAR home page as soon as it
+loads.
+
+The census works at the level of components, not states. A component on screen in one state may
+still have states no capture shows, such as a dialog's editing or failure state, and a region that
+is always on screen, such as the toast's, counts as shown whether or not it holds a message.
+Measuring costs browser time. The Designer's Chromium capture took 319 seconds with it, against 260
+without.
+
+The 27 November census covers the ten complete packets listed above: five applications in
+both browser profiles. It shows all **113 capturable components** in the indexed packages. The
+standalone field designer is included in the Designer package's 31; its former exclusion was
+incorrect. This does not measure every state of those components or applications outside the
+five collectors, including authentication, Monitoring, Bridging and legacy-editor fallbacks.
+
+| Repository | Shown | Not capturable |
+| --- | ---: | ---: |
+| `cedar-workspace` | 26 of 26 | 1 |
+| `cedar-embeddable-editor` | 39 of 39 | 1 |
+| `cedar-embeddable-designer` | 31 of 31 | 1 |
+| `cedar-embeddable-term-picker` | 4 of 4 | 1 |
+| `cedar-openview` | 13 of 13 | 1 |
+
+The Chromium captures ran 68.3% of the Designer's 3.5 MB of served script, 44.7% of Field
+Designer's 3.5 MB, 17.6% of Workspace's 3.0 MB, 56.3% of Metadata Editor's 3.0 MB, and 78.0%
+of OpenView's 11.8 MB development bundles. These are V8 executed-byte measurements, not UI-state
+coverage percentages. The report separately lists 16 attribute selectors that are not counted.
+
 ###### Fixtures, Lock and Cleanup
 
 The collectors use the local test account under a shared lock at
@@ -3472,6 +2918,14 @@ deletion against the current ETag, verifies that each GET returns 404, and resto
 every original account preference group after the browser closes. A cleanup or restoration failure
 prevents acceptance.
 
+Workspace’s group fixtures have server-assigned identities. Their unique, verified-absent names
+are journalled before creation; cleanup reconciles a lost creation reply by that exact name, then
+conditionally deletes and verifies absence. Browser group mutations are restricted to those
+owned identities. New drafts must originate from an owned artifact, target an owned folder, and
+supply a local identity verified absent and journalled before the command is released. Ownership
+confirmation is cancelled, so cleanup never depends on recovering an artifact transferred to
+another account.
+
 Ctrl-C allows up to 60 seconds for cleanup. A force-killed or otherwise interrupted process may
 leave the lock and its persisted fixture ledger behind. Confirm that the owner PID in the lock's
 `owner.json` is no longer running, read that run's `session.json`, remove only its registered
@@ -3481,10 +2935,16 @@ unrelated artifact or discard a lock a live collector holds.
 ###### Evidence
 
 Each application directory holds screenshots, Designer card crops, accessibility snapshots, control
-geometry with labels and approximate intrinsic text widths, action records, cleanup results, an HTML
+geometry with labels and approximate intrinsic text widths, automatic check results, action records, cleanup results, an HTML
 evidence index, a coverage matrix, the collector identity, the duration and `reviewer-brief.md`.
 The collector identity in `collector.json` hashes every review module and every local module it
 imports, records the Playwright release, and hashes the corpus templates the fixtures upload.
+Before capturing, the command checks that the frontends serve the selected reactor build: each
+host's installed packages carry the stamps of the sources the build names, every component copy it
+serves is those packages' bytes, and a host's recorded build identity names the selected revision
+and the tree it serves. A host that fails refuses an acceptance capture, and a diagnostic capture
+records the findings. The capture then compares the bytes the browser receives with those trees:
+Workspace's whole build, and the Designer's components and every file of its host.
 Screenshots and crops show the viewport only, so below-fold content needs explicit, recorded
 scrolling. OpenView runs under Angular's development server locally, so its own bundles can only be
 fingerprinted, while the CEE bundle it serves is compared with the installed one. That server's
@@ -3504,6 +2964,41 @@ hover, scroll and focus preconditions before interacting. On phone widths the De
 switches views explicitly and waits for the intended pane before inspecting or editing. An
 automation timeout alone does not establish a product defect, and capture is not a design verdict.
 
+###### Automatic Checks
+
+Some defects need no judgment to find. After recording each state, capture checks the page with axe
+and with four layout checks, and writes the results beside the state as `<state>.checks.json`. axe
+applies every rule it tags for WCAG 2.0, 2.1 and 2.2 at levels A and AA, as the application suites
+do, so colour contrast and the 24-pixel target size are included. The layout checks cover what axe
+does not test:
+
+- a page wider than its viewport, which scrolls sideways
+- text its own box cuts off without an ellipsis or a line clamp
+- a control the viewport cuts off, unless the region holding it scrolls sideways
+- text drawn over other text, unless something opaque covers the lower text
+
+The checks run once the screenshot, accessibility snapshot and geometry are written, and move
+neither pointer, focus nor scroll position. Before the screenshot, capture lets finite animations
+finish, those inside shadow roots included, for at most 1.5 seconds, so neither the evidence nor the
+checks catch a tooltip or message halfway through fading in. Text is compared only where it is
+visible, so the part an ellipsis or an overflowing ancestor hides is cut away before any comparison.
+axe leaves out Keycloak's sign-in frames and every frame from another origin, inside shadow roots
+too. Neither is CEDAR's interface. The YouTube player that CEE's static YouTube field embeds is
+YouTube's markup, and its violations would otherwise count against the capture.
+
+`capture.json` groups the results under `automaticChecks` by rule and element across states, since
+one defect seen at three widths is one problem to fix. The capture's summary line reports the number
+of open groups, and `index.html` lists each with the states it appears in.
+
+Each open group counts toward the verdict without a reviewer. A packet holding one validates as
+`FINDINGS`, never `REVIEWED`. A result that is wrong about the interface goes into
+`ops/e2e/ui-review/check-exceptions.mjs` with the application, rule, element and reason, and later
+captures record its group as excepted. A real defect stays open until the product is fixed.
+Reviewers do not repeat a group as a finding, and name one they judge mistaken under `limitations`.
+
+The checks roughly double capture time: all four applications take about seven minutes instead of
+three.
+
 ###### Reviewing
 
 Give the brief and evidence to a fresh reviewer context, without the implementation narrative or a
@@ -3512,12 +3007,14 @@ further in a separate directory with `session.mjs` (`openSession`) for the Desig
 `browser-session.mjs` (`openBrowserSession(directory, app)`) for the other applications, and
 writes `review.json`. The review distinguishes observed defects from design proposals and
 uncertainty, explains user impact, names its evidence, reports acceptable behavior and discloses
-missing coverage. It may not change product code or baselines, and it does not authorize a
-redesign. Each review assesses grouping, hierarchy, wrapping and use of space under `composition`,
-because readability and containment alone do not establish good composition. A claim that wrapping
-is necessary must rest on the actual contents, control and text widths, spacing and available
-width. A narrow viewport alone is not evidence, and the review states its uncertainty when fit
-cannot be established.
+missing coverage. Each finding captions every file it cites in `evidenceCaptions`, saying what that
+file shows for the finding to a reader who has not seen the capture, and a finding that leaves a
+cited file uncaptioned fails validation. It may not change product code or baselines, and it does
+not authorize a redesign. Each review assesses grouping, hierarchy, wrapping and use of space under
+`composition`, because readability and containment alone do not establish good composition. A claim
+that wrapping is necessary must rest on the actual contents, control and text widths, spacing and
+available width. A narrow viewport alone is not evidence, and the review states its uncertainty when
+fit cannot be established.
 
 Validate the completed review with:
 
@@ -3528,7 +3025,8 @@ cedarcli test ui-review --app all --output /absolute/path/to/run --review /absol
 ```
 
 `review-result.html` and `review-result.json` keep the assessment. `FINDINGS` exits 1 for reported
-defects, and `DESIGN_REVIEW` also exits 1 when only design proposals or uncertainty remain.
+defects or open automatic check groups, and `DESIGN_REVIEW` also exits 1 when only design proposals
+or uncertainty remain.
 `INCOMPLETE` exits 2 for missing states or evidence, changed captures, stale sources, unverified
 served assets, browser errors or failed fixture cleanup. `REVIEWED` exits 0: a complete review with
 no unresolved findings, not release certification or proof of exhaustive coverage. Capture coverage
@@ -3538,6 +3036,228 @@ Validation does not rebuild or rerun the frontend suites.
 Review evidence is immutable. A correction gets a new build and a fresh reviewer, and an earlier
 sealed report remains evidence of its own build. Optional design proposals need agreement before
 they are implemented, and they neither authorize a redesign nor block an otherwise accepted fix.
+
+###### Coordinated Review
+
+`cedarcli test ui-review-coordinate` reviews an **existing application capture** of the Designer,
+Workspace, the Metadata Editor or OpenView with Codex or Claude, naming the captured application in
+its instructions, scope and report. It does not capture the live stack, change product code,
+replace baselines, or run as part of a frontend build. The input is the directory containing the
+application's `capture.json`, not the parent of an `--app all` capture. The output must be a new,
+separate directory.
+
+```bash
+cedarcli test ui-review-coordinate --capture /absolute/path/to/capture/designer \
+  --output /absolute/path/to/designer-assessment --plan
+cedarcli test ui-review-coordinate --capture /absolute/path/to/capture/designer \
+  --output /absolute/path/to/designer-assessment
+# Continue exactly the same packet, rules and model selection after interruption:
+cedarcli test ui-review-coordinate --capture /absolute/path/to/capture/designer \
+  --output /absolute/path/to/designer-assessment --resume
+```
+
+The plan verifies file hashes and assigns **every captured state**, supplemental states included.
+It performs no model calls and writes nothing. Execution copies the evidence into the review output;
+the original packet stays unchanged. Legacy calibration packets without image hashes must be
+replaced by a new capture. The matching calibration key must be available locally.
+
+`--reviewer` chooses the reviewer: `codex`, the default, or `claude` for Claude Code. Either must be
+installed and signed in. Claude Code is found on `PATH` or at the path `CEDAR_UI_REVIEW_CLAUDE`
+names, and the coordinator refuses to start while `claude auth status` reports no sign-in.
+Execution sends the screenshots, crops, accessibility snapshots, visible geometry, recorded actions
+and approved layout rules to the reviewer's service. Each reviewer works in an isolated directory
+outside `CEDAR_HOME`, receives no project instructions, and gets every image attached explicitly.
+Codex runs with its command, browser, plugin and image-loading tools disabled. Claude Code runs in
+safe mode with no settings, MCP servers or slash commands and no tool besides its structured answer,
+and the coordinator refuses a turn that used any other. The provider still receives the evidence. A
+local runner is not offline inference. `--model` chooses a model, and omission uses the reviewer's
+default. For comparable repeated assessments, specify the same reviewer and model. Each reviewer
+keeps its own session records, so calibration can resume the session whose assessment it tests.
+Claude Code keeps a transcript under `~/.claude/projects` and a copy of every image it receives,
+about 1.3 GB over a full Designer review. The coordinator deletes them, with the session's
+directory, after the session's last turn: calibration, or the single consolidation turn. A session
+whose calibration has not completed is kept so a resumed run can finish it. The review directory
+keeps every turn's prompt, image digests, events and answer either way.
+
+A Claude review uses far more tokens than its assessments alone. The review of the 178-state
+Designer touch capture on 24 November used about 23.8 million tokens and took about 35 minutes with
+three workers: 9.6 million for its 26 review jobs and 14.1 million for its 33 verification jobs.
+Fourteen of those verification jobs were split to one candidate each because their combined evidence
+exceeded the reviewer's limits, and each split job carries its candidate's complete evidence again.
+Calibration accounted for 12.9 million of the total. Its turn adds 24 labelled images, some 50
+content blocks, so the prompt cache's lookup no longer reaches the cached conversation, and the turn
+writes the whole conversation again.
+
+With a claude.ai sign-in those tokens count against the plan's 5-hour and weekly limits. Once a
+limit is reached, further use draws on the account's extra usage where that is enabled, and extra
+usage is billed. Claude Code also reports a `total_cost_usd`, about $195 for this run, which is an
+estimate at API list prices and not a charge. Check the plan's usage before a large run.
+
+For a focused follow-up, repeat `--state ID` to select captured states. The coordinator adds
+their linked before/after sequences, retains calibration and independent verification, and lists
+every excluded state in the plan and report. Use `--plan` first to see the scope without model
+calls. A successful focused assessment is labelled `TARGETED_REVIEWED` (or `TARGETED_FINDINGS`
+and `TARGETED_DESIGN_REVIEW`), never full-application acceptance. Original capture blockers still
+apply, and automatic findings still cover the whole packet. The board distinguishes targeted
+reviews from full reviews. Resume requires the same selection. Full capture remains independent
+of model review; use full reviews at milestones and focused follow-ups between them.
+
+The default partitions eight states per reviewer with two concurrent jobs. `--batch-size` accepts
+1–12, `--workers` accepts 1–4, and `--timeout` bounds each model turn (900 seconds by default).
+A partition whose evidence exceeds the reviewer's limits, 900,000 characters for either reviewer and
+100 images for Claude, is refused before any call, and a smaller `--batch-size` avoids it.
+Verification splits its candidates to stay within the same limits.
+Every supplied state and crop requires an explicit assessment. Every image a finding cites carries
+one caption in `evidenceCaptions` saying what it shows for that finding, and an answer that leaves
+one uncaptioned is refused. One state per partition is reviewed
+independently a second time, and reported candidates receive independent verification. Each of these
+reviewers' assessments is sealed before that same session sees the concealed calibration cases.
+Its calibration answer must answer each case exactly once, and the answer schema names every case.
+Every answer schema lists a verdict after the observation or reason behind it. A reviewer writes
+properties in schema order, and a verdict written first cannot be revised by the reasoning that
+follows: on 25 November, Workspace's touch review missed a planted defect four times with reasons
+such as "the issue flag should be true". Each calibration fixture also proves its premise by a
+clear margin, since a layout that holds by a few pixels is one a careful reviewer can measure the
+other way.
+An answer that skips or repeats one has not been scored, so the same session is asked once more;
+a second such answer leaves the job incomplete, with its session kept for a resumed run.
+Failed calibration remains a blocker on resume; it is not rerolled until it passes. Infrastructure
+failures may resume without rerunning completed jobs. A forced termination can leave
+`.coordinator-lock/owner.json`; confirm its PID is no longer running before removing that lock.
+
+Validator corrections may revalidate saved answers without rerolling them. The output records each
+coordinator revision in `coordinator-history.json`; each job still checks its exact prompt, schema,
+images and sealed response. Tighter validation schemas recheck existing responses; a changed review
+prompt requires a new review directory. A structurally invalid assessment that has not been sealed
+or exposed to calibration gets one fresh attempt, with the original retained as `invalid-assessment`.
+Integrity failures and sealed or calibrated answers never receive that retry.
+Findings from reviewers that failed calibration are explicitly provisional, even when another
+reviewer agreed with them; the report remains incomplete.
+
+The capture can link before/after sequences through each state's `relatedStates`. Every reference
+must name a captured state. Independent verification receives those related states even when they
+belong to another primary batch, so a follow-up outcome can settle an earlier uncertainty. These
+links carry no verdict and do not substitute for the follow-up state's own primary assessment.
+Geometry is sent as column/value tables with original row indices. This retains every supplied
+value while reducing the size of related-state verification requests; it does not
+trim controls or replace screenshot evidence. The exact submitted text remains in each job's prompt.
+If combining candidates would exceed 900,000 characters, each candidate gets its own verification
+job with all its referenced and related states. An oversized single-candidate request then shares
+repeated values through an indexed table; recursively expanding those references reproduces the
+original evidence exactly. Requests that already fit retain their original prompt bytes, so sealed
+reviews can still be resumed. A request that still exceeds the limit remains an explicit blocker;
+evidence is never truncated to force a request through.
+
+Supplemental card crops intersect the viewport and every clipping ancestor, including ancestors
+outside a shadow host. Cards hidden behind a scrolling pane cannot become blank crops, and capture
+never scrolls to make a crop. Each new state's `cropBounds` records the exact visible portion and
+the coordinator supplies that scope to its reviewer. A partial crop is not a full-card screenshot;
+explicitly recorded scrolling supplies below-fold evidence.
+
+`report.html` presents grouped actionable findings and design decisions, with uncertainty explicit.
+An additional text-only consolidation groups repeated findings without changing their verdicts or
+wording. It must retain every occurrence exactly once, cannot mix defects with design proposals or
+uncertainty, and chooses its representative from the existing findings. Its prompt and receipt are
+retained under `consolidation/`; it does not claim another visual review or calibration pass.
+`report.json` retains all occurrences, verifier dismissals and blockers. `coverage.json` holds every
+state's assessment, image hashes and link to the runner receipt. `jobs/` retains structured responses,
+sealed digests, prompts, image-delivery receipts, event logs and individual calibration scores.
+Missing assessments, changed evidence, tool use, failed calibration and original capture blockers
+make the report `INCOMPLETE` (exit 2). Confirmed defects or automatic findings produce `FINDINGS`
+(exit 1); design proposals or uncertainty produce `DESIGN_REVIEW` (exit 1); otherwise it is
+`REVIEWED` (exit 0). Image delivery and assessment coverage are mechanically accounted for, but model
+attention and the absence of missed defects cannot be proved. A historical packet's verdict concerns
+that packet, not today's deployment.
+
+The coordinator's report is separate from the single-reviewer `review.json` format and does not
+replace a prior sealed review. Its offline tests use a protocol stand-in, which proves orchestration
+and failure handling rather than visual quality.
+
+###### Triaging Retained Reviews
+
+A review ends with findings that still need a person's answer. `cedarcli test ui-review-board`
+serves a local board for giving them. It reads every coordinated review under
+`.cedar/reports/ui-review-coordinator` and every single-reviewer `review.json` under
+`.cedar/reports/ui-review`, newest first and grouped by application. Each finding appears with its
+verifier's decision and reasoning, its severity, whether a reviewer behind it failed calibration,
+and the screenshots it cites, each beside the reviewer's caption where the review has one. Reviews
+made before captions were required show the screenshots alone. Screens shows the review's per-state
+assessments.
+
+```bash
+cedarcli test ui-review-board --plan
+cedarcli test ui-review-board
+```
+
+`--plan` lists the reviews and decisions the board would show and serves nothing. Otherwise the
+board listens on port 47831 of the loopback interface only. `--port` chooses another port, and 0
+lets the system choose one. `--reports` names another report root. The page lists its keyboard
+shortcuts in its header.
+
+All screens prefers the newest complete, verified-at-capture packet for each application and
+profile. If none exists, it shows the newest available packet with its limitations. The capture
+selector also exposes partial and older packets. Completeness is relative to the catalog recorded
+with that packet, not today's catalog; the displayed build and date identify historical evidence,
+not a check of the current deployment. Missing states, collection errors and diagnostic images
+remain visible. A successful capture says nothing about whether the interface passed review.
+Coverage overview shows required, captured and human-inspected states by category and viewport
+width, with a category linking straight to its screens. The denominator is the packet's catalog;
+supplemental and diagnostic images do not inflate it. It is not an inventory of every possible
+product state.
+Search matches names, identifiers, notes and categories. Category and viewport-width filters
+narrow the list, and optional thumbnails give it a visual overview. The browser remembers the
+profile, filters and selected state. Enlarge offers fit-to-window and actual-image-size viewing;
+arrow keys step through the filtered list. These browsing choices do not alter evidence or answers.
+The change filter compares each screenshot with the preceding complete capture of the same
+application and browser profile. It distinguishes new, changed, byte-identical, missing and
+no-longer-catalogued states; it is not a semantic layout comparison, so changing fixture text
+can count as changed. Expand the comparison to see both images. Identical-image hiding affects
+browsing only and never removes states from capture or review coverage.
+
+Mark inspected, Needs attention, Bookmark and free-text notes work before a model review exists.
+They are stored separately in `.cedar/reports/ui-review-board/screen-notes.json`, keyed by the
+state and its screenshot, accessibility, geometry, checks and crop identities. Changed evidence
+has no inherited inspection. Missing images cannot be marked inspected. An inspection is a
+person's record, never an automatic acceptance verdict.
+
+The board writes nothing in a review. Answers are kept in
+`.cedar/reports/ui-review-board/answers.json`. Every review identifies its findings afresh, so the
+same problem reported by two runs carries two identifiers. An answer therefore belongs to an issue.
+The board opens an issue when a finding is first answered and numbers it within its application, as
+in `designer-0001`. A later finding joins the issue when it is linked to it, and from then on shows
+and shares its answer. Unlink detaches it again, and an issue with no linked finding is dropped. A
+design decision and a captured state keep their own identifiers, which are already stable.
+
+For an unlinked finding the board suggests up to three answered issues it resembles, best first,
+and `l` links it to the first. Wording is compared by cosine similarity and captured states by
+overlap, each weighted by inverse frequency, since a word or state most findings share says little
+about which problem a finding describes. Suggestions start at a score of 0.5 and count as likely from
+0.65, thresholds set by scoring every pair of findings across six retained Designer runs. A
+suggestion can miss. Two findings worded differently on different states may describe one problem
+and score lower.
+
+The design decisions put to a person live in `decisions.json` beside the answers. A decision is
+only worth a person's time if a real user reaches its situation in ordinary use, so check that
+before writing one. A behavior seen only on a failure path the capture stages, or only in a
+development build, is not a decision. Every decision takes the same form, which the board
+checks:
+
+- `summary` asks one question, ending in a question mark.
+- `background` says how a user reaches the situation and what is going on there, in terms a
+  person who has not read the review can follow.
+- `steps` walks through the screens in order. Each step has a `path` to a screenshot relative to
+  the report root, a short `title`, and a `caption` saying what that screen shows and why it
+  matters. Look at every screenshot before captioning it.
+- `options` offers at least two numbered choices, each with a `label` and a `detail`, and at most
+  one marked `recommended`.
+
+A decision that departs from this form is marked "Not ready to decide" on the board with what it
+lacks, and `cedarcli test ui-review-board --plan` lists it and exits 1.
+
+A review produced outside the coordinator appears on the board once it is stored in the
+coordinator's format. `designer-claude-mouse-20261124` holds a Claude review of the final November
+Designer mouse capture this way, with its method and its departures from the coordinator in
+`method.json`.
 
 ###### Sealing and Calibration
 
@@ -3553,7 +3273,9 @@ Sealing writes `review-seal.json`, and final validation rejects an application a
 after it. Only then give the reviewer the calibration packet, never its answer key or fixture
 sources. The key is written outside the packet, under `$CEDAR_HOME/.cedar/ui-review-keys/` and
 named by the hash of `calibration/packet.json`. Validation looks it up there, so a packet changed
-after capture, or one whose key is missing, cannot be scored. The calibration assessment names every
+after capture, or one whose key is missing, cannot be scored. The packet records the digest of each
+image it shows, and scoring refuses a case whose image is missing or changed, since a reviewer judged
+the images and not the packet. The calibration assessment names every
 case as `{id, issue, reason}` under `cases` in `calibration-review.json` beside the application
 review. `--review` scores it and leaves acceptance incomplete if a concern is missed or an
 acceptable control is flagged. Findings from the application remain useful even when calibration
@@ -3562,9 +3284,12 @@ prevents acceptance.
 Each capture draws its own sixteen miniature interfaces, eight behavior cases and eight composition
 cases. Every probe can render either a concern or an acceptable control. Behavior probes cover an
 overview toggle, cancellation, a save action that enables on input, a clipped action label and a
-covered pointer target. Composition probes cover identities that fit or must wrap, detached labels,
-interrupted and coherent settings groups, and aligned or misaligned row controls. Each family holds
-every probe at least once and between two and six concerns, and each case's polarity, wording set,
+covered pointer target. Composition probes cover overlapping identity text, clipped setting labels,
+overlapping input controls, and aligned or misaligned row controls, with acceptable fitting/wrapped
+identities and wide/narrow settings as controls. The identity and input-overlap probes assert
+rectangle intersections in the browser, and clipped labels must overflow their visible boxes.
+Short stacked identities, detached labels and interrupted settings groups are no longer scored
+as defects. Each family holds every probe at least once and between two and six concerns, and each case's polarity, wording set,
 identifier and position are random. Neither the set of probes nor the number of concerns therefore
 reveals an answer, and a reviewer who has seen an earlier packet holds no answers to the next.
 Composition misses and false alarms are scored separately from behavior. The generator proves each
@@ -3603,24 +3328,36 @@ In the Designer:
 - Settings tabs wrap with a 4-pixel row gap, 16-pixel horizontal spacing and 36-pixel targets.
 - Minimum and Maximum share a row at the 210-pixel intermediate Configuration width and stack at
   the 125.5-pixel phone width, keeping full labels and keyboard order.
-- The two Property IRI actions form one wrapping group. At 1024 and 900 pixels both move beneath
-  the full-width value, and in the narrowest pane they wrap within the group, keeping both controls
-  and the complete IRI.
+- The two Property IRI actions form one group that wraps as a unit. Its place follows the width of
+  the Configuration pane, not the viewport. It sits beside the IRI value when both fit on one row
+  and moves beneath the full-width value when they do not, as with both panels open at 1024 and
+  900 pixels. In the narrowest pane the actions wrap within the group. Both controls and the
+  complete IRI stay available throughout.
 - In an overflowing annotation table, keyboard focus brings the removal button and its focus ring
   fully into view, and the table keeps its ordinary horizontal scrolling.
 - The Designer updates or retires its own validation-count announcement when the issue set changes,
   preserving queued action feedback and newer unrelated announcements.
 - On a device that cannot hover, the actions between two cards show above the selected card, and
-  tapping a card selects it. Escape dismisses them, and selecting another card ends the dismissal. A
-  mouse, or keyboard focus, reveals them as before.
+  tapping a card selects it. Their full wrapped height is reserved above the card, so they do not
+  cover its identity, Delete action or the preceding card. Escape dismisses them without collapsing
+  that space; selecting another card moves the reserved row to that card and ends the dismissal.
+  Keyboard focus or pointer hover on an insertion row also reserves its height on these devices,
+  and the row keeps that space while its field picker is open. Mouse devices keep
+  their existing hover/focus overlay behavior.
 
 In Workspace:
 
 - Wrapped breadcrumbs stay above the filters, and each separator stays with the complete folder
   name that follows it.
 - The listing viewport shrinks rather than pushing paging off the screen. With both tablet panels
-  open and long paths, the central listing stays usable and paging stays above the table heading,
-  on the existing sticky layer.
+  open and long paths, the breadcrumbs, filters and listing scroll together in a region above
+  paging, and paging keeps a strip of its own, so it never covers the toolbar or the table heading.
+- At tablet width with the information panel closed, the list's name column gives way first, down
+  to 160 pixels, so every column, each row's actions and Sort options stay inside the listing. With
+  the information panel open there is no such room, so the table keeps its 570-pixel minimum and
+  scrolls sideways beneath its last column. That column, holding each row's actions and Sort
+  options, stays at the listing's right edge and continues its row's colour and outline. On phones
+  the whole table scrolls sideways.
 - On phones, explicitly opening information focuses and scrolls to it, and closing it returns to the
   selected row. Ordinary selection does not jump.
 - The List/Grid switch and the grid Sort control form one wrapping group.
@@ -3642,8 +3379,10 @@ In the Metadata Editor and CEE:
   container units, so heading, content and pager align against the same width. Phone nesting insets
   are unchanged by agreement.
 - CEE remeasures paragraph controls after host width changes.
-- A link an author writes in rich text takes the primary colour rather than the browser's, and keeps
-  its underline. A colour the author set on the link still wins.
+- A link an author writes in rich text takes the strong primary colour rather than the browser's, and
+  keeps its underline. Authors set rich text on light tints, and the ordinary primary falls below
+  4.5:1 on a grey such as #e8e8e8, where the strong shade keeps 5.6:1. A colour the author set on
+  the link still wins.
 
 In every application, text is sized in pixels by agreement. A larger browser default text size
 therefore leaves it unchanged, while browser zoom enlarges it; the text-size states record that
@@ -3654,8 +3393,63 @@ behavior rather than a defect.
 Review packets are kept under `$CEDAR_HOME/.cedar/reports/ui-review/`, outside version control.
 Each directory's `review-result.html` or assessment page records what was reviewed and found.
 
+The 2026-11-23 follow-up passed 687 term-picker browser cases, 4,764 CEE cases, 3,492 CED
+cases and 2,235 Designer-host cases. Forty repeated focus checks and twelve lower-concurrency
+Firefox validation checks passed without retries. The frontend reactor deployed and verified its
+served packages; whole-stack smoke refused the backend binaries because newer backend commits
+were not deployed. Those services were left untouched. Capture readiness polls from Node, since
+Angular-patched browser promises can otherwise let WebKit continue while the screen is still
+loading or saving; the harness's 39 unit and 16 browser checks pass.
+
+The subsequent diagnostic review assessed all 318 captured states (163 mouse and 155 touch).
+Delivery receipts, assessment image lists and SHA-256 checks agree for all 564 state images/crops.
+This is assessment coverage, not acceptance: only 139 mouse and 48 touch primary states have
+passing calibration, and both reports remain `INCOMPLETE`. The touch packet predates restoration
+of six Safari keyboard creation states; the restored catalog then required 161. The complete
+recapture attempt (`designer-independent-fixes-touch-diagnostic-20261123-04/`) stopped before its
+first state because the profile service returned 503. Services were not restarted.
+
+Follow-up source fixes keep a phone branch's release count beside its version, contain the nested
+results grid's excess outer scroll range, and preserve a full-strength focus ring on an unavailable
+Overview move button while keeping its arrow muted. These pass 33 picker and 21 Overview browser
+checks across Chromium, Firefox and WebKit, but are not in the deployed capture above. Future
+calibration packets also show readable rows after the acceptable paging action and use a narrow
+settings example whose labels demonstrably require stacking in every wording set. Existing sealed
+review answers and calibration scores were not changed or rerolled.
+
+The later offline touch update reserves the full insertion row and keeps it stable through
+focus-to-pointer transitions, picker opening and Escape dismissal. Its final targeted run passes
+36 browser cases across Chromium, Firefox and WebKit, including 15 new phone/tablet/split-pane,
+nested-destination and short-phone insertion checks. Another 189 read-only cases pass; the broader
+insertion/keyboard/header/reorder run passed 231 cases, with its three touch-expansion failures
+resolved and included in the final 36-case run. The Designer's 17,129 unit tests and coverage gate,
+source lint, typecheck and production build pass. The review harness passes 55 checks, and the CLI
+review/coordinator suite passes 49 tests plus three subtests. Rendered evidence, the tested bundle
+manifest and logs are retained in `$CEDAR_HOME/.cedar/reports/designer-touch-offline-20261123/`.
+These are isolated component checks, not a backend capture or a new AI acceptance review.
+
+The fresh 2026-11-23 review uses deployed graph
+`337272cb68f0980bda160a6007af8d101b3b5f25dca5b35d544387ec7ba53c56`. Both profiles have
+complete catalogue coverage: 163 Chromium states and 161 WebKit touch states, all assessed and
+calibrated. All 582 state screenshots/crops match the capture hashes, delivery receipts and sealed
+assessment image lists. All 80 primary, duplicate-audit and finding-verification reviewer sessions
+pass calibration; both reports are `FINDINGS`, with no review-completeness blockers. The captures
+have no automatic findings, browser errors or cleanup errors. Infrastructure-interrupted jobs were
+resumed without changing completed sealed reviews, and earlier summary groupings were retained
+before regrouping the recovered findings. The combined proof is
+`$CEDAR_HOME/.cedar/reports/ui-review-coordinator/designer-fresh-20261123-summary/coverage-audit.json`;
+the reports are in the sibling `designer-fresh-mouse-20261123/` and
+`designer-fresh-touch-20261123/` directories. This proves delivery and recorded assessment coverage,
+not absence of missed defects or coverage of interactions outside the catalogue. Outstanding
+presentation choices and focused evidence gaps remain on the frontend roadmap.
+
 | Directory | Contents |
 | --- | --- |
+| `designer-independent-fixes-diagnostic-20261123/` | 163/163 mouse-profile states on frontend graph `83a9ba4b253203632103c5dda0d2cd449642a6b21b48daf13eb30e9c1b598164`, with zero automatic findings or cleanup errors and one unattributed browser 404. Includes real Tab entry with fully visible Attribute Value labels, the missing Configuration footers and multiple-value creation controls. Diagnostic: another session committed a test-mock update after deployment, so source-freshness acceptance is blocked. The matching coordinator directory uses the same name. |
+| `designer-independent-fixes-touch-diagnostic-20261123-03/` | All 155 captured touch states assessed on the same deployed graph; six additional keyboard creation states are required by the current 161-state catalog. No runtime or cleanup errors. Eight grouped automatic target-size findings require verification, including field names, delete actions and validation badges. The coordinator directory is `designer-independent-fixes-touch-diagnostic-20261123/`. |
+| `designer-confirmed-fixes-20261122-03/` | 154/154 Designer states assessed, with 279 state images/crops and no automatic findings, runtime errors or cleanup errors. The matching coordinator directory is `designer-confirmed-fixes-20261122-02/`; its report remains `INCOMPLETE`: 22 of 36 reviewer sessions passed calibration, while 14 rejected the same short-identity stacking probe. All image hashes match the capture; 114 primary states have passing calibration. No reviewer was rerolled. |
+| `designer-confirmed-fixes-20261122-02/` | 154 Designer states and 279 state images/crops after the initial presentation fixes. The matching coordinator directory `designer-confirmed-fixes-20261122/` assessed all 154 states but remains `INCOMPLETE`: one reviewer missed calibration and four verification requests exceeded the runner's text limit. This packet and those answers are retained unchanged. |
+| `designer-calibration-behaviors-20261122-03/` | 139 Designer states, including trailing creation controls reached and activated by pointer and keyboard, a post-deletion save refusal and successful correction, and initial term search loading/settled outcomes at desktop and phone widths. Includes the corrected calibration fixtures. Coordinated results are under `$CEDAR_HOME/.cedar/reports/ui-review-coordinator/designer-calibration-behaviors-20261122/`. |
 | `20261115-designer-pilot/` | The first Designer review, with `pilot-assessment.html`; `reviewer-audit.json` records a withdrawn pointer finding. |
 | `20261115-rubric-comparison/` | The same screenshot regions reviewed under the original and the revised rubric. |
 | `20261115-designer-integrated-review/` and `20261115-designer-current-review/` | Sealed Designer reviews; each has its assessment in the matching `-assessment/` directory. |
@@ -3666,6 +3460,79 @@ Each directory's `review-result.html` or assessment page records what was review
 | `20261117-approved-layout-review/` | Focused acceptance of the List/Grid grouping and read-only Preview names. |
 | `20261118-maintained-verified/` | The first capture by the maintained collectors, never reviewed, and collected against an earlier catalog that validation now refuses. |
 
+The 23 November Designer follow-up used reactor graph
+`e80d4ed7da06d4917513a1235678fae2901eb697888c9e545d189271f6362e6f`.
+The frontend gates and served-bundle verification passed, including 3,477 Designer browser checks,
+25 visual comparisons, 17,071 Designer unit tests, 4,756 CEE browser checks, 678 term-picker checks,
+2,235 Designer-host checks and the three framework consumer demos. Whole-stack smoke stopped at
+backend freshness: the running services used `cedar-microservice-libraries` source `42085c06`
+while the checkout was `5e9e1592`. No backend redeployment was performed for this UI follow-up.
+The build report is `.cedar/build-reports/frontend-runs/20261123T134648Z-909aedd6.json`.
+
+The final coordinated report retains four grouped findings and six design/uncertainty groups.
+Two findings concern hidden loaded ontology release history and abbreviated phone source details;
+each includes an occurrence with both primary and verifier calibration passing. The other two
+request visible creation or result-disclosure cues. Treat those as design decisions, not permission
+to add UI. The retained loading-state evidence in the preceding capture also shows a temporary
+“0 releases” heading while releases are being read; the final capture waits for loaded rows and
+does not supersede that observation. Its follow-up belongs with the remaining term-picker work.
+The complete review remains unqualified despite full assessment coverage: all 14 calibration
+failures concern the same readable two-line identity, which the answer key requires on one line.
+These responses and their scores remain unchanged. The frontend roadmap tracks the remaining
+product findings, evidence gaps and design/calibration decisions.
+
+##### Final Designer Verification on 23 November (24 November UTC)
+
+The expanded catalogue has 180 Chromium states and 178 WebKit touch states. The complete
+coordinated review of graph `065ecb914b666ab80ce803335e4f39b06172094696e5a9a42c29f3518d2e2770`
+assessed and calibrated all 358 states: 100% of that catalogue. All 47 primary, duplicate-audit
+and finding-verification jobs passed calibration. The 625 state screenshots/crops match the
+capture hashes, delivery receipts and sealed assessments. Three oversized related-state
+verification requests were recovered using lossless evidence-value sharing; completed answers
+were preserved, not rerolled. The capture has no automatic findings, runtime or cleanup errors.
+The proof is `$CEDAR_HOME/.cedar/reports/designer-verification-followup-20261123/coverage-audit.json`;
+the full reports are under `.cedar/reports/ui-review-coordinator/designer-verified-fixes-{mouse,touch}-20261123/`.
+
+The added states record ordinary scroll reachability for DOI and break settings, the 900-pixel
+Property IRI action row, the Page Break creation choice, the settled Overview-selected card header,
+initial search feedback without delayed responses, first/last release rows, restored search
+scrolling, and phone validation and retained-draft screens. The capture remains a finite catalogue,
+not a claim to cover every possible document or interaction.
+
+Subsequent fixes align wrapped validation bullets with their first line, prevent a touch Save
+from leaving a hover tooltip over its failure message, and clip supplemental card crops to the
+portions actually visible through their scrolling ancestors. A fresh 31-state follow-up on graph
+`df0640ed9cfd50765e50c886f87e999d233abcd1bc7aba772270251aa2d10458` reviewed every state rendering
+the affected finding links, plus normal, collapsed, draft and touch failure controls. Each state
+received two independent assessments; all eight jobs passed calibration. Its proof is
+`designer-verification-followup-20261123/targeted-alignment-audit.json` under the reports root.
+
+That review identified one further defect: inactive field and element reorder grips remained
+full-strength during retained-draft recovery. Both now use the existing disabled opacity only
+while the component is inert. Six engine/width regression cases fail against the prior deployed
+bundle at the grip check and pass against the correction, also checking normal and restored editing.
+The final reactor passed 3,507 Designer and 2,273 host browser checks, with one declared Firefox
+case skipped because touch coverage runs in Chromium and WebKit. Build, deployment, served-byte
+verification and whole-stack smoke passed. The timing record is
+`.cedar/build-reports/frontend-runs/20261124T072737Z-32cdbaad.json`.
+
+Fresh final captures contain all 358 states and 1,075 viewport/card images on graph
+`bdf6eef742425749f2ee6e2d888d1c8e07265666d3b43eb842073fb385a1c34f`, with no automatic findings,
+runtime or cleanup errors. The final grip follow-up independently reviewed six states per profile
+twice: empty, single, nested, desktop/phone draft offered, and draft restored. All four jobs passed
+calibration; image hashes, sealed answers, delivery receipts and same-thread calibration agree.
+Its proof is `designer-verification-followup-20261123/targeted-grip-audit.json` under the reports root;
+the reports are in `ui-review-coordinator/designer-grip-final-targeted-{mouse,touch}-20261123/`.
+This is focused verification of the final change, not a second whole-catalogue review.
+
+No confirmed defect remains in this scoped follow-up. The mouse reviewers repeated a question
+about hidden resting creation controls; the agreed mouse hover/focus behavior and recorded
+activation evidence already settle it. Preserve that design. The phone toolbar also preserves its
+existing wrap: its contents and required gap need 352.94–353.02 pixels in a 351-pixel space.
+The remaining six product choices are in the frontend roadmap and
+`designer-verification-followup-20261123/design-decisions.json`. Raw review answers remain intact;
+`final-triage.json` beside that file records the disposition separately.
+
 ##### Investigating intermittent browser timing failures
 
 The 18 November investigation is retained under
@@ -3674,6 +3541,34 @@ The 18 November investigation is retained under
 reproductions and unresolved attribution. Its isolated CEE and CED probes use the selected immutable
 reactor bundles; the Workspace probe uses the deployed build bytes. It preserves the existing
 30-second test/navigation and 20-second CEE readiness deadlines and uses no retries.
+
+The November 26 target-size reactor also recorded a 30-second Firefox timeout in Workspace's
+`double-clicking any part of a instance grid card opens its editor` test. Its original failure is
+retained at `.cedar/build-reports/failures/20261127T061420Z-e7cc4cd0/`. Three focused repetitions
+with traces pass at the original deadline, under
+`.cedar/reports/target-size-triage-20261126/workspace-firefox-repeats/`. The complete rerun also
+passes all 2,653 Workspace browser tests. These passing runs do not establish the timeout's cause;
+no navigation assertion, timeout or retry policy changed.
+
+The follow-up evidence is under `.cedar/reports/firefox-navigation-20261126/`. Its source and
+deployed-bundle hashes are in `provenance.json`. At 12 workers in the normal Linux Playwright
+container, 48 repetitions of the four grid-card editor cases and all 884 Firefox cases pass at
+the existing deadlines. The instrumented explorer cases record browser lifecycle/heartbeat,
+requests and worker event-loop delay alongside server timing/resource measurements and full
+traces. The isolated copy's initial missing build-statistics/CEE-fixture failures are collector
+errors, retained separately; they are not reproductions of the navigation timeout.
+
+The original failure has no trace, so even the action that consumed its deadline is unknown.
+Workspace now retains Firefox failure traces by default. DOM snapshots must stay enabled because
+Playwright also uses that option to enable network recording; the default omits the screenshot
+filmstrip and source copies, and discards passing traces. `CEDAR_TEST_TRACE=on` still enables the
+full trace in every engine. A deliberately blocked navigation proves that the default retains the
+timed-out `goto`, its error, DOM snapshots and 15 network records in a 105,704-byte trace, while a
+passing navigation leaves no trace (`retention-check.json`). This verifies evidence retention,
+not the historical timeout's cause. Product navigation and the browser test assertions, deadlines
+and zero-retry policy are unchanged. The full-trace override retains the filmstrip and source files
+(`full-trace-override.json`), and all 2,653 Workspace browser cases pass with the new default and
+the temporary diagnostic hooks removed (`all-browser-verification.log`).
 
 The original CEE readiness trace contains successful asset responses and a rendered form, but one
 simple browser evaluation took about 39.5 seconds. The other CEE failure reports slow document/helper
@@ -4575,8 +4470,8 @@ that names paths only the repository has.
 
 ### Embedding It
 
-A host loads one script and then has the element. Two properties and one event
-are the whole contract today.
+A host loads one script and then has the element. This example uses two of its
+properties and one of its events, and CED's README documents the complete contract.
 
 ```html
 <cedar-embeddable-designer id="designer"></cedar-embeddable-designer>
@@ -4605,6 +4500,19 @@ into the bundle. CED passes the language on to the term picker and to the CEE an
 elements it embeds. The Template Designer host sets it from the browser's preferred
 language. `npm test` runs a guard that fails on a user-visible string written outside
 the maps; deliberate exceptions go in `src/app/i18n/i18n-allowlist.json` with a reason.
+
+`preferences` reads and replaces an author's preferences together with the preset
+definitions, and `preferencesChange` carries the complete state after each change the
+author makes. CED keeps preferences in memory for one element. It sends no event at
+startup or for a host's own assignment, so a host can store each value it receives and
+assign the latest to the next element. An assignment may come at any time. An omitted key
+takes its default, `null` restores every default, and a value CED cannot use is named in a
+console warning and ignored. Preferences change the controls CED offers and never the
+document. The field designer has no preferences. The Template Designer host stores them, as
+[CED in the Split Designer Host](#ced-in-the-split-designer-host) describes.
+`src/app/core/services/preference-exchange.ts` converts between the
+designer's state and the stored value, and `browser/tests/preferences.spec.ts` runs the
+exchange through a host page in all three engines.
 
 ### CED in the Split Designer Host
 
@@ -4641,6 +4549,18 @@ capabilities; edit checks the loaded artifact and its report. Invalid or unnamed
 drafts block Save even before CED discloses their errors. Failed startup and loads offer
 Reload; script loading and asynchronous element registration both have bounded waits.
 Malformed repository child lists and update assessments cannot authorize an operation.
+
+The host keeps the author's CED preferences in the browser's `localStorage`, under
+`cedar.designer.preferences:` followed by the deployment's resource API and the account. They
+therefore apply to every template and element that account opens in that browser. The host
+stores each value `preferencesChange` carries, and assigns the stored value to `preferences`
+before it connects the designer, so the first render uses it. Storage that is unavailable,
+full or holding something else costs the preferences alone: the author works in CED's
+defaults, and the page says nothing. The exchange needs a CED later than 0.1.3. An earlier
+designer ignores the assignment and announces nothing. `browser/tests/preferences.spec.mjs`
+covers the host's half with the stand-in designer. Its last case runs the whole exchange with
+the installed designer, and is left out, with that reason, while the installed designer
+predates the interface.
 
 For an existing artifact, the coordinator retains both the loaded document and the
 component's initial JSON projection. Saving applies changes relative to that projection
@@ -5100,7 +5020,7 @@ below the toolbar with clearance. Field type icons are labels only: changing an
 existing field to another type or replacing it with a library field is not offered.
 
 All default-capable fields use `<cedar-embeddable-field>` from the same CEE bundle.
-Choose **semantic** in Preferences to expose Default Value. CED and CEE take typed
+Every preset shows a field's default-value control. CED and CEE take typed
 defaults and JSON/YAML serialization from the model library each of them pins.
 Imported numeric constraints and temporal settings are retained;
 temporal values are converted between the default's declared precision and CEF's
@@ -6118,6 +6038,902 @@ allowances were removed, leaving 14 in Monitoring and 59 estate-wide. No design
 decision remains from this review. Evidence is under
 `$CEDAR_HOME/.cedar/audits/2026-11-10-monitoring-tokens/text/`.
 
+## Paired standalone performance checks
+
+`cedarcli test frontend-performance-paired` compares prebuilt standalone CEE/CED JavaScript bundles, or two staged
+Template Designer `app/` directories with `--component designer`, without backend services, Keycloak, accounts or repository fixtures.
+The command does not build, deploy or publish anything. Use the normal reactor/CI production output;
+never pass a development-server bundle. Finish builds and other tests before measurement.
+
+```bash
+cedarcli test frontend-performance-paired --component cee \
+  --baseline /path/to/before/cedar-embeddable-editor.js \
+  --candidate /path/to/after/cedar-embeddable-editor.js \
+  --output /path/to/new-report --samples 5
+# Use --component ced with the standalone cedar-embeddable-designer.js bundle.
+```
+
+The runner freezes and hashes both inputs, uses the same fixed 5/100-field fixtures and
+readiness/editing checks as the full-stack suite, and records browser, Node, machine, suite
+and artifact identities. Five sequential pairs alternate baseline/candidate order and rotate
+fixture order. Each version has a fresh browser context, cold then warm cache, with the
+constrained profile (4× CPU, 1.6 Mbit/s down, 150 ms latency). The static HTTPS server uses
+gzip and browser caching without Playwright routing. Unknown hostnames fail DNS; unexpected
+origins are failures. There are no backend writes or cleanup credentials.
+
+Missing assets, failed requests, duplicate script requests, pending requests at the observation
+cutoff, broken rendering/editing, uncaught errors or incomplete coverage fail the command.
+Reports contain all attempts; failed samples cannot improve a median. Existing output directories
+are refused. `report.json`, `summary.md` and screenshots are retained; the local directory also
+keeps frozen inputs. CI uploads only reports/screenshots, not ephemeral TLS keys.
+
+A timing regression requires the median paired increase to exceed both 10% and 100 ms for
+readiness, or both 15% and 50 ms for blocking time over 50 ms. A CLS regression is an increase
+above 0.02. Fewer than five pairs, missing metrics or median absolute deviation above the
+tolerance produce an explicit inconclusive assessment. In CI, a complete but inconclusive
+comparison gets one further full paired run. Both attempts are retained, with the second
+selected; persistent noise stays explicitly inconclusive. Broken loading or incomplete coverage
+never retries into a pass. A clear regression does not rerun to seek a faster result.
+
+Some of these rules are budgets that fail the CI comparison, and the rest are advisory. A
+comparison has two points: the pull-request or push base, and the fixed reference.
+`ops/e2e/frontend-perf/budgets.mjs` lists the budgeted metrics for each component at each point:
+
+| Component | Budgeted against the base | Budgeted against the fixed reference |
+|---|---|---|
+| CEE | readiness, blocking time, CLS | readiness, blocking time, CLS |
+| CED | readiness, blocking time, CLS | none |
+| Designer and equivalent CEF | readiness | readiness |
+
+A regression in a budgeted metric fails the job with an error annotation. Any other regression is
+a warning, and an inconclusive row never fails the job. Load and measurement failures always fail
+it. The local `cedarcli test frontend-performance-paired` command and the daily calibration
+measure without budgets.
+
+These budgets were set on 2026-11-27 from the hosted readiness review's first cohorts, 14 daily
+identical-input controls per component. On the worst day of that window, no CEE or CED increase
+used more than 42% of its threshold, and Designer readiness used 55%. Designer blocking time
+used 87% of its threshold, so ordinary noise could fail an unchanged pull request. Designer CLS
+remains advisory while the shipped Designer still carries the warm-load shift that the CED
+zero-width fix removes. Review both once the Designer's component pin carries that fix and a
+further 14 daily controls exist.
+
+Identical-input controls measure noise, not the distance between a current build and the fixed
+reference. CED's comparison against the reference stays advisory because current CED is slower
+than its 2026-11-08 reference on warm loads of the large document. In 8 of the 11 pushes up to
+2026-11-27, readiness rose 150 to 250 ms against limits of 145 to 220 ms, and blocking time also
+exceeded its limit in 8. Its base comparison passed throughout. CEE's budgeted rows stayed below
+70% of their limits against both points in its last 8 pushes. In the Designer's latest run,
+readiness of the equivalent CED page with the large document reached 79% of its reference limit,
+the same CED slowdown seen through the host.
+
+This measures standalone rendering, not sign-in, production latency, host integration, field
+INP or Lighthouse TBT. Bare CED uses fallback summaries; it cannot substitute for the
+Designer-equivalent CED+CEF measurement. The existing raw/gzip build budgets remain enforced
+independently. Run the full-stack suite below for authenticated hosts and real APIs.
+
+The Designer selection measures both the real host and the equivalent bare page with its
+exact shared CEE/CEF/CETP/CED bundle. Both wait for every real CEF summary. Only copied runtime
+configuration and the session boundary change; the shipped host JS/CSS/markup and components
+remain byte-identical. Fixed HTTP API responses have real deployment-shaped resource origins,
+ETags, CORS and no-store caching. Unknown API reads and every write are refused. This excludes
+real SSO/API latency; it must not be compared as an application speedup against the full-stack
+Designer results. Normal-load checks require recovery controls to remain absent and deferred
+RDF/compatibility-validator code to remain unloaded.
+
+The equivalent page's cross-origin fonts now receive CORS headers from the lab server. The
+2026-11-07 equivalent-page measurements below predate this correction: font requests failed and
+fallback fonts could render. Their within-fixture comparisons remain recorded, but they are not
+font-equivalent comparisons with Designer. Host and standalone CEE/CED measurements are
+unaffected. Use fresh pairs with this lab for equivalent-renderer comparisons.
+
+A corrected control on 2026-11-08 completed 80/80 Designer/equivalent measurements, with both
+inputs pointing to the same staged app. All loading, editing and normal-screen checks passed;
+all paired results were within advisory tolerances. Constrained warm medians were approximately
+0.62/1.40 s for the equivalent 5/100-field pages and 1.02/1.79 s for the fixture-backed Designer.
+These validate the new benchmark and do not represent an optimization to product code.
+
+The CEE and CED `Test` workflows and Designer's `Build and package` workflow call the pinned reusable
+`.github/workflows/frontend-performance-paired.yml`. Pull requests compare their base SHA
+with the tested merge candidate; pushes compare the previous branch head with the candidate.
+The existing candidate build artifact is reused. The comparison also builds the fixed source
+reference in `ops/e2e/frontend-perf/references.json`, so small regressions cannot disappear by
+merging them one at a time. The reference never advances automatically: changing it requires
+an explicit reviewed source change and matching harness-pin updates. Byte-identical reference
+and PR-base outputs share measurements while both source revisions remain recorded.
+
+A rebuild of an old commit installs the packages its locks name, and Nexus deletes development
+packages a few days after publishing them. Two inputs are therefore read from published packages
+by `ops/e2e/frontend-perf/published-bundle.mjs` rather than rebuilt. A base that carries a release
+version, as `main` does on a CEE or CED release pull request, is measured from the bundle npmjs
+serves for that version. A reference listed under `published` in `references.json` is measured
+from the release whose code its commit carries. The CEE reference is the commit that advanced CEE
+after release 2.0.33, so it is read from `cedar-embeddable-editor@2.0.33`. The CED and Designer
+references install only packages `npm-cedar-releases` retains, and are still built from source.
+The calibration workflow reads its control the same way. All
+comparison builds/installations finish before Chromium starts. Both versions are measured
+sequentially on the same Ubuntu 24.04 runner with the harness lockfile's Chromium.
+No performance job runs inside the development reactor, and no package pins are rewritten.
+
+Loading failures fail the CI job; CEE dev publication also waits for that job. Timing/CLS
+warnings and inconclusive assessments appear in the job summary and workflow annotations.
+Reports, every retry and screenshots are retained for 30 days. `comparison.json` records the
+selected attempts and source references; each attempt retains its complete `report.json`. A baseline that cannot build is a setup
+failure, never a passing comparison. To update the harness, update both the reusable-workflow
+SHA and its `harness-ref` input together. The release-tooling CI tests measurement/failure
+semantics without a CEDAR stack on Linux and macOS.
+
+The initial local control check on 2026-11-08 ran 40 measurements for CEE and 40 for CED,
+comparing each production bundle with itself. All loads and editing checks passed; every
+paired readiness/blocking/CLS result was within its advisory tolerance. CEE's bundle SHA-256
+was `ae1034b229734c180136573898c06c40f05ea1d6e8776ebda1aaa43d909ab485` and CED's was
+`cf5f6442c5dd5720f88a0c5f03343f1a6bdfd0fe679a92372d8f6771b6147731`.
+This validates the comparison machinery, not a speed improvement or a Linux CI budget.
+
+The daily `Frontend performance calibration` workflow runs at 02:17 UTC on GitHub-hosted
+Ubuntu 24.04 runners. It pins the validated harness and source references, builds each input
+once, then compares identical bytes for standalone CEE, standalone CED and Designer/equivalent
+CEF. Each control retains every observation, including noisy results, without retrying. Reports
+and screenshots are retained for 30 days. The workflow must exist on the default branch,
+`main`, for GitHub's schedule to run; its identical file also lives on `develop` so release
+integration does not lose it. The pinned harness checkout keeps default-branch scheduling
+independent of the release source tree.
+
+Collect at least 14 distinct daily controls per stable platform/browser/suite/artifact cohort
+before reviewing hard timing limits. Inspect paired differences, noise, false warnings and
+host integration results together; a passing control alone does not approve a budget. Keep
+reviewed limits and reference updates explicit, with retained evidence. Browser, Node, platform
+or harness changes start a new cohort rather than silently mixing distributions.
+
+The runner's CPU model does not start a new cohort. GitHub-hosted Ubuntu 24.04 jobs land on at
+least seven CPU models, so a cohort keyed on CPU took a share of the days for each and none reached
+14 dates in 20 days of runs. A control measures its baseline and candidate on one machine, and the
+paired changes stay small across models even though absolute readiness does not: warm loads of the
+large Designer document ranged from 7.0 to 9.1 s across CPUs in November 2026, while each day's
+median paired change stayed within 200 ms. Each control still records its CPU, and the review
+reports false warnings, inconclusive rows and the largest paired readiness change per CPU, so noise
+confined to one runner type stays visible.
+
+### Hosted readiness review and notifications
+
+`Frontend performance readiness review` runs entirely on GitHub-hosted Ubuntu runners after
+calibration or full-stack measurement workflows complete, daily at 05:47 UTC as a fallback, and on manual dispatch. Its
+workflow lives identically on `main` and `develop` and checks out a pinned, tested review
+implementation. It never executes downloaded artifact contents as code. Updating the implementation
+requires updating that pin on both branches, keeping release integration consistent.
+
+The review counts one earliest complete successful control per UTC date, separately for each
+component and comparable platform, browser, Node, suite, reference artifact and measurement
+settings. Failed/missing/expired reports, incomplete coverage and duplicate same-day runs cannot
+inflate the count. Noisy successful controls count and remain in the review. CEE, CED and Designer/
+equivalent CEF can reach readiness independently; full-stack results are reviewed separately
+from these paired component controls.
+
+After 14 dates, a fixed rolling window of the latest 14 daily controls is assessed for readiness,
+blocking and CLS. It reports paired median changes, ranges, median absolute deviation, baseline
+ranges, false warnings and inconclusive rows. Zero false warnings and zero inconclusive rows in
+that window support reviewing the existing provisional thresholds; otherwise the result needs
+investigation and collection continues. This is a conservative automated screen, not a statistical
+guarantee, human approval or automatic activation of timing gates.
+
+The first eligible cohort opens a GitHub issue assigned to and mentioning `@martinjoconnor`.
+Subsequent newly eligible or newly stable cohorts comment on that issue once per milestone;
+daily unchanged results do not send duplicate issue notifications. GitHub delivers those through
+the account's notification settings. The issue includes the assessment and links to source runs.
+Every run also has a job summary and machine-readable `review.json`.
+
+`performance-calibration-history` retains compact measurement reports, exact cohort identities,
+source run/artifact IDs and canonical source-report digests for 90 days. Each successful default-
+branch review restores the prior archive and carries it forward, preserving collected evidence
+beyond raw reports' 30-day retention. Download/API failures fail the review instead of pretending
+there is no history. If the review itself stops for longer than artifact retention, missing evidence
+must be collected again. Repository code, package pins and gate settings are never modified by the
+review. The earlier app-based review is superseded by this hosted workflow.
+
+`full-stack-performance-history` separately retains complete hosted full-stack reports and carries
+its archive forward on each successful default-branch review. A usable day requires all 340 samples
+(17 scenarios × two profiles × cold/warm × five repetitions), successful setup and verified fixture
+cleanup. Train images, standalone package sources, CLI/deployment tooling, suite, CPU, browser, Node
+and resource limits define a cohort; newly generated runtime configuration does not split it.
+The earliest complete run per UTC day counts, including slow observations. After 14 comparable
+dates, the review notifies the same GitHub issue that full-stack variability is ready for human
+review. Per-scenario daily medians, ranges, within-run and between-day median absolute deviations
+are retained in `full-stack-review.json`. These daily measurements are unpaired: they do not
+establish a false-positive rate or automatically approve timing thresholds.
+
+## Reporting-only performance suite
+
+`cedarcli test frontend-performance` runs a separate local performance laboratory. It is not
+part of the frontend reactor, whole-stack smoke, train or release gates. No performance budget
+fails a run. A broken page, failed/pending asset request, duplicate script request, unexpected external
+origin, unavailable account or failed fixture cleanup does produce a nonzero exit and an explicitly
+incomplete report; failed measurements never enter medians.
+Browser operations have a 90-second availability timeout, and sign-in setup has 60 seconds.
+Workspace and Bridging landing pages must keep the standalone editor deferred. Designer and
+the equivalent CED+CEF page must keep RDF and compatibility validation code deferred. These
+loading contracts cover every modern scenario in the full-stack sweep; they do not impose
+machine-dependent timing budgets. The old equivalent-page font CORS defect is fixed by the
+shared lab server and now fails the suite if it returns. Chromium marks successful HTTP 204
+iframe responses as canceled; these no-content responses are accepted, while interrupted
+asset downloads still fail. A 2026-11-08 verification covered all 17 modern scenarios with
+normal/constrained profiles and cold/warm loads: 68/68 passed, with no setup or cleanup errors.
+This one-repetition run verifies coverage and loading contracts, not timing budgets.
+
+Use the pinned Node version and a running local `.orgx` backend/Keycloak stack. Run it while
+builds, smoke tests and other benchmarks are idle. It neither restarts nor redeploys the stack.
+
+```bash
+cedarcli test frontend-performance --plan
+cedarcli test frontend-performance --check
+cedarcli test frontend-performance --samples 5
+# A shorter investigation of the standalone components:
+cedarcli test frontend-performance --samples 3 --scenarios cee-standalone-small,cee-standalone-large,ced-standalone-small,ced-standalone-large
+```
+
+### Hosted full-stack measurements
+
+`Full-stack frontend performance` runs daily at **03:17 UTC** and on manual dispatch. Its
+identical workflow lives on `main` (required for GitHub scheduling) and `develop`, with a pinned
+harness checkout independent of release source changes. It provisions a fresh Ubuntu 24.04
+GitHub-hosted runner and runs all modern scenarios against real Docker-hosted CEDAR APIs and
+Keycloak. It consumes the completed immutable train `2.9.33-dev.20261107.2016`; image digests and
+standalone CEE/CED/term-picker tarball hashes are verified before measuring. The train’s resource
+image omitted its fresh-database
+bootstrap admin-tool JAR; CI mounts the matching train JAR read-only, verifies its pinned SHA-256,
+and records that dependency separately. New image builds fail if that JAR is missing or corrupt.
+CI also mounts the corrected Designer entrypoint from the pinned Docker tooling: it verifies
+the published page inventory and only generates runtime configuration, without recompiling UI
+assets. The train image’s older entrypoint attempted a build without the source lockfile. Both
+bootstrap additions are recorded as calibration inputs; train image tags remain unchanged.
+This is a fixed calibration baseline, not a moving develop build. Updating the train or pinned
+tooling intentionally starts a new comparable cohort.
+
+The job generates private ephemeral datastore/service credentials and a fresh read-only monitoring
+identity, uses only synthetic fixtures, and contacts no production CEDAR deployment. It uses the
+existing Nexus image credentials to pull published images. No self-hosted runner, workstation
+session, local monitoring account or open application is needed. Fixed text-field scenarios need
+no production terminology corpus and do not benchmark external BioPortal searches.
+
+Published application assets are copied from the verified containers into the existing HTTPS
+performance lab, with real SSO/API calls still reaching the isolated stack. Standalone bundles come
+from the same train's verified npm completion record. `--deployment-manifest` selects these inputs
+without a local reactor build; the default developer command continues to use local sources.
+All resource ceilings, source identities, image digests, browser/Node versions and machine metadata
+are recorded. OpenView, Monitoring and Bridging in this train compile the production domain into
+one environment literal rather than reading the container's domain setting. The lab verifies the
+captured bytes first, changes only that literal to `.orgx` in its copy, and records before/after
+hashes. Chromium blocks production `.org` hostnames before authentication; this DNS guard preserves
+HTTP caching, unlike request interception. Java services have 512 MiB heaps / 768 MiB limits,
+OpenSearch and Neo4j 512 MiB heaps / 1536 MiB limits, and Keycloak a 512 MiB heap / 1024 MiB limit.
+These are CI fixture settings, not production sizing guidance. Shared hosted hardware can be
+noisy; timings stay reporting-only.
+
+Reports, CSV, screenshots and immutable input evidence are retained as `full-stack-performance`
+for 90 days, sanitized service diagnostics for 14 days. The readiness review archives compact
+measurements beyond individual artifact retention. The job stops its stack even after failures;
+GitHub disposes of the runner and its temporary volumes. Broken pages, loading contracts and
+fixture cleanup still fail the job; timing values alone do not.
+
+Manual dispatch accepts five repetitions for calibration or one for a coverage check. A single-
+repetition run has 68 samples and never counts toward the 14-day full-stack review.
+
+The [initial hosted baseline](https://github.com/metadatacenter/cedar-development/actions/runs/42497465804)
+on 2026-11-08 passed all 340 samples with verified fixture cleanup. Its
+[automatic review](https://github.com/metadatacenter/cedar-development/actions/runs/42499993039)
+retained the evidence as the first comparable daily run. Hosted and workstation measurements are
+separate cohorts; their timings are not a before/after comparison.
+
+The fixed baseline's executable inputs are retained in place under narrow Nexus cleanup
+exceptions: all 27 images of this exact train, its three standalone CEE/CED/term-picker packages,
+and its matching admin-tool component. Their URLs and bytes remain unchanged, preserving the
+existing calibration cohort. Both the three-day and thirty-day policies exclude these inputs;
+the same exceptions retain the fixed isolated CEE control's exact model and design-token
+dependencies. The isolated CED and Designer controls already resolve their internal dependencies
+from the retained npm registry.
+Downloads alone do not extend ordinary artifact retention. The reviewed policy changes and
+server-side preview evidence are in [frontend-performance-retention.json](frontend-performance-retention.json).
+The previews simulated all artifact ages and proved that every other cleanup selection remained
+unchanged. Retire these exceptions explicitly when this baseline is no longer needed; do not
+remove them merely because individual reports have been archived. A future baseline requires
+equivalent input retention before it begins collecting comparable daily runs.
+
+### Optional workstation scheduling
+
+The unattended sweep uses hosted CI; the former workstation LaunchAgent is removed. The local
+CLI remains available for explicitly requested workstation investigations. If deliberately
+installed again, its sweep runs at **03:30 Europe/Madrid**, with DST handled
+explicitly. Install or inspect it through the CLI:
+
+```bash
+cedarcli test frontend-performance-schedule --install
+cedarcli test frontend-performance-schedule --status
+cedarcli test frontend-performance-schedule --check
+# Stop future scheduled runs:
+cedarcli test frontend-performance-schedule --remove
+```
+
+The macOS user LaunchAgent checks hourly at minute 30 but runs measurements only during the
+03:30–03:39 Madrid window. It does not wake the machine or catch up outside that window.
+The user must be logged in and the local stack running. No GitHub self-hosted runner is installed.
+`--check` only reports the time/activity decision; it does not measure or modify state.
+
+A sweep needs ten minutes without keyboard/mouse input, other processes using at most 60% of
+one logical CPU, the local stack lock available, clean relevant source trees, current component
+bytes, the existing private monitoring account, and 10 GiB free disk space. It never stashes,
+pulls, deploys, publishes, starts the stack or changes permissions. It performs the normal
+isolated production preparation and five repetitions of all 17 modern scenarios (340 loads).
+Clean trees are an unattended measurement safeguard, not a prerequisite for development builds.
+
+Activity is checked every 15 seconds, excluding this sweep's own descendants. If work resumes,
+activity becomes unreadable or measurements reach 45 minutes, the suite is interrupted gracefully:
+preparation stops, Chromium closes and temporary fixtures are deleted and verified. Cleanup
+is allowed to finish. An unverified completion or cleanup error blocks later sweeps pending
+investigation; do not remove that guard without checking `fixtures.json` against the local stack.
+
+Evidence lives under `.cedar/reports/frontend-performance/scheduled/`: `latest.json` records the
+latest decision, `last-run.json` preserves the last started run and its cleanup status, and each
+`nightly-*` directory holds the report and `scheduled.json`. Skipped hours cannot erase an
+unverified run. `latest.log` records the latest sweep; `launchd.log` records scheduler invocations.
+Owned reports are retained for 30 days and their frozen lab files for seven days. Cleanup-failure
+evidence is retained for investigation. The LaunchAgent contains no credentials; the existing
+mode-0600 monitoring account file is read only into the child process environment.
+
+### Measurement coverage and method
+
+The default covers Workspace's dashboard and metadata editor, Template Designer, OpenView
+template pages, Bridging and Monitoring dashboards, the content index, standalone CEE and
+CED, and the standalone term picker. Editor pages use fixed 5-field and 100-field text
+templates. OpenView's root redirects away, so the suite measures useful artifact pages
+instead. No legacy application is opened. The term-picker measurement ends when its empty
+search control is usable; external terminology searches and DOI submissions are outside
+this baseline. Editing measurements type an answer or change a displayed field label;
+they do not save to the server.
+
+The suite copies the staged production Workspace and Template Designer into its report
+directory. OpenView, Monitoring, Bridging and Content are built there with their production
+configuration and existing dependencies. The only source adjustment in those disposable
+copies is the deployment domain, from `.org` to `.orgx`. Standalone components come from the
+hash-verified packages selected by `.reactor/runtime.json`. If application sources have
+changed since the last development build, refresh them with `cedarcli build frontends`
+before measuring. `lab/artifacts.json` records checkout revisions/status, the reactor
+selection and SHA-256/size of every served file, plus the measurement-suite files.
+In the copied Workspace/Designer `config/version.js`, `cedarDevelopmentMode` is set to false
+to select server cache behavior; otherwise native development's per-navigation URL cache
+busting would invalidate the warm measurement. These lab-only adjustments are recorded.
+
+A Chromium-private host mapping serves those files over an isolated loopback HTTPS/HTTP/1.1 server;
+normal local APIs and SSO still go through nginx. HTML uses `no-store`; assets use gzip when
+appropriate and a one-hour cache. These are explicit laboratory delivery settings, not a
+measurement of production nginx/CDN/TLS latency. Browser request interception is not used,
+because it disables the HTTP cache. Sign-in happens before measurement and its credentials
+stay in memory. Subsequent silent SSO and redirects count toward page readiness.
+
+Monitoring requires an account with `MONITOR_READ`. The suite never changes roles. To use
+an existing authorized local account, provide `CEDAR_PERF_MONITOR_LOGIN` and
+`CEDAR_PERF_MONITOR_PASSWORD` in the invocation environment; it gets a separate browser
+session. Otherwise Monitoring uses the ordinary test account. A denial is reported as missing
+coverage, and the other pages continue. See the backend runbook's read-only Monitor access
+procedure before granting access.
+
+The local baseline uses the dedicated `frontend-perf-monitor@test.com` identity with
+`normal` plus `monitorViewer`, leaving existing users unchanged. Its generated password is
+stored only in `$CEDAR_HOME/.cedar/secrets/frontend-perf-monitor.json` (owner read/write,
+mode 0600), with `username` and `password` keys; load those values into the two invocation
+environment variables above for subsequent runs. Never commit that file or include its
+contents in a report. The local realm required the documented `monitorViewer` role setup;
+CEDAR's stored permissions were then updated for this account alone using its existing
+permission-expansion/user-service libraries. The added permission was exactly
+`permission_monitor_read`, and the protected `/healthcheck/monitor` endpoint returned 200.
+
+Each repetition starts with a fresh browser context and cleared HTTP cache. It measures a
+cold navigation, leaves the page, then measures a warm navigation in the same tab. Interaction
+measurements follow the warm load only, so retained editing drafts cannot change the next
+load's content. Repetitions rotate scenario/profile order and run sequentially. Temporary
+local templates live in a dedicated folder and are deleted, with GET verification, at the
+end; `fixtures.json` records their identities and cleanup outcome. An interrupt closes the
+browser and still attempts cleanup.
+Workspace's dashboard opens that controlled two-template folder rather than a test user's
+changing home-folder contents.
+
+The default now includes two `ced-integrated-small` / `ced-integrated-large` scenarios
+(17 scenarios, 340 samples at five repetitions). These load the exact hash-verified shared
+CEE/CEF, term-picker and CED bundle from Designer's staged component manifest, plus its host
+fonts, into a minimal standalone page. They do not authenticate or fetch a repository artifact.
+Both integrated CED and Designer wait for every real CEF field summary through the components'
+shadow roots. Bare `ced-standalone-*` remains unchanged and exercises CED's lightweight fallback
+summaries without CEE. Use the integrated comparison to separate host overhead from richer
+field rendering; the bare comparison alone cannot establish wrapper cost. Capture a fresh
+before/after pair when changing this readiness predicate, rather than mixing earlier timings.
+
+| Profile | CPU | Network |
+| --- | --- | --- |
+| Normal | No slowdown | No artificial network limits |
+| Constrained | 4× slowdown | 1.6 Mbit/s download, 0.75 Mbit/s upload, 150 ms latency |
+
+The CPU multiplier is relative to the recorded machine, not a calibrated phone model.
+Reports include browser/Node versions, viewport, machine identity and load samples.
+They report median and min–max, rather than estimating population percentiles from five runs.
+Readiness/action probes target the fixture's input elements directly. CPU profiling found
+that broad accessible-name queries in the original baseline walked all 100 fields and
+contributed their own long tasks. Compare optimization results only against a rerun using
+the same direct probes; a lower measurement after changing the probe is not an application
+speedup. The original baseline below remains historical evidence, including that overhead.
+
+Workspace dashboard readiness also waits for the two fixture templates' action-report responses.
+The listing's `aria-busy` clears before that background enrichment finishes, so listing readiness
+alone can truncate real requests on a cold deployment. The probe waits for completed Resource
+Timing entries, retaining failures for missing, failed or unfinished requests; it does not add a
+fixed delay or suppress loading errors. Do not compare this readiness value with the earlier
+listing-only probe as an application speed change. The pinned daily calibration harness remains
+unchanged and retains its existing cohort.
+
+Outputs default to `.cedar/reports/frontend-performance/<timestamp>/`: `report.html`,
+`report.json`, `samples.csv`, first-run screenshots and build/fixture evidence. `--output`
+selects an **empty** directory; earlier measurements are never overwritten. JSON retains
+per-request transfer/cache/timing information without URL query strings, layout-shift and
+long-task entries, and failures. Paint and layout metrics cover the final top-level document
+through one second after controls and fonts are ready. CEDAR readiness includes navigation
+and any redirects. LCP can describe an early header rather than an editor becoming usable,
+so always read it alongside readiness. `blockingOver50Ms` is the sum of long-task duration
+beyond 50 ms in that window, **not Lighthouse TBT**. Scripted action completion and observed
+Event Timing entries are **not real-user INP** or proof of Core Web Vitals compliance.
+The [Web Vitals reference](https://web.dev/articles/vitals) describes the real-user targets
+and their 75th-percentile assessment; these five-run laboratory distributions are diagnostic.
+In particular, the lab's HTTP/1.1 connection behavior can differ from a production HTTP/2 or
+HTTP/3 delivery. Compare identical lab settings, and verify deployment timings separately.
+
+<a id="frontend-performance-baseline"></a>
+
+### Baseline — 2026-11-07
+
+Across two runs, the baseline contains **300 valid samples covering all 15 scenarios**:
+two profiles × two cache states × five repetitions per scenario. All temporary templates
+and their folders were deleted and GET-verified absent.
+
+The 12:53–13:08 UTC run collected 280 samples for 14 scenarios. Its original report remains
+explicitly incomplete (exit 1): the ordinary test account lacked `MONITOR_READ`, and no denial
+page was counted as a fast dashboard. The separate **13:29–13:30 UTC Monitoring supplement**
+used the authorized dedicated account described above and collected the remaining 20 samples.
+It completed with exit 0, no setup/sample failures and no cleanup errors. Original reports
+are preserved separately rather than rewriting the first run's coverage or source identity.
+
+Evidence is under `$CEDAR_HOME/.cedar/reports/frontend-performance/baseline-20261107/`:
+`report.html`, `report.json`, `samples.csv`, `fixtures.json` and `lab/artifacts.json`.
+Measurement code: `cedar-development@10387aaf`; CLI: `cedar-cli@323f7d0`.
+The machine was an Apple M4 Max, 16 logical CPUs, 64 GiB RAM, macOS/Darwin 25.6.0,
+Chromium 156.0.8078.4 and Node 24.22.1, at 1440×1000. Desktop applications remained running;
+a backup process used roughly one CPU before the run. One-minute load was 4.32 at the start
+and 3.35 at the end. No other build or test was launched by this suite during measurement.
+
+Monitoring evidence is under
+`$CEDAR_HOME/.cedar/reports/frontend-performance/monitoring-20261107/`, with the same report,
+CSV, fixture and artifact files. It used the same machine, browser, Node, viewport and
+measurement profiles; one-minute load was 2.99 at the start and 3.77 at the end.
+Measurement code: `cedar-development@26fd9500`; CLI: `cedar-cli@323f7d0`.
+Monitoring source was clean at `e24c81139f55bd399ef451e1b2e0788e2b8f012c`; the served output
+inventory SHA-256 is `71318f25d754d6bf55e8f876ab89f375520f787c25195c3ab298f61d29e9884d`.
+All 20 Monitoring samples recorded CLS 0. The dashboard screenshot confirms the useful page,
+and the protected Monitor endpoint returned 200 for the dedicated account before measurement.
+
+The selected reactor graph was
+`3ac338512087a00bed874724072406fe24f705785a0c5ef2f270fce888bd6771`.
+Standalone CEE used package `52517b1ad7f885f4ec7cc5e0b89b3e860ff609737ad7db3e9e86afcc649b3d5b`;
+standalone CED used `f5580c287bc35e90a65621ebf3069778309e89c49234986b24df55c9ff97e847`.
+Workspace's staged reactor input was base `6a43eede` with source digest `cf092c45c6e8`,
+and Designer's was base `040db154` with source digest `0b3b2fa6c43b`; both reactor inputs
+included uncommitted edits when built. The retained output inventories identify the measured
+bytes, and the report separately records checkout heads at capture. Standalone components
+remain the self-contained package variants, including their fonts.
+
+**Page readiness, seconds: median (minimum–maximum).** Small means five text fields;
+large means 100. These are full navigations to the page, not an in-app route transition.
+Readiness includes useful controls and font readiness, with the exact predicate in the report.
+
+| Page | Normal, cold | Normal, warm | Constrained, cold | Constrained, warm |
+| --- | --- | --- | --- | --- |
+| Workspace dashboard | 0.32 (0.31–0.34) | 0.26 (0.24–0.27) | 3.67 (3.65–3.73) | 2.14 (2.13–2.21) |
+| Monitoring dashboard (supplement) | 0.34 (0.34–0.34) | 0.24 (0.22–0.33) | 3.63 (3.62–3.69) | 2.05 (2.05–2.07) |
+| Bridging dashboard | 0.24 (0.24–0.24) | 0.24 (0.21–0.24) | 3.21 (3.20–3.23) | 2.03 (2.03–2.04) |
+| Content index | 0.04 (0.04–0.04) | 0.04 (0.04–0.04) | 0.38 (0.37–0.39) | 0.22 (0.21–0.22) |
+| Standalone term picker | 0.07 (0.07–0.09) | 0.06 (0.05–0.06) | 1.53 (1.50–1.53) | 0.25 (0.23–0.26) |
+| Standalone CEE, small | 0.14 (0.14–0.17) | 0.07 (0.07–0.07) | 3.93 (3.92–3.94) | 0.49 (0.48–0.49) |
+| Standalone CEE, large | 0.21 (0.21–0.21) | 0.12 (0.12–0.12) | 4.18 (4.16–4.20) | 0.69 (0.66–0.69) |
+| Standalone CED, small | 0.17 (0.17–0.21) | 0.12 (0.11–0.12) | 3.38 (3.35–3.40) | 0.61 (0.58–0.62) |
+| Standalone CED, large | 0.51 (0.51–0.52) | 0.42 (0.42–0.44) | 4.73 (4.70–4.76) | 1.90 (1.88–1.93) |
+| Template Designer, small | 0.94 (0.94–0.96) | 0.84 (0.84–0.86) | 10.23 (10.09–10.24) | 2.75 (2.71–2.77) |
+| Template Designer, large | 1.12 (1.09–1.12) | 0.92 (0.91–0.96) | 12.49 (12.32–13.24) | 4.92 (4.86–4.96) |
+| Workspace metadata editor, small | 0.87 (0.82–0.91) | 0.34 (0.34–0.37) | 7.85 (7.80–7.88) | 2.53 (2.51–2.54) |
+| Workspace metadata editor, large | 0.96 (0.84–0.98) | 0.84 (0.36–0.86) | 8.11 (8.03–8.14) | 3.17 (3.11–3.22) |
+| OpenView template, small | 0.19 (0.17–0.26) | 0.09 (0.09–0.24) | 4.88 (4.85–4.89) | 0.52 (0.51–0.53) |
+| OpenView template, large | 0.26 (0.24–0.26) | 0.14 (0.14–0.16) | 5.01 (5.00–5.03) | 0.67 (0.63–0.68) |
+
+The original constrained medians identified these costs (historical findings, addressed below):
+
+- **Designer loading/layout:** small/large readiness is 10.23/12.49 s cold and 2.75/4.92 s
+  warm. Recorded CLS is 0.884 for both sizes and cache states. The largest shift happens
+  before editing, changing a nearly unstyled 1424×55 rectangle at (8,8) into a 1440×1000
+  rectangle at (0,0). The host inserts its stylesheet dynamically and imports further
+  stylesheets; late styling is a candidate to trace, not a proved sole cause. An early
+  header can become LCP while the editor is still loading.
+- **Large-form CPU work:** standalone CED records 1,292 ms of long-task time over 50 ms cold
+  and 1,005 ms warm; the Designer host records 2,476/2,148 ms. Standalone CEE records
+  380/145 ms. These are the explicitly defined observation-window diagnostics, not TBT.
+  Warm scripted action medians are 395 ms for typing and blurring the CEE answer, 543 ms
+  for the CED label edit, 613 ms for the hosted Designer label edit and 578 ms for the
+  Workspace answer sequence. They cover different whole gestures, not comparable INP values.
+- **OpenView layout:** the small/large template records CLS 0.097/0.134 in both cold and
+  warm constrained loads. Capture the contributing render transitions before choosing a fix.
+- **An avoidable Workspace request:** every metadata-editor sample requests
+  `/assets/i18n-cee/en.json`, receives 404 and falls back to CEE's built-in English map.
+  This also returns 404 on the normally served local Workspace. The failed request takes
+  a median 163 ms under the constrained profile; its contribution to the critical path
+  needs tracing. The configured prefix should either name a real override or be omitted
+  when built-in translations are intended.
+
+The [measured optimization comparison](#frontend-performance-optimizations) records the fixes
+and corrected before/after measurements. None of these figures is a production SLA or a field
+Core Web Vitals verdict.
+
+<a id="frontend-performance-optimizations"></a>
+
+### Measured optimizations — 2026-11-07
+
+Four changes preserve the existing completed pages and independent standalone CEE/CED use:
+
+- Workspace uses CEE's built-in translations directly, retaining language selection and
+  fallback without requesting the nonexistent external map.
+- Designer registers its versioned stylesheet in the document head before the body paints,
+  fetches independent startup modules concurrently, and shares one versioned core/state/
+  translation module graph. It retains the existing shared-editor delivery arrangement.
+- CED creates each field's settings controls when first opened, then retains their DOM and
+  unfinished input through collapse/reopen. Validation can reveal an unopened panel;
+  standalone field-document mode still starts expanded. Card summaries and previews remain.
+- OpenView reveals the footer after content or its existing error state is ready. This
+  approved change affects loading presentation only; the final footer layout and content
+  stay the same, including error pages.
+
+The corrected **before** run, `2026-11-07T13:35:28.456Z` to `2026-11-07T13:47:04.058Z`,
+contains 200 valid samples for the ten editor/form scenarios. The **after** run,
+`2026-11-07T14:24:25.041Z` to `2026-11-07T14:38:45.993Z`, contains 300 valid samples for all
+15 modern scenarios. Both use five repetitions, both profiles, both cache states, the same
+machine/browser/viewport and the same direct probes. No build or test ran alongside either
+measurement loop. Both runs completed without sample/setup failures or cleanup errors;
+temporary fixtures were deleted and GET-verified absent. Legacy pages are excluded.
+
+Evidence directories under `$CEDAR_HOME/.cedar/reports/frontend-performance/` are
+`optimization-before-20261107/` and `optimization-after-20261107/`, each containing
+`report.html`, `report.json`, `samples.csv`, screenshots and `lab/artifacts.json`.
+The measurement-suite inventory is identical:
+`41b21f4e255e8a28a4657fb9469165aeddf861cdffaf6cfadbf4efd8f6158801`
+(`cedar-development@dcc395cb`; the before capture recorded its then-uncommitted probe change).
+For the five unchanged landing/picker pages, the comparison below uses the original baseline
+and Monitoring supplement described above: their probes were unchanged by that correction.
+Thus those five rows compare separate earlier captures, not the ten-scenario corrected run.
+The report files retain every range and request rather than just the medians below.
+
+| Application | Verified and pushed change |
+| --- | --- |
+| Workspace | `6bcb6757` |
+| Standalone CED and its host consumers | `9f3ad3d` |
+| Template Designer host | `aa9173a9` |
+| OpenView | `101c676` |
+
+The before reactor graph is `3ac338512087a00bed874724072406fe24f705785a0c5ef2f270fce888bd6771`;
+the after graph is `5ac9a38f46b3134d7239e4d9b4fcabdb4242b5f226bc0ed38905a0426ada4e02`.
+The standalone CED package changed from
+`f5580c287bc35e90a65621ebf3069778309e89c49234986b24df55c9ff97e847` to
+`90265f601eb3032b83e8db1d77610acd5576733f1fb842fb45abe181238403b5`.
+Standalone CEE is byte-for-byte the same package,
+`52517b1ad7f885f4ec7cc5e0b89b3e860ff609737ad7db3e9e86afcc649b3d5b`.
+The reactor captured the application edits before their commits; its input/output hashes
+identify the tested bytes. The after report records the clean committed application heads.
+
+**Constrained page readiness, seconds: before → after medians.**
+
+| Page | Cold | Warm |
+| --- | --- | --- |
+| Workspace dashboard | 3.67 → 3.65 | 2.14 → 2.15 |
+| Monitoring dashboard | 3.63 → 3.62 | 2.05 → 2.05 |
+| Bridging dashboard | 3.21 → 3.20 | 2.03 → 2.03 |
+| Content index | 0.38 → 0.37 | 0.22 → 0.22 |
+| Standalone term picker | 1.53 → 1.52 | 0.25 → 0.25 |
+| Standalone CEE, 5 fields | 3.95 → 3.93 | 0.48 → 0.48 |
+| Standalone CEE, 100 fields | 4.18 → 4.19 | 0.68 → 0.68 |
+| Standalone CED, 5 fields | 3.39 → 3.29 | 0.60 → 0.51 |
+| Standalone CED, 100 fields | 4.50 → 3.68 | 1.66 → 0.85 |
+| Template Designer, 5 fields | 10.08 → 8.14 | 2.71 → 2.62 |
+| Template Designer, 100 fields | 12.40 → 9.33 | 5.00 → 3.80 |
+| Workspace editor, 5 fields | 7.83 → 7.82 | 2.52 → 2.52 |
+| Workspace editor, 100 fields | 8.10 → 8.03 | 3.17 → 3.15 |
+| OpenView, 5 fields | 4.88 → 4.90 | 0.52 → 0.52 |
+| OpenView, 100 fields | 5.06 → 5.08 | 0.68 → 0.68 |
+
+**Normal page readiness, seconds: before → after medians.**
+
+| Page | Cold | Warm |
+| --- | --- | --- |
+| Workspace dashboard | 0.32 → 0.27 | 0.26 → 0.24 |
+| Monitoring dashboard | 0.34 → 0.32 | 0.24 → 0.24 |
+| Bridging dashboard | 0.24 → 0.24 | 0.24 → 0.21 |
+| Content index | 0.04 → 0.04 | 0.04 → 0.04 |
+| Standalone term picker | 0.07 → 0.07 | 0.06 → 0.06 |
+| Standalone CEE, 5 fields | 0.14 → 0.16 | 0.07 → 0.07 |
+| Standalone CEE, 100 fields | 0.21 → 0.21 | 0.12 → 0.12 |
+| Standalone CED, 5 fields | 0.17 → 0.16 | 0.11 → 0.09 |
+| Standalone CED, 100 fields | 0.46 → 0.26 | 0.37 → 0.17 |
+| Template Designer, 5 fields | 0.93 → 0.89 | 0.36 → 0.34 |
+| Template Designer, 100 fields | 1.06 → 0.89 | 0.86 → 0.59 |
+| Workspace editor, 5 fields | 0.87 → 0.86 | 0.34 → 0.34 |
+| Workspace editor, 100 fields | 0.94 → 0.92 | 0.40 → 0.39 |
+| OpenView, 5 fields | 0.19 → 0.19 | 0.09 → 0.09 |
+| OpenView, 100 fields | 0.24 → 0.24 | 0.14 → 0.14 |
+
+**Constrained large-form CPU observation, milliseconds over 50 ms: median (minimum–maximum).**
+
+| Page | Cold before | Cold after | Warm before | Warm after |
+| --- | --- | --- | --- | --- |
+| Standalone CEE, 100 fields | 411 (397–505) | 416 (376–619) | 155 (142–219) | 153 (145–272) |
+| Standalone CED, 100 fields | 1360 (1353–1411) | 586 (522–764) | 1054 (1026–1132) | 304 (301–431) |
+| Template Designer, 100 fields | 2691 (2525–2797) | 1569 (1473–2087) | 2416 (2294–2884) | 1396 (1212–1793) |
+
+**Constrained CLS medians (the cold and warm values agree).**
+
+| Page | Before | After |
+| --- | --- | --- |
+| Template Designer, 5 fields | 0.884 | 0.013 |
+| Template Designer, 100 fields | 0.884 | 0.013 |
+| OpenView, 5 fields | 0.097 | 0.000 |
+| OpenView, 100 fields | 0.134 | 0.000 |
+
+Large standalone CED warm readiness fell 49%, with 71% less observed long-task time beyond
+50 ms. Large hosted Designer readiness fell 25% cold and 24% warm. Its remaining loading and
+preview work is still included in these timings. Standalone CEE has no product change;
+variation in its timings is a useful
+control when interpreting small differences elsewhere. Workspace's improvement is removal
+of the failed request, not a demonstrated general load-time speedup.
+
+All 40 after samples for the Workspace editor omit `/assets/i18n-cee/en.json`; there is no
+fallback 404. Designer's real-browser gate verifies one request each for its core, state,
+i18n module and both language maps. OpenView records zero CLS in all 40 after samples.
+Its readiness timings remain broadly comparable; the intended gain is layout stability.
+
+The authoritative frontend reactor passed build/checks, local redeployment, served-bundle
+verification and every whole-stack smoke tier. CED passed 14,454 unit tests, 1,137 browser
+tests (one existing skip), and all 25 unchanged visual baselines. Designer passed 633 unit
+and 404 browser tests; OpenView passed 283 unit and 186 browser tests. Workspace's existing
+unit/browser checks passed too. No screenshot baseline was updated. Comparing the ten
+before/after performance screenshots found nine pixel-identical images; standalone CED's
+small image differed only at ten antialiased border pixels. Manual review also confirmed
+the normal forms and footer retain their appearance. Tests cover retained unfinished input,
+validation opening a lazy panel, and OpenView's delayed success and failure presentations.
+
+The suite remains reporting-only. These are local laboratory measurements under the stated
+network/CPU profiles, not production load times, Lighthouse TBT or real-user INP.
+
+<a id="designer-equivalent-performance"></a>
+
+### Designer startup and equivalent rendering — 2026-11-07
+
+The bare standalone CED page uses fallback summaries; Designer loads real CEF summaries,
+CEE preview and the term picker. The `ced-integrated-*` benchmark uses Designer's exact
+shared component bundle and fonts without authentication or repository reads. Comparing
+this page with Designer separates host startup from richer field rendering. Both wait for
+all five or 100 real summaries, so these results use a fresh matched baseline rather than
+reusing the earlier Designer readiness measurements.
+
+| Piece | Pushed source |
+| --- | --- |
+| Equivalent benchmark and large-only authenticated scenario selection | `cedar-development@0fa20014` |
+| Component download alongside SSO; authenticated artifact/permission reads alongside profile | `cedar-template-designer@ac958e8a` |
+| One bundled host module and stylesheet, including translations, with content-based cache identities | `cedar-template-designer@f9365046` |
+| Independent CEE/CEF translation roots, avoiding sibling language broadcasts | `cedar-embeddable-editor@299265b2` |
+
+The startup overlap preserves the authorization boundary: no private API reads before
+sign-in, and the designer stays hidden/inert until access is known. Early rejected work is
+observed and still reaches the existing error handling. Bundling preserves stylesheet
+order, existing hashed font URLs, deferred validation/RDF loading and host interactions.
+No tracked registry pin or release version changes are needed for the local reactor.
+
+The language change also fixes a demonstrated embedding defect. In the frozen before bundle,
+creating an English CEF followed by a Hungarian CEF changed the English instance to Hungarian
+(`en → hu`). The same probe against the after bundle leaves it English (`en → en`), while
+the second instance remains Hungarian. Browser tests also cover independent CEE and CEF
+instances together. Their public embedding inputs and standalone packaging remain intact.
+
+Evidence under `$CEDAR_HOME/.cedar/reports/frontend-performance/`:
+
+- `designer-equivalent-before-20261107/`: 160 valid samples, eight editor scenarios,
+  `2026-11-07T14:52:25.148Z`–`2026-11-07T15:00:31.714Z`.
+- `designer-equivalent-after-20261107/`: 340 valid samples, all 17 modern scenarios,
+  `2026-11-07T15:29:35.525Z`–`2026-11-07T15:45:14.003Z`.
+- `designer-overlap-after-20261107/`: intermediate diagnostic after startup overlap alone;
+  18 samples, three repetitions under the constrained profile, with unchanged component
+  bytes. Small/large Designer cold medians were 6.61/7.86 seconds. This shorter capture
+  isolates that piece but is not the final five-repetition comparison.
+- `designer-equivalent-profile-before-20261107/` and
+  `designer-equivalent-profile-after-20261107/`: warm CPU profiles and the language-isolation
+  probe against the respective frozen bundles; collected outside timing loops.
+
+Both main runs use five repetitions, normal/constrained profiles and cold/warm cache states,
+Chromium 156.0.8078.4 on the same Apple M4 Max, 1440×1000 viewport, and identical measurement
+suite `0fa20014` (inventory SHA256
+`fd9a3b4ab6d51c02d7bf9879a5fdf7c1dbe9e5fe6fbba2e3a173d6f86d1686ba`).
+No builds or tests ran during measurement. All samples passed; both runs completed with no
+setup failures or cleanup errors, and temporary fixtures were deleted and GET-verified absent.
+Reports retain per-sample ranges, requests, source identities and screenshots. Legacy pages
+are excluded from this performance suite.
+
+**Constrained readiness, seconds: before → after medians.**
+
+| Page | Cold | Warm |
+| --- | --- | --- |
+| Standalone CEE, 5 fields | 3.93 → 3.97 | 0.48 → 0.49 |
+| Standalone CEE, 100 fields | 4.15 → 4.18 | 0.68 → 0.68 |
+| Bare standalone CED, 5 fields | 3.28 → 3.28 | 0.52 → 0.52 |
+| Bare standalone CED, 100 fields | 3.62 → 3.63 | 0.85 → 0.84 |
+| Equivalent CED with CEF, 5 fields | 4.56 → 4.56 | 0.63 → 0.62 |
+| Equivalent CED with CEF, 100 fields | 5.45 → 5.36 | 1.45 → 1.40 |
+| Template Designer, 5 fields | 8.13 → 5.54 | 2.63 → 2.14 |
+| Template Designer, 100 fields | 9.29 → 6.65 | 3.62 → 3.18 |
+
+**Normal readiness, seconds: before → after medians.**
+
+| Page | Cold | Warm |
+| --- | --- | --- |
+| Standalone CEE, 5 fields | 0.14 → 0.14 | 0.07 → 0.07 |
+| Standalone CEE, 100 fields | 0.21 → 0.21 | 0.12 → 0.12 |
+| Bare standalone CED, 5 fields | 0.16 → 0.16 | 0.09 → 0.09 |
+| Bare standalone CED, 100 fields | 0.24 → 0.24 | 0.17 → 0.17 |
+| Equivalent CED with CEF, 5 fields | 0.21 → 0.21 | 0.12 → 0.12 |
+| Equivalent CED with CEF, 100 fields | 0.42 → 0.41 | 0.32 → 0.31 |
+| Template Designer, 5 fields | 0.89 → 0.36 | 0.84 → 0.35 |
+| Template Designer, 100 fields | 0.91 → 0.57 | 0.84 → 0.55 |
+
+Designer cold readiness fell 32% for five fields and 28% for 100; warm readiness fell 19%
+and 12%. Cold requests fell from 46 to 24 (warm 43 to 21). Large cold transfer fell from
+832,293 to 805,670 bytes, so eliminating request chains and overlapping work accounts for
+more of the gain than the roughly 27 KB transfer reduction. Cold constrained Designer CLS
+is now zero; warm CLS remains approximately 0.013.
+
+For 100 fields, constrained observed blocking time beyond 50 ms fell from 1,579 to 1,462 ms
+cold and 1,219 to 1,067 ms warm in Designer. Equivalent CED fell from 1,183 to 1,105 ms cold
+and 878 to 824 ms warm. The equivalent renderer's readiness change is small and its sample
+ranges overlap (warm before 1,433–1,578 ms; after 1,384–1,618 ms); this is not evidence of a
+large rendering speedup. Bare CED and standalone CEE remain essentially unchanged. Real CEF
+DOM/style construction still costs more than fallback summaries; the host additionally
+performs SSO and repository/permission reads. The page is therefore not just a negligible
+wrapper around the bare benchmark.
+
+The other nine modern scenarios were rerun as coverage/control measurements. Their after
+constrained cold/warm medians, in seconds, are Workspace dashboard 3.71/2.19, Monitoring
+3.67/2.05, Bridging 3.20/2.04, content index 0.39/0.22, term picker 1.53/0.25, Workspace editor
+5 fields 7.84/2.52 and 100 fields 8.12/3.20, OpenView 5 fields 4.88/0.52 and 100 fields
+5.08/0.68. These have no newly captured matched before run in this comparison. All 40
+OpenView samples retain zero CLS. All 40 Workspace editor samples omit the missing external
+translation request and record no network failures.
+
+The after reactor graph is
+`a7e1b8ce31b1685f4746891131fcff6704f5424cec974b12466fe0bf5f9a08f0`, compared with before
+`5ac9a38f46b3134d7239e4d9b4fcabdb4242b5f226bc0ed38905a0426ada4e02`.
+CEE package SHA256 changed from
+`52517b1ad7f885f4ec7cc5e0b89b3e860ff609737ad7db3e9e86afcc649b3d5b` to
+`a405e3844f8a25fe3c7cff33384c7a32106c4dd88630a015d157879d34088265`.
+Bare CED remains the identical package
+`90265f601eb3032b83e8db1d77610acd5576733f1fb842fb45abe181238403b5`.
+The report's artifact inventory identifies the host output and shared component bytes too.
+
+The full reactor passed build/checks, all three CEE framework consumer demos, deployment,
+served-bundle verification and every whole-stack smoke tier. Designer passed 634 unit and
+406 browser tests; CEE passed 1,265 unit, 5,825 domain, 100 coordinator and 1,600 browser/visual
+tests (104 existing skips). CED passed 14,454 unit, 1,137 browser tests (one existing skip) and
+25 unchanged visual baselines. The benchmark's eight checks passed, including large-only
+authenticated selection. No visual baseline was updated. Five of eight matched performance
+screenshots are pixel-identical, including both Designer pages and both standalone CEE pages;
+the other three CED images differ only at 2, 10 and 14 border pixels by one colour level.
+Manual inspection confirms the same completed layout, controls and summaries. Measurements
+remain reporting-only local laboratory results, not production timings or real-user INP.
+
+<a id="cef-summary-performance"></a>
+
+### CEF summary initialization — 2026-11-07
+
+`cedar-embeddable-editor@8797a77e` removes a second model read from single-field
+initialization. CEF still strictly reads the supplied field, constructs its one-field
+template, and retains the canonical JSON source for validation. It passes the already-read
+model through the same model-to-component mapper used by ordinary templates, instead of
+reading its own serialized wrapper again. Each field still gets its own model, instance,
+validation state and translation service. Public embedding inputs, UI, styles and ordinary
+standalone CEE template parsing are unchanged.
+
+This is a small initialization saving, not a major page-load reduction. Five paired
+repetitions of frozen before/after builds show the following constrained medians:
+
+| 100-field page | Cold readiness, seconds | Warm readiness, seconds |
+| --- | --- | --- |
+| Standalone CEE | 4.152 → 4.151 | 0.667 → 0.668 |
+| Bare standalone CED | 3.617 → 3.619 | 0.835 → 0.835 |
+| Equivalent CED with real CEF summaries | 5.385 → 5.321 | 1.402 → 1.364 |
+| Template Designer | 6.619 → 6.584 | 3.183 → 3.114 |
+
+Equivalent CED is about 2.7% faster warm, and Designer about 2.2%. All five pairs favor the
+optimized path for both pages, cold and warm. Equivalent CED warm savings per pair are
+31–83 ms; Designer's are 16–122 ms. Unchanged standalone controls remain stable. These five
+observations do not establish population percentiles or production latency.
+
+Observed constrained blocking time beyond 50 ms also falls:
+
+| 100-field page | Cold, milliseconds | Warm, milliseconds |
+| --- | --- | --- |
+| Equivalent CED with CEF | 1122 → 1067 | 824 → 789 |
+| Template Designer | 1447 → 1406 | 1089 → 1017 |
+
+**Why the paired replay matters.** Fresh ordinary before and after runs each completed 160
+valid samples: five repetitions of eight editor scenarios, both profiles and cache states.
+Other browser activity coincided with the after capture; unchanged bare CED warm readiness
+shifted from 0.83 to 1.00 seconds and standalone CEE from 0.67 to 0.77 seconds. Equivalent CED
+shifted 1.39 → 1.56 seconds and Designer 3.17 → 3.22 seconds in those separate runs. Those
+comparisons cannot isolate this source change. All original samples are retained; none were
+removed as outliers.
+
+The supplemental replay alternates the frozen before/after artifact roots within each
+scenario/repetition, reverses version order on alternate repetitions, and rotates scenario
+order. It uses the existing suite's HTTPS/gzip server, real SSO/backend fixtures, readiness,
+font settling, instrumentation and action probes. Every version gets a fresh browser context,
+a cold navigation and then a warm navigation. Four large-form scenarios × five pairs × two
+versions × two cache states give 80 valid samples. No build, test or second benchmark ran
+alongside either ordinary capture or the paired replay. Paired controls settled near their
+original baselines. All three runs completed without sample or cleanup errors; temporary
+backend fixtures were deleted and GET-verified absent.
+
+Evidence under `$CEDAR_HOME/.cedar/reports/frontend-performance/`:
+
+- `cef-summary-before-20261107/`: 160 samples,
+  `2026-11-07T15:52:23.257Z`–`2026-11-07T15:59:51.553Z`.
+- `cef-summary-after-20261107/`: 160 samples,
+  `2026-11-07T16:17:12.871Z`–`2026-11-07T16:24:54.552Z`.
+- `cef-summary-paired-20261107/`: 80 samples,
+  `2026-11-07T16:25:20.084Z`–`2026-11-07T16:31:18.082Z`; `report.json`, `report.html`,
+  `samples.csv`, version-specific screenshots, full before/after artifact inventories,
+  fixture cleanup ledger, and `replay.mjs` retain the paired method and results.
+- `cef-summary-profile-before-20261107/`: stylesheet instrumentation and a diagnostic
+  alternating eight-pair clone experiment against the previous frozen integrated bundle.
+  Cloning a cached `<style>` node did not help: warm medians were 1,086 ms unchanged and
+  1,128 ms with cloning in that probe. No stylesheet change was adopted. This probe omits
+  the standard font/frame settling and is not directly comparable to readiness above.
+- `cef-summary-profile-after-20261107/`: CPU profiles of frozen bare/equivalent CED and a
+  language-isolation probe; English stays English after a Hungarian sibling is created.
+
+The ordinary suite inventory remains
+`fd9a3b4ab6d51c02d7bf9879a5fdf7c1dbe9e5fe6fbba2e3a173d6f86d1686ba`
+(`cedar-development@4f1ab150`). Both ordinary runs use Chromium 156.0.8078.4, the same M4 Max
+and 1440×1000 viewport. The paired replay uses that same browser, viewport and constrained
+profile. It adds no performance gate and excludes legacy pages.
+
+The reactor graph changes from
+`a7e1b8ce31b1685f4746891131fcff6704f5424cec974b12466fe0bf5f9a08f0` to
+`405dcf9e20f5cb6e6a379478913afc914f945b2221dc69cb21426f6060965dc2`.
+CEE package SHA256 changes from
+`a405e3844f8a25fe3c7cff33384c7a32106c4dd88630a015d157879d34088265` to
+`2f490c30da8c290a2922ddc1d0aca04ad526288b6e75d4ad524f8b97d6e48d75`.
+CED remains the identical package
+`90265f601eb3032b83e8db1d77610acd5576733f1fb842fb45abe181238403b5`;
+Designer host source remains `f9365046`. The reactor captured the optimized working-tree
+sources before their commit; its hashes identify the actual built and measured bytes.
+
+The full reactor passed build/checks, all three CEE framework consumer demos, deployment,
+served-bundle verification and whole-stack smoke. CEE passed 1,265 unit, 5,926 domain,
+100 coordinator and 1,600 browser/visual tests (104 existing skips). The 101 new domain
+cases compare all 25 field kinds in required/optional and editable/read-only modes, including
+rendered metadata, instance data, validation reports and source immutability, plus independent
+instances sharing a supplied field object. The targeted single-field suite passes 231 tests.
+CED passed 14,454 unit, 1,137 browser tests (one existing skip), and 25 unchanged visual
+baselines; Designer passed 634 unit and 406 browser tests. No visual baseline was updated.
+Six of eight ordinary before/after screenshots are pixel-identical, including both Designer
+pages and all four standalone CEE/CED pages. The two equivalent-CED images differ only at 6 and 10
+border pixels by one colour level. Manual review confirms the same controls, field summaries,
+labels and layout. The retained cost includes real field rendering and stylesheet insertion;
+no further stylesheet optimization was established by this investigation.
+
 <a id="accessibility-conformance"></a>
 
 ## Accessibility Conformance
@@ -6758,6 +7574,19 @@ without a rerun: the same fixed-reference CLS warning recurred in all five candi
 while the immediate before/after medians remained equal and all readiness/blocking rows stayed
 within tolerance. Reports are retained in `host-performance-ci/`, `host-current-performance/` and
 `ced-performance-ci/` beneath the audit directory below.
+
+The warning comes from CED, not from the harness. CED sizes its layout from a `ResizeObserver` on
+its root, and on a warm load that observer can first report a width of zero, before the root has
+been laid out. CED read the zero as a narrow host: it removed the Overview and laid the canvas out
+200 pixels wide. About 120 ms later the real 1440-pixel width arrived, CED restored the wide layout,
+and the canvas moved and widened to 872 pixels, scoring 0.508. The race is bimodal and depends on
+the platform. At `932f5099`, hosted Ubuntu CI recorded it on most warm loads of both document sizes.
+The same bundle in the harness's Playwright 1.64.1 Linux image shifted on seven of eight warm loads,
+while headless Chromium on macOS never did in eight. Cold loads were unaffected, and readiness was
+the same in shifted and unshifted samples. CED now keeps its last width when the observer reports
+zero, and `phone-layout.spec.ts` holds that. The same bundle with only that change applied measured
+at most 0.0005 on all 16 warm loads in the Linux image. The Designer's hosted comparison confirms the
+fix once its component pin carries a CED build with it.
 
 Machine-readable inventories, exact bundle identities, logs and timing samples are retained under
 `.cedar/audits/2026-11-13-browser-default/`. The shared layout checker's 210 cases, live-stack journeys,

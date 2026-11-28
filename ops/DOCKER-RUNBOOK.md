@@ -10,7 +10,22 @@ Native operation is covered in [BACKEND-RUNBOOK.md](./BACKEND-RUNBOOK.md). Remai
 delivery work is tracked in
 [DOCKER-ROADMAP.md](./DOCKER-ROADMAP.md).
 
-## Current Verdict
+## Find the Procedure
+
+| Task | Start here |
+| --- | --- |
+| Prepare the host and change topology | [Prerequisites](#prerequisites), [VM sizing](#sizing-dockers-virtual-machine), [mode configuration](#configure-the-deployment-mode) |
+| Obtain images and initialize data | [Images](#build-or-obtain-the-images), [one-time setup](#one-time-docker-setup) |
+| Start and verify | [Startup](#start-the-docker-deployment), [health](#health-gate), [REST](#rest-acceptance-gate), [browser acceptance](#browser-acceptance-gate) |
+| Use native frontend development servers | [Supported hybrid mode](#optional-hybrid-native-frontends-through-docker-nginx) |
+| Rotate authentication keys | [Keycloak signing keys](#keycloak-signing-keys) |
+| Stop, restart or migrate stored data | [Lifecycle and data retention](#stop-restart-and-preserve-data), [MongoDB migration](#moving-a-mongodb-50-volume-to-80) |
+
+See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
+
+<a id="current-verdict"></a>
+
+## Supported Deployments
 
 Local Docker and hybrid deployments support completed immutable trains and explicit builds from
 checked-out source. Use the health, REST and browser gates in this guide to verify each deployment;
@@ -36,6 +51,9 @@ Homebrew/local data. `docker compose down` retains named volumes and therefore r
 ## Prerequisites
 
 - Docker Engine with Compose v2; Compose 5.3 or newer is the known-good version.
+- On macOS, Docker Desktop 4.93.0 or later. Its virtual machine runs Linux 7.0.14, and the MongoDB
+  image refuses to start on a kernel between 6.19.0 and 7.0.13. Check the kernel with
+  `docker run --rm alpine uname -r`.
 - For a normal published-image deployment: `cedar-cli`, `cedar-development`,
   `cedar-docker-build`, and `cedar-docker-deploy`. After installing the CLI,
   `cedarcli git clone docker` retrieves the latter three.
@@ -714,7 +732,7 @@ Expect to see them, and expect the regenerate log to say it is not touching them
 inflates. Count root documents with a `match_all` search instead, and compare that against the
 `FileSystemResource` nodes in Neo4j.
 
-**Mongo and Neo4j.** Use 5.0.31 and 5.26.0, the versions running natively. These
+**Mongo and Neo4j.** Use 8.0.38 and 5.26.32, the versions running natively and in production. These
 are the two that carry the source of truth, so each is a real migration rather than a rebuild.
 
 Mongo goes through `mongodump` and `mongorestore`. Restore only the `cedar` database: the container
@@ -802,18 +820,14 @@ transport failure is logged with its cause; a non-2xx response is logged with st
 type and user id. Treat either message as a provisioning failure rather than accepting a healthy
 login as proof that the CEDAR account exists.
 
-**Stopping native Mongo needs `db.shutdownServer()`, not the Homebrew service.** Two things bite
-here. `brew services start mongodb-community@5.0` now fails: Homebrew refuses the `mongodb/brew` tap
-as untrusted, cannot read the formula, and writes a launch agent with no `ProgramArguments`. Run
-native Mongo directly instead, and shut it down through the shell:
+**Stop native Mongo with `stopmongo.sh`.** It stops the Homebrew service, and launchd does not
+restart it. When Homebrew refuses MongoDB's tap as untrusted, `startmongo.sh` runs `mongod` directly
+instead, and the Homebrew service knows nothing of that process. `stopmongo.sh` stops it as well.
+By hand, shut it down through the shell:
 
 ```bash
-/opt/homebrew/opt/mongodb-community@5.0/bin/mongod --config /opt/homebrew/etc/mongod.conf --fork
 mongosh --quiet --eval 'db.getSiblingDB("admin").shutdownServer()'
 ```
-
-`brew trust mongodb/brew` followed by `brew services start` restores the launchd path, at the cost of
-trusting that tap. `mongod --shutdown` is not available in this build.
 
 **A native store and its container can both hold port 27017 and nothing warns you.** Native binds
 `127.0.0.1` specifically while Docker binds the wildcard, so both listen, the more specific bind wins,
@@ -833,13 +847,25 @@ backend without involving any frontend. This is a direct `docker run`, not a ced
 the shell must load the Docker profile to obtain the container addresses used below.
 
 ```bash
-export CEDAR_HOME=$HOME/CEDAR
+export CEDAR_HOME=$HOME/CEDAR CEDAR_PROFILE=develop
 source $CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh
+E2E=$CEDAR_HOME/cedar-development/ops/e2e
+mkdir -p "$E2E/reports" "$CEDAR_HOME/.cedar/locks"
+hosts=()
+for name in resource terminology repo user group messaging monitor bridge auth artifact worker openview schema; do
+  hosts+=(--add-host "$name.metadatacenter.orgx:$CEDAR_NGINX_HOST")
+done
+services=()
+for service in ARTIFACT BRIDGE GROUP MESSAGING MONITOR OPENVIEW REPO RESOURCE TERMINOLOGY USER WORKER; do
+  services+=(-e "CEDAR_${service}_SERVER_HOST")
+done
 
-docker run --rm --network cedarnet \
-  --add-host resource.metadatacenter.orgx:"$CEDAR_NGINX_HOST" \
-  --add-host terminology.metadatacenter.orgx:"$CEDAR_NGINX_HOST" \
-  -v "$CEDAR_HOME/cedar-development/ops/e2e:/work:ro" -w /work \
+docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
+  -v "$CEDAR_HOME:/cedar:ro" \
+  -v "$E2E/reports:/cedar/cedar-development/ops/e2e/reports" \
+  -v "$CEDAR_HOME/.cedar/locks:/cedar/.cedar/locks" \
+  -w /cedar/cedar-development/ops/e2e \
+  -e CEDAR_HOME=/cedar \
   -e CEDAR_RESOURCE_BASE=https://resource.metadatacenter.orgx \
   -e CEDAR_USER_BASE=http://server-user:9005 \
   -e CEDAR_GROUP_BASE=http://server-group:9009 \
@@ -848,20 +874,41 @@ docker run --rm --network cedarnet \
   -e CEDAR_OPENVIEW_BASE=http://server-openview:9013 \
   -e CEDAR_WORKER_BASE=http://server-worker:9011 \
   -e CEDAR_KEYCLOAK_BASE=http://infra-keycloak:8080 \
+  -e CEDAR_NEO4J_HOST -e CEDAR_NEO4J_USER_NAME -e CEDAR_NEO4J_USER_PASSWORD \
   -e CEDAR_ADMIN_USER_API_KEY \
   -e CEDAR_ARTIFACT_SERVICE_API_KEY \
   -e CEDAR_FRONTEND_local_USER1_LOGIN \
   -e CEDAR_FRONTEND_local_USER1_PASSWORD \
   -e CEDAR_FRONTEND_local_USER2_LOGIN \
   -e CEDAR_FRONTEND_local_USER2_PASSWORD \
-  node:20-alpine node rest-smoke.mjs
+  node:20-alpine node rest-smoke.mjs --exclude=mcp
 ```
 
 Resource and Terminology deliberately go through containerized nginx so this also covers their
 published API and Swagger UI routes. Artifact stays on its internal service address, and Worker is
-addressed directly because its diagnostic-authentication checks have no nginx vhost. Every suite
-must pass with the committed `rest/expected-checks.json` inventory and final result `PASS`.
-The first invocation may pull `node:20-alpine`.
+addressed directly because its diagnostic-authentication checks have no nginx vhost. The suites
+that call a service directly, rather than through its vhost, take its address from the
+`CEDAR_<SERVICE>_SERVER_HOST` values the Docker profile records. Several suites read the sibling
+repositories under `$CEDAR_HOME`, so the whole tree is mounted, read-only apart from the reports
+the run writes and the locks it takes.
+
+The MCP suite starts the REST MCP server with `java`, which the Node image does not have, so this
+run leaves it out and the host runs it afterwards, in the same shell. The Docker profile's container
+addresses do not route from a macOS host, so the worker and Keycloak are named by their published
+ports:
+
+```bash
+cd $CEDAR_HOME/cedar-development/ops/e2e
+CEDAR_WORKER_BASE=http://127.0.0.1:9011 CEDAR_KEYCLOAK_BASE=http://127.0.0.1:8080 \
+  NODE_TLS_REJECT_UNAUTHORIZED=0 node rest-smoke.mjs mcp
+```
+
+Between them, the two runs must pass every suite with the committed `rest/expected-checks.json`
+inventory and final result `PASS`. The first invocation may pull `node:20-alpine`.
+
+The runner refuses to start on a store holding fixtures an earlier run left behind, which an
+interrupted run does. Their names end in that run's timestamp, so they can be found and deleted
+from the Workspace before running again.
 
 The artifact service key authenticates this trusted internal test runner. Ordinary-user boundary
 probes explicitly omit it. Provision and rotate the key using the backend runbook's
@@ -936,6 +983,42 @@ cedarcli mode native --profile develop
 
 The CLI supplies the selected profile internally; do not mix native and Docker profile values in the
 calling shell.
+
+## Moving a MongoDB 5.0 Volume to 8.0
+
+The MongoDB image moved from 5.0.31 to 8.0.38 on 2026-11-23. A `mongo_data` volume the older image
+wrote does not open under 8.0. MongoDB opens data written by the previous major version only, and
+only after its feature compatibility version has been raised to that version. The volume therefore
+steps through the 6.0 and 7.0 images on the way.
+
+Stop the Docker deployment and copy the volume first:
+
+```bash
+docker run --rm -v mongo_data:/from -v mongo_data_5.0_backup:/to alpine cp -a /from/. /to/
+```
+
+Then start each upstream image on the volume in turn, raise the feature compatibility version, and
+stop it. The upstream images run `mongod` without `--auth`, so the shell needs no credentials, and
+the users the CEDAR image created stay in place. The containers publish no ports, so a native stack
+can keep running. MongoDB 6.0 rejects the `confirm` field that 7.0 and 8.0 require.
+
+```bash
+step() {
+  docker run -d --name mongo-fcv -v mongo_data:/data/db "mongo:$1" mongod --bind_ip 127.0.0.1
+  until docker exec mongo-fcv mongosh --quiet --eval 'db.adminCommand({ping: 1})' >/dev/null 2>&1
+  do sleep 2; done
+  docker exec mongo-fcv mongosh --quiet \
+    --eval "db.adminCommand({setFeatureCompatibilityVersion: '$2'$3})"
+  docker stop -t 60 mongo-fcv && docker rm mongo-fcv
+}
+step 6.0 6.0 ''
+step 7.0 7.0 ', confirm: true'
+step 8.0.38 8.0 ', confirm: true'
+```
+
+The Neo4j volume needs no such step, since 5.26.32 opens data that 5.26.0 wrote. The large-store
+volumes are separate and keep their own engines, as the
+[backend runbook](BACKEND-RUNBOOK.md) describes.
 
 ## Known Limitations
 

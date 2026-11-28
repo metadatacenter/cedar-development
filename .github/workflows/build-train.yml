@@ -1564,7 +1564,7 @@ jobs:
   verify-docker-train:
     needs: [record-docker-plan, java-base, microservice-base, infrastructure, microservices, frontends]
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 240
     env:
       CEDAR_HOME: ${{ github.workspace }}/CEDAR
       CEDAR_TRAIN_VERSION: ${{ inputs.version }}
@@ -1622,7 +1622,8 @@ jobs:
           "$CEDAR_HOME/cedar-cli/.venv/bin/pip" install -r "$CEDAR_HOME/cedar-cli/requirements.txt"
           cd "$CEDAR_HOME/cedar-development/ops/e2e"
           npm ci
-          npx playwright install --with-deps chromium
+          # The split tier's journey self-tests launch Firefox and WebKit as well as Chromium.
+          npx playwright install --with-deps chromium firefox webkit
 
       - name: Verify production and non-production configuration of the same UI payloads
         run: |
@@ -1664,8 +1665,32 @@ jobs:
       - name: Check real deployed pages and standalone components with real APIs and SSO
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test frontend-performance --samples 1 --profiles normal --deployment-manifest "$RUNNER_TEMP/acceptance-inputs/manifest.json" --output "$RUNNER_TEMP/docker-acceptance"
 
+      - name: Check out the sources the smoke tiers read beside the stack
+        run: python controller/ops/docker_acceptance.py smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings controller/ops/maven-train-settings.xml
+
+      # Advisory until the smoke tiers run cleanly on this stack; docker_acceptance.py records the
+      # verdict either way.
+      - name: Run every whole-stack smoke tier against the candidate
+        continue-on-error: true
+        run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
+      # A failed tier writes its detail to a log under the smoke-gate reports. Print each log's
+      # tail here, where the runner masks registered secrets, rather than uploading the files.
+      - name: Show the failed smoke tiers' output
+        if: always()
+        run: |
+          for log in "$CEDAR_HOME"/cedar-development/ops/e2e/reports/smoke-gate/*-smoke-*.log; do
+            [ -f "$log" ] || continue
+            echo "::group::$(basename "$log")"
+            tail -n 200 "$log"
+            echo "::endgroup::"
+          done
+
       - name: Record required fresh-stack acceptance
-        run: python controller/ops/docker_acceptance.py record --state "$GITHUB_WORKSPACE/build-trains" --report "$RUNNER_TEMP/docker-acceptance/report.json"
+        run: |
+          "$CEDAR_HOME/cedar-cli/.venv/bin/python" controller/ops/docker_acceptance.py record \
+            --state "$GITHUB_WORKSPACE/build-trains" \
+            --report "$RUNNER_TEMP/docker-acceptance/report.json" \
+            --smoke-report "$CEDAR_HOME/cedar-development/ops/e2e/reports/smoke-gate/latest.json"
 
       - name: Advance the completed Docker-train pointer
         run: |
@@ -1678,6 +1703,7 @@ jobs:
         with:
           name: docker-fresh-stack-acceptance
           path: |
+            ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
             ${{ runner.temp }}/docker-acceptance/report.json
             ${{ runner.temp }}/docker-acceptance/report.html
             ${{ runner.temp }}/docker-acceptance/samples.csv

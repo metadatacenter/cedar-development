@@ -86,21 +86,45 @@ capture. Stop the probe's temporary server and close diagnostic tabs afterward.
 
 ### 2. Calibrate Browser Performance Gates
 
-- Investigate the Designer host's warm small-document layout shift against the fixed reference:
-  the 2026-11-13 paired report measures median CLS 0.5083 versus 0.0127, with all five candidate
-  samples at 0.5083 in the latest run. The immediate before/after bundles are identical and both show the shift.
-  Attribute the shifted elements and distinguish application behavior from harness/navigation
-  effects before changing layout or calibration. Retain the warning until the cause is established;
-  see the [browser audit evidence](FRONTEND-RUNBOOK.md#default-three-engine-coverage).
-- Collect at least 14 distinct daily identical-input controls per stable runner/browser/suite/artifact
-  cohort before reviewing readiness, blocking or CLS budgets. Review reference changes and budget
-  increases against retained evidence. Keep machine-dependent timings outside the local reactor.
+- Confirm that the Designer host's warm layout shift is gone from its hosted paired comparison once
+  a CED build that ignores a zero host width reaches the Designer's component pin. Until then the
+  comparison keeps flagging CLS of about 0.51 on warm loads of both document sizes. The cause is in
+  the [browser audit evidence](FRONTEND-RUNBOOK.md#default-three-engine-coverage).
+- Find why CED is slower than its fixed reference (`7fe0c264`, 2026-11-08) on warm loads of the
+  100-field document. On most pushes since, readiness and blocking time have exceeded their
+  reference limits by up to about 25%, so its reference comparison stays advisory. Fix the
+  slowdown, or advance the reference through a reviewed change if it is an accepted cost, then
+  make CED's reference comparison blocking in `ops/e2e/frontend-perf/budgets.mjs`.
+- Decide whether Designer blocking time and CLS become budgets, as the
+  [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
+  Wait until the Designer's component pin carries the CED zero-width fix and the readiness review
+  has a further 14 daily controls, then check the per-CPU breakdown for noise confined to one
+  runner type. Review reference changes and budget increases against retained evidence. Keep
+  machine-dependent timings outside the local reactor.
 - Characterize backend and authentication variability in the hosted CI 17-scenario
   full-stack sweep before considering timing enforcement. Exclude legacy applications.
 
+## Browser Test Reliability
+
+### 3. Resolve the Remaining Intermittent Browser Timing Failures
+
+- Capture correlated browser responsiveness, server request/event-loop timings, and host/container
+  CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
+  The historical traces do not establish which layer delayed execution; do not attribute them to
+  competing Java builds from coincidence alone.
+- Investigate CED's read-only settings-tab inspection separately from startup. Its failure occurs
+  after the application is interactive and outline navigation has selected a field. Retain the
+  complete trace and click/scroll/settings-state sequence on recurrence.
+- Before attributing a stall of about 900 seconds, read `pmset -g log`. Idle maintenance sleep
+  freezes every process for 900 seconds at a time while the workstation is unattended.
+
+Preserve the existing deadlines, zero-retry policy and assertions. Controlled resource-starvation
+experiments can validate diagnostic signals but cannot establish the cause of an earlier failure.
+The frontend runbook links the retained evidence and the instrumented reproduction fixtures.
+
 ## CED Validation Failures
 
-### 3. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
+### 4. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
 
 Evaluate a fallback for a document CED considers saveable but the server rejects for a
 structural problem the author cannot repair through Designer controls. Treat this as a possible
@@ -126,7 +150,7 @@ that the fallback preserves work while the rejected write remains blocked.
 
 <a id="pull-version-management"></a>
 
-### 4. Complete Pull-Based Reusable Artifact Version Management
+### 5. Complete Pull-Based Reusable Artifact Version Management
 
 - **Richer compatibility proofs and impact.** Recognize safe schema widenings beyond
   validation-shape equality. Assess the actual invalidated record count when schemas
@@ -169,7 +193,7 @@ that the fallback preserves work while the rejected write remains blocked.
 
 ## Static Frontend Delivery
 
-### 5. Finish Frontend Cache Delivery
+### 6. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -259,7 +283,7 @@ routing without inventing one.
 
 <a id="doi-minting-recovery"></a>
 
-### 6. Make DOI Minting Recovery-Safe
+### 7. Make DOI Minting Recovery-Safe
 
 The backend runbook's [DOI Records](BACKEND-RUNBOOK.md#doi-records) describes the bridge's
 recovery behavior, which the work below verifies and completes.
@@ -281,7 +305,7 @@ procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-
 
 ## Embeddable Editor and Model Library
 
-### 7. Whole-Component Runtime Theme Overrides
+### 8. Whole-Component Runtime Theme Overrides
 
 Define host-facing CSS properties for brand, surface, text, muted and border roles beyond the
 compact-control API in `STYLING.md`. Wire them through the M3 adapter to every affected control
@@ -290,7 +314,7 @@ brand override and which semantic status colors must remain invariant. Add brows
 set custom role values and check rendered foregrounds, backgrounds and focus states before
 documenting the properties as supported.
 
-### 8. Authoring Feedback for Unsupported Markup
+### 9. Authoring Feedback for Unsupported Markup
 
 Expose CEE's rendering policy to authors in CED's markup input. Configure the input to produce
 supported markup and warn when CEE's
@@ -305,38 +329,35 @@ data images.
 
 ## Frontend Dependencies
 
-### 9. Take the Frontend Dependency Upgrades That Need Code Changes
+### 10. Take the Held Frontend Dependency Upgrades
 
-No dependency below can move by a lock update alone. Some wait on an upstream release, some have
-not been tried, and some need code changes. The versions are the newest that `npm outdated`
-reported on 2026-11-05, after every in-range update had been taken.
+Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
+dependency is at its newest release except the ones below. Most of them wait on an upstream
+release, one needs browser authentication integration, one is held by a design decision and one failed its
+trial. The figures were measured on 2026-11-25.
 
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
   compiler, ts-jest and typescript-eslint are all built on that API. None accepted TypeScript 7 on
-  2026-11-13.
-  - Angular's compiler, `@angular/build` and ng-packagr accept only `>=6.0 <6.1`, in 22.2.6 and in
-    22.3.0-rc.0. Every Angular project builds with them.
+  2026-11-25.
+  - Angular's compiler, `@angular/build` and ng-packagr 22.3.0 accept only `>=6.0 <6.1`. Every
+    Angular project builds with them.
   - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.72.2 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
+  - typescript-eslint 8.74.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 is expected to ship a new API. Its
   [iteration plan](https://github.com/microsoft/TypeScript/issues/63703) set the stable release for
-  2026-11-24, the beta then slipped two weeks, and no revised date is posted. Angular closed the
-  request to widen the 22.x range as not planned. The team is
+  2026-11-24. That date has passed with the 7.1 beta published and no revised stable date.
+  Angular closed the request to widen the 22.x range as not planned. The team is
   [writing a compiler front end](https://blog.angular.dev/an-update-on-angulars-typescript-7-powered-compiler-9619a35e2b0a)
   that uses the 7.1 API for type-checking, and has named no release for it. The post expects
   breaking changes, so the likely release is Angular 23, listed for about June 2027. The model
   library can move once ts-jest and typescript-eslint each release against the 7.1 API, and neither
   has announced one. Measure the three ranges again before acting on any of these dates.
 - **`@types/node` 26.** The types follow the supported runtime's major, and the projects target Node 24.
-- **deepmerge in Jest.** The TypeScript model library's test-only `jest-config` dependency
-  brings `deepmerge` 4.3.1, affected by GHSA-gcqx-w48m-w2h4. Adopt a patched upstream release
-  when available, refresh the audit baseline and repeat the model library's gate. The current
-  npm suggestion downgrades Jest to 25 and is not an acceptable fix.
 - **ESLint 10 and Babel 8 in the Ember demo.** The two move together. The demo's lint
   configuration parses JavaScript with `@babel/eslint-parser`, whose 7.x releases accept nothing
   newer than ESLint 9 and whose 8.x releases require `@babel/core` 8. The newest releases of
@@ -344,43 +365,59 @@ reported on 2026-11-05, after every in-range update had been taken.
   accept only Babel 7, so both upgrades wait until those accept Babel 8. `@eslint/js` 10 moves with
   ESLint, and `@babel/plugin-proposal-decorators` and `@babel/plugin-transform-runtime` 8 move with
   Babel.
+- **Playwright 1.65** in the browser and visual suites of every application, which pin 1.64.1, in
+  the container image their run scripts name, and in the vitest browser runners of Bridging,
+  Monitoring and OpenView. WebKit in 1.65.1 delivers pointer events on CETP's controls to the
+  document element, so clicks and hovers time out. Under it, 30 of CETP's 33 WebKit accessibility
+  tests fail and Monitoring's column-help tooltip never opens. Under 1.64.1 all of them pass. The
+  npm pins and the image tag move together once a later release passes those suites.
 
-**Not yet tried.**
+**Held by design.**
 
-- **The Ember demo's other lint and build packages.** `eslint-plugin-n` 18, `eslint-config-prettier`
-  10, `globals` 17 and `concurrently` 10 are new majors, and ember-cli 7.3 and ember-source 7.4 fall
-  outside the demo's `~7.2.0` ranges. None of them waits on ESLint 10 or Babel 8. Both ESLint
-  packages accept ESLint 9, `globals` declares no peer, and `concurrently` 10 needs only Node 22.
-  Stylelint 18 and `stylelint-config-standard` 41 are new majors as well. The configuration
-  requires Stylelint 18, which needs Node 24.15 or later, and the demo runs Node 24.22.1.
-  Each move needs its range changed and the demo's lint, build and tests run under it.
-- **`@axe-core/playwright` 4.14** in the Playwright test packages of CEE, CED, CETP and Workspace,
-  which pin 4.13.0 exactly. A new axe release can add rules or change what an existing rule
-  reports, so the move needs every accessibility scan rerun and any new finding placed in the
+- **lucide-static past 1.69.0** in the design tokens, which pin 1.69.0 exactly. Of the 99 icons
+  the registry draws, only `help` (`circle-help`) changed between 1.69.0 and 1.80.0. Release 1.72.0
+  redrew its question mark as a wider, flatter arc whose tail drops more steeply into the stem. The
+  release notes do not mention the change, which arrived with
+  [lucide-icons/lucide#5184](https://github.com/lucide-icons/lucide/pull/5184), a pull request that
+  adds new question-mark icons. The redraw rewrites 49 of CEE's pixel baselines, and on 2026-11-25
+  the icon was kept as it is. Compare each new Lucide release's drawings of the registry's icons
+  with 1.69.0, since the release notes cannot be relied on to list a redrawn icon. Move the pin
+  when a release brings an icon CEDAR needs or the redrawn question mark is accepted, and review
+  every changed baseline as a design change.
+
+**Held after a trial.**
+
+- **`@axe-core/playwright` 4.14** in the browser and visual suites of every application, which pin
+  4.13.0 exactly. Under 4.14.1, axe no longer measures the colour contrast of text inside the
+  shadow roots of the term picker and CEE. It reports the text's background as covered by another
+  element and leaves the check undecided, and the suites fail on an undecided result. The term
+  picker fails twelve Chromium scans at 375 and 1280 px, and CEE fails its open calendar in
+  Firefox. Under 4.13.0 the same elements measure and pass. Find out whether 4.14 detects a real
+  overlap or misreads shadow-root layering before the pin moves, rather than recording the
+  undecided checks as exceptions. Monitoring's exception for its user menu no longer reproduces
+  under 4.14.1, so it leaves with the move, and any new finding goes in the
   [Accessibility](#accessibility) item.
 
-**Needing code changes.**
+**Retire the legacy Keycloak browser adapters.**
 
-- **ngx-translate 18.1** in CEE, CED, CETP and Workspace, which hold 18.0.x with a `~18.0.0` range.
-  Release 18.1.0 rebuilds the service around signals. Under it, `onTranslationChange` fires three
-  times rather than twice when a host names a language map after CEE has its template, which fails
-  the late-language specification in the wrapper component's suite. CED's bundle also grows by
-  about 4.7 KB raw and 1.7 KB compressed, past all four of its size ceilings. Taking it needs a
-  decision on whether the third announcement is acceptable, and on whether CED's ceilings rise or
-  something else in the bundle shrinks.
 - **keycloak-angular 22 and keycloak-js 26** in Bridging and Monitoring, and the adapter that
-  Workspace and the Template Designer host load from `app/scripts/keycloak/`. The installed
-  keycloak-angular 13.1.0 declares Angular 15 as its peer and is forced onto Angular 22 through
-  `overrides`, the only override either application still carries. The Workspace and Designer copy
-  was committed in March 2023 outside npm, so neither `npm outdated` nor `npm audit` sees it. The
-  adapter's major follows the Keycloak server, so all of these move with "Upgrade Keycloak to a
-  supported release" in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
+  Workspace, the Template Designer host and the legacy Template Editor load from
+  `app/scripts/keycloak/`. The installed keycloak-angular 13.1.0 declares Angular 15 as its peer
+  and is forced onto Angular 22 through `overrides`, the only override either application still
+  carries. The other three load one identical copy of keycloak-js 21, committed in March 2023
+  outside npm, so neither `npm outdated` nor `npm audit` sees it. Replace the vendored UMD integration
+  with the supported module build and update Bridging and Monitoring's initialization. Remove the
+  nonce/session-state compatibility mappers and `exclude.issuer.from.auth.response` from the realm
+  seeds and existing clients once every consumer handles the modern protocol, then verify silent
+  sign-in, login, logout and refresh in Chromium, Firefox and WebKit. The issuer-response exclusion
+  is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Coordinate its removal
+  with the server rollout in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
 
 <a id="accessibility"></a>
 
 ## Accessibility
 
-### 10. Complete Accessibility Verification
+### 11. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -434,78 +471,96 @@ Keep CED responsible for editing, rendering, local validation and host-facing UI
 contracts. The embedding host owns storage, authentication, permissions, server
 validation requests, publishing, version allocation and provenance.
 
-### 11. Add Host Restrictions and Preferences to the CED Embedding Contract
+### 12. Add Host Restrictions to the CED Embedding Contract
 
-A host cannot bound the field types an author may add, and it cannot keep an author's preferences.
-Only the author's own preference filters the field types on offer, and the author can lift that
-filter. Preferences live in memory for each element, start at the Modular profile and are lost on
-reload.
+A host cannot bound the field types an author may add. Only the author's own preference filters
+the field types on offer, and the author can lift that filter.
 
 Add an allowed-field-types input to the designer and field designer elements. The type picker, the
 field library sidebar and the field designer's type chooser should then offer only the allowed
 types that the author's preference also shows. Profile and preference settings can narrow the
 host's bound but must not broaden it. Preserve supplied artifact content of a type the host does
-not allow, and of a type a restricted profile hides.
-
-Define how the host supplies preference state and how CED reports the author's changes to it. The
-host chooses where and how to store that state. The Template Designer host should store it, so
-that an author's preferences survive a reload.
+not allow.
 
 Agree these before implementing:
 
 - whether an existing field of a disallowed type stays editable, becomes read-only or appears in
   the validation report
 - how the Preferences dialog presents a disallowed type
-- whether CED reports the author's own preference or the state left after the bound applies
-- whether the author's edits to the preset definitions travel with the preferences
-- where the Template Designer host stores the state
+- whether CED keeps reporting the author's own preference once a bound applies, or reports the
+  state the bound leaves
 
-Add conformance and browser tests for the new input, the preference property and its event. Cover
-the bounded pickers, a preference round trip across a reload, and content preserved under a bound
-and under a restricted profile. CED must never allocate identities or versions when the host
-replaces the artifact or supplies an editable draft. Add a test for the move from read-only
-published content to a host-supplied editable document that asserts this.
+Add conformance and browser tests for the new input. Cover the bounded pickers and content
+preserved under a bound. CED must never allocate identities or versions when the host replaces the
+artifact or supplies an editable draft. Add a test for the move from read-only published content
+to a host-supplied editable document that asserts this.
 
 ## Independent UI Review
 
-### 12. Agree the Workspace Long-Path Tablet Layout
+### 13. Agree the Remaining Presentation Choices
+
+The independent reviews left these product choices open. They are not permission to add controls,
+hide information or rearrange the interface. Any approved change needs rendered review, relevant
+regression checks and current-source acceptance.
+
+**Workspace.**
 
 - Develop and agree a more legible tablet arrangement for very long ancestor paths with both panels
   explicitly open. The center column is about 238 pixels and requires extra scrolling. Preserve
   full ancestor names and explicit panel control; do not automatically hide information or panels.
 
-The sealed review evidence and this proposal are linked from the frontend runbook. Any
-approved change needs rendered review, relevant regression checks and current-source acceptance.
+The sealed review evidence and this proposal are linked from the frontend runbook.
 
-### 13. Resolve the Remaining Intermittent Browser Timing Failures
+**Designer.**
 
-- Capture correlated browser responsiveness, server request/event-loop timings, and host/container
-  CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
-  The historical traces do not establish which layer delayed execution; do not attribute them to
-  competing Java builds from coincidence alone.
-- Investigate CED's read-only settings-tab inspection separately from startup. Its failure occurs
-  after the application is interactive and outline navigation has selected a field. Retain the
-  complete trace and click/scroll/settings-state sequence on recurrence.
+- Agree whether expandable term rows need a visible disclosure cue and whether release-count labels
+  should explicitly name releases instead of saying “of 2”.
+- Decide whether ontology names should remain visible while their release histories scroll, through
+  a retained or repeated heading. Preserve the current scrolling behavior until agreed.
+- Decide whether Term details should retain the last inspected term with clearer context or follow
+  the active tab and selection. This changes displayed information or selection behavior.
+- Agree whether missing Image and YouTube notices should include each complete authored field name.
 
-Preserve the existing deadlines, zero-retry policy and assertions. Controlled resource-starvation
-experiments can validate diagnostic signals but cannot establish the cause of an earlier failure.
-The frontend runbook links the retained evidence and the instrumented reproduction fixtures.
+The frontend runbook links the complete calibrated Designer review and focused follow-up evidence.
 
-### 14. Capture the Remaining Workspace Screens
+**OpenView.**
 
-- The UI review catalog holds no state for sharing and permissions, moving, renaming and editing
-  descriptions, the folder and selection deletion dialogs, the version picker, drag and drop, the
-  groups, profile, settings and messaging pages, toasts or write-failure recovery. Each is a screen
-  a user reaches in ordinary work, and each has a source module in `cedar-workspace`.
-- Add them to the catalog and the Workspace collector with fixtures the review owns. Sharing needs
-  a second test account, so the collector must hold that account's lock as well, and it must never
-  change sharing on anything outside its own fixtures.
+- The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
+  given to the findings of its coordinated reviews, and record it there.
 
-### 15. Capture Failure, Refusal and Loading States
+### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Apart from the Designer's interrupted save, the catalog captures only successful paths. Add save
-  failures and refusals (a conflict, a permission denial, a validation refusal), an unreachable
-  backend and slow loading for Workspace and the Metadata Editor.
-- Induce each condition by routing requests in the review browser, as the interrupted save does,
-  never by changing the stack, and say in the state's note that the harness caused it, so the
-  reviewer judges the product's handling rather than the cause.
+- Capture the remaining significant account, resource and lifecycle states: non-administrator group
+  views and refused membership changes, completed ownership transfer and the former owner’s view,
+  API-key confirmations, recursive-delete refusal reasons, publication/version failure paths,
+  the default-term chooser, and import-load/preview failure paths.
+  Hold each addition to the implemented screens and surface inventories, rather than component counts.
+- Inventory important states outside the five capture applications, including authentication,
+  Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog and component
+  census are not denominators for the whole frontend estate.
+- Extend state-specific visibility checks to remaining captures where an image could omit its intended
+  subject. Verify the actual named target and retain diagnostic evidence when it is
+  absent; screenshot existence alone does not establish the intended state was reached.
+- Identify Chromium's underlying compositor failure if `Page.captureScreenshot: Unable to capture
+  screenshot` recurs. Correlate the retained first-error/recovery timestamps and browser version
+  with host resource pressure; a recovered screenshot does not establish the native cause.
+  Preserve the original `state-coverage-touch-20261127/workspace` evidence and any new operator
+  diagnostics outside reviewer packets.
+- Diagnose the uncaught WebKit `/templates/.../report due to access control checks` errors in
+  `capture-reliability-touch-20261127/metadata-editor` and its focused
+  `capture-reliability-metadata-touch-20261127` recheck. The recheck places all four on the dashboard
+  5 ms before departure into the next editing journey. Determine why the existing background-
+  enrichment cancellation guard still permits those errors; preserve both incomplete packets and
+  do not suppress them based on a successful earlier capture.
+- Handle navigation-cancelled CEE terminology lookups without spurious failure logging, while
+  retaining real request failures. The focused November 27 Metadata Editor touch recheck records
+  a cancelled `POST /bioportal/integrated-search` followed 1–2 ms later by the `null` lookup error
+  and HTTP status 0 after `rich-term-cleared-375`. Reproduce that teardown boundary and verify
+  cancellation ownership before changing CEE; the six earlier cancellation probes did not
+  reproduce the November 26 failure. Preserve both the original and the new diagnostic evidence.
+- Add semantic change selection for review prioritization. Raw image-byte changes include dynamic
+  fixture text and do not establish meaningful layout changes. Any assessment reuse must identify
+  the exact evidence, reviewer/model and prompt version, and keep unreviewed states explicit.
+- Maintain a held-out reviewer benchmark with acceptable controls and known defects, track misses
+  and false positives across reviewer/model versions, and periodically review an unchanged sample.
+  Improved model scores must not silently turn historical or partial evidence into acceptance.

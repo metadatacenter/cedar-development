@@ -1,33 +1,56 @@
 import {mkdir,readFile,writeFile,readdir,rm,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium, webkit} from 'playwright';
-import {actors,call,enc,mintId,RESOURCE,USER_SERVER,HOST,OPENVIEW} from '../rest/lib.mjs';
+import {actors,call,enc,mintId,RESOURCE,USER_SERVER,GROUP_SERVER,HOST,OPENVIEW} from '../rest/lib.mjs';
 import {withBrowserAuthentication} from '../auth-activity.mjs';
 import {fixtureAt} from '../journey-fixtures.mjs';
+import {ReviewGroups} from './group-fixtures.mjs';
 import {FixtureLedger} from './lifecycle.mjs';
+import {browserDiagnostics} from './diagnostics.mjs';
 import {captureState} from './evidence.mjs';
+import {renderedComponents, ScriptCoverageAccumulator} from './ui-coverage.mjs';
 import {hash} from './contract.mjs';
-import {regions, profile as browserProfile} from './catalog.mjs';
+import {regions, scenarios, profile as browserProfile} from './catalog.mjs';
 
-import {requireLocal,readOnlyResourcePost} from './guards.mjs';
+import {requireLocal,readOnlyResourcePost,ownedDraftFixture} from './guards.mjs';
 export async function openBrowserSession(directory, app, {profile='chromium'}={}) {
   const {engine,context:contextOptions,defaultFontSize}=browserProfile(profile);
-  const base=app==='designer' ? process.env.CEDAR_DESIGNER_BASE||`https://designer.${HOST}`
+  const base=['designer','field-designer'].includes(app) ? process.env.CEDAR_DESIGNER_BASE||`https://designer.${HOST}`
     : app==='openview' ? process.env.CEDAR_OPENVIEW_FRONTEND||`https://openview.${HOST}`
     : process.env.CEDAR_WORKSPACE_BASE||`https://workspace.${HOST}`;
-  for(const url of [base,RESOURCE,USER_SERVER])requireLocal(url);
-  const lock=join(process.env.CEDAR_HOME,'.cedar/locks/ui-review-user1');
+  for(const url of [base,RESOURCE,USER_SERVER,GROUP_SERVER])requireLocal(url);
+  // Workspace shares a fixture with the second test account, so it holds that account's lock too.
+  const locks=(app==='workspace'?['ui-review-user1','ui-review-user2']:['ui-review-user1']).map(name=>join(process.env.CEDAR_HOME,'.cedar/locks',name));
   await mkdir(join(process.env.CEDAR_HOME,'.cedar/locks'),{recursive:true});
-  try {await mkdir(lock);}catch(error){if(error.code==='EEXIST')throw new Error(`Another UI review owns the test account; inspect ${lock}/owner.json before recovering an abandoned lock`);throw error;}
-  await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app,directory,startedAt:new Date().toISOString()}));
-  let browser,ledger,closed;
+  const releaseLocks=held=>Promise.all(held.map(lock=>rm(lock,{recursive:true,force:true})));
+  for(const [index,lock] of locks.entries()){
+    try {await mkdir(lock);}catch(error){
+      await releaseLocks(locks.slice(0,index));
+      if(error.code==='EEXIST')throw new Error(`Another UI review owns the test account; inspect ${lock}/owner.json before recovering an abandoned lock`);throw error;
+    }
+    await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app,directory,startedAt:new Date().toISOString()}));
+  }
+  let browser,ledger,groups,closed,diagnostics,coveragePage=null,codeCoverage=null;
+  const census={};
+  const scriptSamples=new ScriptCoverageAccumulator();
+  async function drainCoverage(restart=false){
+    scriptSamples.add(await coveragePage.coverage.stopJSCoverage());
+    codeCoverage=scriptSamples.report();
+    if(restart){
+      // Explicitly reclaim unreachable instrumented scripts and audit allocations before the
+      // next sample. Waiting for V8's heap limit can crash a long capture before it reclaims them.
+      const cdp=await coveragePage.context().newCDPSession(coveragePage);
+      try{await cdp.send('HeapProfiler.collectGarbage');}finally{await cdp.detach();}
+      await coveragePage.coverage.startJSCoverage({resetOnNavigation:false});
+    }
+  }
   const states=[],actions=[],runtimeErrors=[],cleanupErrors=[],consoleMessages=[];
   const expectedNetworkFailures=new Set();
   const startedAt=new Date().toISOString();
   let checkpoint=Promise.resolve();
   const flush=()=>{const content=JSON.stringify({schemaVersion:1,app,startedAt,actions,states,
-    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
-    runtimeErrors,cleanupErrors,consoleMessages},null,2)+'\n';
+    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
+    runtimeErrors,cleanupErrors,consoleMessages,networkFailures:diagnostics?.networkFailures??[],navigations:diagnostics?.navigations??[],pageErrors:diagnostics?.pageErrors??[]},null,2)+'\n';
     checkpoint=checkpoint.catch(()=>{}).then(async()=>{await writeFile(join(directory,'session.json.tmp'),content);await rename(join(directory,'session.json.tmp'),join(directory,'session.json'));});
     return checkpoint;
   };
@@ -35,21 +58,27 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
   async function close(){
     if(closed)return closed;
     closed=(async()=>{
+      // Chromium alone reports script coverage. It is read before the browser closes.
+      if(coveragePage)try{await drainCoverage();}catch(e){cleanupErrors.push('Code coverage: '+e.message);}
       try{await browser?.close();}catch(e){cleanupErrors.push('Browser close: '+e.message);}
+      await diagnostics?.settle();
+      try{await groups?.close();}catch(e){cleanupErrors.push('Group cleanup: '+e.message);}
+      if(groups)cleanupErrors.push(...groups.cleanupErrors);
       try{await ledger?.close();}catch(e){cleanupErrors.push('Fixture cleanup: '+e.message);}
       if(ledger)cleanupErrors.push(...ledger.cleanupErrors);
-      try {await flush();} finally {process.off('SIGINT',onInterrupt);process.off('SIGTERM',onTerminate);await rm(lock,{recursive:true,force:true});}
+      try {await flush();} finally {process.off('SIGINT',onInterrupt);process.off('SIGTERM',onTerminate);await releaseLocks(locks);}
     })();return closed;
   }
   const interrupt=async code=>{cleanupErrors.push('Collection interrupted');await close();process.exit(code);};
   const onInterrupt=()=>void interrupt(130),onTerminate=()=>void interrupt(143);
   process.once('SIGINT',onInterrupt);process.once('SIGTERM',onTerminate);
   try {
-    const {user1:user}=await actors();
+    const {user1:user,user2:otherUser}=await actors();
     const request=(...args)=>call(user.auth,...args);
     // A read as an anonymous visitor of OpenView's server, with no CEDAR credential.
     const anonymousRead=path=>call(null,'GET',path,undefined,{base:OPENVIEW});
     ledger=new FixtureLedger({request,persist:flush,mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER});
+    if(app==='workspace')groups=new ReviewGroups(request,flush);
     browser=await {chromium,webkit}[engine].launch({headless:true});
     const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1000},...contextOptions});
     // A ResizeObserver loop reaches the window's error event in every engine, but Playwright's page
@@ -58,6 +87,8 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       if(/^ResizeObserver loop/.test(event.message))console.error('Window error: '+event.message);
     }));
     const page=await context.newPage();page.setDefaultTimeout(15000);
+    diagnostics=browserDiagnostics(page,actions);
+    if(engine==='chromium'){await page.coverage.startJSCoverage({resetOnNavigation:false});coveragePage=page;}
     page.on('pageerror',e=>runtimeErrors.push(e.message));
     // OpenView runs under Angular's development server locally, whose live-reload client tries a
     // socket the local proxy does not carry. Those messages come from that client, not from OpenView,
@@ -66,23 +97,39 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     page.on('console',m=>{if(m.type()==='error'){
       const reason=expectedNetworkFailures.size>0&&/^Failed to load resource: (net::ERR_FAILED|the server responded with a status of \d{3}\b.*)$/.test(m.text())?[...expectedNetworkFailures]
         :devServerNoise?.test(m.text())?['Development server live-reload socket, absent from a deployed OpenView']:[];
-      consoleMessages.push({text:m.text(),expected:reason.length>0,reason});if(!reason.length)runtimeErrors.push(m.text());}});
+      const row={...diagnostics.context(),text:m.text(),expected:reason.length>0,reason};
+      consoleMessages.push(row);diagnostics.enrich(m,row);if(!reason.length)runtimeErrors.push(m.text());}});
     // Only resource mutations belonging to this run may leave the browser.
     await context.route('**/*',async route=>{
       const req=route.request();
       const address=new URL(req.url());
       const readOnlyValidation=readOnlyResourcePost(req.method(),address.pathname);
       if(address.origin===new URL(RESOURCE).origin&&!['GET','HEAD','OPTIONS'].includes(req.method())&&!readOnlyValidation) {
-        const item=fixtureAt(req.url());
-        if(app==='designer' && item?.collection==='templates' && req.method()==='PUT' && !ledger.fixtures.some(f=>f.id===item.id) && !req.headers()['if-match'] && String(req.postDataJSON()?.['schema:name']).startsWith('UI review pilot ')) await ledger.register(item.collection,item.id);
+        // Permissions and publication changes address a subresource of a review-owned artifact.
+        const subresource=/\/(permissions|publication|annotations)$/.test(address.pathname);
+        let item=fixtureAt(subresource?req.url().replace(/\/(permissions|publication|annotations)(?=$|\?)/,''):req.url());
+        const authoredCollections = app === 'designer' ? ['templates', 'template-elements'] : app === 'field-designer' ? ['template-fields'] : [];
+        if(authoredCollections.includes(item?.collection) && req.method()==='PUT' && !ledger.fixtures.some(f=>f.id===item.id) && !req.headers()['if-match'] && String(req.postDataJSON()?.['schema:name']).startsWith('UI review pilot ')) await ledger.register(item.collection,item.id);
         // A record the Metadata Editor creates from a review-owned template belongs to the review.
         if(app==='metadata-editor' && item?.collection==='template-instances' && req.method()==='PUT' && !ledger.fixtures.some(f=>f.id===item.id) && !req.headers()['if-match'] && ledger.fixtures.some(f=>f.collection==='templates'&&f.id===req.postDataJSON()?.['schema:isBasedOn'])) await ledger.register(item.collection,item.id);
+        if(app==='workspace'&&req.method()==='POST'&&address.pathname==='/command/create-draft-artifact'){
+          const draft=ownedDraftFixture(req.postDataJSON(),ledger.fixtures);
+          if(draft){await ledger.register(draft.collection,draft.id);item=draft;}
+        }
         if(!item||!ledger.fixtures.some(f=>f.id===item.id)) {
           runtimeErrors.push('Blocked mutation outside review-owned fixtures: '+req.method()+' '+new URL(req.url()).pathname);
           await flush();await route.abort();return;
         }
       }
-      await route.continue();
+      if(address.origin===new URL(GROUP_SERVER).origin&&!['GET','HEAD','OPTIONS'].includes(req.method())&&!groups?.owns(req.url())){
+        runtimeErrors.push('Blocked mutation outside review-owned groups: '+req.method()+' '+address.pathname);
+        await flush();await route.abort();return;
+      }
+      // A request the page cancelled while the guard decided, as a navigation does, is already
+      // settled. Any other failure is recorded rather than thrown, since a throw here would end
+      // the collector before it cleans up its fixtures.
+      try{await route.continue();}
+      catch(error){if(!/already handled/i.test(error.message))runtimeErrors.push('Request routing failed: '+error.message);}
     });
     // The browser's default text size, the setting a user changes in Chromium's settings.
     async function setDefaultFontSize(px){
@@ -103,7 +150,13 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       await page.locator('.table-scroll[aria-busy="false"]').waitFor();
     });}
     const pendingCrops=[];
-    const capture=(id,note)=>captureState({page,directory,states,actions,flush,regions:regions(app),pendingCrops,fullPage:false},id,note);
+    const descriptions=new Map(scenarios(app,profile).map(s=>[s.id,s]));
+    // Each state's census of the components it renders is kept apart from the state's evidence.
+    const capture=async(id,note)=>{await captureState({page,directory,states,actions,flush,regions:regions(app),pendingCrops,fullPage:false,scenario:descriptions.get(id)},id,note);census[id]=await renderedComponents(page);
+      // Long catalogs navigate through many copies of the large editor bundle. Release the V8
+      // profiler's retained scripts regularly, preserving their combined executed ranges in Node.
+      if(coveragePage&&states.length%25===0)await drainCoverage(true);
+    };
     // OpenView's development server compiles its own bundles in memory, so they can only be
     // fingerprinted; the CEE bundle it serves from node_modules is compared with the installed one.
     async function openviewServedEvidence(){
@@ -134,6 +187,6 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       return {verified:verified.sort((a,b)=>a.file.localeCompare(b.file)),browser:browser.version()};
     }
     await flush();
-    return {page,context,base,user,ledger,browser,directory,pendingCrops,profile,engine:browser.browserType().name(),touch:!!contextOptions.hasTouch,expectedNetworkFailures,put:ledger.put.bind(ledger),request,anonymousRead,defaultFontSize:!!defaultFontSize,setDefaultFontSize,states,actions,runtimeErrors,cleanupErrors,action,capture,close,login,servedEvidence,flush};
+    return {page,context,base,user,otherUser,ledger,groups,browser,directory,pendingCrops,profile,census,codeCoverage:()=>codeCoverage,engine:browser.browserType().name(),touch:!!contextOptions.hasTouch,expectedNetworkFailures,put:ledger.put.bind(ledger),request,anonymousRead,defaultFontSize:!!defaultFontSize,setDefaultFontSize,states,actions,runtimeErrors,cleanupErrors,action,capture,close,login,servedEvidence,flush};
   } catch(error){await close();throw error;}
 }

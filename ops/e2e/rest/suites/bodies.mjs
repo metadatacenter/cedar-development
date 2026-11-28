@@ -94,18 +94,17 @@ export async function run({ user1, admin, folderId }) {
     { name: 'update a template', method: 'PUT', path: templateAt, etag: templateAt, artifact: true,
       valid: template.body },
     { name: 'check whether a template can be updated', method: 'POST', artifact: true,
-      path: `/command/check-update-template/${enc(tid)}`, valid: template.body },
-    { name: 'rename by command', method: 'POST', path: '/command/rename-resource', etag: folderAt,
-      valid: { '@id': fid, 'schema:name': `${folderName} again` } },
+      path: `/template-update-checks/${enc(tid)}`, valid: template.body },
+    { name: 'patch folder metadata', method: 'PATCH', path: folderAt, etag: folderAt,
+      valid: { 'schema:name': `${folderName} again` } },
     { name: 'move by command', method: 'POST', path: '/command/move-resource-to-folder',
       etag: `${templateAt}/details`, valid: { '@id': tid, targetFolderId: fid } },
     { name: 'copy by command', method: 'POST', path: '/command/copy-artifact-to-folder',
       valid: { '@id': tid, targetFolderId: fid } },
-    { name: 'open a folder', method: 'POST', path: '/command/make-folder-open', etag: folderAt,
-      valid: { '@id': fid } },
-    { name: 'open an artifact', method: 'POST', path: '/command/make-artifact-open', etag: `${templateAt}/details`,
-      valid: { '@id': tid } },
-    { name: 'preview an inclusion update', method: 'POST', path: '/command/inclusions-subgraph-preview',
+    { name: 'open a folder', method: 'PATCH', path: folderAt, etag: folderAt, valid: { isOpen: true } },
+    { name: 'open an artifact', method: 'PATCH', path: templateAt, etag: `${templateAt}/details`,
+      valid: { isOpen: true } },
+    { name: 'preview an inclusion update', method: 'POST', path: '/inclusion-subgraphs/query',
       valid: { '@id': tid } },
     { name: 'create a group', method: 'POST', path: '/groups', base: GROUP_SERVER,
       valid: { 'schema:name': `Bodies Extra Group ${RUN}`, 'schema:description': 'never created' } },
@@ -123,8 +122,8 @@ export async function run({ user1, admin, folderId }) {
           parentCategoryId: rootCategoryId, 'schema:identifier': `bodies-extra-${RUN}` } },
       { name: 'rename a category', method: 'PUT', path: categoryAt, etag: categoryAt, auth: admin.auth,
         valid: { 'schema:name': `Bodies Category ${RUN} renamed`, 'schema:description': 'renamed' } },
-      { name: 'attach a category', method: 'POST', path: '/command/attach-category',
-        valid: { artifactId: tid, categoryId: decodeURIComponent(categoryAt.split('/').pop()) } });
+      { name: 'attach categories', method: 'POST', path: '/command/attach-categories',
+        valid: { artifactId: tid, categoryIds: [decodeURIComponent(categoryAt.split('/').pop())] } });
   }
 
   suite('bodies: every write refuses every malformed body with 400');

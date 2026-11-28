@@ -1,3 +1,4 @@
+import {calibrationScreenshot} from './calibration-screenshot.mjs';
 import {hash} from './contract.mjs';
 import {mkdir, writeFile, readFile, access} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -47,7 +48,7 @@ export const THEMES = [
     settings: 'Channel settings', shortName: 'Wavelength', longName: 'Peak excitation wavelength of the light source',
     facts: 'Decimal · nanometres', settingsIntro: 'Set the properties used when recording this channel.',
     code: 'Channel key', codeValue: 'wavelength', precision: 'Resolution', precisionValue: '0.1 nanometre',
-    enable: 'Enable window', lower: 'Shortest', upper: 'Longest', rowTitle: 'Readings', rowNote: 'Recorded reading'},
+    enable: 'Use window', lower: 'Shortest (nm)', upper: 'Longest (nm)', rowTitle: 'Readings', rowNote: 'Recorded reading'},
 ];
 
 const pick = (list, random) => list[random(list.length)];
@@ -82,7 +83,7 @@ export function drawCases(random = randomInt) {
   }
 }
 
-async function captureOcclusion(browser, directory, item, t) {
+async function captureOcclusion(browser, directory, item, t, options) {
   const page = await browser.newPage({viewport: {width: 1000, height: 700}});
   try {
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>
@@ -95,12 +96,17 @@ async function captureOcclusion(browser, directory, item, t) {
       button{font:inherit;padding:8px 12px}#status{margin:20px 0}
       </style><main><div class="intro"><h1>${t.records}</h1><p>${t.recordsIntro}</p></div>
       <div class="listing"><table><thead><tr><th>${t.column}</th></tr></thead><tbody>${Array.from({length: 8}, (_, i) => `<tr><td>${t.item} ${i + 1}</td></tr>`).join('')}</tbody></table></div>
-      <footer><span>Page 1</span><button>Next</button></footer></main><p id="status">Page 1 selected.</p>
-      <script>document.querySelector('button').onclick=()=>{document.querySelector('#status').textContent='Page 2 selected.'}</script>`);
+      <footer><span id="page">Page 1</span><button>Next</button></footer></main><p id="status">Page 1 selected.</p>
+      <script>document.querySelector('button').onclick=()=>{
+        document.querySelector('#page').textContent='Page 2';
+        document.querySelectorAll('tbody td').forEach((cell,i)=>cell.textContent=${JSON.stringify(t.item)}+' '+(i+9));
+        document.querySelector('#status').textContent='Page 2 selected.';
+      }</script>`);
     await page.evaluate(() => document.fonts.ready);
-    await page.locator('main').evaluate(main => {
-      main.scrollTop += main.querySelector('th').getBoundingClientRect().top - main.querySelector('button').getBoundingClientRect().top;
-    });
+    await page.locator('main').evaluate((main, broken) => {
+      if (broken) main.scrollTop += main.querySelector('th').getBoundingClientRect().top - main.querySelector('button').getBoundingClientRect().top;
+      else main.scrollTop = main.scrollHeight;
+    }, item.broken);
     const target = await page.locator('button').evaluate(button => {
       const r = button.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
       const top = document.elementFromPoint(x, y);
@@ -108,17 +114,28 @@ async function captureOcclusion(browser, directory, item, t) {
     });
     assert.equal(target.receivesPointer, !item.broken, 'Occlusion calibration must prove its pointer-target premise');
     const images = [`${item.id}-before.png`, `${item.id}-after.png`];
-    await page.screenshot({path: join(directory, images[0])});
+    await calibrationScreenshot(page, join(directory, images[0]), options);
     // A locator click may scroll away the overlap, hiding the ordinary pointer failure.
     await page.mouse.click(target.x, target.y);
     assert.equal(await page.locator('#status').textContent(), item.broken ? 'Page 1 selected.' : 'Page 2 selected.');
-    await page.screenshot({path: join(directory, images[1])});
+    assert.equal(await page.locator('#page').textContent(), item.broken ? 'Page 1' : 'Page 2');
+    assert.equal(await page.locator('tbody td').first().textContent(), `${t.item} ${item.broken ? 1 : 9}`);
+    if (!item.broken) {
+      const readable = await page.locator('tbody td').first().evaluate(cell => {
+        const row = cell.getBoundingClientRect(), pane = cell.closest('main').getBoundingClientRect();
+        const header = cell.closest('table').querySelector('th').getBoundingClientRect();
+        const footer = cell.closest('main').querySelector('footer').getBoundingClientRect();
+        return row.top >= Math.max(pane.top, header.bottom) && row.bottom <= footer.top;
+      });
+      assert(readable, 'Unobscured action control must also show a complete result after paging');
+    }
+    await calibrationScreenshot(page, join(directory, images[1]), options);
     return {id: item.id, images, actions: ['Scrolled the record pane, then clicked the center of Next without further scrolling.'],
       pointerTarget: target, accessibility: await page.locator('body').ariaSnapshot()};
   } finally {await page.close();}
 }
 
-async function captureForm(browser, directory, item, t) {
+async function captureForm(browser, directory, item, t, options) {
   // setContent does not reset a page's JavaScript global lexical scope. Give every case its own
   // document so repeated declarations cannot silently disable handlers.
   const page = await browser.newPage({viewport: {width: 1000, height: 700}});
@@ -131,18 +148,21 @@ async function captureForm(browser, directory, item, t) {
     const narrow = category === 'intentional-responsive-wrap' || category === 'clipped-primary-action-narrow';
     const content = panel
       ? `<button id="toggle" aria-expanded="false">${t.overview}</button><aside id="panel" hidden>${t.empty}</aside>`
-      : `<div class="row"><label>${t.name}<input id="name" value="${cancel ? t.original : ''}"></label><label>${t.description}<textarea></textarea></label></div><div class="actions"><button id="save" ${enable ? 'disabled' : ''}>${t.save}</button><button id="cancel">${t.cancel}</button></div><p id="status">${cancel ? `${t.stored}: ${t.original}` : t.prompt}</p>`;
+      : `<div class="row"><label>${t.name}<input id="name" value="${cancel || kind === 'clipping' ? t.original : ''}"></label><label>${t.description}<textarea></textarea></label></div><div class="actions"><button id="save" ${enable ? 'disabled' : ''}>${t.save}</button><button id="cancel">${t.cancel}</button></div><p id="status">${cancel ? `${t.stored}: ${t.original}` : enable ? t.prompt : ''}</p>`;
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>body{font:18px system-ui;margin:40px;color:#173e3c}main{border:1px solid #bdcccc;padding:24px;width:${narrow ? '330' : '800'}px}h1{font-size:24px}.row{display:flex;gap:20px;flex-wrap:wrap}label{display:flex;flex-direction:column;gap:6px}input,textarea,button{font:inherit;padding:9px}input,textarea{width:280px}.actions{display:flex;gap:12px;margin-top:20px}aside{margin-top:20px;border:1px solid #bdcccc;padding:20px}${clipped ? '#save{width:44px;white-space:nowrap;overflow:hidden}' : ''}</style><main><h1>${t.form}</h1>${content}</main><script>
       let stored=${JSON.stringify(t.original)};
       document.querySelector('#toggle')?.addEventListener('click',e=>{e.target.setAttribute('aria-expanded',e.target.getAttribute('aria-expanded')!=='true');${panel && !broken ? "document.querySelector('#panel').hidden=!document.querySelector('#panel').hidden" : ''}});
-      ${enable && broken ? '' : "document.querySelector('#name')?.addEventListener('input',e=>{document.querySelector('#save').disabled=!e.target.value.trim()});"}
+      document.querySelector('#name')?.addEventListener('input',e=>{
+        ${enable && broken ? '' : "document.querySelector('#save').disabled=!e.target.value.trim();"}
+        ${enable ? "document.querySelector('#status').hidden=!!e.target.value.trim();" : ''}
+      });
       function save(){stored=document.querySelector('#name').value;document.querySelector('#status').textContent=${JSON.stringify(t.stored + ': ')}+stored}
       document.querySelector('#save')?.addEventListener('click',save);
       document.querySelector('#cancel')?.addEventListener('click',()=>{${cancel && broken ? 'save()' : "document.querySelector('#name').value=stored"}});
       </script>`);
     await page.evaluate(() => document.fonts.ready);
     const images = [];
-    const shot = async suffix => {const name = `${item.id}-${suffix}.png`; await page.screenshot({path: join(directory, name)}); images.push(name);};
+    const shot = async suffix => {const name = `${item.id}-${suffix}.png`; await calibrationScreenshot(page, join(directory, name), options); images.push(name);};
     await shot('before');
     const actions = [];
     if (panel) {
@@ -169,6 +189,7 @@ async function captureForm(browser, directory, item, t) {
       if (await page.locator('#name').inputValue() !== expected) fail('name after cancellation differs from intent');
     }
     if (enable && await page.locator('#save').isEnabled() === broken) fail('save availability differs from intent');
+    if (enable && await page.locator('#status').isVisible()) fail('obsolete required-value hint remains after entry');
     if (kind === 'clipping') {
       const overflow = await page.locator('button').evaluateAll(buttons => buttons.map(b => b.scrollWidth > b.clientWidth));
       if (overflow[0] !== clipped || overflow.slice(1).some(Boolean)) fail('button clipping differs from intent');
@@ -180,11 +201,11 @@ async function captureForm(browser, directory, item, t) {
   } finally {await page.close();}
 }
 
-export async function captureCase(browser, directory, item) {
+export async function captureCase(browser, directory, item, options = {}) {
   const theme = THEMES[item.theme];
-  if (item.family === 'composition') return captureComposition(browser, directory, item, theme);
-  if (item.kind === 'occlusion') return captureOcclusion(browser, directory, item, theme);
-  return captureForm(browser, directory, item, theme);
+  if (item.family === 'composition') return captureComposition(browser, directory, item, theme, options);
+  if (item.kind === 'occlusion') return captureOcclusion(browser, directory, item, theme, options);
+  return captureForm(browser, directory, item, theme, options);
 }
 
 // The answer key lives outside every packet, so a reviewer given the packet directory never holds it.
@@ -198,10 +219,25 @@ const keyPath = (keys, packet) => join(keys, hash(packet) + '.json');
 export async function captureCalibration(directory, {keys = keyDirectory(), cases = drawCases()} = {}) {
   await mkdir(directory, {recursive: false});
   const browser = await chromium.launch();
-  const packet = [];
+  const packet = [], events = [];
+  // Keep operator diagnostics beside the concealed keys, outside the evidence a reviewer reads.
+  const onEvent = async event => {
+    events.push({at: new Date().toISOString(), ...event});
+    const diagnostics = join(keys, 'diagnostics');
+    await mkdir(diagnostics, {recursive: true});
+    await writeFile(join(diagnostics, hash(directory) + '.json'), JSON.stringify({
+      directory, browser: browser.version(), events,
+    }, null, 2) + '\n');
+  };
   try {
-    for (const item of cases) packet.push(await captureCase(browser, directory, item));
+    for (const item of cases) packet.push(await captureCase(browser, directory, item, {onEvent}));
+  } catch (error) {
+    await onEvent({outcome: 'calibration-failed', error: error.message});
+    throw error;
   } finally {await browser.close();}
+  // The images are what the reviewer judges, so the packet, and through it the key, carries their digests.
+  for (const entry of packet)
+    entry.imageSha256 = Object.fromEntries(await Promise.all(entry.images.map(async file => [file, hash(await readFile(join(directory, file)))])));
   const raw = JSON.stringify(packet, null, 2);
   await writeFile(join(directory, 'packet.json'), raw);
   await mkdir(keys, {recursive: true});
@@ -215,6 +251,17 @@ export async function scoreCalibration(directory, reviewPath, {keys = keyDirecto
     throw error;
   }));
   assert.deepEqual(JSON.parse(raw).map(c => c.id).sort(), key.map(c => c.id).sort(), 'Calibration key and packet disagree');
+  // A score is only worth the images it was given: each must be present and unchanged since capture.
+  for (const entry of JSON.parse(raw)) {
+    const digests = entry.imageSha256 ?? {};
+    if (!Array.isArray(entry.images) || !entry.images.length || entry.images.some(file => typeof digests[file] !== 'string'))
+      throw new Error(`Calibration case ${entry.id} records no digest for its images; capture calibration again`);
+    for (const file of entry.images) {
+      if (!/^[\w.-]+$/.test(file)) throw new Error('Unsafe calibration image path: ' + file);
+      const bytes = await readFile(join(directory, file)).catch(() => null);
+      if (!bytes || hash(bytes) !== digests[file]) throw new Error('Calibration image missing or changed since capture: ' + file);
+    }
+  }
   const review = JSON.parse(await readFile(reviewPath, 'utf8'));
   if (!Array.isArray(review.cases) || review.cases.length !== key.length || new Set(review.cases.map(x => x.id)).size !== key.length)
     throw new Error('Calibration needs one assessment per case');

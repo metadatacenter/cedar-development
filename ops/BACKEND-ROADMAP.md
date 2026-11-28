@@ -11,7 +11,7 @@ Work on the main browser applications is in [FRONTEND-ROADMAP.md](./FRONTEND-ROA
 the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), and work on the MCP servers is in
 [MCP-ROADMAP.md](./MCP-ROADMAP.md).
 
-## Configuration
+## On Next Release
 
 - **1. Report configuration entries that nothing reads.** **Production consequence:** none until the
   runtime check is switched on. From then, a deployment that still sets a retired key, or passes a
@@ -45,78 +45,29 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
   Done when an entry that nothing reads, in any of these, fails a build or a startup.
 
-## Before the Next Production Deploy
+- **2. Deploy the spreadsheet validator's offset paging and release the envelope-reading term
+  picker before releasing the paging withdrawal.**
+  **Production consequence:** until it is deployed, a release that carries the terminology server's
+  withdrawal of page-number paging makes the spreadsheet validator check each categorical column
+  against only the first 100 values of its value set, and report valid values as errors.
 
-- **2. Check production for duplicate message senders before the messaging migration runs.** The
-  next release carries cedar-messaging-server `642dd58`, which holds each submission process to one
-  `message_sender` row through a unique constraint on `processId` and an insert-or-read. Before it,
-  two first sends from one process at once could each insert a row, after which every send from that
-  process failed. Whether production already holds such duplicates has not been checked. Run the
-  duplicate query at the top of
-  `cedar-messaging-server/cedar-messaging-server-core/db-migrations/2026-11-16-message-sender-process-unique.sql`
-  against the production messaging database (`$CEDAR_MESSAGING_MYSQL_DB`). It must return no rows.
-  If it returns any, merge each process's rows onto the one the query names as `keep`, as the file
-  describes, and run the check again. Then run the file's `ALTER TABLE`, and finish it before the new
-  messaging server starts, because that server's Hibernate schema update would otherwise try to add
-  the constraint itself and fail quietly on duplicates. PROD-DEPLOY-RUNBOOK's migration step names
-  the file. The item is done when the constraint exists in production and the new server runs on it.
+  The validator, in `spreadsheet-validator-api`, asks integrated search for `page: 1` with a
+  `pageSize` of 1000 and reads that one page. The withdrawal serves such a body at the default limit
+  of 100. The validator's change to read by `limit` and `offset`, 500 rows at a time, is
+  [spreadsheet-validator-api#7](https://github.com/metadatacenter/spreadsheet-validator-api/pull/7).
+  It works against the current terminology server, so it can be merged and deployed first.
 
-## CEDAR 3.0.0
+  The term picker has the same dependency. Every release of `cedar-embeddable-term-picker` on
+  npmjs reads property search's flat `total`, `page` and `pageSize` fields, which the withdrawal
+  removes, so a host that embeds a published picker shows no property results. The picker's
+  `develop` head reads the envelope, and the Template Designer and CED's integration CI already
+  follow it through its Nexus development package and source revision. No npmjs release carries it
+  yet.
 
-- **3. Finish converging on the body paging envelope.** Every route that pages by offset answers
-  CEDAR's body envelope: `limit` and `offset` in the request, and `request`, `totalCount`,
-  `currentOffset` and a `paging` block of links in the body, built on `PagedListResponse` and
-  `LinkHeaderUtil`. Two kinds of work remain: withdrawing the page-number forms that some routes
-  still accept beside the envelope, and settling what the estate has not yet made uniform.
+  Done when the validator running at metadatavalidator.metadatacenter.org reads by `limit` and
+  `offset`, and an npmjs release of the term picker reads the envelope, before the release.
 
-  **Withdraw the page-number forms once their clients move.** The terminology server still accepts a
-  one-based `page` with `pageSize` or `page_size`, and still answers BioPortal's flat `page`,
-  `pageCount`, `pageSize`, `prevPage` and `nextPage` beside the envelope, on its GET routes, on
-  integrated search and retrieve, on the versioned `POST /search` and on the property search. Four
-  clients still use them: the Template Editor, whose controlled-term autocomplete pages by `nextPage`
-  (`autocomplete.service.js:303`); CEE, which asks integrated search for page 1 and reads only
-  `collection` (`controlled-field-data.service.ts:47`); cadsr-tools, which walks integrated search by
-  page number (`TemplateFieldsHandler.java:122`); and the artifact library's
-  `TerminologyServerClient`, which walks integrated retrieve the same way. The bridge's
-  `search-by-name` still accepts a zero-based `page` and `pageSize` and still answers `found`,
-  `page` and `pageSize`; no client in the estate sends or reads the paging pair, though CEE reads
-  `found`. CEE is published, so moving it costs a public release; price that against the release
-  calendar before choosing when. Record a withdrawal date for each form once its last client has
-  moved.
-
-  **Make the rest uniform.** Defaults and maxima are still set per surface: 100/500 on the resource
-  server, the monitor's log explorer and messaging, 50/500 on the monitor's usage breakdowns, 20/500
-  on the artifact server and on categories (`cedar-main.yml:360`), 100/500 on the bridge, the
-  configured default up to 1,000 on the terminology server's BioPortal routes, 20/200 on its
-  versioned and property searches, and 50/500 on a hierarchy's children. Choose one default and one
-  maximum. The terminology server's `page_size`/`pageSize` alias still resolves by argument position,
-  and its route families pass the arguments in opposite orders (`AbstractTerminologyServerResource.java`,
-  `resolvePageSize`), so a request sending both spellings gets a route-dependent answer; resolve it
-  centrally, or let it go with the page-number forms. Three variations on the envelope are worth
-  documenting where the API is described rather than removing: a POST route carries no `paging`
-  links, since it has no URL to link to, and a client asks for the next page by sending the offset;
-  a listing that cannot afford or cannot know an exact total answers `countCapped` and leaves out the
-  `last` link, as the monitor's raw logs, the bridge's ROR and NIH RePORTER, integrated search past
-  its 1,000-result window and the property hierarchies do; and the bridge keys its rows by term IRI
-  rather than listing them, which is what CEE reads.
-
-  **Document the two cursor walks as the exception.** `?continuation=` on `/search-deep`, and the
-  monitor's log query with its `"<iso>,<id>"` keyset `cursor` (`SearchContinuation.java`,
-  `LogQuerySpec.java:29`), page a whole result set at one request per page, which an offset cannot.
-  They are two cursor encodings rather than one, and the API documentation should say both are the
-  stated exception to the envelope.
-
-  Done when every page-number form is withdrawn or carries a recorded withdrawal date, one default and
-  one maximum page size apply everywhere, and the variations and cursor walks are documented. The
-  REST smoke has to assert the envelope on a route from each application that serves one. Today
-  `rest/suites/pagination.mjs` asserts `request`, `totalCount` and the `paging` links on the
-  resource server's listings, and the `paging` links alone on the bridge's authority search. For
-  the artifact server, messaging and the monitor it checks only that a valid page answers and that
-  an invalid argument is refused. `rest/suites/term-search.mjs` checks `totalCount` on the
-  terminology server's versioned search and nothing else of the envelope. No suite asserts
-  `currentOffset` on any route.
-
-- **4. Rename the legacy role relationships in production Neo4j.** The application currently
+- **3. Rename the legacy role relationships in production Neo4j.** The application currently
   interprets `CANREAD` as Viewer and `CANWRITE` as Manager, so the new permission model can be
   deployed without changing the stored graph. The category permission model follows the same initial
   approach: `CANATTACHCATEGORY` stores Classifier grants and `CANWRITECATEGORY` stores Manager grants.
@@ -159,12 +110,40 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production data without a copy.
 
   After applying the patch, regenerate the search index from Neo4j. The rebuild reads every
-  filesystem resource from the folder server, 310,463 of them on 2026-10-03, at a rate nobody has
-  measured, so time a rebuild on staging before choosing a window. Users do not wait for it, because
+  filesystem resource from the folder server, 310,463 of them on 2026-10-03. A copy of production's
+  305,028 took 52 minutes on the workstation, so time a rebuild on staging before choosing a
+  window. Users do not wait for it, because
   search keeps serving the old index until the new one is complete. Then verify the role counts and
   representative direct, group and inherited access paths for artifacts, folders and categories.
   Remove the compatibility interpretation of `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and
   `CANWRITECATEGORY` only after every deployed environment has been patched and verified.
+
+- **4. Bound graph lock waits on staging and production.** During the 50-user soak on 2026-11-10
+  one save's first statement, the lifecycle lock, waited in `ForsetiClient.acquireExclusive` for
+  24 minutes with no other transaction open. Its request thread in the resource server never
+  returned. `TERMINATE TRANSACTIONS` did not release it, and `neo4j stop` then waited on it until
+  the process was killed. The thread dumps are in
+  `$CEDAR_HOME/.cedar/audits/2026-11-10-neo4j-stuck-lock/`. Whether Neo4j 5.26.0 has a defect that
+  fifty writers on one node expose is not established. The wait has not recurred on 5.26.0 either:
+  a full soak and five three-minute soaks that morning completed without it. On 2026-11-22 eight
+  30-minute soaks ran on 5.26.32, the version staging and production run, on the same JVM and
+  settings. They completed 2.58 million iterations with no graph transaction open longer than 60
+  seconds and no lock wait reaching the limit. The run is in
+  `$CEDAR_HOME/.cedar/audits/2026-11-22-neo4j-5.26.32-soak/`. This does not show that 5.26.32
+  fixes the defect: if the wait struck one 5.26.0 soak in seven, eight clean runs would still
+  occur by chance about three times in ten. It does show that the wait is not routine on the
+  version production runs.
+
+  `db.lock.acquisition.timeout=30s` bounds an ordinary lock wait, and
+  [When a Graph Write Waits for a Lock](BACKEND-RUNBOOK.md#when-a-graph-write-waits-for-a-lock)
+  gives what a blocked write then does. Staging and production do not carry the setting. The
+  [production runbook](PROD-DEPLOY-RUNBOOK.md#neo4j-lock-acquisition-limit) has the step, which
+  needs a restart of Neo4j. Whether the limit would have ended the wait above is not established
+  either. If such a wait recurs with the limit set, the lock manager is at fault and the limit is
+  not the remedy.
+
+  Done when a lock wait that outlasts the limit fails its transaction in every environment and a
+  retried save succeeds.
 
 ## Features
 
@@ -211,220 +190,39 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Security
 
-- **7. Upgrade Keycloak to a supported release.** CEDAR runs Keycloak 22, at 22.0.5 natively and
-  22.0.4 in the image, and `cedar-parent` sets `keycloak.version` to 22.0.4. The community 22 line
-  ended at 22.0.5. On 2026-09-30 Dependabot reported 93 open advisories against the Keycloak
-  artifacts `cedar-parent` manages, 25 of them high. No community 22 release fixes any of them, and
-  every release from 26.7.5 fixes all 93. The current release is 26.8.2. The fixed 22.0.x versions
-  some advisories name belong to Red Hat's subscription build rather than to the community line.
+- **7. Deploy Keycloak 26.8.2 to staging and production.** Read the actual production Keycloak
+  and MySQL versions, realm settings, `keycloak.conf` and auth nginx vhost before scheduling the
+  change. Check production's redirect URIs, password-grant clients, brute-force protection and
+  exposure of admin, broker and registration endpoints rather than assuming the development seed
+  describes that realm. Use the [upgrade procedure](./PROD-DEPLOY-RUNBOOK.md#keycloak-22-to-2682).
 
-  The advisories concern the server rather than CEDAR's code. The microservices ship only
-  `keycloak-core`, `keycloak-common` and the adapter, to verify bearer tokens, and none of the
-  advisories against those artifacts involves token verification. `keycloak-services` and
-  `keycloak-server-spi-private`, which carry the rest, are compiled against by the event listener as
-  `provided` and never packaged. The exposure lies in the deployed server, and only upgrading it
-  closes the advisories.
-
-  Many of them apply to CEDAR as its 2023 development realm seed configures it. Five concern
-  redirect-URI validation, and CVE-2026-7504 specifically affects clients with wildcard redirect URIs,
-  which every CEDAR client has. CVE-2026-7507 allows session fixation in the OIDC login flow,
-  CVE-2026-4282 allows forged authorization codes, and CVE-2024-3656 lets a plain realm user reach
-  admin functions, in a realm where anyone can register. Others need SAML, an external identity
-  provider, UMA authorization or mTLS, none of which the seed configures. Production's realm has not
-  been checked against either group.
-
-  **One dependency holds Keycloak at 22.** The findings below were measured on 2026-08-08 against
-  Maven Central, the code and 26.7.1, then the current release. Recheck them against the current
-  release before choosing a route.
-
-  - **The blocker is `keycloak-adapter-core`,** the legacy Java OIDC adapter, whose last release is
-    **25.0.3 in August 2024**. CEDAR uses it in exactly three files in
-    `cedar-auth-operations-keycloak-library`: `KeycloakDeploymentProvider` builds an `AdapterConfig`
-    into a `KeycloakDeployment`, `KeycloakUtils` makes a single
-    `AdapterTokenVerifier.verifyToken(token, deployment)` call, and
-    `AuthorizationKeycloakAndApiKeyResolver` passes the deployment along. Every server builds one of
-    these in the shared bootstrap, so this is the bearer-token path for all eleven.
-
-    The replacement stays inside Keycloak's own supported artifacts: `TokenVerifier`,
-    `RSATokenVerifier` and `JWKSUtils` are all present in `keycloak-core` 26.7.1. What the adapter
-    supplied for free, and what would have to be written, is the rotating public-key locator and the
-    HTTP client that fetches the realm's JWKS. That is the whole of the work, and it is small.
-    `KeycloakSigningKeys`, the probe behind every server's `keycloak-signing-keys` health check,
-    sends its requests through the adapter's deployment and client, so it moves to the new client
-    too. The new client keeps the adapter's 2-second connection and 5-second response limits. A
-    failed key fetch should answer 503 and name the address it could not reach, where the adapter
-    ends in a `NullPointerException` and a 500.
-
-  - **`keycloak-admin-client-jakarta` is not a blocker.** It stopped at 21.1.2 because it was a
-    transitional variant, not because it was abandoned. From Keycloak 22 the main
-    `keycloak-admin-client` is itself Jakarta-based, and it is published at 26.0.12, so moving to it
-    is a coordinate change.
-
-  - **The event listener is not a blocker either.** `EventListenerProvider.onEvent(AdminEvent,
-    boolean)`, the signature `cedar-keycloak-event-listener` overrides, still exists verbatim in
-    26.7.1, and `keycloak-server-spi`, `keycloak-server-spi-private` and `keycloak-services` all
-    publish at that version. Its imports are the stable event and model SPI throughout.
-
-  - **The theme needs two templates re-ported.** `cedar-03` is a login theme with `parent=keycloak`
-    that overrides two FreeMarker templates, `login.ftl` and `template.ftl`, plus a stylesheet and
-    three images. The stock login theme was superseded by `keycloak.v2` in 24, so those two templates
-    need re-porting against the new base. The stylesheet and images carry over.
-
-  Two routes are open. The clean one moves the server to the current 26.x release and replaces the
-  adapter usage in the same step. The other moves the server first and keeps the 25.0.3 adapter,
-  betting that token verification is plain OIDC over JWKS and will keep working against a 26 realm.
-  It probably would. It is also exactly the shape of the 2.19-client-against-1.3.6-server pairing
-  this estate carried in Docker for years and was right to be uneasy about, on a library that has had
-  no release since 2024.
-
-  **Moving the server also changes the tokens and the server configuration.** These findings were
-  read on 2026-11-13 from the upgrade guide for 26.8.2 and from the code.
-
-  - **Tokens lose two claims the browser adapters read.** From 25.0 the access and ID tokens no
-    longer carry `session_state`, and only the ID token carries `nonce`. The Template Editor, the
-    Template Designer and Workspace load identical copies of a `keycloak.min.js` vendored in March
-    2023, and Monitoring and Bridging resolve `keycloak-js` 21.1.2. The vendored adapter compares
-    `nonce` in the access and refresh tokens and takes its session identifier from `session_state`,
-    and the guide says the same of every adapter older than 24. Keycloak supplies two protocol
-    mappers that restore the claims, "Nonce backwards compatible" and
-    "Session State (session_state)". Add both to `cedar-angular-app`, `cedar-frontend-bridging` and
-    `cedar-frontend-monitoring` at the upgrade, or move the adapters first. A newer adapter cannot
-    replace the vendored file as it stands, because `keycloak-js` 26 has no UMD build and those
-    three applications load the adapter with a script tag.
-
-  - **Every server resolves the caller from `sub`, and 25.0 moves that claim.** A mapper in a new
-    `basic` client scope supplies it, and the migration adds that scope to each existing client.
-    The rehearsal confirms `sub` in a token from every client.
-
-  - **The admin API requires a scope from 26.8.2.** It refuses a token that lacks the realm's
-    `kc-admin-api` scope, which Keycloak adds by default to `admin-cli` and
-    `security-admin-console` alone. `cedar-main.yml` sets `admin-cli` as the client for the admin
-    calls of the user server, the monitor server and the admin tool, so they need no change. The
-    rehearsal confirms that with one admin lookup.
-
-  - **Keycloak 26 has no `proxy` option.** The workstation's `keycloak.conf` and the image's both
-    set `proxy=reencrypt`. Keycloak deprecated the option in 24 and removed it in 26.0, and
-    `proxy-headers=xforwarded` replaces it. The workstation and staging nginx mirrors already send
-    the `X-Forwarded-*` headers that setting reads and clear `Forwarded`, so nginx needs no change.
-    Staging's mirror proxies to Keycloak over plain HTTP on 8080, which also requires
-    `http-enabled=true` to stay. `hostname=auth.${CEDAR_HOST}` remains valid, since the hostname
-    options of 26 accept a bare hostname and take the scheme and port from the forwarded headers.
-    Production's `keycloak.conf` and nginx have not been read.
-
-  **The upgrade forces no Java move.** Keycloak 26.8.2 supports OpenJDK 17, 21 and 25, and
-  `keycloak-core` 26.7.1 is Java 8 bytecode and imposes nothing on a client. The Keycloak image
-  installs `java-17-openjdk-headless` unpinned and can stay on it. The estate pins Java 17 only
-  because newer JDKs crash Keycloak 22 on the removed security manager, so the upgrade removes
-  Keycloak's part of that constraint.
-
-  **Go from 22 to the target release in one step.** The guide names no intermediate release a 22
-  server must pass through, and the schema and realm migrations apply every release's changes in
-  order on the first start. Its one reason to stop at 25 is to carry signed-in sessions across the
-  cache format change in 26.0, and that path excludes sessions held in memory, as a single node with
-  the default caches holds them. Neither `keycloak.conf` configures a cache, so every user signs in
-  again once, as after any restart of Keycloak 22.
-
-  **Rehearse twice, because test accounts and production's user store prove different things.**
-  Keycloak's Liquibase migration of the user store runs forward only, and it is the one step that
-  touches every production account. Read production's Keycloak and MySQL versions, `keycloak.conf`
-  and nginx auth vhost before either rehearsal, since each difference from staging reduces what
-  staging proves.
-
-  - **The software rehearsal uses test accounts.** Move the workstation stack to the target release
-    and pass `cedarcli test e2e`. The Docker build manifest pins the server image too, and the
-    [Docker roadmap](./DOCKER-ROADMAP.md) owns that lock. Then upgrade staging with its own realm
-    and run the checks under [Verify](./PROD-DEPLOY-RUNBOOK.md#verify). Add a sign-in through every
-    frontend and a new registration, and confirm that the registration reaches CEDAR through the
-    listener. Run the same build of the services against 22 and against the target release, since
-    a backout depends on that.
-
-  - **The data rehearsal uses a copy of production's `cedar_keycloak`.** Test accounts say nothing
-    about that store. The developer documentation records a Keycloak upgrade from 3.3.0 to 11.0.2
-    in 2020, so production's realm may hold password formats and settings that staging's realm
-    lacks. Load the copy into a scratch schema on staging and start a separate Keycloak at the
-    target release against it. Time the migration and read its log. Compare the counts of users,
-    credentials and identity-provider links before and after, and a sample of user identifiers.
-    Ask the owners of long-standing accounts to sign in to Keycloak's account console, which needs
-    no CEDAR frontend. Only those accounts hold password hashes written by earlier releases.
-
-    The copy holds password hashes, email addresses and the realm's signing keys, so treat it as a
-    production secret. Clear the realm's SMTP settings before the first start so the copy cannot
-    send mail, and delete the copy afterwards.
-
-  **Back out by returning to data the upgrade never touched.** Keycloak 22 cannot open a migrated
-  database, so every backout returns to the data as it stood before the upgrade and discards what
-  was written since. A registration made on the new release costs the most, because CEDAR has
-  already provisioned that user under an identifier the earlier data lacks.
-
-  - Upgrade a copy. Stop Keycloak 22, copy `cedar_keycloak` into a second schema, install the
-    target release in a directory of its own, and point it at the copy through
-    `CEDAR_KEYCLOAK_MYSQL_DB`. The original schema and the 22 installation stay as they were, so a
-    backout stops the new server and starts the old one, with no restore. Keep a dump as well.
-  - Turn self-registration off for the verification window, so a backout loses only password and
-    profile changes.
-  - Fix the criteria before the window. Back out if an existing account cannot sign in or a user
-    identifier differs from its earlier value. Repair any other defect on the new release.
-  - Replace the adapter while the server is still on 22, so the services deployed before the window
-    run against both releases. A backout then touches Keycloak alone.
-
-  Once registration reopens, a backout would orphan the new accounts in CEDAR, so later defects are
-  repaired on the new release.
-
-  **Narrow the exposure while the server stays on 22.** Roughly a third of the advisories can be
-  closed or reduced without the upgrade, by configuration at the edge and in the realm and by two
-  changes to CEDAR's own code. The evidence comes from the 2023 development realm seed and the
-  staging nginx mirror, so read production's realm and nginx configuration first and adjust the
-  changes to what they hold.
-
-  Staging's nginx passes every Keycloak path to the internet under a single `location /`, so four
-  restrictions belong at the edge:
-
-  - Restrict `/admin/` to CEDAR's own hosts and the operators' network. Ten advisories concern the
-    admin console or the admin API, among them CVE-2024-3656, which lets a plain realm user reach
-    admin functions. Self-registration is open, so that user can be anyone. The user server, the
-    monitor server and the admin tool call the admin API through `KeycloakUtils.buildKeycloak`, and
-    the allow-list has to admit them.
-  - Block `/realms/CEDAR/clients-registrations/`. CEDAR registers no clients dynamically, and the
-    endpoint carries CVE-2026-1180, CVE-2026-9803 and CVE-2023-6544.
-  - Block the SAML protocol and identity-broker endpoints. CEDAR has no SAML client and no external
-    identity provider, and CVE-2026-2575 lets an unauthenticated caller exhaust the server's memory
-    through the SAML redirect binding regardless.
-  - Cap the request size on the token endpoint, and rate limit it and the login endpoints on the
-    terms item 10 sets for the edge. The cap stops CVE-2026-4634, a denial of service through an
-    oversized `scope` parameter, and the limit slows the parallel guessing CVE-2024-4629 describes.
-
-  Four changes belong in the realm and server configuration:
-
-  - Disable the features CEDAR does not use with `features-disabled`. They are `authorization`,
-    which no client enables and which carries seven UMA advisories, `par`, `ciba`,
-    `step-up-authentication`, and `web-authn` if production holds no WebAuthn credentials. Between
-    them they carry fourteen advisories.
-  - Remove the `http://` and `localhost` redirect URIs from the production clients, which closes
-    CVE-2024-8883. Replacing the wildcard redirect URIs with exact ones would cover six more
-    advisories, three of them high. `keycloak-js` returns the user to the page they started from,
-    though, so each application first needs a fixed callback that restores the deep link itself.
-  - Disable the password grant on the public browser clients `cedar-angular-app`,
-    `cedar-frontend-bridging` and `cedar-frontend-monitoring` in staging and production. The REST
-    smoke tier signs in through it, but only against a local stack.
-  - Turn on brute-force detection, which the seed leaves off, with a temporary lockout. A permanent
-    lockout would let anyone lock out a user whose username is an email address (CVE-2024-1722).
-    With the password grant closed as well, the token endpoint no longer accepts unlimited guesses.
-
-  Two changes belong in CEDAR's code:
-
-  - Turn off `checkLoginIframe` where every application initializes `keycloak-js`, then block the
-    login-status iframe at the edge, which closes CVE-2024-1249. The Template Editor leaves the
-    option at its default, which loads the iframe.
-  - Replace the adapter now. `TokenVerifier`, `RSATokenVerifier`, `JWKSUtils` and `JWKParser` are all
-    in `keycloak-core` 22.0.4, the version the services already ship, so the replacement described
-    above needs no server change. It retires the adapter's advisory and removes the one blocker,
-    which leaves the upgrade a server change and two theme templates.
-
-  Configuration cannot reach the rest. At least six high-severity advisories have no mitigation on
-  22: CVE-2026-4282, which lets an unauthenticated attacker forge authorization codes into
-  admin-capable tokens, CVE-2026-7507, CVE-2026-7571, CVE-2023-6291, CVE-2024-2419 and
-  CVE-2023-6841. They keep the upgrade itself urgent. Red Hat's subscription build carries fixes on
-  the 22 line through 22.0.13, and it is the only way to patch Keycloak without leaving that line.
+  - **Run one production-data migration check.** Upgrade an isolated copy of `cedar_keycloak`
+    directly from 22 to 26.8.2, preserving its database character set and collation and disabling
+    SMTP and live CEDAR callbacks before starting. Compare users, credentials, identity-provider
+    links and every user identifier, and have designated owners verify long-standing accounts.
+    Record migration duration and errors, then delete the protected rehearsal copy. Intermediate
+    release hops and a second production-data rehearsal are not required.
+  - **Pass staging acceptance.** Deploy the adapter-free services against 22 first, then the new
+    server, listener, theme and proxy configuration. Add nonce/session-state compatibility mappers
+    and exclude the authentication-response issuer on the three existing browser clients; restart
+    the services to discard cached pre-upgrade admin tokens. Follow the
+    [staging acceptance checks](./PROD-DEPLOY-RUNBOOK.md#staging-acceptance): exercise every frontend
+    in Chromium, Firefox and WebKit, including fresh and silent sign-in, logout, expired-session
+    recovery without losing edits, and the admin lookup. Check the public HTTPS issuer on browser
+    and internal tokens, unchanged login/registration screens, new-account provisioning and an
+    artifact save/reopen; record the exact builds and results before promoting them.
+  - **Cut over production with the original data retained.** Stop 22, copy its database into a new
+    schema and start 26 against that copy. Keep the original installation and schema untouched,
+    disable registration during acceptance and agree the backout criteria before the window. Pass
+    the [production acceptance checks](./PROD-DEPLOY-RUNBOOK.md#production-acceptance): compare account
+    counts and identifiers before new registrations, verify existing accounts through the public
+    frontends, check the admin lookup and listener callback, and save/reopen an acceptance artifact.
+    Require healthy microservices and valid TLS before reopening registration, then verify one
+    designated new account and its CEDAR home. Subsequent defects must be repaired on 26 because a
+    backout would orphan accounts already provisioned in CEDAR.
+  - **Deliver the matching image.** Build and exercise the pinned 26.8.2 Keycloak image with the
+    listener from the same captured Maven source, including both existing-realm migration and a
+    fresh seed import, before promoting it through the Docker delivery route.
 
 - **8. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-two repositories, so a commit can land there without ever reaching a
@@ -557,7 +355,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   bounds how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
   three of them on credentials the deployment holds, and they carry none of their own. The four
   anonymous BioPortal routes item 9 lists belong in the same limit, since each spends the
-  deployment's BioPortal key.
+  deployment's BioPortal key, and so does `POST /bioportal/validate-term`, which asks BioPortal on
+  that key whenever the local store does not hold the vocabulary.
 
   A limit rather than a credential is deliberate. The embeddable editor calls integrated search from a
   browser with nothing to send and nowhere in `CeeConfig` to keep a key, so a gate would break every
@@ -713,40 +512,72 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Maintenance
 
-- **14. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
+- **14. Make search answer quickly in a production-sized store.** **Production consequence:**
+  search pages take a second or more where the workstation answers in milliseconds. Against the
+  large store, a production snapshot served by the native stack, a search for 50 results took
+  1,259 ms at the 95th percentile against 16 ms on the native store, and a sorted search 1,242 ms
+  against 15 ms. Under the 50-user soak, search took 1.5 seconds and conditional saves 3 seconds,
+  about three times the native figures. The runbook's
+  [large store section](BACKEND-RUNBOOK.md#the-large-store) has the whole comparison. Where the
+  time goes is not yet measured: the OpenSearch query over 300,000 documents, the permission clauses
+  it carries, or the graph reads made for each hit afterwards.
+
+  The search rebuild has two costs of the same kind left. It lists the resources by offset, so each
+  page of the listing costs more than the last, and 305,028 resources took 15 minutes to list. Each
+  document then takes several small graph reads, one after another, which keeps eight workers to
+  about 140 resources a second.
+
+  Done when the finding profile's search routes meet their thresholds against the large store, and
+  the rebuild's listing costs the same at every page.
+
+- **15. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
   remaining server upgrades except Keycloak's, which item 7 owns. Order them by risk, lowest first.
   Rehearse each upgrade on a copy of production data and gate on the end-to-end smoke.
 
-  Containerizing the production data stores needs each image pin moved up to the version already
-  running, because an older engine cannot open existing data files, so this item unblocks the
-  persistence migration tracked in the Docker roadmap. MySQL is the real decision left among the
-  data stores.
+  Containerizing the production data stores needs each image pin moved up to at least the version
+  already running, because an older engine cannot open existing data files, so this item unblocks
+  the persistence migration tracked in the Docker roadmap.
 
-  For MySQL the choice is between the 8.4 LTS line the images pin, supported until about 2032, and
-  9.7, the first 9.x LTS, released in April 2026. Every 9.x release before it was an Innovation
-  release, supported only until the next one, and after 9.7 MySQL numbers releases by year and
-  month, so 26.7 is the July 2026 Innovation release. Keycloak settles it for now. Its realm lives
-  in this MySQL, and Keycloak's supported configurations list only MySQL 8.0 and 8.4, so stay on 8.4
-  until a Keycloak release CEDAR runs supports a 9.x LTS. The client is ready either way, since
-  Connector/J 9.7.0 supports MySQL 8.0 and later.
+  Production and the image pins disagree. On 2026-11-22 production (`cedr-prd-app-07`) ran the
+  servers below. The pins are those in `cedar-docker-build/bin/cedar-images-base.sh`. MongoDB,
+  Neo4j and nginx are absent because their pins match production.
 
-  These documents do not record production's MySQL version. Confirm it with `SELECT VERSION()`
-  before planning its move.
+  | Server     | Production | Image pin | Work                       |
+  |------------|------------|-----------|----------------------------|
+  | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
+  | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
+  | OpenSearch | 2.15.0     | 2.19.1    | Upgrade production to 2.19 |
+  | Keycloak   | 22.0.4     | 22.0.4    | Item 7                     |
 
-  The environments do not run the same versions. On 2026-11-10 staging ran OpenSearch 2.15.0 and
-  Neo4j 5.26.32, where the workstation and the Docker build manifest have 2.19.1 and 5.26.0.
-  Production's were not read. Two things follow. An OpenSearch upgrade to 2.19 needs
-  `search.request_stats_enabled=false` with it, as the
-  [production runbook](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics) describes. And the
-  lock wait that never ended was seen on Neo4j 5.26.0 only, 32 patch releases behind staging.
+  MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
+  sequences behave, which breaks the tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and
+  7.1.0 restore the old behaviour. MongoDB 8.0.30 and later refuse to start on a kernel between
+  6.19.0 and 7.0.13 ([SERVER-125742](https://jira.mongodb.org/browse/SERVER-125742)). The same
+  check refuses Ubuntu's 7.0.14-based kernels, because `uname -r` reports them as 7.0.0
+  ([SERVER-136848](https://jira.mongodb.org/browse/SERVER-136848)). That matters to any Linux host
+  that moves to Ubuntu 26.04, production included, and to CI. The embedded MongoDB the suites start
+  is 8.0.16, which predates the refusal and is listed as crashing after about a minute on the
+  affected kernels. It ran for two minutes under load on a 7.0.12 kernel without a fault, so the
+  listing describes a risk the GitHub runners may or may not meet.
+
+  The three servers production runs behind the pins are upgrades of production itself. MySQL 8.0
+  lost upstream support in April 2026, and Ubuntu's package is what keeps it patched. Its target is
+  8.4, the LTS line the images pin, supported until about 2032, rather than a 9.x release. Keycloak
+  decides this. Its realm lives in this MySQL, and Keycloak's supported configurations list only
+  MySQL 8.0 and 8.4, so stay on 8.4 until a Keycloak release CEDAR runs supports a 9.x LTS. The
+  client is ready either way, since Connector/J 9.7.0 supports MySQL 8.0 and later. Ubuntu 24.04
+  ships MySQL 8.0 and Redis 7.0 only, so each upgrade comes from its vendor's own APT repository.
+  The OpenSearch upgrade to 2.19 needs `search.request_stats_enabled=false` with it, as the
+  [production runbook](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics) describes. Staging ran
+  production's OpenSearch 2.15.0 on 2026-11-10, so it can rehearse that upgrade.
 
   Production is the part this item owns for every store: each version rehearsed on a copy of
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **15. Make database schema evolution an explicit, privileged release operation.** Application
+- **16. Make database schema evolution an explicit, privileged release operation.** Application
   startup can change CEDAR's relational schemas today. Monitor, worker and messaging each carry a
   byte-identical `hibernate.properties` under `src/main/resources` that sets
   `hibernate.hbm2ddl.auto=update`, nothing in `cedar-main.yml` overrides it, and monitor and worker
@@ -807,7 +638,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **16. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
+- **17. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
   and the build enforces it. 21 is the next LTS and the natural target, but the lock exists for a
   reason: newer JDKs (23/25) crash Keycloak (`getSubject … security manager`) and OpenSearch will not
   start under them. So this is not a blind bump — verify Keycloak and OpenSearch run on 21 first, then
@@ -836,7 +667,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
-- **17. Bound the application-log queue, and let its consumer keep up.** Application logging can
+- **18. Bound the application-log queue, and let its consumer keep up.** Application logging can
   consume the host it runs on. The Redis queue has no ceiling and the consumer drains far below what
   the stack produces under load, so a busy period grows memory without limit and degrades every
   service while it does. Old rows have a way out, in the prune job the log aggregation work brought
@@ -916,7 +747,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   migration and rollback procedure above; a green Java build is not evidence that a live-table DDL
   change is safe.
 
-- **18. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **19. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -928,7 +759,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   2026-09-10: nine services keep `archivedFileCount: 30`, and messaging, monitor and worker keep
   5.
 
-  Nothing connects these files to the Redis queue of item 17. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 18. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -940,7 +771,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **19. Choose the response timeouts from the durations the request log now carries, and give a
+- **20. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -969,38 +800,6 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   pool is saturated by definition, so an immediate repeat queues against the same full pool and
   doubles the wait the call site was promised. With a budget to come out of it becomes safe, and the
   rule can be revisited then.
-
-- **20. Run the whole-stack tiers in CI, and gate the workflow train the way the CLI is gated.**
-  **Production consequence:** none at runtime. CI needs a deployable environment, credentials, time
-  and somewhere to keep the reports.
-
-  Neither smoke tier runs in GitHub Actions. `cedar-development` carries six workflows —
-  `angular-build-isolation-canary`, `build-train`, `publication-preflight-canary`,
-  `realm-seed-hardening`, `release-tooling-ci` and `snapshot-freshness` — and none of them invokes
-  `cedarcli test e2e`, the REST tier or the browser tier. No workflow in any other repository does
-  either, and per-repository CI proves a different thing: that each Java repository compiles and its
-  unit and embedded integration suites pass.
-
-  The gate is also entered two ways with two answers. `cedarcli publish train` and `release
-  plan|start` refuse a source no passing run covers, but `build-train.yml:94` calls
-  `python3 controller/ops/build_train.py preflight`, which names no smoke gate, so a train
-  dispatched through Actions is ungated while the same train dispatched from the CLI is not.
-
-  The gate also records a run against services it cannot vouch for. When a Docker container owns a
-  service's port, the native controller reports that service's health as `docker`
-  (`inspect_status` in `cedar-services.sh`), and `smoke_gate.HEALTHY` counts it as healthy,
-  although the controller never assesses a container's health. The same row reads `-` in the
-  binary column, so the check that each jar is newer than its repository's `develop` head skips it
-  too. A run against a hybrid or Docker stack is therefore recorded as evidence for the `develop`
-  heads, and nothing shows that the containers run them. Refuse a Docker-owned row until the gate
-  can establish which source its image was built from.
-
-  Add a scheduled and manually dispatchable whole-stack workflow that brings up a known source, runs
-  every tier through `cedarcli test e2e`, and retains its report as an artifact. Make the workflow
-  train call the same gate implementation the CLI calls rather than a second preflight path. Done
-  when every tier runs unattended on a cadence, their reports are retained, a train dispatched
-  through Actions is refused on the same evidence that refuses one dispatched from `cedarcli`, and
-  no run is recorded against a service whose source the gate cannot establish.
 
 - **21. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
@@ -1049,27 +848,22 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   6.3.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.9.0, the Lucene pin
   9.12.3 to 10.6.0, and the Neo4j test harness 5.3.0 to 2026.10.2.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 14 rather than taken on
-  their own. Keycloak 22.0.4 to 25.0.3 is item 7's own, and RESTEasy 6.2.19 to 7.0.6 is held by the
-  Keycloak client stack, which item 7 owns.
+  against the pinned server it talks to, so these are sequenced behind item 15 rather than taken on
+  their own. RESTEasy 6.2.19 to 7.0.6 needs a separate compatibility check against the Keycloak admin
+  client; the Keycloak server rollout in item 7 does not require that framework move.
 
   Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 26 repositories carries its
   own wrapper, so the move is one change across all of them, gated on the full build and a train
   dry run and made just after a release.
 
   Embedded Mongo 4.22.0 to 4.33.0 and 5.0.0 belongs here too, and it is the deployed Mongo it
-  follows rather than a framework. The obstacle is the binary. MongoDB published no macOS ARM build
-  before 6.0, and flapdoodle 4.22.0 and earlier resolve the x86-64 build there instead. From 4.23.0,
-  5.0.0 included, flapdoodle offers no mongod 5.0 package for macOS on ARM, so every suite that
-  starts the embedded store dies at `could not resolve package for
-  V5_0:Platform{operatingSystem=OS_X, architecture=ARM_64}`, while 6.0, 7.0 and 8.0 all start. Linux
-  CI does not see the failure; every Apple silicon workstation does. Staying on 4.22.0 has its own
-  cost on Linux. Its operating-system detection predates Ubuntu 26.04, so `cedar-parent` overrides
-  `de.flapdoodle.os` to 1.11.1 for the CI runners, and the upgrade would drop that override. Taking the upgrade therefore
-  means running the suites against a different major from the deployed 5.0.31, which is the one
-  thing `EmbeddedCedarMongo` exists to avoid. It moves with item 14. Version 5.0.0 also costs one
-  import, since flapdoodle moved `de.flapdoodle.reverse` to `de.flapdoodle.commons.reverse`, and
-  `EmbeddedCedarMongo` is the estate's only consumer.
+  follows rather than a framework. Flapdoodle 4.23.0 and later offer no mongod 5.0 package for
+  macOS on ARM, which held the suites on 4.22.0 while they ran 5.0. They now run 8.0, as production
+  does, and 8.0 resolves on every platform, so the upgrade can be taken. It drops the
+  `de.flapdoodle.os` 1.11.1 override that `cedar-parent` carries for the CI runners' Ubuntu 26.04,
+  and the CI runs that follow show whether the runners still need `libssl1.1`. Version 5.0.0 also
+  costs one import, since flapdoodle moved `de.flapdoodle.reverse` to
+  `de.flapdoodle.commons.reverse`, and `EmbeddedCedarMongo` is the estate's only consumer.
 
   Logback 1.6 belongs here rather than among the upgrades to make. SLF4J does not hold it back,
   since the newest 1.6 release, 1.6.6, builds against slf4j 2.0.19 and the estate carries 2.0.20.
@@ -1094,10 +888,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   generations on one classpath.
 
   **Versions that follow whatever pulls them in.** The transitive block exists so that every module
-  resolves one version of an artifact nothing here depends on directly, which makes these four
-  nobody's choice to raise: HK2 locator 3.0.6 to 4.0.3, which follows Jersey; Jandex 2.4.5 to 3.3.1,
-  which follows RESTEasy; protobuf-java 4.31.1 to 4.36.2, which follows Connector/J, the newer of
-  its two users; and Reactor Core 3.7.19 to 3.8.8, which follows OpenSearch with the Lucene pin.
+  resolves one version of an artifact nothing here depends on directly, which makes these three
+  nobody's choice to raise: HK2 locator 3.0.6 to 4.0.3, which follows Jersey; protobuf-java 4.31.1
+  to 4.36.2, which follows Connector/J, the newer of its two users; and Reactor Core 3.7.19 to 3.8.8, which follows OpenSearch with the Lucene pin.
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
 
@@ -1529,137 +1322,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **23. Bound every graph transaction in time.** During the 50-user soak on 2026-11-10 one save's
-  first statement, the lifecycle lock, waited in `ForsetiClient.acquireExclusive` for 24 minutes
-  with no other transaction open. Its request thread in the resource server never returned.
-  `TERMINATE TRANSACTIONS` did not release it, and `neo4j stop` then waited on it until the process
-  was killed. The thread dumps are in `$CEDAR_HOME/.cedar/audits/2026-11-10-neo4j-stuck-lock/`.
-  Whether Neo4j 5.26.0 has a defect that fifty writers on one node expose is not established.
-  Staging runs 5.26.32, so a soak on that patch level would say whether the wait is specific to
-  the workstation's.
-
-  `db.lock.acquisition.timeout=30s` bounds an ordinary lock wait, and
-  [When a Graph Write Waits for a Lock](BACKEND-RUNBOOK.md#when-a-graph-write-waits-for-a-lock)
-  gives what a blocked write then does. Staging and production do not carry the setting. The
-  [production runbook](PROD-DEPLOY-RUNBOOK.md#neo4j-lock-acquisition-limit) has the step, which
-  needs a restart of Neo4j. Whether the limit would have ended the wait above is not established
-  either. If such a wait recurs with the limit set, the lock manager is at fault and the limit is
-  not the remedy.
-
-  Nothing bounds a transaction that holds its locks and runs long: `db.transaction.timeout` is
-  unset, and the driver's transactions carry no timeout. Decide whether to set one, and which graph
-  operations legitimately run long. A recursive deletion, an index rebuild's reads and a permission
-  recalculation must not be cut short by a limit chosen for a save.
-
-  Done when a lock wait that outlasts the limit fails its transaction in every environment, a
-  retried save succeeds, and no request thread can wait on the graph without a deadline.
-
-- **24. Give the performance profiles a production-sized graph.** The workstation's graph holds
-  143 artifacts, so every REST profile measures an almost empty store. A cost that grows with the
-  data is invisible there: a label scan, a version-series traversal, a folder with tens of thousands
-  of children, a search page drawn from 300,000 documents. Production holds about 150,000 schema
-  artifacts and their instances, and `ops/cedar_snapshot.py` already keeps a verified archive of
-  them. Load a snapshot into a disposable local stack, with the owners and permissions the profiles
-  need, and run the finding, lifecycle and soak profiles against it.
-
-  Done when the profiles can run against a store of production size, and the runbook records which
-  routes changed with the size of the store.
-
-- **25. Bound what a save's term checks cost when BioPortal has to answer them.** The artifact
-  server asks the terminology server about every distinct controlled-term value of a write, one
-  request after another. Against a source the local store serves, a check takes a few milliseconds:
-  at 10 users the authoring profile validates an instance holding three DOID terms in a median of
-  18 ms. For a source the local store does not serve, the terminology server asks BioPortal, with
-  up to 256 lookups and 20 seconds for one check, inside a write's own budget of 256 checks and 30
-  seconds. A save of an instance whose terms come from such a source therefore waits on BioPortal,
-  and waits 30 seconds when BioPortal does not answer. No release has run this path: until
-  2026-11-10 the artifact server could not reach the terminology server at all. No profile measures
-  it either, because the harness does not load BioPortal.
-
-  The next release ships the checks as designed, so its first days in production are the first
-  measurement. After it is deployed, compare the durations of instance and template writes in the
-  artifact server's request log with the week before, and count the warnings
-  `SemanticValueVerification` logs, at most one a minute, when a check is unavailable.
-
-  Establish which sources production instances draw their terms from and which of those the
-  production store serves. Measure a save holding terms of an unserved source against a stub that
-  answers slowly. Then decide whether a save asks BioPortal at all, or records such a value as
-  unverified and leaves the check to the validation command.
-
-  Done when the cost of a save's term checks is measured for served and unserved sources, and the
-  save has a stated bound that does not depend on BioPortal answering.
-
-- **26. Settle five open dependency questions.** Each is a decision to take rather than a change
-  to make, and none is urgent.
-
-  - **Which JAX-RS implementation a server's static helpers use.** Every server carries Jersey for
-    its own resources and RESTEasy for the Keycloak admin client. Both register a
-    `jakarta.ws.rs.ext.RuntimeDelegate`, the class behind `Response`, `UriBuilder` and `Link`, and
-    the first registration on the classpath answers unless one is set in code. Maven's resolved
-    order puts RESTEasy's first in the artifact, messaging, resource and terminology servers and
-    Jersey's first in the other seven. No server states which it means, so the answer follows
-    from the order of dependency declarations. Establish which delegate each running server uses
-    and whether RESTEasy sets itself when the admin client is first built. Then decide whether the
-    servers name Jersey's at startup or the build checks the order.
-  - **Which Jandex a server loads.** RESTEasy brings `org.jboss:jandex` 2.4.5 and Hibernate brings
-    `io.smallrye:jandex` 3.2.0. Both hold the `org.jboss.jandex` classes, and every server carries
-    both, so the first on the classpath supplies them. That is 3.2.0 in the admin tool and the
-    group and messaging servers, and 2.4.5 in the other nine. The suites and the whole-stack smoke
-    pass with either, so CEDAR either never loads Jandex or uses only what both releases share.
-    Establish which, then remove one of the two or fix their order.
-  - **One version for the Metrics artifacts.** `cedar-parent` manages `metrics-annotation` and
-    `metrics-healthchecks` at 4.2.40. The ten other Metrics artifacts resolve the 4.2.39 that
-    Dropwizard 5.0.2 names, so every server runs two releases of one family. Either manage the
-    family through `metrics-bom` or hold the two at Dropwizard's version.
-  - **Whether `cedar-parent` manages the 25 artifacts that modules import and it gives no version.**
-    Thirteen resolve at the version of an artifact the parent already manages under one property,
-    so an entry for each adds no version to maintain: the MongoDB driver core and BSON, four
-    OpenSearch artifacts, `dropwizard-util`, `resteasy-client-api`, `lucene-join`, `mariaDB4j-core`,
-    `hk2-api` and two Neo4j artifacts that come with the test harness. The other twelve take their
-    version from an owner's POM, and an entry would be a pin that has to follow it.
-  - **What to do with the 132 imports whose declaration would change jar order.** Declaring one
-    would move two jars past each other on some runtime classpath while they share a class, a
-    resource, a service registration or a package, or would change a resolved version. The
-    runbook's dependency section describes the check, which is strict. Of the 132, 73 trace to a
-    reordering in the declaring module's own classpath. In 17 of those the two jars share only a
-    package. They are CEDAR libraries that split packages such as `org.metadatacenter.model`
-    between them, which has no effect on a classpath whose jars are not sealed, and none is. In 54
-    they share a service registration, together with a package in 11 of them. Most of those
-    services have a consumer that loads every provider, such as Jackson's modules and Dropwizard's
-    discoverable types, where order matters only when two providers answer for the same thing.
-    No consumer has been identified for Jackson's `JsonFactory` and `ObjectCodec` registrations.
-    The last 2 move the two Jandex jars. The other 59 were dropped because the check blamed every
-    declaration on the path to a reordered jar, in consuming modules as well, so some were
-    bystanders. Either leave them undeclared, or narrow the check to shared classes, resources and
-    services that answer with one provider, attribute each reordering to the single declaration
-    that causes it, and run it again. Settling the `RuntimeDelegate` and Jandex questions first
-    removes the two reorderings that choose one implementation over another.
-
-  Done when each question has an answer recorded here or in the runbook.
-
-- **27. Review and correct stored invalid or truncated RRIDs.** Resolve the eleven remaining instances
-  identified by the retained snapshot audit; the measured scope and
-  evidence are in the [backend runbook](BACKEND-RUNBOOK.md), under "Stored RRID audit, 2026-11-15".
-  The snapshot predates the checks, so establish which values remain and whether newer instances
-  add cases before claiming a current production count.
-
-  Ask the owner to choose a replacement or removal for the `1758540` value: its matching
-  `RRID:NCBITaxon_1758540` is
-  explicitly invalid, so supplying its namespace is insufficient. Resolve the intended identities
-  of `RRID:0213` and `1234` rather than accepting the resolver's redirects as proof. Check the
-  three `CVCL_YA72` values with UCSF or Cellosaurus curators: obtain the accession for the named
-  IDG-HEK293T-KCNT2-V5-OE line, since neither the current catalogue nor the deleted-accession
-  register supplies a replacement. Obtain reliable supplier/catalog identities for the ambiguous
-  and unrecognized antibody values. Ask for the original Anti-RuBisCo supplier/catalog and the
-  unnamed ASIC4 cell line identity before replacing their placeholders; decide explicitly whether
-  unknown or test content should instead be cleared.
-
-  Apply reviewed corrections through `ops/repairs/cedar_artifact_repair.py`, with a narrow invariant,
-  saved preimages, conditional verbatim writes, validation and readback. Preserve unrelated values,
-  identifiers and provenance. Done when the scope is refreshed and every finding is
-  corrected and verified or retained as an explicit exception with its remaining decision recorded.
-
-- **28. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
+- **23. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
   runtime. A findable DOI is permanent, so the journey must never reach production DataCite.
 
   No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
@@ -1670,26 +1333,60 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
-- **29. Make the Java test suites safe to run classes concurrently.** **Production consequence:**
-  none. The gain is build time, and the risk is a test run that reaches a developer's live stores.
+- **24. Complete the REST terminology compatibility migration.**
+  **Production consequence:** withdrawing compatibility names before supported released callers
+  migrate breaks those callers.
 
-  Each test JVM runs its classes one after another. The artifact server's suite now gives each class
-  its own application and cleanup bookkeeping, but a run with JUnit's class-level concurrency turned
-  on still fails 64 of 1,736 tests, on state the libraries share across a JVM:
-  - `CedarEnvironmentSource` in cedar-config-library holds one process-wide override, which
-    `EmbeddedCedarMongo.startAndRedirectEnvironment` rewrites for each class and
-    `CedarEnvironmentClassIsolationExtension` clears after it. A class that boots while it is
-    cleared reads the shell's development profile, so it can bind the running stack's ports and open
-    the developer's own Mongo.
-  - `CedarConfig.getInstance` and `CedarDataServices` are singletons, and a second boot replaces the
-    Mongo client the first one holds.
-  - `CedarMicroserviceApplicationWithMongo` keeps the template and instance services in static fields,
-    which every boot overwrites.
-  - `TestAuthUtil` keeps one in-memory user service for the JVM.
-  - Every class shares one embedded Mongo, so a count over a whole collection sees other classes'
-    writes.
+  Publish a term picker that sends `source_acronym`, `version_id`, `property_iri` and `term_iri`
+  on versioned query routes, and CEE/CED releases that send `termIri` in the `validate-term` body.
+  Confirm that every supported host has adopted those releases. Then remove the server's camelCase
+  query aliases and its `iri` body alias, and update the contract tests to reject the retired names
+  while continuing to accept the canonical names. Keep the release and host-adoption evidence with
+  the removal. The artifact model's `termUri` properties are outside this migration.
 
-  Give each class its own environment, configuration, services and store, or a namespace within the
-  store, before any suite turns concurrency on. Until then, never run a suite class-concurrently on a
-  workstation with the stack running. Done when the artifact server's suite passes with class-level
-  concurrency on, twice, with the development stack up and untouched.
+  Done when supported released callers use the canonical names and the server no longer accepts
+  the compatibility names. First-generation route retirement is tracked separately in item 25.
+
+- **25. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+  **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
+  them, so it waits for the editor's retirement and for the anonymous search caller to be known.
+
+  The terminology server carries two generations of API. `GET /bioportal/search` overlaps
+  `POST /search`, `GET /bioportal/property-search` overlaps `POST /properties/search`, and
+  `/bioportal/ontologies/{o}/properties/*` overlaps `/properties`, `/properties/hierarchy` and
+  `/properties/roots`. The legacy Template Editor is the only CEDAR client of the first-generation
+  routes. Its controlled-term search, autocomplete and property browser use them. That editor will be
+  retired, so it is not moved onto the newer routes. Those read only the local versioned store, which
+  on 2026-11-24 lacked 141 BioPortal ontologies, CADSR-VS and CEDAR's provisional content, so moving
+  the editor would also lose results its users get today.
+
+  This item waits on that retirement, and the change that retires the editor deletes the
+  first-generation search and property routes. Two parts do not wait:
+  - Under `/bioportal`, three routes resolve a current version: `ontologies/{acronym}/versions/current`,
+    `classes/version-current?term_iri=` and `vs-collections/version-current?collection=`. The resource
+    server's freeze-on-publish calls all three, so they serve publication rather than the editor.
+    Replace them with one lookup, and move freeze-on-publish onto it.
+  - Production answered at least 3,700 anonymous `GET /bioportal/search` calls between July and November
+    2026. The editor always sends a credential, so these come from another client. Identify it from the
+    request log before the route is withdrawn. Item 9 keeps the route anonymous for embedding hosts,
+    so any successor must answer such callers on the same terms.
+
+  The embeddable designer's published bundles contain a `GET /bioportal/search` call that nothing
+  reaches, so they do not block the withdrawal. Done when the version lookups have one form, the
+  anonymous caller is known, and the first-generation search and property routes are gone with the
+  editor.
+
+- **26. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
+  **Production consequence:** until then a train can complete with smoke tiers that fail only on the
+  Docker stack, so a fault that appears only there reaches a release unnoticed.
+
+  The train runs every smoke tier against its fresh stack and records the verdict without acting on
+  it. On train 2.9.38-dev.20261128.1655 two tiers failed for reasons of the harness rather than
+  CEDAR. The REST tier's MCP checks start a JVM that does not trust the stack's CEDAR CA
+  (`PKIX path building failed`), which also fails its check inventory and allowed skips. The split
+  tier's `pinned-branch` journey needs versioned terminology releases, and the fresh stack's store
+  is empty (`pinnedVersionUnavailable`). Give the MCP JVM the stack's CA, give the fresh stack a
+  small versioned terminology fixture or declare the journey an allowed skip there with its reason,
+  then remove `continue-on-error` from the smoke step and the advisory branch from
+  `docker_acceptance.py record`. Done when a train completes only on a passing Docker smoke.
+

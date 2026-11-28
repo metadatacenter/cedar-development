@@ -53,6 +53,15 @@ jobs:
           path: cedar-workspace
           sparse-checkout: tools
 
+      # The UI review fixture tests build their templates from corpus templates.
+      - name: Check out the shared corpus templates
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-test-artifacts
+          ref: develop
+          path: cedar-test-artifacts
+          sparse-checkout: artifacts/templates
+
       - name: Set up Java 17
         uses: actions/setup-java@v6
         with:
@@ -183,9 +192,11 @@ jobs:
         working-directory: cedar-development
         run: node --test ops/test-*.mjs ops/e2e/rest-perf/test/*.test.mjs ops/e2e/frontend-cache-policy.test.mjs ops/e2e/ui-review/*.test.mjs
 
-      - name: Install Chromium for the isolated performance harness tests
+      # The UI review evidence tests check card crops in all three engines, so they need Firefox
+      # and WebKit as well as the Chromium the performance harness drives.
+      - name: Install the browsers the harness and UI review tests drive
         working-directory: cedar-development/ops/e2e
-        run: ./node_modules/.bin/playwright install --with-deps chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
       - name: Test performance measurements and failure handling without a stack
         working-directory: cedar-development/ops/e2e
@@ -203,6 +214,7 @@ jobs:
       # When the four shared one shell block, a failing frontend-train test ended the block, and the
       # repair tool's suite did not run on twelve pushes.
       - name: Install the ops suites' Python dependencies
+        if: ${{ !cancelled() }}
         working-directory: cedar-development
         run: python -m pip install -r ../cedar-cli/requirements.txt
 

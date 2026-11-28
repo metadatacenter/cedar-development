@@ -12,7 +12,7 @@ test("preferences are restored on success and failure, without replacing unrelat
   let account = {uiPreferences: {workspace: {viewMode: "grid", resourceTypes: ["folder"]}, other: "kept"}};
   const original = structuredClone(account), writes = [];
   t.mock.method(globalThis, "fetch", async (_url, options) => {
-    if (options.method === "PUT") {
+    if (options.method === "PATCH") {
       const body = JSON.parse(options.body);
       writes.push(body);
       account.uiPreferences.workspace = body["uiPreferences.workspace"];
@@ -35,7 +35,7 @@ test("preferences are restored on success and failure, without replacing unrelat
 
 test("a failed preference restore reports cleanup failure and preserves the journey failure", async t => {
   let workspace = {viewMode: "grid"};
-  t.mock.method(globalThis, "fetch", async (_url, options) => options.method === "PUT"
+  t.mock.method(globalThis, "fetch", async (_url, options) => options.method === "PATCH"
     ? new Response("restore refused", {status: 503})
     : new Response(JSON.stringify({uiPreferences: {workspace}}), {status: 200}));
   const user = {profile: {"@id": "https://repo.example/users/u1"}};
@@ -64,7 +64,7 @@ test("only a create is recorded, whether or not its reply was read", () => {
   assert.equal(createdFixture("PUT", `${resource}/templates/${uuid}`, 200, {"@id": full}), undefined);
   assert.deepEqual(createdFixture("PUT", `${resource}/templates/${uuid}`, 201, undefined), {collection: "templates", id: full});
   assert.deepEqual(createdFixture("PUT", `https://elsewhere.test/templates/${uuid}`, 201, {"@id": full}), {collection: "templates", id: full});
-  assert.deepEqual(createdFixture("POST", `${resource}/command/publish-create-draft-template/x`, 200, {"@id": full}),
+  assert.deepEqual(createdFixture("POST", `${resource}/template-drafts/x`, 200, {"@id": full}),
     {collection: "templates", id: full});
   assert.equal(createdFixture("POST", `${resource}/command/copy-artifact-to-folder`, 412, {"@id": full}), undefined);
   assert.equal(createdFixture("POST", `${resource}/groups`, 201, {"@id": `https://repo.metadatacenter.orgx/groups/${uuid}`}), undefined);

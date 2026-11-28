@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   compare:
-    name: Paired rendering (advisory timing, required loading)
+    name: Paired rendering (budgeted timing, required loading)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -58,10 +58,11 @@ jobs:
           if(!/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error('Missing fixed reference');
           console.log('sha='+sha);
           console.log('bundle='+(sha===process.env.BASELINE_REF?'baseline-input':'reference-input'));
+          console.log('published='+(config.published?.[process.env.COMPONENT]?'true':'false'));
           JS
 
       - name: Check out the fixed reference when it differs from the comparison base
-        if: steps.reference.outputs.sha != inputs.baseline-ref
+        if: steps.reference.outputs.sha != inputs.baseline-ref && steps.reference.outputs.published != 'true'
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.reference.outputs.sha }}
@@ -84,9 +85,22 @@ jobs:
           name: ${{ inputs.candidate-artifact }}
           path: candidate
 
+      # A release pull request compares against the previous release on main. That tree's lock names
+      # development packages Nexus deletes a few days after publishing them, so it cannot be built
+      # again. Its bundle is the one npmjs serves for that version, which never expires, so a base
+      # carrying a release version is measured from its public tarball instead of a rebuild.
+      - name: Take a released base from its public package
+        id: released
+        run: |
+          version=$(node -p "require('./baseline-source/package.json').version")
+          node cedar-development/ops/e2e/frontend-perf/published-bundle.mjs \
+            --component "$COMPONENT" --version "$version" --output baseline-input >> "$GITHUB_OUTPUT"
+
       - name: Build comparison inputs before starting measurements
         env:
           REFERENCE_BUNDLE: ${{ steps.reference.outputs.bundle }}
+          RELEASED_BASE: ${{ steps.released.outputs.published }}
+          REFERENCE_PUBLISHED: ${{ steps.reference.outputs.published }}
         run: |
           build_bundle() (
             cd "$1"
@@ -105,9 +119,16 @@ jobs:
               cp dist-bundle/cedar-embeddable-designer.js "$GITHUB_WORKSPACE/$2"
             fi
           )
-          build_bundle baseline-source baseline-input
+          if [ "$RELEASED_BASE" != true ]; then
+            build_bundle baseline-source baseline-input
+          fi
           if [ "$REFERENCE_BUNDLE" = reference-input ]; then
-            build_bundle reference-source reference-input
+            if [ "$REFERENCE_PUBLISHED" = true ]; then
+              node cedar-development/ops/e2e/frontend-perf/published-bundle.mjs \
+                --component "$COMPONENT" --output reference-input
+            else
+              build_bundle reference-source reference-input
+            fi
           fi
 
       - name: Install the locked harness and browser
@@ -143,17 +164,21 @@ jobs:
             echo 'Performance comparison incomplete: setup failed before measurement.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Annotate advisory findings
+      - name: Annotate budget and advisory findings
         if: always()
         run: |
           node --input-type=module <<'JS'
           import {readFileSync, existsSync} from 'node:fs';
           if (existsSync('performance-report/comparison.json')) {
             const report = JSON.parse(readFileSync('performance-report/comparison.json', 'utf8'));
+            const key = (label, row) => [label, row.scenario, row.cache, row.metric].join('/');
+            const blocking = new Set((report.regressions ?? []).map(row => key(row.comparison, row)));
             for (const [label, comparison] of Object.entries(report.comparisons)) {
               for (const row of comparison.attempts[comparison.selected-1]?.report.comparison ?? []) {
-                if (row.status !== 'within-advisory-tolerance') {
-                  console.log(`::warning::${label}: ${row.scenario}/${row.cache} ${row.metric}: ${row.status}. See performance summary; timing budgets are advisory.`);
+                if (blocking.has(key(label, row))) {
+                  console.log(`::error::${label}: ${row.scenario}/${row.cache} ${row.metric}: budget regression. See performance summary.`);
+                } else if (row.status !== 'within-advisory-tolerance') {
+                  console.log(`::warning::${label}: ${row.scenario}/${row.cache} ${row.metric}: ${row.status}. See performance summary; this metric is advisory here.`);
                 }
               }
             }

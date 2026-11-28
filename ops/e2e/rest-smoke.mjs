@@ -15,8 +15,8 @@
 // Deliberately not covered, so the absence is a decision rather than an oversight:
 //   * regenerate-search-index and generate-empty-search-index — destructive admin operations that
 //     would wipe the local index out from under the rest of the run. The administration suite
-//     checks only that an ordinary user is refused them, and the reset commands beside them.
-//   * load-valuesets-ontology and its status — long-running, and dependent on live BioPortal.
+//     checks only that an ordinary user is refused them, and the job reset that frees them.
+//   * load-valuesets-ontology and polling its job — long-running, and dependent on live BioPortal.
 //   * auth-user-callback — Keycloak's own callback, not a user-facing route.
 //   * a successful administrative write, such as the monitor's index rebuild or the worker's
 //     inclusion-subgraph regeneration, for the same reason as the index operations above.
@@ -83,13 +83,17 @@ const phaseTimings = {};
 const updateInventory = argv.includes('--update-inventory');
 
 const requested = argv.slice(2).filter(a => !a.startsWith('-'));
-const selected = requested.length
-    ? ALL.filter(s => requested.includes(s.name))
-    : ALL;
+// Suites to leave out of a run, for a runner that cannot host them: the in-network Docker gate runs
+// in a Node container with no Java, so the MCP suite runs from the host instead.
+const excluded = argv.filter(a => a.startsWith('--exclude='))
+    .flatMap(a => a.slice('--exclude='.length).split(',')).filter(Boolean);
+const selected = (requested.length ? ALL.filter(s => requested.includes(s.name)) : ALL)
+    .filter(s => !excluded.includes(s.name));
 
-if (requested.length && selected.length !== requested.length) {
+const unknown = [...requested, ...excluded].filter(name => !ALL.some(s => s.name === name));
+if (unknown.length) {
   const known = ALL.map(s => s.name).join(', ');
-  console.error(`unknown suite. known suites: ${known}`);
+  console.error(`unknown suite: ${unknown.join(', ')}. known suites: ${known}`);
   process.exit(2);
 }
 
