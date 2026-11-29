@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Build, fetch and install the small versioned terminology store a fresh Docker stack serves.
+"""Build and install the small versioned terminology store a fresh Docker stack serves.
 
 A fresh stack starts with an empty `cedar-term`, so the terminology server has no release to pin, and
-the split tier's pinned-branch journey fails with `pinnedVersionUnavailable`. That journey pins NCIT's
-Melanoma branch to release 24.01e and compares it with the newest release. This store holds exactly
-those two NCIT releases, copied from the workstation's store, with a catalog that records only them
-and a search index built from that catalog. A version identifier is the hash of its snapshot's
-content, so the pin the journey records resolves here as it does on the workstation.
+the split tier's pinned-branch journey fails with `pinnedVersionUnavailable`. That journey pins
+OBOREL's "independent continuant" branch to release 2025-03-05 and compares it with the newest
+release, 2025-12-17. This store holds exactly those two OBOREL releases, copied from the
+workstation's store, with a catalog that records only them and a search index built from that
+catalog. A version identifier is the hash of its snapshot's content, so the pin the journey records
+resolves here as it does on the workstation. OBOREL has under sixty classes, so the archive is small
+enough to keep in this repository.
 
 The terminology server serves an ontology locally only when the catalog holds a snapshot of it. Every
 other ontology on the allowlist still routes to BioPortal, as it does on an empty store.
 
-    terminology_fixture.py build --output DIR    build the archive from $CEDAR_HOME/cedar-term
-    terminology_fixture.py install --store DIR   download, verify and unpack the published archive
+    terminology_fixture.py build                 rebuild the archive from $CEDAR_HOME/cedar-term
+    terminology_fixture.py install --store DIR   verify the archive and unpack it into an empty store
 """
 from __future__ import annotations
 
@@ -25,17 +27,15 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 from pathlib import Path
 
-ACRONYM = "NCIT"
+ACRONYM = "OBOREL"
 # The release the pinned-branch journey pins, and the newest release when the archive was built.
-PINNED = "4d680c1a97514e31f7433e942d97f01c6909a6dfc1766a675b7fc095c048207d"
-NEWEST = "097b60dce16b37d640ae780bd9fa7dc99312072bc2f0d673a473e01f5ca7729a"
-ARCHIVE = f"cedar-term-ncit-{PINNED[:12]}-{NEWEST[:12]}.tar.gz"
-# Where the archive is published, and its SHA-256, so a changed download is refused.
-URL = f"https://github.com/metadatacenter/cedar-development/releases/download/terminology-fixture-1/{ARCHIVE}"
-SHA256 = "efd35a896a9835f3639d7c814fadbe95e9d6f2d0335dfe4ff1552b98b5aef3f0"
+PINNED = "70643302a340661a214747cf5745f2e58c7f3d20ad866984b19442e183c84842"
+NEWEST = "6fa9e972f2b8464e24c4a1f166b1588437a88f2dd25199cdd487678fef793bdc"
+ARCHIVE = Path(__file__).resolve().parent / "e2e" / "fixtures" / f"cedar-term-oborel-{PINNED[:12]}-{NEWEST[:12]}.tar.gz"
+# The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
+SHA256 = "882cb5bfc5109e7380e9fb0e1b8063448a4959580121ff595aabc99505acfb5f"
 
 
 def sha256(path: Path) -> str:
@@ -81,8 +81,7 @@ def build(args: argparse.Namespace) -> None:
     if not classpath_file.is_file():
         raise SystemExit(f"{classpath_file} is missing; VERSIONING-RUNBOOK.md, Ingesting, says how to write it")
     classes = home / "cedar-terminology-server" / "cedar-terminology-server-ingest" / "target" / "classes"
-    output = Path(args.output).resolve()
-    output.mkdir(parents=True, exist_ok=True)
+    ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
         staged = Path(directory) / "cedar-term"
         staged.mkdir()
@@ -95,38 +94,38 @@ def build(args: argparse.Namespace) -> None:
                         "org.metadatacenter.terms.ingest.SearchIndexJob",
                         str(staged / "catalog.sqlite"), str(staged / "search-index.sqlite"), "--acronyms", ACRONYM],
                        check=True)
-        archive = output / ARCHIVE
-        with tarfile.open(archive, "w:gz") as tar:
+        # Fixed ownership and times, so a rebuild from the same store writes the same bytes.
+        with tarfile.open(ARCHIVE, "w:gz") as tar:
             for path in sorted(staged.rglob("*")):
                 if path.is_file():
-                    tar.add(path, arcname=str(path.relative_to(staged)))
-    print(f"{archive}\n{sha256(archive)}  {archive.stat().st_size} bytes")
+                    info = tar.gettarinfo(path, arcname=str(path.relative_to(staged)))
+                    info.uid = info.gid = 0
+                    info.uname = info.gname = ""
+                    info.mtime = 0
+                    with path.open("rb") as stream:
+                        tar.addfile(info, stream)
+    print(f"{ARCHIVE}\n{sha256(ARCHIVE)}  {ARCHIVE.stat().st_size} bytes; record the digest as SHA256")
 
 
 def install(args: argparse.Namespace) -> None:
     store = Path(args.store)
     if store.exists() and any(store.iterdir()):
         raise SystemExit(f"{store} is not empty; the fixture is installed only into an empty store")
-    with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / ARCHIVE
-        with urllib.request.urlopen(URL, timeout=120) as response, archive.open("wb") as stream:
-            shutil.copyfileobj(response, stream)
-        actual = sha256(archive)
-        if actual != SHA256:
-            raise SystemExit(f"{URL} has SHA-256 {actual}, expected {SHA256}")
-        store.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(archive) as tar:
-            tar.extractall(store, filter="data")
+    actual = sha256(ARCHIVE)
+    if actual != SHA256:
+        raise SystemExit(f"{ARCHIVE} has SHA-256 {actual}, expected {SHA256}")
+    store.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(ARCHIVE) as tar:
+        tar.extractall(store, filter="data")
     print(f"Installed {ACRONYM} releases {PINNED[:12]} and {NEWEST[:12]} into {store}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
-    building = commands.add_parser("build", help="build the archive from the workstation's store")
-    building.add_argument("--output", required=True)
+    building = commands.add_parser("build", help="rebuild the archive from the workstation's store")
     building.set_defaults(handler=build)
-    installing = commands.add_parser("install", help="download, verify and unpack the published archive")
+    installing = commands.add_parser("install", help="verify the archive and unpack it into an empty store")
     installing.add_argument("--store", required=True)
     installing.set_defaults(handler=install)
     args = parser.parse_args()

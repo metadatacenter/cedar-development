@@ -1358,13 +1358,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Docker stack, so a fault that appears only there reaches a release unnoticed.
 
   The train runs every smoke tier against its fresh stack and records the verdict without acting on
-  it. On train 2.9.38-dev.20261128.1655 two tiers failed for reasons of the harness rather than
-  CEDAR. The REST tier's MCP checks start a JVM that does not trust the stack's CEDAR CA
-  (`PKIX path building failed`), which also fails its check inventory and allowed skips. The split
-  tier's `pinned-branch` journey needs versioned terminology releases, and the fresh stack's store
-  is empty (`pinnedVersionUnavailable`). Give the MCP JVM the stack's CA, give the fresh stack a
-  small versioned terminology fixture or declare the journey an allowed skip there with its reason,
-  then remove `continue-on-error` from the smoke step and the advisory branch from
+  it. The two harness faults that failed it are addressed: the REST MCP check's JVM now trusts the
+  stack's CEDAR CA, and the fresh stack's terminology store is given the two OBOREL releases the
+  `pinned-branch` journey compares. Neither has yet run in a train. Once a train's Docker smoke
+  passes, remove `continue-on-error` from the smoke step and the advisory branch from
   `docker_acceptance.py record`. Done when a train completes only on a passing Docker smoke.
 
 - **26. Reduce the remaining graph-read costs in finding and index construction.** The large-store

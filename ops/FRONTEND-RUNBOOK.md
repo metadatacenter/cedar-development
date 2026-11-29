@@ -972,10 +972,11 @@ The reopened Editor enforces the new regex locally before another write can be s
 Run `npm run smoke:journey -- current-template-constraint`; it also runs in the modern Workspace
 smoke. Unlike the injected report checks above, this exercises deployed server validation.
 The pinned-branch journey follows a terminology release from authoring to a saved value. In
-Designer, the real term picker pins NCIT's Melanoma branch to release 24.01e, and the saved template
-must record that release. Editor must then offer the branch as 24.01e holds it, with
-"Melanomatosis" and without "Acral Melanoma", the reverse of the newest release, and every search
-it sends must name the pin. The chosen term saves, the server verifies it against the pinned
+Designer, the real term picker pins OBOREL's "independent continuant" branch to release 2025-03-05,
+and the saved template must record that release. Editor must then offer the branch as 2025-03-05
+holds it, with "container" and without "processed material entity", the reverse of the newest
+release, 2025-12-17, and every search it sends must name the pin. OBOREL is small enough that a
+fresh Docker stack's store can be given both releases, which `ops/terminology_fixture.py` builds. The chosen term saves, the server verifies it against the pinned
 release, and the record reopens with it. Publishing keeps the author's release, and a record of the
 published template reads the branch at that release too. The journey first asks the terminology
 server whether the local store still tells the two releases apart, and fails with a message about
