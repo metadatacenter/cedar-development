@@ -618,11 +618,24 @@ jobs:
             train-npm-v1-${{ runner.os }}-${{ runner.arch }}-publish-picker-
 
       - name: Gate, build, publish, and verify the captured term picker
+        env:
+          # A WebKit language check has failed here once and never in isolation, here or locally.
+          # A trace of each failed browser test is the evidence the next failure needs.
+          CEDAR_TEST_TRACE: 'on'
         run: |
           python3 controller/ops/frontend_train.py publish-picker \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
+
+      - name: Keep the failed browser tests' traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: picker-browser-failures
+          path: ${{ runner.temp }}/CEDAR/cedar-embeddable-term-picker/browser/test-results
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Record the verified term-picker artifact
         run: |
