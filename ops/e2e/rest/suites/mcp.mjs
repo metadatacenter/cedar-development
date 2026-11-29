@@ -7,7 +7,7 @@
 // own. Each step is confirmed through the resource server directly rather than taken from the
 // tool's word.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { dirname, join, resolve } from 'node:path';
@@ -71,6 +71,9 @@ function trustOptions(java) {
   try {
     const store = join(mkdtempSync(join(tmpdir(), 'cedar-mcp-trust-')), 'cacerts');
     copyFileSync(join(home, 'lib', 'security', 'cacerts'), store);
+    // A packaged JDK's store can be read-only, and the copy keeps its mode. keytool then adds the
+    // certificate and fails to write the file, which left a train's checks without the CA.
+    chmodSync(store, 0o600);
     execFileSync(join(home, 'bin', 'keytool'), ['-importcert', '-noprompt', '-alias', 'cedar-smoke-ca',
       '-file', authority, '-keystore', store, '-storepass', 'changeit'], { stdio: 'pipe' });
     return [`-Djavax.net.ssl.trustStore=${store}`, '-Djavax.net.ssl.trustStorePassword=changeit'];
