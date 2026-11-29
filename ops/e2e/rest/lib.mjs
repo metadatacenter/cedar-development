@@ -318,11 +318,22 @@ export function permissions(ownerId, { users = [], groups = [] } = {}) {
 }
 
 export async function everybodyGroup(auth) {
-  const res = await group(auth, 'GET', '/groups');
-  if (res.status !== 200) throw new Error(`could not list groups: ${res.status} ${res.text}`);
-  const found = (res.body?.groups ?? []).find(g => g.specialGroup === 'EVERYBODY');
-  if (!found) throw new Error('no group carries the EVERYBODY marker');
-  return found;
+  let next = '/groups';
+  const visited = new Set();
+  while (next && !visited.has(next)) {
+    visited.add(next);
+    const res = await group(auth, 'GET', next);
+    if (res.status !== 200) throw new Error(`could not list groups: ${res.status} ${res.text}`);
+    const found = (res.body?.groups ?? []).find(g => g.specialGroup === 'EVERYBODY');
+    if (found) return found;
+    const link = res.body?.paging?.next;
+    if (link) {
+      const url = new URL(link, GROUP_SERVER);
+      if (url.origin !== new URL(GROUP_SERVER).origin) throw new Error('untrusted group paging link');
+      next = url.pathname + url.search;
+    } else next = undefined;
+  }
+  throw new Error('no group carries the EVERYBODY marker');
 }
 
 /**
