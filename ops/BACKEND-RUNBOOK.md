@@ -2880,6 +2880,12 @@ queries are `source_acronym`, `version_id`, `property_iri` and `term_iri`; verif
 permit withdrawal. Sending both spellings is a 400. Artifact value-constraint properties, including
 an action's `termUri`, remain part of the artifact model and are not REST parameter names.
 
+**JSON request and response spelling.** JSON-only mutations require `Content-Type: application/json`;
+other media types answer 415. Artifact JSON/YAML writes and explicitly declared merge patches keep
+their documented media types. Listing response `request` metadata uses `resourceTypes` and
+`isBasedOn`, matching the other camelCase JSON properties; HTTP query parameters remain
+`resource_types` and `is_based_on`.
+
 **Principal collections.** Resource `GET /users` and Group `GET /groups` return identifier-ordered
 pages with `limit` (default 100, maximum 500), `offset`, `request`, `totalCount`, `currentOffset`
 and `paging` links. Follow `paging.next` to populate a complete selector. Group membership

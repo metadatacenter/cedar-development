@@ -340,7 +340,7 @@ export async function run({ user1, user2, admin, folderId }) {
     checkStatus(defaults, 200, `${listing.name} accepts empty optional filters as absent`);
     check(defaults.body?.request?.version === 'all' && defaults.body?.request?.publicationStatus === 'all' &&
         ['folder', 'field', 'element', 'template', 'instance'].every(kind =>
-          defaults.body?.request?.resource_types?.includes(kind)),
+          defaults.body?.request?.resourceTypes?.includes(kind)),
     `${listing.name} uses the unfiltered defaults for empty optional filters`, 'empty filters changed the defaults');
     for (const [what, qs, named] of badFilters) {
       const res = await call(auth, 'GET', `${listing.path}${sep}${qs}`);
