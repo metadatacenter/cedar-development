@@ -298,6 +298,32 @@ export function group(auth, method, path, body, opts = {}) {
   return call(auth, method, path, body, { ...opts, base: GROUP_SERVER });
 }
 
+/** Read every principal page for selectors, fixture discovery and cleanup. */
+export async function principalCollection(auth, kind) {
+  if (!['users', 'groups'].includes(kind)) throw new Error('unknown principal collection');
+  const base = kind === 'groups' ? GROUP_SERVER : RESOURCE;
+  let next = `/${kind}`;
+  let first;
+  const rows = [];
+  const visited = new Set();
+  while (next) {
+    if (visited.has(next)) throw new Error('cyclic principal paging link');
+    visited.add(next);
+    const response = await call(auth, 'GET', next, undefined, {base});
+    if (response.status !== 200) return response;
+    if (!Array.isArray(response.body?.[kind])) throw new Error('invalid principal page');
+    first ??= response;
+    rows.push(...response.body[kind]);
+    const link = response.body.paging?.next;
+    if (link) {
+      const url = new URL(link, base);
+      if (url.origin !== new URL(base).origin) throw new Error('untrusted principal paging link');
+      next = url.pathname + url.search;
+    } else next = undefined;
+  }
+  return {...first, body: {...first.body, [kind]: rows}};
+}
+
 /** A request straight to the artifact server, bypassing the resource server's graph and proxy. */
 export function artifact(auth, method, path, body, opts = {}) {
   return call(auth, method, path, body, { ...opts, base: ARTIFACT_SERVER });
@@ -318,22 +344,11 @@ export function permissions(ownerId, { users = [], groups = [] } = {}) {
 }
 
 export async function everybodyGroup(auth) {
-  let next = '/groups';
-  const visited = new Set();
-  while (next && !visited.has(next)) {
-    visited.add(next);
-    const res = await group(auth, 'GET', next);
-    if (res.status !== 200) throw new Error(`could not list groups: ${res.status} ${res.text}`);
-    const found = (res.body?.groups ?? []).find(g => g.specialGroup === 'EVERYBODY');
-    if (found) return found;
-    const link = res.body?.paging?.next;
-    if (link) {
-      const url = new URL(link, GROUP_SERVER);
-      if (url.origin !== new URL(GROUP_SERVER).origin) throw new Error('untrusted group paging link');
-      next = url.pathname + url.search;
-    } else next = undefined;
-  }
-  throw new Error('no group carries the EVERYBODY marker');
+  const response = await principalCollection(auth, 'groups');
+  if (response.status !== 200) throw new Error(`could not list groups: ${response.status}`);
+  const found = response.body.groups.find(g => g.specialGroup === 'EVERYBODY');
+  if (!found) throw new Error('no group carries the EVERYBODY marker');
+  return found;
 }
 
 /**

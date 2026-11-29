@@ -1,3 +1,4 @@
+import { principalCollection } from './rest/lib.mjs';
 // Removes what a smoke run left behind when it never reached its teardown step.
 //
 // Two ways in. Given nothing, it finds the leftovers itself, reports them, and deletes them only
@@ -153,7 +154,7 @@ const tree = await call(user1.auth, 'GET', '/categories/tree');
 if (tree.status === 200) walkCategories(tree.body, 0, null);
 else console.log(`! could not read the category tree: ${tree.status}`);
 
-const groups = await call(user1.auth, 'GET', '/groups', undefined, { base: GROUP_SERVER });
+const groups = await principalCollection(user1.auth, 'groups');
 if (groups.status === 200) {
   for (const node of groups.body?.groups ?? []) {
     const name = nameOf(node);
