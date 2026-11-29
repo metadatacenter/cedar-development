@@ -3009,7 +3009,10 @@ claim is taken back with `POST /jobs/{id}/reset`. The commands that start a job 
 their 202 `Location` now names `/jobs/{id}`. Every job answers in one `JobStatus` document with
 `jobId`, `kind`, `command`, `state`, the timestamps, `deadlineAt`, `overdue` and `failure`, and the
 resource server's `GET /jobs?kind=search-index` or `?kind=value-sets-import` lists its jobs newest
-first. A value sets import also carries `importStatus`. The resource server's
+first. Worker `GET /jobs?kind=inclusion-subgraph` provides the same paged envelope, restricted to
+administrators, over its latest 100 retained jobs; restart clears that history. Both collections
+accept `limit` (default 100, maximum 500) and `offset`. A value sets import also carries
+`importStatus`. The resource server's
 `GET /command/index-job-status[/{jobId}]` and `GET /command/load-valuesets-ontology-status[/{jobId}]`,
 its `POST /command/reset-search-index-job` and `POST /command/reset-valuesets-import`, the worker's
 `GET /command/regenerate-inclusion-subgraph/{jobId}` and the monitor's `GET /search-index/job-status`
