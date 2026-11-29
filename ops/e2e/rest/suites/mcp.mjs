@@ -6,8 +6,9 @@
 // field and one sparse instance of a created template, since each kind has tools and a path of its
 // own. Each step is confirmed through the resource server directly rather than taken from the
 // tool's word.
-import { spawn } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { dirname, join, resolve } from 'node:path';
 import { env } from 'node:process';
@@ -51,10 +52,40 @@ function builtJar() {
   return jar >= sources ? {} : { problem: `${JAR} is older than its sources; run: ${BUILD}` };
 }
 
+/**
+ * JVM options that make the server trust the CEDAR certificate authority, or none when there is no
+ * CA to add.
+ *
+ * Node's checks here skip certificate verification, but the server's JVM verifies against the JDK's
+ * own trust store. A workstation has the CEDAR CA installed there. A fresh Docker stack creates its
+ * CA under CEDAR_CA_HOME and installs it nowhere, so the JVM refused every call with "PKIX path
+ * building failed". The store this builds holds the JDK's own authorities and the CEDAR CA.
+ */
+function trustOptions(java) {
+  const authority = join(env.CEDAR_CA_HOME ?? join(CEDAR_HOME, 'CEDAR_CA'), 'ca.crt');
+  if (!existsSync(authority)) return [];
+  // The JVM prints its settings to standard error.
+  const settings = spawnSync(java, ['-XshowSettings:properties', '-version'], { encoding: 'utf8' }).stderr ?? '';
+  const home = /java\.home = (.+)/.exec(settings)?.[1]?.trim();
+  if (!home) return [];
+  try {
+    const store = join(mkdtempSync(join(tmpdir(), 'cedar-mcp-trust-')), 'cacerts');
+    copyFileSync(join(home, 'lib', 'security', 'cacerts'), store);
+    execFileSync(join(home, 'bin', 'keytool'), ['-importcert', '-noprompt', '-alias', 'cedar-smoke-ca',
+      '-file', authority, '-keystore', store, '-storepass', 'changeit'], { stdio: 'pipe' });
+    return [`-Djavax.net.ssl.trustStore=${store}`, '-Djavax.net.ssl.trustStorePassword=changeit'];
+  } catch (error) {
+    // The JDK's own store still serves a workstation that has the CA installed. Where it does not,
+    // the checks fail with the JVM's refusal, and this says why the CA was not added.
+    console.error(`[mcp] could not add ${authority} to a trust store: ${error.message}`);
+    return [];
+  }
+}
+
 /** One MCP server over stdio, spoken to in JSON-RPC as a client does. */
 function startServer(apiKey) {
   const java = env.JAVA_HOME ? join(env.JAVA_HOME, 'bin', 'java') : 'java';
-  const child = spawn(java, ['-jar', JAR], {
+  const child = spawn(java, [...trustOptions(java), '-jar', JAR], {
     env: { ...env, CEDAR_BASE_URL: RESOURCE, CEDAR_API_KEY: apiKey },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
