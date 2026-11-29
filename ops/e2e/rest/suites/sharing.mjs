@@ -70,7 +70,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
     // Viewer can read would pass just as well if Viewer had quietly become Editor.
     checkStatus(await call(user2.auth, 'GET', at), 200, `${role}: the second user can read it`);
     const write = await mutate(user2.auth, 'PUT', at,
-        { 'schema:name': `${folderName} renamed by the grantee`, 'schema:description': 'attempt' });
+        { name: `${folderName} renamed by the grantee`, description: 'attempt' });
     if (role === 'viewer') {
       checkStatus(write, 403, 'viewer: the grantee cannot rename it');
     } else {

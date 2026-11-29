@@ -135,7 +135,7 @@ export async function run({ user1, homeFolderId }) {
   const deleteHome = await mutate(auth, 'DELETE', home);
   checkStatus(deleteHome, 400, 'the home folder cannot be deleted');
   const renameHome = await mutate(auth, 'PATCH', home,
-      { 'schema:name': `Home renamed by the REST suites ${RUN}`, 'schema:description': 'attempt' });
+      { name: `Home renamed by the REST suites ${RUN}`, description: 'attempt' });
   check(renameHome.status === 400, 'the home folder cannot be renamed',
       `expected 400, got ${renameHome.status} — if 200, the home folder was just renamed for real: `
       + (renameHome.text ?? '').slice(0, 300));

@@ -82,7 +82,7 @@ export async function run({ user1, admin, folderId }) {
     { name: 'create a folder', method: 'POST', path: '/folders',
       valid: { folderId, name: `Bodies Extra ${RUN}`, description: 'never created' } },
     { name: 'rename a folder', method: 'PUT', path: folderAt, etag: folderAt,
-      valid: { 'schema:name': `${folderName} renamed`, 'schema:description': 'renamed' } },
+      valid: { name: `${folderName} renamed`, description: 'renamed' } },
     { name: "replace a folder's permissions", method: 'PUT', path: `${folderAt}/permissions`,
       etag: `${folderAt}/permissions`, valid: { userPermissions: [], groupPermissions: [] } },
     { name: 'create a template', method: 'POST', path: `/templates?folder_id=${enc(folderId)}`, artifact: true,
