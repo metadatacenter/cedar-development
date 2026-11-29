@@ -480,8 +480,11 @@ cedarcli release follow-through --jobs 3 --workers 12
 
 It pulls every checkout, returns the consumers to the development packages with `publish components
 --apply --push --settle`, refreshes the lock baselines and commits and pushes them, dispatches the
-design-token contracts those pushes left stale, builds Java, restarts the microservices, and runs
-the frontend reactor, whose whole-stack smoke records the run the next train needs. It stops at the
+design-token contracts those pushes left stale, and builds Java. It then installs the Keycloak
+event listener that build produced, restarts Keycloak and waits until its CEDAR realm answers,
+because a Keycloak still running the listener from before the release refuses the smoke, and
+microservices started against the old Keycloak are unhealthy once it restarts. Only then does it
+restart the microservices and run the frontend reactor, whose whole-stack smoke records the run the next train needs. It stops at the
 first step that fails and names the `--from <step>` that resumes after the repair. `--dry-run`
 lists the steps. It refuses to commit the baselines when someone else holds uncommitted changes to
 `ops/frontend-train.json`, or when an advisory count moved, which needs a dependency review. After
