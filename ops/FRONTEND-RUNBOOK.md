@@ -6083,6 +6083,18 @@ Reports contain all attempts; failed samples cannot improve a median. Existing o
 are refused. `report.json`, `summary.md` and screenshots are retained; the local directory also
 keeps frozen inputs. CI uploads only reports/screenshots, not ephemeral TLS keys.
 
+The lab pins its temporary certificate's public key in Chromium. Merely allowing certificate
+errors in a Playwright context is insufficient: Chromium does not write those responses to its
+HTTP cache, so a warm navigation may download the component again when the renderer's memory
+cache does not survive. This produced a 3.75-second component download in every warm large-host
+candidate sample of Designer run `46238924405`, while its baseline reused the bundle. The lab
+test now closes the cold page and opens a new one before checking the warm script's cache hit and
+zero transferred bytes; it fails with the previous certificate-error behavior. An unrelated
+certificate still fails. Historical reports retain their actual transfer counts; compare those
+before treating an older warm result as a rendering regression. The fixed reference artifacts and
+timing budgets are unchanged. See Chromium's
+[HTTP-cache certificate handling](https://chromium.googlesource.com/chromium/src/net/+/39d75d5f2f9d1df0f9ed2d18ec0ac081e8dc747a/http/http_cache_transaction.cc).
+
 A timing regression requires the median paired increase to exceed both 10% and 100 ms for
 readiness, or both 15% and 50 ms for blocking time over 50 ms. A CLS regression is an increase
 above 0.02. Fewer than five pairs, missing metrics or median absolute deviation above the

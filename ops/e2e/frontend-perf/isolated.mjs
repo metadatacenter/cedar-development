@@ -63,14 +63,15 @@ if (values.plan) {
     lab = await serve(roots,directory,isDesigner?designerApi(domain):undefined);
     // Unknown hostnames fail DNS; request routing is deliberately avoided so caching stays real.
     browser = await chromium.launch({headless:true,handleSIGINT:false,handleSIGTERM:false,
-      args:['--host-resolver-rules='+lab.rules+', MAP * ~NOTFOUND','--no-proxy-server','--disable-background-networking']});
+      args:['--host-resolver-rules='+lab.rules+', MAP * ~NOTFOUND','--no-proxy-server','--disable-background-networking',
+        '--ignore-certificate-errors-spki-list='+lab.certificateSpki]});
     report.metadata.browser = browser.version();
     for (let repeat=1; repeat<=repetitions && !interrupted; repeat++) {
       const ordered = repeat%2 ? cases : [...cases].reverse();
       for (const scenario of ordered) for (const version of repeat%2 ? ['baseline','candidate'] : ['candidate','baseline']) {
         if (interrupted) break;
         Object.assign(roots,variants[version]);
-        const context = await browser.newContext({ignoreHTTPSErrors:true,viewport:report.metadata.viewport,serviceWorkers:'block'});
+        const context = await browser.newContext({viewport:report.metadata.viewport,serviceWorkers:'block'});
         context.setDefaultTimeout(30000);
         try {
           const page = await context.newPage();
