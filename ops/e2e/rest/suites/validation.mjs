@@ -13,6 +13,14 @@ const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'f
 const load = name => JSON.parse(readFileSync(resolve(FIXTURES, name), 'utf8'));
 const yaml = name => readFileSync(resolve(FIXTURES, name), 'utf8');
 
+// The ontology whose terms a saved instance holds. It is small enough for the fresh Docker stack's
+// terminology fixture, so the checks that use it run there as well as on a workstation.
+const ISSVA = {
+  acronym: 'ISSVA',
+  name: 'International Society for the Study of Vascular Anomalies (ISSVA) Ontology',
+  uri: 'https://data.bioontology.org/ontologies/ISSVA',
+};
+
 export const name = 'validation';
 
 // Compare exact stored content while allowing only the metadata a successful update changes.
@@ -168,11 +176,11 @@ async function semanticVerification(auth) {
   const missingRelease = await verify({ontologies:[{acronym:'CEDAR_E2E_MISSING_RELEASE',version:{id:'missing-release'}}]});
   check(missingRelease.status === 200 && missingRelease.body?.status === 'unavailable' && missingRelease.body?.code === 'semanticUnavailable',
     'an unavailable pinned release is not an invalid term and cannot fall back to latest',missingRelease.text);
-  const excluded = await verify({actions:[{termUri:iri,action:'delete',type:'OntologyClass',source:'DOID'}]});
+  const excluded = await verify({actions:[{termUri:iri,action:'delete',type:'OntologyClass',source:'ISSVA'}]});
   check(excluded.status === 200 && excluded.body?.status === 'failed' && excluded.body?.code === 'controlledTermMembership' && excluded.body?.iri === iri,
     'an exact identifier exclusion is a failed membership fact without a label lookup',excluded.text);
   checkStatus(await verify({futureConstraint:true}),400,'unknown semantic constraint fields are rejected rather than silently omitted');
-  checkStatus(await verify({branches:[{uri:'urn:cedar:e2e:root',acronym:'DOID',maxDepth:-1}]}),400,
+  checkStatus(await verify({branches:[{uri:'urn:cedar:e2e:root',acronym:'ISSVA',maxDepth:-1}]}),400,
     'a negative branch depth is malformed rather than an unconstrained success');
   const authorityIri = 'https://example.org/not-an-orcid';
   const authority = await call(auth,'POST','/ext-auth/orcid/verify',{iri:authorityIri},{base:BRIDGE});
@@ -189,33 +197,33 @@ async function semanticVerification(auth) {
 async function semanticVerificationOnWrite(auth, folderId) {
   suite('validate: a stored controlled-term value is checked against the terminology server');
   const checks = [
-    'a template with a field constrained to DOID is created',
-    'an instance holding a DOID term is saved',
+    'a template with a field constrained to ISSVA is created',
+    'an instance holding an ISSVA term is saved',
     'the stored term is verified by the terminology server rather than reported unavailable',
-    'a term outside DOID is a failed membership that leaves the instance saveable',
+    'a term outside ISSVA is a failed membership that leaves the instance saveable',
   ];
-  const served = await call(auth, 'GET', '/versions/current?source_acronym=DOID', undefined, { base: TERMINOLOGY });
+  const served = await call(auth, 'GET', '/versions/current?source_acronym=ISSVA', undefined, { base: TERMINOLOGY });
   const found = served.status === 200 ? await call(auth, 'POST', '/bioportal/integrated-search', {
     parameterObject: {
       valueConstraints: {
-        ontologies: [{ uri: 'https://data.bioontology.org/ontologies/DOID', acronym: 'DOID', numTerms: 0, name: 'DOID' }],
+        ontologies: [{ ...ISSVA, numTerms: 0 }],
         branches: [], classes: [], valueSets: [],
       },
-      inputText: 'disease',
+      inputText: 'malformation',
     },
     limit: 5,
     offset: 0,
   }, { base: TERMINOLOGY }) : null;
   const terms = (found?.body?.collection ?? []).filter(entry => entry['@id'] && entry.prefLabel)
       .map(entry => ({ iri: entry['@id'], label: entry.prefLabel }));
-  // Only a store without DOID is a reason to skip. A DOID read or a search that fails is the
+  // Only a store without ISSVA is a reason to skip. An ISSVA read or a search that fails is the
   // terminology server's failure, and the checks fail with it.
   if (served.status === 404) {
-    for (const what of checks) skip(what, 'the local terminology store does not serve DOID');
+    for (const what of checks) skip(what, 'the local terminology store does not serve ISSVA');
     return;
   }
   if (terms.length < 3) {
-    const detail = `the terminology server supplied no three DOID terms (current version ${served.status}, `
+    const detail = `the terminology server supplied no three ISSVA terms (current version ${served.status}, `
         + `integrated search ${found?.status ?? 'not asked'}, ${terms.length} terms found)`;
     for (const what of checks) check(false, what, detail);
     return;
@@ -223,7 +231,7 @@ async function semanticVerificationOnWrite(auth, folderId) {
 
   const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`,
       authoringTemplate(load('minimal-template.json'), load('minimal-field.json'),
-          `Verified terms ${RUN}`, `Created by the REST suites (${RUN})`));
+          `Verified terms ${RUN}`, `Created by the REST suites (${RUN})`, ISSVA));
   if (!checkStatus(created, 201, checks[0])) return;
   cleanup('template', `/templates/${enc(created.body['@id'])}`, `Verified terms ${RUN}`);
 

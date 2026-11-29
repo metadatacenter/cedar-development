@@ -8,7 +8,7 @@
 // server silently dropped the injected `version` field on the publish PUT, which no test caught.
 //
 // The freeze is inert when the terminology local store is off (the production default), so this suite
-// probes resolve-current first and SKIPS when DOID/CEDARVS are not served locally — asserting a pin
+// probes resolve-current first and SKIPS when ISSVA/CEDARVS are not served locally — asserting a pin
 // there would be wrong.
 import { suite, check, checkStatus, skip, call, artifact, cleanup, enc, RUN, TERMINOLOGY } from '../lib.mjs';
 import fs from 'node:fs';
@@ -51,16 +51,16 @@ export async function run({ user1, folderId }) {
   suite('freeze: publishing pins every served controlled-term constraint to its current version');
 
   // The two vocabularies the fixture constrains to. Absent locally ⇒ freeze is a no-op ⇒ skip.
-  const doid = await resolveCurrent(auth, 'source_acronym=DOID');
+  const issva = await resolveCurrent(auth, 'source_acronym=ISSVA');
   const cedarvs = await resolveCurrent(auth, 'collection=CEDARVS');
-  if (!doid || !cedarvs) {
-    const reason = `the local terminology store does not serve DOID/CEDARVS (DOID: ${!!doid}, CEDARVS: ${!!cedarvs})`;
+  if (!issva || !cedarvs) {
+    const reason = `the local terminology store does not serve ISSVA/CEDARVS (ISSVA: ${!!issva}, CEDARVS: ${!!cedarvs})`;
     for (const what of [
-      'a template constrained to DOID (ontology/branch/class) and CEDARVS is created',
+      'a template constrained to ISSVA (ontology/branch/class) and CEDARVS is created',
       'it publishes (the injected version fields pass validation)',
-      'the DOID ontology constraint is pinned to DOID\'s current version',
-      'the DOID branch constraint is pinned (resolved by acronym)',
-      'the DOID class constraints are pinned (resolved by class IRI → owning ontology)',
+      'the ISSVA ontology constraint is pinned to ISSVA\'s current version',
+      'the ISSVA branch constraint is pinned (resolved by acronym)',
+      'the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)',
       'the CEDARVS value-set constraint is pinned to the collection\'s current version',
       'an unserved value-set constraint is left unpinned',
     ]) skip(what, reason);
@@ -70,7 +70,7 @@ export async function run({ user1, folderId }) {
   const template = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
   template['schema:name'] = `Freeze ${RUN}`;
   const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, template);
-  if (!checkStatus(created, 201, 'a template constrained to DOID (ontology/branch/class) and CEDARVS is created')) {
+  if (!checkStatus(created, 201, 'a template constrained to ISSVA (ontology/branch/class) and CEDARVS is created')) {
     return;
   }
   const pid = created.body['@id'];
@@ -87,12 +87,12 @@ export async function run({ user1, folderId }) {
   const of = kind => entries.filter(e => e.kind === kind);
 
   // Every served entry is pinned to the correct current triple, one per constraint kind.
-  check(of('ontologies').some(e => e.key === 'DOID' && e.versionId === doid.id),
-      'the DOID ontology constraint is pinned to DOID\'s current version', JSON.stringify(of('ontologies')));
-  check(of('branches').length > 0 && of('branches').every(e => e.versionId === doid.id),
-      'the DOID branch constraint is pinned (resolved by acronym)', JSON.stringify(of('branches')));
-  check(of('classes').length > 0 && of('classes').every(e => e.versionId === doid.id),
-      'the DOID class constraints are pinned (resolved by class IRI → owning ontology)', JSON.stringify(of('classes')));
+  check(of('ontologies').some(e => e.key === 'ISSVA' && e.versionId === issva.id),
+      'the ISSVA ontology constraint is pinned to ISSVA\'s current version', JSON.stringify(of('ontologies')));
+  check(of('branches').length > 0 && of('branches').every(e => e.versionId === issva.id),
+      'the ISSVA branch constraint is pinned (resolved by acronym)', JSON.stringify(of('branches')));
+  check(of('classes').length > 0 && of('classes').every(e => e.versionId === issva.id),
+      'the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)', JSON.stringify(of('classes')));
   check(of('valueSets').some(e => e.key === 'CEDARVS' && e.versionId === cedarvs.id),
       'the CEDARVS value-set constraint is pinned to the collection\'s current version', JSON.stringify(of('valueSets')));
 

@@ -4,12 +4,13 @@
 A fresh stack starts with an empty `cedar-term`, so the terminology server has no release to pin and
 no ontology to search locally. The split tier's pinned-branch journey then fails with
 `pinnedVersionUnavailable`, and the REST tier's terminology checks skip or reach BioPortal. This
-store holds OBOREL's releases 2025-03-05 and 2025-12-17, which the journey compares and the
-pagination checks search, and the newest release of the CEDARVS value sets. Each is copied from the
-workstation's store, with a catalog that records only them and a search index built from that
-catalog. A version identifier is the hash of its snapshot's content, so a pin recorded against the
-workstation resolves here too. The REST checks that also need DOID skip on this store, as
-`ops/e2e/rest/allowed-skips.json` allows, because DOID is too large to keep here.
+store holds what those checks read and nothing else. OBOREL's releases 2025-03-05 and 2025-12-17 are
+the pair the journey compares, and the pagination checks search OBOREL. The newest releases of
+ISSVA and of the CEDARVS value sets are what the term-search, freeze and validation checks search
+and pin. Each is copied from the workstation's store, with a catalog that records only them and a
+search index built from that catalog. A version identifier is the hash of its snapshot's content,
+so a pin recorded against the workstation resolves here too. All three are small, so the archive is
+kept in this repository.
 
 The terminology server serves an ontology locally only when the catalog holds a snapshot of it. Every
 other ontology on the allowlist still routes to BioPortal, as it does on an empty store.
@@ -35,12 +36,14 @@ SOURCES = {
     # The release the pinned-branch journey pins, and the newest when the archive was built.
     "OBOREL": ("70643302a340661a214747cf5745f2e58c7f3d20ad866984b19442e183c84842",
                "6fa9e972f2b8464e24c4a1f166b1588437a88f2dd25199cdd487678fef793bdc"),
-    # The value sets the REST tier's term-search and freeze checks search.
+    # The ontology the REST tier's term-search, freeze and validation checks search and pin.
+    "ISSVA": ("4fce441b2fe05e94c16699446f0847a1c45fa205db21793f39c97eee68595328",),
+    # The value sets the term-search and freeze checks search and pin.
     "CEDARVS": ("b6321b56fc83eafcead536602fb28c88595b7dae954e9a4244fecd736355fec9",),
 }
 ARCHIVE = Path(__file__).resolve().parent / "e2e" / "fixtures" / "cedar-term-fixture.tar.gz"
 # The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
-SHA256 = "744004d6da90614970242bc3dd241092a536b66a88289b5019dce497414da6bb"
+SHA256 = "768dab3d2149ebf09ed058d67cf28ed1fd0219e52c7d7032d178e2471da978e6"
 
 
 def sha256(path: Path) -> str:
@@ -126,7 +129,7 @@ def install(args: argparse.Namespace) -> None:
     store.mkdir(parents=True, exist_ok=True)
     with tarfile.open(ARCHIVE) as tar:
         tar.extractall(store, filter="data")
-    print(f"Installed the {' and '.join(SOURCES)} releases into {store}")
+    print(f"Installed the {', '.join(SOURCES)} releases into {store}")
 
 
 def main() -> int:
