@@ -2880,6 +2880,11 @@ queries are `source_acronym`, `version_id`, `property_iri` and `term_iri`; verif
 permit withdrawal. Sending both spellings is a 400. Artifact value-constraint properties, including
 an action's `termUri`, remain part of the artifact model and are not REST parameter names.
 
+**Description patches.** An omitted `schema:description` leaves it unchanged, an empty string
+sets empty text, and explicit null removes the property, for groups, folders and artifact patches.
+Artifact patches still pass the complete resulting document through the artifact validator: removing
+a description that its model requires is refused, while empty text remains available for clearing it.
+
 **Client-visible change: folder replacement.** `PUT /folders/{id}` requires `name` and
 `description` for both creation and replacement, as POST does; an empty description clears it.
 Creation needs a parent (`folderId` or `path`). A parent supplied on replacement must match the
