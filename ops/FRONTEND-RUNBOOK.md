@@ -3616,17 +3616,29 @@ evidence directory's `frontend-checks/`. The different platform and focused work
 out the failure or establish its cause. The full reactor stopped before redeployment and
 whole-stack smoke.
 
-For the next investigation, the case is `browser/tests/focus-return.spec.ts`,
-`adding > closing the palette with its Close button returns focus to Add field`. It focuses Add
-field, presses Enter, waits for the picker to be visible, presses Tab and clicks Close field picker.
-The click returns, but `expect(designer.locator('app-field-type-picker')).toHaveCount(0)` at line 149
-still sees one picker after five seconds; the following focus-return assertion is not reached.
-`FieldTypePickerComponent.close()` clears `showPicker`, emits `dismissed` and focuses the opener.
-Trace the pointer events, picker scrolling, close handler and render sequence on native macOS;
-these are investigation targets, not established causes. The original command was
-`cedarcli build --jobs 1 --workers 8 frontends`. Enable full failure tracing for its next run with
-`CEDAR_TEST_TRACE=on cedarcli build --jobs 1 --workers 8 frontends`. Keep the deadlines, real click,
-assertions and zero-retry policy; finish the full reactor and whole-stack smoke after the fix.
+The failing case is `browser/tests/focus-return.spec.ts`,
+`adding > closing the palette with its Close button returns focus to Add field`. Native macOS
+Firefox reproduces it under load. With twelve busy processes beside 16 test workers, one of 150
+repetitions failed with a full trace; forty repetitions at eight workers on an idle machine all
+passed. The palette fades in with a short slide, and `FieldTypePickerComponent`'s first render
+scrolls the designer list smoothly, over about 650 ms, to bring the palette into view. In the
+failing trace Playwright pressed Close about 110 ms after the palette appeared, at a point 47 px
+below where Close comes to rest. Its stability check compares two animation frames, and a stalled
+scroll frame satisfied it. Instrumented runs show what follows. The press lands on Close, the
+release lands on the moving palette, and the browser sends the `click` to their common ancestor,
+so `close()` never runs. A controlled press during a scroll reproduces this every time. The
+original failure screenshot shows the pointer resting on the Temporal tile below Close.
+
+The palette-close tests now record the list's scrolling before opening the palette and wait for
+the slide to finish and the list's `scrollend` before pressing Tab. The wait precedes the Tab
+because moving focus interrupts the smooth scroll without a `scrollend` in Chromium and cancels it
+in WebKit. The real click, assertions, deadlines and zero-retry policy are unchanged, and the
+product needs no change. Under the same load, 300 Firefox and 450 three-engine repetitions pass.
+The reproduction trace, instrumented recordings and repetition logs are under
+`.cedar/reports/ced-palette-close-20261129/`. The full reactor at fix `b0efbde`, with four
+term-picker test races fixed beside it, then passed all 3,537 CED browser cases, redeployment,
+served-bundle verification and every whole-stack smoke tier, recorded as
+`ops/e2e/reports/smoke-gate/e279a8d5a59f5913.json`.
 
 The original CEE readiness trace contains successful asset responses and a rendered form, but one
 simple browser evaluation took about 39.5 seconds. The other CEE failure reports slow document/helper

@@ -123,13 +123,6 @@ capture. Stop the probe's temporary server and close diagnostic tabs afterward.
   retained in `20261129T140957Z-6d3519c0` under the failures directory. The element-isolation,
   corpus, ownership, superseded-shape and numeric-settings cases timed out while 17,098 passed.
   Capture their scheduling and responsiveness before changing any deadline or assigning a cause.
-- Diagnose CED's Firefox palette-close failure in `20261129T150053Z-023e2311` under the failures
-  directory. The Close-button click completed, but the palette remained through the five-second
-  disappearance assertion after 1,635 browser cases passed. The failure used native macOS Firefox;
-  twelve isolated repetitions pass in the Linux Playwright container, which does not rule out a
-  host-specific failure. Reproduce on native macOS and capture the full pointer, scroll and
-  close-event sequence before changing the application or test. This blocks full frontend
-  acceptance, redeployment and whole-stack smoke.
 - Before attributing a stall of about 900 seconds, read `pmset -g log`. Idle maintenance sleep
   freezes every process for 900 seconds at a time while the workstation is unattended.
 
