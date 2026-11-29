@@ -6095,6 +6095,24 @@ before treating an older warm result as a rendering regression. The fixed refere
 timing budgets are unchanged. See Chromium's
 [HTTP-cache certificate handling](https://chromium.googlesource.com/chromium/src/net/+/39d75d5f2f9d1df0f9ed2d18ec0ac081e8dc747a/http/http_cache_transaction.cc).
 
+Designer host `222fd583` passed all 48 paired rows on the first attempt in
+[run 46246981073](https://github.com/metadatacenter/cedar-template-designer/actions/runs/46246981073),
+with no inconclusive rows. CED `f45584c9` avoids JavaScript name-sizing measurements where native
+field sizing is available; model library `ca464bc` avoids per-character URI separator checks and
+ASCII transport allocations without changing validation verdicts. The 100-field warm equivalent
+CEF row improved by a paired 183.5 ms against the push base and remained within tolerance against
+the unchanged fixed reference (181.7 ms, about 6.2%). Host warm CLS was 0.0002 at both document
+sizes. Budgets and reference artifacts were unchanged. Reports are retained under
+`$CEDAR_HOME/.cedar/reports/designer-ci-followup/identifier-ci/`.
+
+The model change passed 12,655 tests and the offline production snapshot: Java and TypeScript
+agreed on all 302,441 validation verdicts, with no YAML round-trip failures for validator-accepted
+artifacts. The 15 accepted
+artifacts not read by both libraries exactly match the previous audit's findings. The audit is
+retained under the same follow-up directory in `identifier-snapshot/`. The broader local reactor
+has separate Workspace browser failures tracked in the frontend roadmap; this CI result does not
+claim a completed local redeployment or whole-stack smoke.
+
 A timing regression requires the median paired increase to exceed both 10% and 100 ms for
 readiness, or both 15% and 50 ms for blocking time over 50 ms. A CLS regression is an increase
 above 0.02. Fewer than five pairs, missing metrics or median absolute deviation above the

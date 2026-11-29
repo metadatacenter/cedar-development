@@ -86,10 +86,6 @@ capture. Stop the probe's temporary server and close diagnostic tabs afterward.
 
 ### 2. Calibrate Browser Performance Gates
 
-- Confirm that the Designer host's warm layout shift is gone from its hosted paired comparison once
-  a CED build that ignores a zero host width reaches the Designer's component pin. Until then the
-  comparison keeps flagging CLS of about 0.51 on warm loads of both document sizes. The cause is in
-  the [browser audit evidence](FRONTEND-RUNBOOK.md#default-three-engine-coverage).
 - Find why CED is slower than its fixed reference (`7fe0c264`, 2026-11-08) on warm loads of the
   100-field document. On most pushes since, readiness and blocking time have exceeded their
   reference limits by up to about 25%, so its reference comparison stays advisory. Fix the
@@ -97,9 +93,8 @@ capture. Stop the probe's temporary server and close diagnostic tabs afterward.
   make CED's reference comparison blocking in `ops/e2e/frontend-perf/budgets.mjs`.
 - Decide whether Designer blocking time and CLS become budgets, as the
   [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
-  Wait until the Designer's component pin carries the CED zero-width fix and the readiness review
-  has a further 14 daily controls, then check the per-CPU breakdown for noise confined to one
-  runner type. Review reference changes and budget increases against retained evidence. Keep
+  Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown
+  for noise confined to one runner type. Review reference changes and budget increases against retained evidence. Keep
   machine-dependent timings outside the local reactor.
 - Characterize backend and authentication variability in the hosted CI 17-scenario
   full-stack sweep before considering timing enforcement. Exclude legacy applications.
@@ -112,6 +107,13 @@ capture. Stop the probe's temporary server and close diagnostic tabs afterward.
   CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
   The historical traces do not establish which layer delayed execution; do not attribute them to
   competing Java builds from coincidence alone.
+- Diagnose the Workspace Firefox grid-card double-click timeout retained in
+  `$CEDAR_HOME/.cedar/build-reports/failures/20261129T114026Z-f429fb19/`. Its trace and browser log
+  include a script terminated in `stopTemplateActions`/`cancel`; establish the causal sequence
+  before changing the application or test. Also reproduce the WebKit tooltip's 700 ms appearance
+  failure in `20261129T105125Z-a8e33e54` under the same failures directory. These failures prevent
+  the full frontend reactor from reaching redeployment and whole-stack smoke; finish that gate
+  after resolving them.
 - Investigate CED's read-only settings-tab inspection separately from startup. Its failure occurs
   after the application is interactive and outline navigation has selected a field. Retain the
   complete trace and click/scroll/settings-state sequence on recurrence.
