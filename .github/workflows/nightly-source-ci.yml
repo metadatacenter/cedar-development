@@ -1,0 +1,61 @@
+name: Nightly source CI
+
+# A train captures the develop head of every source repository, and its preflight refuses one whose
+# CI is not green. Before this ran, cedar-development's release-tooling CI stayed red for six commits
+# until a train found it. Each night this asks the same question the preflight asks, so a repository
+# that turns red is reported the day it breaks. A failed scheduled run notifies through GitHub's
+# workflow notifications, and its summary names each repository and run that is not green.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nightly-source-ci
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: CI at every develop head a train would capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CEDAR_HOME: ${{ github.workspace }}/CEDAR
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out cedar-development
+        uses: actions/checkout@v7
+        with:
+          path: CEDAR/cedar-development
+          ref: develop
+
+      - name: Check out cedar-cli
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-cli
+          path: CEDAR/cedar-cli
+          ref: develop
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the CLI
+        run: |
+          python -m venv "$CEDAR_HOME/cedar-cli/.venv"
+          "$CEDAR_HOME/cedar-cli/.venv/bin/pip" install --quiet -r "$CEDAR_HOME/cedar-cli/requirements.txt"
+
+      - name: Check CI at every develop head
+        run: |
+          set -o pipefail
+          COLUMNS=200 bash "$CEDAR_HOME/cedar-cli/cli.sh" check ci | tee report.txt
+
+      - name: Summarize
+        if: always()
+        run: |
+          [ -f report.txt ] || exit 0
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
