@@ -3641,6 +3641,19 @@ term-picker test races fixed beside it, then passed all 3,537 CED browser cases,
 served-bundle verification and every whole-stack smoke tier, recorded as
 `ops/e2e/reports/smoke-gate/e279a8d5a59f5913.json`.
 
+The five CED unit timeouts in `20261129T140957Z-6d3519c0` have not recurred. The cases normally
+cost 0.05 to 0.7 s, roughly fifty times the cases beside them, and two of the failure stacks end in
+a bundled module's one-time initialization. In the failing reactor the unit stage ran 17,103 tests
+in 160 s, 109 s of it test execution. After a restart of the workstation, the same gate at the same
+allocation (9 unit workers in a 12-worker pool, with coverage) ran them in 16.6 s, about 10 s of it
+test execution. The failing run's tests therefore ran about ten times slower, and a 0.5 s case
+reaches the 5-second deadline under that slowdown. Before the restart, the workstation held a load
+average near 100 with the CPU mostly idle, `launchservicesd` at about 150% CPU and about 12 GB in
+the memory compressor. These observations point to host starvation, not to the tests, but no
+measurement taken during the failing run confirms it. The gate's output and load samples are under
+`.cedar/reports/ced-unit-timeouts-20261129/`. A local checkout has warm lint and type caches that
+the reactor's fresh copy lacks, so a checkout gate loads the unit stage less than the reactor does.
+
 The original CEE readiness trace contains successful asset responses and a rendered form, but one
 simple browser evaluation took about 39.5 seconds. The other CEE failure reports slow document/helper
 requests and a navigation deadline. These are browser-side timings, not measurements of server work.
