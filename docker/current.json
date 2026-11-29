@@ -1,7 +1,7 @@
 {
-  "completedAt": "2026-11-28T20:46:56.350113+00:00",
-  "completion": "docker/completed/2.9.38-dev.20261128.1936.json",
-  "plan": "docker/trains/2.9.38-dev.20261128.1936.json",
+  "completedAt": "2026-11-29T21:16:12.728494+00:00",
+  "completion": "docker/completed/2.9.39-dev.20261129.2009.json",
+  "plan": "docker/trains/2.9.39-dev.20261129.2009.json",
   "schemaVersion": 1,
-  "version": "2.9.38-dev.20261128.1936"
+  "version": "2.9.39-dev.20261129.2009"
 }
