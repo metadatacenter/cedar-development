@@ -2880,6 +2880,13 @@ queries are `source_acronym`, `version_id`, `property_iri` and `term_iri`; verif
 permit withdrawal. Sending both spellings is a 400. Artifact value-constraint properties, including
 an action's `termUri`, remain part of the artifact model and are not REST parameter names.
 
+**Client-visible change: folder replacement.** `PUT /folders/{id}` requires `name` and
+`description` for both creation and replacement, as POST does; an empty description clears it.
+Creation needs a parent (`folderId` or `path`). A parent supplied on replacement must match the
+current parent, and an optional `@id` must match the resolved path identity. Partial changes use
+`PATCH` with `schema:name` and/or `schema:description`. Existing-folder replacement still requires
+`If-Match`, and a conditional write cannot recreate a deleted folder. Include this in the release notice.
+
 **Client-visible changes: remaining REST route migration.** Include these changes in the release
 notice. CEDAR callers move with the server; the old routes are absent.
 

@@ -98,7 +98,7 @@ export async function folderUiJourney(args) {
   await listed(page, base, folderId, names.destination);
   await menu(page, names.destination, "Rename");
   await modal(page).getByLabel("Description", { exact: true }).fill("Unsaved local edit");
-  const external = await mutate(user.auth, "PUT", "/folders/" + enc(destination),
+  const external = await mutate(user.auth, "PATCH", "/folders/" + enc(destination),
     { "schema:description": "Concurrent description" });
   assert.equal(external.status, 200, external.text);
   await write(page, "PATCH", /\/(?:templates|template-elements|template-fields|template-instances|folders)\/[^/]+$/,
