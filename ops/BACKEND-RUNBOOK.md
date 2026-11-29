@@ -1285,6 +1285,13 @@ reads the graph again after rebuilding a document and removes it if the resource
 that collected these documents before that change still holds them until a search meets them, so
 rebuild it once after deploying the change.
 
+Every indexed search page resolves existence, effective authority and the resource facts used by the
+capability policy in one graph read. The query starts at the page's identifiers and follows their
+ancestors, including inherited and group grants; it does not traverse everything a user owns. The
+same authority decorates the permitted actions. Graph-backed searches also resolve the readable
+page's authorities together. This is a fresh read on every request, including continuation pages,
+so it introduces no permission cache or delay in observing a revocation.
+
 Rebuilding the index from the graph fixes permission drift whatever its cause, since the graph is the
 source of truth. It reads the resources from the folder server, indexes them into a new index, then
 points the `cedar-search` alias at it and deletes the old one:
@@ -1298,21 +1305,43 @@ Call the resource server directly rather than through nginx, which answers an un
 discards the index the alias is serving, so prefer a replay when the dead-letter queue explains the
 drift.
 
-A rebuild first lists every resource from the graph, then builds their documents on eight workers
-and writes them a thousand at a time. Each document takes several small graph reads and, for an
-artifact, a request to the artifact server. One thread used to make them in turn, which at
-production size meant about five hours. On the workstation, a copy of production's 305,028
-resources took 52 minutes: 15 to list them and 37 to index them. Listing pages through the graph by offset, so each page costs
-more than the last. The job's status, at `GET /jobs/{id}`, reports the phase and the rate while it
-runs.
+A rebuild creates its destination and starts mirroring live writes before listing resources. The
+listing follows the immutable identifier through the existing `FileSystemResource(_id)` index:
+each page starts strictly after the preceding page's last identifier. It neither skips the earlier
+pages nor repeats their count query. The initial count is a progress estimate; an empty page ends
+the scan. A create behind the cursor reaches the destination through mirroring.
+
+Eight workers then build documents and write them a thousand at a time. Each document reads its
+permissions, categories and folder facts from the graph and, for an artifact, its content from the
+artifact server. A field's names and value-set references come from the same content fetch. Rebuild
+bulk writes create absent documents only, so they cannot overwrite a newer mirrored save. A delete
+is recorded before it removes the mirrored document, and each bulk removes anything marked deleted
+while that batch was built. The job's status, at `GET /jobs/{id}`, reports the phase and rate.
 
 The rebuild is queued rather than performed, so the command answers `202` with the job it started.
 The body carries the job's `jobId` and state, and a `Location` header names the job as
-`/jobs/{id}`. Add `-D-` to the call above to see that header. Poll it until the state leaves
-`RUNNING`. It reports the
+`/jobs/{id}`. Add `-D-` to the call above to see that header. Keep polling while the state is
+`QUEUED` or `RUNNING`. It reports the
 job this command started rather than whichever job ran last over the index, so a rebuild somebody
 started after yours cannot be mistaken for it, and a `FAILED` carries the reason — which the resource
 server log has in full.
+
+For phase timings, take a Java 17 Flight Recording of the resource-server process during a search
+profile or rebuild. The `org.metadatacenter.SearchPhase` event records a phase, duration and number
+of resources, with no query text or identifiers. Search phases are `opensearch`, `assemble`,
+`authorize` and `open-folders`; rebuild phases are `enumerate`, `rebuild-permissions`,
+`rebuild-categories` and `rebuild-document`. A short recording captures listing and a sample of
+document construction without retaining an event for every document in a long rebuild:
+
+```bash
+"$JAVA_HOME/bin/jcmd" <resource-pid> JFR.start name=search settings=profile duration=180s filename=/tmp/cedar-search.jfr
+"$JAVA_HOME/bin/jfr" print --json --events org.metadatacenter.SearchPhase /tmp/cedar-search.jfr
+```
+
+Read the file after the recording ends. For an entire finding profile, omit `duration` and finish
+with `jcmd <resource-pid> JFR.stop name=search filename=/tmp/cedar-search.jfr`. Measure with no
+competing build, smoke or rebuild, and let `CEDAR-QUEUE-app-log` drain between runs. A growing log
+backlog consumes Redis memory and continues loading MySQL after the requests have stopped.
 
 ### A Rebuild That Answers 409, and Taking the Index Back
 
@@ -5633,8 +5662,7 @@ the second instance folder of such a pair a suffix, `[2]`.
 
 `serve` stops the native microservices and the native Mongo, Neo4j and OpenSearch, publishes the
 containers on the native ports and starts the microservices against them. The first `serve` after a
-load also rebuilds the search index, which took 52 minutes, 15 of them listing the resources, and
-records the time in `state.json`. `release` reverses the switch and
+load also rebuilds the search index and records the time in `state.json`. `release` reverses the switch and
 leaves the large store's volumes as they are, so the next `serve` takes minutes. Both commands stop
 and start the microservices, which interrupts anyone else using the stack, so check that no other
 session needs it first.
@@ -5682,6 +5710,58 @@ Docker's port forwarding, which adds a little to each store round trip. Routes t
 such as group membership, ran no slower there, so that overhead is not what separates the two
 columns. No graph transaction stayed open longer than 5 seconds at any of the samples taken every
 20 seconds through the rebuild and all three profiles.
+
+The search comparison of 2026-11-29 used the same large store, twenty concurrent users and the
+three-minute finding profile. A complete finding warm-up preceded the final measurement, and its
+application-log queue was empty when the run started. All seven search routes passed their 750 ms
+p95 threshold; all 44,756 response checks passed and none of the 26,221 requests failed. This is a
+closed-loop workload: faster responses let it issue about 144 requests a second, against 76 in the
+baseline, rather than holding the arrival rate constant.
+
+| Search route | Before p95 | After p95 |
+|---|---|---|
+| 10 results | 868 ms | 177 ms |
+| 50 results | 3,141 ms | 210 ms |
+| Sorted | 3,007 ms | 195 ms |
+| Time window | 1,508 ms | 195 ms |
+| Deep | 796 ms | 198 ms |
+| Shared with me | 353 ms | 225 ms |
+| By template | 135 ms | 188 ms |
+
+The whole finding profile still failed three non-search thresholds: sorted folder contents at
+1,731 ms, reports at 1,055 ms and details at 802 ms. Its logging also outpaced the consumer: more
+than 330,000 application-log events remained during cleanup. Leave the logger enabled when
+measuring, and let it drain before the next run. The baseline slowed markedly in its last minute,
+so its end-to-end improvement includes changing background pressure; the phase recording separately
+identifies the per-hit permission reads as the dominant search cost.
+
+For pages of fifty, the flight recordings put authorization at 680 ms median and 2,975 ms p95
+before batching, against 5.4 ms median and 31.3 ms p95 afterwards. OpenSearch itself stayed near
+16–17 ms median and 50–56 ms p95. Response assembly stayed near 8 ms median. Those timings separate
+the permission-query change from the background pressure in the end-to-end figures.
+
+A separate sixty-second run used twenty concurrent readers and queries that each returned fifty
+hits from the copied production artifacts, rather than just the profile's fixtures. Unfiltered
+`q=a`, instance-only `q=a`, field-only `q=cell` and sorted `q=a` searches had p95s of 323, 342, 303
+and 323 ms respectively. All 10,179 requests succeeded with fifty hits. The earlier baseline was
+about 6–6.5 seconds p95; the final run began with the log queue empty and did not leave a backlog.
+The exact queries and results are in `broad-final.json` beside the phase recordings.
+
+Cursor enumeration read all 305,087 graph resources in 4.1 seconds, retaining 305,028 indexable
+resources; the earlier offset enumeration took fifteen minutes. Its 612 page reads had a 6.2 ms
+median and 9.8 ms p95. Median page time across successive quarters was 7.0, 6.9, 5.3 and 5.9 ms.
+`PROFILE` at positions 0, 50,000, 150,000 and 300,000 showed 501 index reads for each 500-row page,
+with no sort or offset scan. The identifier index already exists, so this requires no migration.
+
+The complete rebuild finished in 47 minutes 36 seconds and promoted a new index containing all
+305,028 resources, matching the previous index count. Document construction remains almost all
+of that time. The historical 52-minute run used the earlier backend, so it is not a controlled
+comparison of document-building throughput; the cursor page timings and query plans isolate the
+enumeration improvement.
+
+The runs are `2026-11-29-search-baseline` and `2026-11-29-search-final` under
+`ops/e2e/reports/rest-perf/runs/`. Source patches, the served jar checksum, phase recordings and
+query plans are retained under `$CEDAR_HOME/.cedar/reports/search-performance-20261129/`.
 
 The finding profile also found a defect that only size exposes. A deep-search walk keeps its
 OpenSearch point in time open between requests and releases it on its last page. On the native

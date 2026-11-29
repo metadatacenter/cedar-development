@@ -3586,6 +3586,48 @@ and zero-retry policy are unchanged. The full-trace override retains the filmstr
 (`full-trace-override.json`), and all 2,653 Workspace browser cases pass with the new default and
 the temporary diagnostic hooks removed (`all-browser-verification.log`).
 
+The November 29 trace in `.cedar/build-reports/failures/20261129T140651Z-58b25e8d/`
+identifies a separate grid-card setup race: reloading beneath the previous target's stationary
+pointer opens its name tooltip over the next date click. Each target case now moves the pointer
+outside the card before reloading. Sixty repetitions across Chromium, Firefox and WebKit pass
+against the current source-built Workspace bundle, with the same assertions and deadlines and no
+retries. The bundle identity and focused result are retained under
+`.cedar/reports/search-performance-20261129/frontend-checks/`. This focused result does not replace
+the full reactor or establish the cause of the earlier script-termination failure.
+
+The CED Firefox failure in `.cedar/build-reports/failures/20261129T142851Z-0c001d81/`
+occurred in the combined published-field/read-only accessibility test. Eight isolated repetitions
+with full traces exhausted the deadline during axe scans after field interactions had completed;
+the traces are in the same evidence directory's `ced-readonly-before/`. The eight accessibility
+states now have independent tests, as the editable-field tabs already do, and each tab test also
+checks the complete tab inventory. The accessibility rules, assertions, deadlines and zero-retry
+policy are unchanged. The field-insertion scroll test also waits for the picker's opening scroll
+before resetting its starting position. These nine cases pass three repetitions in each engine
+(81 executions). This identifies the reproduced scan-budget problem, not the cause of every
+historical settings-tab timeout.
+
+The subsequent full reactor, `20261129T144539Z-e22720cb`, passed 1,635 CED browser cases before
+Firefox's palette-close assertion failed. Its screenshot and context are retained in
+`.cedar/build-reports/failures/20261129T150053Z-023e2311/`; the full trace was not enabled.
+The failing browser stage used native macOS Firefox. Twelve isolated repetitions of the unchanged
+case pass in the Linux Playwright container with failure tracing enabled, at the same deadlines and
+with no retries. Their result is `ced-palette-close-repeats.log` under the search-performance
+evidence directory's `frontend-checks/`. The different platform and focused workload do not rule
+out the failure or establish its cause. The full reactor stopped before redeployment and
+whole-stack smoke.
+
+For the next investigation, the case is `browser/tests/focus-return.spec.ts`,
+`adding > closing the palette with its Close button returns focus to Add field`. It focuses Add
+field, presses Enter, waits for the picker to be visible, presses Tab and clicks Close field picker.
+The click returns, but `expect(designer.locator('app-field-type-picker')).toHaveCount(0)` at line 149
+still sees one picker after five seconds; the following focus-return assertion is not reached.
+`FieldTypePickerComponent.close()` clears `showPicker`, emits `dismissed` and focuses the opener.
+Trace the pointer events, picker scrolling, close handler and render sequence on native macOS;
+these are investigation targets, not established causes. The original command was
+`cedarcli build --jobs 1 --workers 8 frontends`. Enable full failure tracing for its next run with
+`CEDAR_TEST_TRACE=on cedarcli build --jobs 1 --workers 8 frontends`. Keep the deadlines, real click,
+assertions and zero-retry policy; finish the full reactor and whole-stack smoke after the fix.
+
 The original CEE readiness trace contains successful asset responses and a rendered form, but one
 simple browser evaluation took about 39.5 seconds. The other CEE failure reports slow document/helper
 requests and a navigation deadline. These are browser-side timings, not measurements of server work.
