@@ -47,6 +47,8 @@ const ENVELOPE_CHECKS = [
 ];
 // GET /search/hierarchy, the picker's second call, which it makes when an author opens a class hit.
 // Asked of the first class the melanoma search finds.
+// Skipped with the rest when the store serves no DOID, so the run still accounts for it.
+const CLASS_TO_ASK = 'the class search names a class whose hierarchy to ask';
 const HIERARCHY_CHECKS = ['the hierarchy of a DOID class answers', 'its answer is one the picker accepts',
   'and it places the class below an ancestor'];
 
@@ -162,7 +164,7 @@ export async function run({ user1 }) {
   if (!doid || !cedarvs) {
     const reason = `the local terminology store does not serve DOID/CEDARVS (DOID: ${doid}, CEDARVS: ${cedarvs})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,
-      ...ENVELOPE_CHECKS, ...HIERARCHY_CHECKS]) skip(what, reason);
+      ...ENVELOPE_CHECKS, CLASS_TO_ASK, ...HIERARCHY_CHECKS]) skip(what, reason);
     return {};
   }
 
@@ -210,7 +212,7 @@ export async function run({ user1 }) {
       400, refusesOver);
 
   const [hierarchyAnswers, hierarchyAccepted, placed] = HIERARCHY_CHECKS;
-  if (!check(iri(classHit?.termIri), 'the class search names a class whose hierarchy to ask',
+  if (!check(iri(classHit?.termIri), CLASS_TO_ASK,
       'the class search found no class to ask about')) {
     skip(hierarchyAccepted, 'no class was found to ask about');
     skip(placed, 'no class was found to ask about');
