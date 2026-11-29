@@ -10,12 +10,14 @@ import time
 import base64
 import datetime as dt
 import hashlib
+import http.client
 import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -354,15 +356,38 @@ def authorization_header() -> dict[str, str]:
     return {"Authorization": f"Basic {token}"}
 
 
-def fetch(url: str, missing_ok: bool = False) -> bytes | None:
+# A read that times out or loses its connection is tried again a few times, as the release does
+# for Nexus transport failures. An HTTP answer is never retried. Nexus answers HTTP 500 once its
+# daily request budget is spent, and asking again only spends more of it.
+FETCH_ATTEMPTS = 3
+FETCH_BACKOFF_SECONDS = (10, 30)
+TRANSIENT_READ_ERRORS = (TimeoutError, ConnectionError, http.client.IncompleteRead)
+
+
+def fetch(url: str, missing_ok: bool = False, *, sleeper=time.sleep) -> bytes | None:
     request = urllib.request.Request(url, headers=authorization_header())
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read()
-    except urllib.error.HTTPError as error:
-        if missing_ok and error.code == 404:
-            return None
-        raise
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if missing_ok and error.code == 404:
+                return None
+            raise
+        except (urllib.error.URLError, *TRANSIENT_READ_ERRORS) as error:
+            # urllib reports a failure to connect as a URLError around the socket error. A
+            # refused certificate or a malformed address is not transient.
+            if isinstance(error, urllib.error.URLError) and not isinstance(
+                error.reason, (*TRANSIENT_READ_ERRORS, socket.gaierror)
+            ):
+                raise
+            if attempt == FETCH_ATTEMPTS:
+                raise
+            delay = FETCH_BACKOFF_SECONDS[min(attempt - 1, len(FETCH_BACKOFF_SECONDS) - 1)]
+            print(f"Read of {url} failed ({error}); retrying in {delay}s "
+                  f"(attempt {attempt + 1} of {FETCH_ATTEMPTS})", file=sys.stderr)
+            sleeper(delay)
+    raise AssertionError("unreachable")
 
 
 def registry_record(registry: str, name: str, version: str) -> dict | None:

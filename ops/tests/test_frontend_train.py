@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 
@@ -97,6 +98,64 @@ def commit(repository: Path, timestamp: str = "2026-08-25T22:04:26Z") -> str:
                    cwd=repository, env=environment, check=True)
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=repository,
                           text=True, capture_output=True, check=True).stdout.strip()
+
+
+class RegistryReadRetryTest(unittest.TestCase):
+    """A train stopped on one 60-second read timeout and needed a manual resume."""
+
+    class Response:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return self.body
+
+    def read_with(self, outcomes):
+        delays = []
+        calls = iter(outcomes)
+
+        def urlopen(request, timeout):
+            outcome = next(calls)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return self.Response(outcome)
+
+        with patch.object(frontend_train.urllib.request, "urlopen", side_effect=urlopen) as opened:
+            result = frontend_train.fetch("https://nexus.example/x", sleeper=delays.append)
+        return result, opened.call_count, delays
+
+    def test_a_read_timeout_is_tried_again(self):
+        result, calls, delays = self.read_with([TimeoutError("The read operation timed out"), b"ok"])
+        self.assertEqual((b"ok", 2, [10]), (result, calls, delays))
+
+    def test_a_failed_connection_is_tried_again(self):
+        refused = urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+        result, calls, _ = self.read_with([refused, ConnectionResetError(), b"ok"])
+        self.assertEqual((b"ok", 3), (result, calls))
+
+    def test_the_retries_are_bounded(self):
+        with self.assertRaises(TimeoutError):
+            self.read_with([TimeoutError()] * frontend_train.FETCH_ATTEMPTS + [b"never"])
+
+    def test_an_http_500_is_never_retried(self):
+        spent = urllib.error.HTTPError("https://nexus.example/x", 500, "Server Error", {}, None)
+        with patch.object(frontend_train.urllib.request, "urlopen", side_effect=spent) as opened:
+            with self.assertRaises(urllib.error.HTTPError):
+                frontend_train.fetch("https://nexus.example/x", sleeper=self.fail)
+        self.assertEqual(1, opened.call_count)
+
+    def test_a_refused_certificate_is_not_retried(self):
+        refused = urllib.error.URLError(ValueError("certificate verify failed"))
+        with patch.object(frontend_train.urllib.request, "urlopen", side_effect=refused) as opened:
+            with self.assertRaises(urllib.error.URLError):
+                frontend_train.fetch("https://nexus.example/x", sleeper=self.fail)
+        self.assertEqual(1, opened.call_count)
 
 
 class FrontendTrainTest(unittest.TestCase):
