@@ -1530,11 +1530,31 @@ jobs:
       max-parallel: 5
       matrix:
         image: ${{ fromJSON(needs.record-backend-plan.outputs.microservices) }}
+    env:
+      # The jar-fetch stage of each server image starts from this repository. It holds the Maven
+      # plugin that stage runs, kept between trains, so about fifteen images building at once no
+      # longer each fetch it from Central, which throttled one of them with HTTP 429.
+      CEDAR_DOCKER_MAVEN_SEED: ${{ github.workspace }}/maven-seed
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: controller
+      - name: Restore the jar-fetch Maven repository
+        id: maven-seed
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/maven-seed
+          key: jarfetch-maven-dependency-plugin-3.5.0-maven-3.9.11-eclipse-temurin-17
+      - name: Fetch the jar-fetch Maven plugin once
+        if: steps.maven-seed.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$CEDAR_DOCKER_MAVEN_SEED/repository"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$CEDAR_DOCKER_MAVEN_SEED/repository:/seed" maven:3.9.11-eclipse-temurin-17 \
+            mvn -q -B -Dmaven.repo.local=/seed \
+            org.apache.maven.plugins:maven-dependency-plugin:3.5.0:get \
+            -Dtransitive=false -Dartifact=junit:junit:4.13.2
       - name: Build and publish ${{ matrix.image }}
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
