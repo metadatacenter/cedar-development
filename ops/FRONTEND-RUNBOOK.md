@@ -2999,6 +2999,22 @@ Reviewers do not repeat a group as a finding, and name one they judge mistaken u
 The checks roughly double capture time: all four applications take about seven minutes instead of
 three.
 
+The targeted review of the 11 Metadata Editor `target-size` groups in
+`$CEDAR_HOME/.cedar/reports/ui-review/rest-api-migration-20261129/metadata-editor/` is retained under
+`$CEDAR_HOME/.cedar/reports/designer-ci-followup/`. All 16 occurrences came from controls at the
+sticky header's scroll boundary while the collector centered another field. Replaying those states
+and scrolling each flagged control fully into view cleared its finding without changing the UI:
+the toolbar targets are 30 × 30, logo 216.8 × 40, choice-clear 28 × 28, and identifier actions and
+numeric clear 36 × 36. The numeric input remains 271 × 21 and passes axe's spacing check when fully
+visible. Restoring its captured y-coordinate of 148.5 reproduces both phone-width findings exactly.
+`target-review/review.json` and `number-captured-position/review.json` retain the measurements,
+screenshots and rescan results; the browser-session records retain fixture cleanup.
+
+This is a disposition of the reported groups, not an independent review of all 233 captured states.
+The sealed packet remains unchanged. No selector-wide exception was added: it would also suppress
+a future genuinely undersized or obstructed control. A fresh review must still inspect the captured
+state and distinguish an off-center scroll-boundary fragment from the control being used.
+
 ###### Reviewing
 
 Give the brief and evidence to a fresh reviewer context, without the implementation narrative or a
