@@ -61,7 +61,7 @@ export async function run({ user1 }) {
   for (const [path, operations] of Object.entries(spec?.paths ?? {})) {
     for (const method of ['get', 'post']) {
       // The index rebuild is a command, not a report; the commands section below sends it.
-      if (!operations[method] || path === '/search-index/regenerate') continue;
+      if (!operations[method] || path === '/command/regenerate-search-index') continue;
       if (OPEN_MONITOR_ROUTES.has(`${method.toUpperCase()} ${path}`)) continue;
       reports.push({ method: method.toUpperCase(), path: filled(path), body: method === 'post' ? {} : undefined });
     }
@@ -75,7 +75,7 @@ export async function run({ user1 }) {
   const commands = [
     [RESOURCE, '/jobs/00000000-0000-0000-0000-000000000000/reset', 'the resource server refuses to reset a job'],
     [WORKER, '/command/regenerate-inclusion-subgraph', 'the worker refuses to regenerate the inclusion subgraph'],
-    [MONITOR, '/search-index/regenerate', 'the monitor refuses to rebuild the search index'],
+    [MONITOR, '/command/regenerate-search-index', 'the monitor refuses to rebuild the search index'],
   ];
   for (const [base, path, what] of commands) {
     const res = await call(auth, 'POST', path, undefined, { base });

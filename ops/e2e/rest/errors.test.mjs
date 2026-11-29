@@ -120,7 +120,7 @@ test('an anonymous probe sends a body that parses, every required query paramete
   const of = (server, method, path) => plans().find(p => p.server === server && p.method === method && p.path === path)
     .probes.find(probe => probe.kind === 'anonymous').request;
   assert.match(of('terminology', 'GET', '/bioportal/property-search').path, /\?q=x$/);
-  assert.match(of('bridge', 'POST', '/datacite/create-doi').path, /\?source_artifact_id=.*&state=draft$/);
+  assert.equal(of('bridge', 'POST', '/datacite/dois').path, '/datacite/dois');
   assert.equal(of('resource', 'DELETE', '/templates/{id}').headers['If-Match'], '"0"');
 });
 

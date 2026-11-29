@@ -2967,8 +2967,11 @@ them. Include them in the release notice to external API callers.
 - A profile update is `PATCH /users/{id}`, with the same body and rules. `PUT` answers 405.
 - The bridge's `GET /datacite/create-doi` is now `GET /datacite/doi-form`, and
   `GET /datacite/get-doi-metadata/{id}` is now `GET /datacite/doi-metadata/{id}`.
-  `POST /datacite/create-doi` is unchanged. Both DataCite routes now answer 403 rather than 401 to
-  a caller who cannot edit the source artifact.
+  Registration is `POST /datacite/dois` with a closed JSON body containing `sourceArtifactId`,
+  `state` (`draft` or `publish`) and `metadata` (the DataCite metadata instance). The former POST
+  path is withdrawn; mutation arguments are no longer query parameters. DataCite workflows answer
+  403 to a caller who cannot edit the source artifact.
+- The monitor relays search rebuilds at `POST /command/regenerate-search-index`, matching Resource.
 - The monitor serves `/healthcheck/{server}`, `/resources/{kind}/{id}` and
   `/resources/lookup?input=` in place of `/health-check/{server}`, `/resource/{kind}?id=` and
   `/command/resource-id-lookup?input=`.
@@ -8913,7 +8916,7 @@ asks DataCite to register it. A request that times out therefore leaves a DOI th
 from DataCite by its identifier. If DataCite holds it, the next request continues from there, and if
 not, the next request registers that same DOI. A published DOI is recorded as `PUBLISHED` before the
 resource server is asked to record it on the artifact. When that write fails,
-`POST /datacite/create-doi?state=publish` answers 502 with `parameters.reconciliationRequired` and the
+`POST /datacite/dois` with `state: "publish"` answers 502 with `parameters.reconciliationRequired` and the
 DOI in `parameters.doi`. Repeating the request records that DOI on the artifact and asks DataCite
 nothing. Until then, the form start and a draft save answer 409 with the same two parameters.
 
