@@ -1337,9 +1337,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **Production consequence:** withdrawing compatibility names before supported released callers
   migrate breaks those callers.
 
-  Publish a term picker that sends `source_acronym`, `version_id`, `property_iri` and `term_iri`
-  on versioned query routes, and CEE/CED releases that send `termIri` in the `validate-term` body.
-  Confirm that every supported host has adopted those releases. Then remove the server's camelCase
+  Confirm that every supported host has adopted component releases that send `source_acronym`,
+  `version_id`, `property_iri` and `term_iri` on versioned query routes and `termIri` in the
+  `validate-term` body. Include external embedding hosts; a local reactor proves only the applications
+  it builds and serves. Then remove the server's camelCase
   query aliases and its `iri` body alias, and update the contract tests to reject the retired names
   while continuing to accept the canonical names. Keep the release and host-adoption evidence with
   the removal. The artifact model's `termUri` properties are outside this migration.
@@ -1371,10 +1372,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     request log before the route is withdrawn. Item 9 keeps the route anonymous for embedding hosts,
     so any successor must answer such callers on the same terms.
 
-  The embeddable designer's published bundles contain a `GET /bioportal/search` call that nothing
-  reaches, so they do not block the withdrawal. Done when the version lookups have one form, the
-  anonymous caller is known, and the first-generation search and property routes are gone with the
-  editor.
+  Done when the version lookups have one form, the anonymous caller is known, and the
+  first-generation search and property routes are gone with the editor.
 
 - **26. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
   **Production consequence:** until then a train can complete with smoke tiers that fail only on the
