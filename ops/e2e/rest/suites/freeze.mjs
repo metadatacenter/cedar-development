@@ -21,7 +21,7 @@ const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 /** The terminology triple for a resolve-current path, or null when it 404s / is not served locally. */
 async function resolveCurrent(auth, query) {
-  const res = await call(auth, 'GET', `/bioportal/${query}`, undefined, { base: TERMINOLOGY });
+  const res = await call(auth, 'GET', `/versions/current?${query}`, undefined, { base: TERMINOLOGY });
   if (res.status === 404) return null;
   if (res.status !== 200) throw new Error(`Cannot resolve ${query}: HTTP ${res.status}`);
   if (typeof res.body?.id !== 'string' || !res.body.id.trim()) {
@@ -51,8 +51,8 @@ export async function run({ user1, folderId }) {
   suite('freeze: publishing pins every served controlled-term constraint to its current version');
 
   // The two vocabularies the fixture constrains to. Absent locally ⇒ freeze is a no-op ⇒ skip.
-  const doid = await resolveCurrent(auth, 'ontologies/DOID/versions/current');
-  const cedarvs = await resolveCurrent(auth, 'vs-collections/version-current?collection=CEDARVS');
+  const doid = await resolveCurrent(auth, 'source_acronym=DOID');
+  const cedarvs = await resolveCurrent(auth, 'collection=CEDARVS');
   if (!doid || !cedarvs) {
     const reason = `the local terminology store does not serve DOID/CEDARVS (DOID: ${!!doid}, CEDARVS: ${!!cedarvs})`;
     for (const what of [

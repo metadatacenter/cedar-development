@@ -1361,19 +1361,15 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   on 2026-11-24 lacked 141 BioPortal ontologies, CADSR-VS and CEDAR's provisional content, so moving
   the editor would also lose results its users get today.
 
-  This item waits on that retirement, and the change that retires the editor deletes the
-  first-generation search and property routes. Two parts do not wait:
-  - Under `/bioportal`, three routes resolve a current version: `ontologies/{acronym}/versions/current`,
-    `classes/version-current?term_iri=` and `vs-collections/version-current?collection=`. The resource
-    server's freeze-on-publish calls all three, so they serve publication rather than the editor.
-    Replace them with one lookup, and move freeze-on-publish onto it.
-  - Production answered at least 3,700 anonymous `GET /bioportal/search` calls between July and November
-    2026. The editor always sends a credential, so these come from another client. Identify it from the
-    request log before the route is withdrawn. Item 9 keeps the route anonymous for embedding hosts,
-    so any successor must answer such callers on the same terms.
+  The change that retires the editor deletes the first-generation search and property routes.
+  Identify the other caller before withdrawal: production answered at least 3,700 anonymous
+  `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
+  credential. Use the request log to establish which embedding host depends on that route.
+  Item 9 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  the same terms.
 
-  Done when the version lookups have one form, the anonymous caller is known, and the
-  first-generation search and property routes are gone with the editor.
+  Done when the anonymous caller is known and migrated, and the first-generation search and
+  property routes are gone with the editor.
 
 - **26. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
   **Production consequence:** until then a train can complete with smoke tiers that fail only on the

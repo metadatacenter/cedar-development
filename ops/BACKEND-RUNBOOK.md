@@ -2880,6 +2880,14 @@ queries are `source_acronym`, `version_id`, `property_iri` and `term_iri`; verif
 permit withdrawal. Sending both spellings is a 400. Artifact value-constraint properties, including
 an action's `termUri`, remain part of the artifact model and are not REST parameter names.
 
+**Current terminology versions.** `GET /versions/current` accepts exactly one nonblank selector:
+`source_acronym` for an ontology, `term_iri` for the ontology owning a class, or `collection` for a
+value-set collection. It returns the same local content-hash version triple for all three and
+requires authentication. The former `/bioportal/ontologies/{acronym}/versions/current`,
+`/bioportal/classes/version-current` and `/bioportal/vs-collections/version-current` routes are
+withdrawn. Freeze-on-publish uses this lookup; absent or ambiguous local sources still return 404
+and leave the constraint unpinned.
+
 **JSON request and response spelling.** JSON-only mutations require `Content-Type: application/json`;
 other media types answer 415. Artifact JSON/YAML writes and explicitly declared merge patches keep
 their documented media types. Listing response `request` metadata uses `resourceTypes` and
@@ -2921,7 +2929,7 @@ notice. CEDAR callers move with the server; the old routes are absent.
 | `POST /command/inclusions-subgraph-update` | `POST /command/update-inclusions-subgraph` |
 | `GET /bioportal/property_search` | `GET /bioportal/property-search` |
 | `GET /bioportal/search?source=…&subtree_root_id=…` | `GET /bioportal/search?source_acronym=…&term_iri=…`; `sources` keeps its existing meaning |
-| `GET /bioportal/classes/version-current?uri=…` | `GET /bioportal/classes/version-current?term_iri=…` |
+| `GET /bioportal/classes/version-current?uri=…` | `GET /versions/current?term_iri=…` |
 
 `collection` is `folders`, `templates`, `template-elements`, `template-fields` or
 `template-instances`, as applicable. A DOI annotation is for an artifact, and publication is for a

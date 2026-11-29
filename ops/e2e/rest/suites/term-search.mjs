@@ -146,7 +146,7 @@ export function propertyRefusals(body) {
  * it does not; any other failure is the server's and fails the suite.
  */
 async function served(auth, query) {
-  const res = await call(auth, 'GET', `/bioportal/${query}`, undefined, { base: TERMINOLOGY });
+  const res = await call(auth, 'GET', `/versions/current?${query}`, undefined, { base: TERMINOLOGY });
   if (res.status === 404) return false;
   if (res.status !== 200 || !text(res.body?.id) || !res.body.id.trim()) {
     throw new Error(`Cannot tell whether the local store serves ${query}: HTTP ${res.status}`);
@@ -157,8 +157,8 @@ async function served(auth, query) {
 export async function run({ user1 }) {
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
-  const doid = await served(user1.auth, 'ontologies/DOID/versions/current');
-  const cedarvs = await served(user1.auth, 'vs-collections/version-current?collection=CEDARVS');
+  const doid = await served(user1.auth, 'source_acronym=DOID');
+  const cedarvs = await served(user1.auth, 'collection=CEDARVS');
   if (!doid || !cedarvs) {
     const reason = `the local terminology store does not serve DOID/CEDARVS (DOID: ${doid}, CEDARVS: ${cedarvs})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,

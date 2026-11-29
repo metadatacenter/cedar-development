@@ -194,7 +194,7 @@ async function semanticVerificationOnWrite(auth, folderId) {
     'the stored term is verified by the terminology server rather than reported unavailable',
     'a term outside DOID is a failed membership that leaves the instance saveable',
   ];
-  const served = await call(auth, 'GET', '/bioportal/ontologies/DOID/versions/current', undefined, { base: TERMINOLOGY });
+  const served = await call(auth, 'GET', '/versions/current?source_acronym=DOID', undefined, { base: TERMINOLOGY });
   const found = served.status === 200 ? await call(auth, 'POST', '/bioportal/integrated-search', {
     parameterObject: {
       valueConstraints: {
