@@ -195,7 +195,7 @@ export const REGIONS = {
   'field-designer': ['cedar-embeddable-field-designer', '.field-editor', 'app-field-card',
     '.field-header', 'app-field-settings', 'app-field-type-picker', '.validation-summary', '#save'],
   designer: ['.overview-panel', '.preview-panel', '.field-header', '.field-heading', '.field-header-details',
-    '.field-type-icon', '.field-name-caption', '.field-type-label', '.occurrence-range', '.required-mark',
+    '.field-type-icon', '.field-type-label', '.occurrence-range', '.required-mark',
     '.field-actions', '.container-type-label', '.template-field-label', '.version-group', 'app-field-card',
     'app-field-summary'],
   workspace: ['.explorer-toolbar', '.table-toolbar', '.breadcrumbs', '.paging', '#workspace-information', ...CEE_REGIONS],
