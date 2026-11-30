@@ -540,8 +540,9 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 - Capture the remaining significant account, resource and lifecycle states: non-administrator group
   views and refused membership changes, completed ownership transfer and the former owner’s view,
-  API-key confirmations, recursive-delete refusal reasons, publication/version failure paths,
-  the default-term chooser, and import-load/preview failure paths.
+  API-key regeneration/deletion confirmations, recursive-delete refusal reasons, publication/version
+  failure paths, the default-term chooser, and selected-import loading failures. Establish whether
+  an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
 - Inventory important states outside the five capture applications, including authentication,
   Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog and component

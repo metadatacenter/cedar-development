@@ -2607,6 +2607,31 @@ attempts. Allow additional time for those steps; building and independent review
 | Metadata Editor | 295 | 235 |
 | OpenView | 80 | 61 |
 
+###### Known-state inventory
+
+`cedarcli test ui-review-inventory --output /tmp/state-inventory.json` reports known visual
+conditions separately from browser/width variants. Add repeated `--capture PATH` arguments to
+measure available evidence. It reads local source anchors and frozen files only; it does not build,
+start browsers, contact services or publish anything. A condition is `captured` only when every
+catalogued variant has complete, current-at-capture source/served evidence, unchanged evidence
+hashes and calibration images. Failed packets stay `blocked`; absent evidence stays `not-captured`
+or `partially-captured`. This is not a current-deployment attestation or independent review.
+
+`ops/e2e/ui-review/state-inventory.mjs` combines catalogued conditions with explicit source-backed
+missing conditions and existing journey references. Width suffixes are collapsed only when they
+match the catalog's declared width; field types and other content differences remain distinct.
+The initial November 29 inventory has 461 catalogued conditions (1,643 browser/width variants)
+and 11 additional known missing conditions. Four areas still need discovery: authentication,
+Monitoring, Bridging and supported legacy paths. No application-wide coverage percentage is claimed.
+API-key creation is explicitly excluded from confirmation coverage because it has no confirmation;
+regeneration and deletion do. A purported import-preview failure remains a discovery question:
+the import dialog implements search and selected-artifact loading, with no separate preview.
+
+The baseline report is `.cedar/reports/state-inventory-20261129/before.json`. References are
+checked by the harness suite, so a missing source anchor or journey cannot quietly remain in the
+inventory. When adding a condition to the catalog, use its inventory identifier: the missing entry
+then merges with the implemented variants rather than becoming a duplicate coverage claim.
+
 ###### What the Catalog Covers
 
 The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:
