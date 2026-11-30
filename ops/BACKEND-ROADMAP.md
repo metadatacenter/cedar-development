@@ -907,7 +907,31 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **21. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **21. Find out why Renovate stopped scanning `cedar-parent`, and restart it.** **Production
+  consequence:** none directly. Renovate is the only tool that offers the parent's patch and
+  security releases on `develop`, so while it is silent a fixed release goes unnoticed until someone
+  runs `versions:display-dependency-updates` by hand. Dependabot cannot stand in for it, because it
+  reads only `main` and sees a release only after it ships.
+
+  Renovate last refreshed the parent's Dependency Dashboard on 2026-11-10. The dashboard still
+  offers Keycloak 22 clients, although the parent has managed 26.8.2 since 2026-11-26. By
+  2026-11-29 it had opened nothing for Jetty 12.1.15, Jackson 2.23.0, commons-lang3 3.22.0,
+  RESTEasy 6.2.20 or HttpCore 5.5, each past the fourteen-day release age. The same hosted app
+  refreshed `cedar-docker-build`'s dashboard on 2026-11-29, so it still runs for the organization.
+
+  The hosted app reads its configuration from `main`, and neither `renovate.json` nor the
+  `renovate-backend.json` preset changed there between the 2.9.31 release of 2026-10-29, which
+  first carried the preset, and the 2.9.38 release of 2026-11-28. Renovate refreshed the dashboard
+  for twelve days on that configuration, so a configuration change alone does not explain the stop.
+  Two causes are worth checking first. The parent's Maven lookups go through the Nexus proxy, which
+  `cedar-docker-build` never queries. The stop also followed the 2.9.34 release of 2026-11-09, whose
+  POM Renovate may fail to read. The job log at
+  `https://developer.mend.io/github/metadatacenter/cedar-parent` can show which.
+
+  Done when the dashboard refreshes, lists what the parent's rules now allow, and opens pull
+  requests for the updates past the release age.
+
+- **22. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1305,7 +1329,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **22. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
+- **23. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
   runtime. A findable DOI is permanent, so the journey must never reach production DataCite.
 
   No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
@@ -1316,7 +1340,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
-- **23. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **24. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1339,7 +1363,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **24. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
+- **25. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
   **Production consequence:** until then a train can complete with smoke tiers that fail only on the
   Docker stack, so a fault that appears only there reaches a release unnoticed.
 
@@ -1352,7 +1376,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   `continue-on-error` from the smoke step and the advisory branch from `docker_acceptance.py
   record`. Done when a train completes only on a passing Docker smoke.
 
-- **25. Reduce the remaining graph-read costs in finding and index construction.** The large-store
+- **26. Reduce the remaining graph-read costs in finding and index construction.** The large-store
   finding run of 2026-11-29 still exceeded its 750 ms p95 budget for sorted folder contents
   (1,731 ms), reports (1,055 ms) and details (802 ms), with twenty concurrent users. Profile those
   paths through authorization, action projection, category and parent reads, then batch the facts
