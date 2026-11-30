@@ -1,3 +1,4 @@
+import { reorderOutline } from "./designer-drag.mjs";
 import { waitForState } from "./journey-fixtures.mjs";
 import assert from "node:assert/strict";
 import { artifactBody, call, enc } from "./rest/lib.mjs";
@@ -38,17 +39,6 @@ async function settings(card, name) {
   await card.getByRole("tab", { name, exact: true }).click();
   return card.getByRole("tabpanel", { name, exact: true });
 }
-async function reorder(page, outline) {
-  const rows = outline.locator(":scope > ul > li");
-  const from = await rows.first().getByRole("button", { name: "Reorder Alpha", exact: true }).boundingBox();
-  const to = await rows.last().boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 10, { steps: 3 });
-  await page.mouse.move(from.x + from.width / 2, to.y + to.height - 2, { steps: 12 });
-  await page.locator(".cdk-drag-preview").waitFor();
-  await page.mouse.up();
-}
 // JSON Schema required arrays are sets; serializers may align them with the UI order.
 function semanticSchema(body) {
   if (Array.isArray(body)) return body.map(semanticSchema);
@@ -87,7 +77,7 @@ export async function designerOrderJourney(args) {
     const expected = await fixture.read();
     await open(page, fixture);
     const outline = ced(page).locator("app-container-outline").last();
-    await reorder(page, outline);
+    await reorderOutline(page, outline);
     await waitForState(page, nested => {
       const artifact = document.querySelector("cedar-embeddable-designer").currentArtifact;
       return (nested ? artifact.properties.Section : artifact)._ui.order.join(",") === "Beta,Gamma,Alpha";

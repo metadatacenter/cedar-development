@@ -302,3 +302,65 @@ test("a navigation that another navigation overtakes is requested again, and any
   await assert.rejects(navigate(refused, "https://w/dashboard"), /ERR_CONNECTION_REFUSED/);
   assert.equal(refused.calls.length, 1);
 });
+
+// Exercise clock cancellation with actual pointer events. The stand-in applies CDK's wall-clock
+// start rule; live designer-order journeys separately prove real CDK ordering and persistence.
+for (const mode of ["rollback", "missing-preview", "changed", "repeated-rollback"]) {
+  test(`Designer drag ${mode}: only an unchanged clock-cancelled gesture may retry`, async () => {
+    const { reorderOutline } = await import("./designer-drag.mjs");
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(500);
+      await page.setContent(`<cedar-embeddable-designer><app-container-outline><ul>
+        <li><button aria-label="Reorder Alpha">Alpha</button></li><li>Beta</li><li>Gamma</li>
+        </ul></app-container-outline></cedar-embeddable-designer>`);
+      await page.evaluate(mode => {
+        const designer = document.querySelector("cedar-embeddable-designer");
+        designer.currentArtifact = { order: ["Alpha", "Beta", "Gamma"] };
+        const realNow = Date.now.bind(Date);
+        let offset = 0, start, active = false, moved = false;
+        Date.now = () => realNow() + offset;
+        window.gestures = { downs: 0, ups: 0 };
+        document.addEventListener("mousedown", () => {
+          window.gestures.downs++;
+          active = true; moved = false; start = Date.now();
+        }, true);
+        document.addEventListener("mousemove", () => {
+          if (!active || moved) return;
+          moved = true;
+          if (mode !== "missing-preview" && (window.gestures.downs === 1 || mode === "repeated-rollback")) offset -= 1000;
+          if (Date.now() < start) {
+            active = false;
+            if (mode === "changed") designer.currentArtifact.order.reverse();
+            return;
+          }
+          if (mode !== "missing-preview") {
+            const preview = document.createElement("div");
+            preview.className = "cdk-drag-preview"; preview.textContent = "Alpha";
+            document.body.append(preview);
+          }
+        }, true);
+        document.addEventListener("mouseup", () => {
+          window.gestures.ups++;
+          if (document.querySelector(".cdk-drag-preview")) {
+            designer.currentArtifact.order = ["Beta", "Gamma", "Alpha"];
+            document.querySelector(".cdk-drag-preview").remove();
+          }
+          active = false;
+        }, true);
+      }, mode);
+      const run = () => reorderOutline(page, page.locator("app-container-outline"));
+      if (mode === "rollback") {
+        await run();
+        assert.deepEqual(await page.locator("cedar-embeddable-designer").evaluate(el => el.currentArtifact.order), ["Beta", "Gamma", "Alpha"]);
+      } else {
+        await assert.rejects(run, mode === "changed" ? /must not change the artifact/ :
+          mode === "repeated-rollback" ? /both reorder attempts/ : /Timeout/);
+      }
+      assert.deepEqual(await page.evaluate(() => window.gestures),
+        { downs: ["rollback", "repeated-rollback"].includes(mode) ? 2 : 1,
+          ups: ["rollback", "repeated-rollback"].includes(mode) ? 2 : 1 });
+    } finally { await browser.close(); }
+  });
+}
