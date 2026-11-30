@@ -538,6 +538,11 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
+- Triage the alignment/control-height findings in Designer and Field Designer, and the
+  partially obscured target-size findings in Metadata Editor's rich-form scrolling states.
+  Use `.cedar/reports/current-release-refresh-20261130/validated-packets.json` and its referenced
+  evidence to distinguish intrinsic sizing defects from clipping beneath the sticky header;
+  preserve the agreed design when fixing confirmed defects.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
@@ -557,7 +562,10 @@ The frontend runbook links the complete calibrated Designer review and focused f
   `capture-reliability-metadata-touch-20261127` recheck. The recheck places all four on the dashboard
   5 ms before departure into the next editing journey. Determine why the existing background-
   enrichment cancellation guard still permits those errors; preserve both incomplete packets and
-  do not suppress them based on a successful earlier capture.
+  do not suppress them based on a successful earlier capture. Reproduce the same four-report
+  failure retained in `current-release-refresh-20261130/webkit-touch/metadata-editor` and
+  `current-release-refresh-20261130/settled-media-touch`; a capture that waits for completed
+  reports does not prove the application handles departure while those reads remain pending.
 - Handle navigation-cancelled CEE terminology lookups without spurious failure logging, while
   retaining real request failures. The focused November 27 Metadata Editor touch recheck records
   a cancelled `POST /bioportal/integrated-search` followed 1–2 ms later by the `null` lookup error

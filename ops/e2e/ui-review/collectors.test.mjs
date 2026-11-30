@@ -40,7 +40,7 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     recorded.push(id); capturedStates.push({id});
   };
   record.failure = () => {};
-  await (await collectorFor(app))(session, record, {publicationJourney:async({checkpoint})=>{
+  await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),publicationJourney:async({checkpoint})=>{
     // This dry run checks the capture/catalog contract; the live shared journey proves behavior.
     for(const state of ['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'])await checkpoint(state);
   }});

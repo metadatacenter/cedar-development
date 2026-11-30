@@ -2635,6 +2635,30 @@ profile beyond the required catalog.
 | OpenView | 87 | 85 |
 | Total | 853 | 842 |
 
+The post-release refresh on November 30 validates all ten application/profile packets against
+runtime graph `d6609f5482ac2d47a66baf891ad1d08f924bbcb43c8e594f18ec9f1dbc94c777`.
+Evidence is under `.cedar/reports/ui-review/current-release-refresh-20261130/`: the five Chromium
+packets, four touch packets, and `reports-settled-touch` for Metadata Editor. The selected identities
+and frozen-file validation are recorded in
+`.cedar/reports/current-release-refresh-20261130/{selected,validated-packets,final-inventory}.json`.
+All 474 conditions and 1,695 required variants are captured; 1,697 images include the two supplemental
+Workspace states. These packets have no incomplete states, runtime errors or cleanup errors.
+They are not independently reviewed or defect-free: automatic checks report 7/7 grouped findings
+in Designer, 4/4 in Field Designer, and 11/12 in Metadata Editor for Chromium/touch. Workspace and
+OpenView have none. The Designer findings concern alignment and control heights; Metadata Editor
+findings include targets partially obscured beneath its sticky header during rich-form scrolling.
+
+The initial touch Metadata Editor packet and two retries remain retained. They record the known
+four dashboard-departure access-control errors and one separate NetworkError coincident with
+cancelled YouTube startup resources. The collector observes completion of the template reports
+for every displayed dashboard row before leaving that setup page. A generic network-idle lifecycle
+wait is insufficient after an SPA transition. Delayed report batches and HTTP refusal are tested in
+Chromium and WebKit; refusals still fail readiness. Static-media collection also waits for the
+static document's initial network-idle checkpoint. Runtime errors remain unsuppressed, and these
+capture setup boundaries do not establish a product-level navigation fix. The complete review
+harness passes 113 tests. The shared-history session's failed whole-stack smoke is not superseded
+by a successful visual capture.
+
 The complete new packets are under
 `.cedar/reports/ui-review/nine-missing-20261130/{chromium,webkit-touch}/{workspace,designer}`.
 Workspace took 194/158 seconds and Designer 350/283 seconds for Chromium/touch respectively.
