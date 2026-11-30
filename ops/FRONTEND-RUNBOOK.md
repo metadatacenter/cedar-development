@@ -2672,6 +2672,13 @@ and cancel both dialogs. `keyFixtures` journals descriptions before creation and
 cleanup reconciles lost replies by the unique description and never records key values or removes
 pre-existing keys. The focused account runs exercise both widths and browser profiles.
 
+Ownership-result captures transfer a temporary template through Workspace, verify the acknowledged
+new owner, and reopen permissions as the former owner with a direct viewer grant. Parent-folder
+permissions may still supply management access, but ownership transfer controls must be disabled.
+The original ownership and grants are restored in `finally`. Recursive-delete refusal uses a real
+instance outside the target folder: the inventory must refuse deletion and the existing dialog
+must display the outside-reference reason with Delete disabled. No deletion is submitted.
+
 ###### What the Catalog Covers
 
 The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:

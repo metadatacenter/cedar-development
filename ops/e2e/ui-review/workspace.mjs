@@ -1,3 +1,4 @@
+import {collectResourceBoundaries} from './resource-boundaries.mjs';
 import {collectKeyConfirmations} from './account-workflows.mjs';
 import {collectGroupWorkflows} from './group-workflows.mjs';
 import {collectPublicationWorkflows,collectPublicationFailures} from './publication-workflows.mjs';
@@ -353,6 +354,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
   }
   await collectGroupWorkflows(session,record);
   await collectKeyConfirmations(session,record);
+  await collectResourceBoundaries(session,record);
   await collectPublicationWorkflows(session,record);
   await collectPublicationFailures(session,record,publicationJourney);
   await captureJourney(session,record,'text-size',async()=>{await textSizeStates(session,record,()=>folderPage(session,f.listing,f.rows.slice(0,50)));});

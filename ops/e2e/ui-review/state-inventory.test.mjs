@@ -11,7 +11,7 @@ import {hash} from './contract.mjs';
 test('the inventory separates known missing conditions, variants and uninventoried applications',()=>{
  const r=inventory();
  assert.equal(r.summary.implementedVariants,APPS.reduce((n,app)=>n+Object.keys(PROFILES).reduce((sum,p)=>sum+requiredStates(app,p).length,0),0));
- assert.equal(r.families.filter(x=>x.status==='not-implemented').length,KNOWN_GAPS.length-6);
+ assert.equal(r.families.filter(x=>x.status==='not-implemented').length,KNOWN_GAPS.length-9);
  assert.equal(r.families.find(x=>x.id==='publication-refused').status,'not-captured');
  assert.equal(r.uninventoried.length,4);
  const editing=r.families.find(x=>x.app==='metadata-editor'&&x.id==='edited');
@@ -25,7 +25,7 @@ test('captured evidence never silently covers a different browser or an unimplem
  assert.equal(report.families.find(x=>x.app==='metadata-editor'&&x.id==='edited').status,'partially-captured');
  const failed=inventory([{capture,directory:'/failed',problems:['runtimeErrors']}]);
  assert.equal(failed.families.find(x=>x.app==='metadata-editor'&&x.id==='edited').status,'blocked');
- assert.equal(report.families.find(x=>x.id==='ownership-transferred').status,'not-implemented');
+ assert.equal(report.families.find(x=>x.id==='import-load-failed').status,'not-implemented');
 });
 test('source-backed missing states retain reachable implementation and existing journey references',async()=>{
  await validateSources(fileURLToPath(new URL('../../../../',import.meta.url)));

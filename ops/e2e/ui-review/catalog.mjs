@@ -92,6 +92,7 @@ const paired = rows => PAIRED_WIDTHS.flatMap(width => rows.map(([scenario, categ
 // Conditions the harness causes in the review browser alone: slow loading, a backend the browser
 // cannot reach and a save someone else's has overtaken. Workspace adds a write whose reply is lost.
 const WORKSPACE_PAIRED = [
+  ...['ownership-transferred','ownership-former-owner','recursive-delete-refused'].map(state=>[state,'sharing']),
   ...['api-key-regenerate-confirmation','api-key-delete-confirmation','group-member-view','group-membership-refused'].map(state=>[state,'account']),
   ...['selected','description-saved','member-search','member-added','administrator-confirmation','administrator-added','remove-confirmation','member-removed','delete-confirmation'].map(state=>['group-'+state,'group-administration']),
   ['ownership-confirmation','sharing'],
