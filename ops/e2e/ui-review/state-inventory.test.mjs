@@ -11,7 +11,7 @@ import {hash} from './contract.mjs';
 test('the inventory separates known missing conditions, variants and uninventoried applications',()=>{
  const r=inventory();
  assert.equal(r.summary.implementedVariants,APPS.reduce((n,app)=>n+Object.keys(PROFILES).reduce((sum,p)=>sum+requiredStates(app,p).length,0),0));
- assert.equal(r.families.filter(x=>x.status==='not-implemented').length,KNOWN_GAPS.length-2);
+ assert.equal(r.families.filter(x=>x.status==='not-implemented').length,KNOWN_GAPS.length-6);
  assert.equal(r.families.find(x=>x.id==='publication-refused').status,'not-captured');
  assert.equal(r.uninventoried.length,4);
  const editing=r.families.find(x=>x.app==='metadata-editor'&&x.id==='edited');

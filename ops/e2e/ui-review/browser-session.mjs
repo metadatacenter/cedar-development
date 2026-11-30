@@ -4,6 +4,7 @@ import {chromium, webkit} from 'playwright';
 import {actors,call,enc,mintId,RESOURCE,USER_SERVER,GROUP_SERVER,HOST,OPENVIEW} from '../rest/lib.mjs';
 import {withBrowserAuthentication} from '../auth-activity.mjs';
 import {fixtureAt} from '../journey-fixtures.mjs';
+import {ReviewKeys} from './key-fixtures.mjs';
 import {ReviewGroups} from './group-fixtures.mjs';
 import {FixtureLedger} from './lifecycle.mjs';
 import {browserDiagnostics} from './diagnostics.mjs';
@@ -30,7 +31,7 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     }
     await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app,directory,startedAt:new Date().toISOString()}));
   }
-  let browser,ledger,groups,closed,diagnostics,coveragePage=null,codeCoverage=null;
+  let browser,ledger,groups,keys,closed,diagnostics,coveragePage=null,codeCoverage=null;
   const census={};
   const scriptSamples=new ScriptCoverageAccumulator();
   async function drainCoverage(restart=false){
@@ -49,7 +50,7 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
   const startedAt=new Date().toISOString();
   let checkpoint=Promise.resolve();
   const flush=()=>{const content=JSON.stringify({schemaVersion:1,app,startedAt,actions,states,
-    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
+    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],keyFixtures:keys?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
     runtimeErrors,cleanupErrors,consoleMessages,networkFailures:diagnostics?.networkFailures??[],navigations:diagnostics?.navigations??[],pageErrors:diagnostics?.pageErrors??[]},null,2)+'\n';
     checkpoint=checkpoint.catch(()=>{}).then(async()=>{await writeFile(join(directory,'session.json.tmp'),content);await rename(join(directory,'session.json.tmp'),join(directory,'session.json'));});
     return checkpoint;
@@ -62,6 +63,8 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       if(coveragePage)try{await drainCoverage();}catch(e){cleanupErrors.push('Code coverage: '+e.message);}
       try{await browser?.close();}catch(e){cleanupErrors.push('Browser close: '+e.message);}
       await diagnostics?.settle();
+      try{await keys?.close();}catch(e){cleanupErrors.push('Key cleanup: '+e.message);}
+      if(keys)cleanupErrors.push(...keys.cleanupErrors);
       try{await groups?.close();}catch(e){cleanupErrors.push('Group cleanup: '+e.message);}
       if(groups)cleanupErrors.push(...groups.cleanupErrors);
       try{await ledger?.close();}catch(e){cleanupErrors.push('Fixture cleanup: '+e.message);}
@@ -78,7 +81,7 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     // A read as an anonymous visitor of OpenView's server, with no CEDAR credential.
     const anonymousRead=path=>call(null,'GET',path,undefined,{base:OPENVIEW});
     ledger=new FixtureLedger({request,persist:flush,mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER});
-    if(app==='workspace')groups=new ReviewGroups(request,flush);
+    if(app==='workspace'){groups=new ReviewGroups(request,flush);keys=new ReviewKeys(request,flush,'/users/'+enc(user.profile['@id'].split('/').at(-1)));}
     browser=await {chromium,webkit}[engine].launch({headless:true});
     const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1000},...contextOptions});
     // A ResizeObserver loop reaches the window's error event in every engine, but Playwright's page
@@ -187,6 +190,6 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       return {verified:verified.sort((a,b)=>a.file.localeCompare(b.file)),browser:browser.version()};
     }
     await flush();
-    return {page,context,base,user,otherUser,ledger,groups,browser,directory,pendingCrops,profile,census,codeCoverage:()=>codeCoverage,engine:browser.browserType().name(),touch:!!contextOptions.hasTouch,expectedNetworkFailures,put:ledger.put.bind(ledger),request,anonymousRead,defaultFontSize:!!defaultFontSize,setDefaultFontSize,states,actions,runtimeErrors,cleanupErrors,action,capture,close,login,servedEvidence,flush};
+    return {page,context,base,user,otherUser,ledger,groups,keys,browser,directory,pendingCrops,profile,census,codeCoverage:()=>codeCoverage,engine:browser.browserType().name(),touch:!!contextOptions.hasTouch,expectedNetworkFailures,put:ledger.put.bind(ledger),request,anonymousRead,defaultFontSize:!!defaultFontSize,setDefaultFontSize,states,actions,runtimeErrors,cleanupErrors,action,capture,close,login,servedEvidence,flush};
   } catch(error){await close();throw error;}
 }

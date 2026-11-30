@@ -2664,6 +2664,14 @@ packets automatically and shows 836 Chromium and 825 touch images: each profile 
 supplemental Workspace pagination image beyond its required catalog. Current-at-capture evidence
 must not be described as a fresh verification of every application in today's deployment.
 
+Group captures include a real refused roster mutation after administrator rights are revoked,
+followed by the non-administrator member view. The private roster's expected 403 is asserted;
+unexpected browser errors remain failures, and the original administrator roster is restored.
+API-key confirmation captures create uniquely named temporary keys, keep their values masked,
+and cancel both dialogs. `keyFixtures` journals descriptions before creation and identities after;
+cleanup reconciles lost replies by the unique description and never records key values or removes
+pre-existing keys. The focused account runs exercise both widths and browser profiles.
+
 ###### What the Catalog Covers
 
 The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:

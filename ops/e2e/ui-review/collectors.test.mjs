@@ -26,6 +26,7 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     page: inert(), base: 'https://ui-review.test', user: {profile: {homeFolderId: 'https://repo.test/folders/home'}},
     otherUser: {profile: {firstName: 'Test', lastName: 'User 2'}},
     groups:{create:async()=>({id:'https://repo.test/groups/owned',name:'Temporary group'}),call:async()=>({status:200,body:{}})},
+    keys:{create:async()=>({description:'Temporary key'})},
     actions: [], expectedNetworkFailures: new Set(), states: capturedStates,
     flush: async () => {}, login: async () => {}, openNew: async () => {}, ready: async () => {},
     addField: async () => {}, action: async () => {}, capture: async () => {},

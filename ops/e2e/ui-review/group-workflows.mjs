@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {call,mutate,GROUP_SERVER} from '../rest/lib.mjs';
 import {captureJourney} from './journeys.mjs';
 import {PAIRED_WIDTHS} from './catalog.mjs';
 import {pointer,waitForPage} from './interactions.mjs';
@@ -42,6 +43,46 @@ export async function collectGroupWorkflows(session,record){
    assert.ok(users.body.users.some(m=>m.user['@id']===session.otherUser.profile['@id']&&m.administrator));
    await dismissToast();await member.scrollIntoViewIfNeeded();
   });
+  let originalRoster;
+  const rosterBody=users=>({users:users.map(m=>({user:{'@id':m.user['@id']},member:m.member,administrator:m.administrator}))});
+  const selectFixture=async()=>{
+   await page.goto(session.base+'/groups');
+   await page.locator('#group-search-picker').getByRole('combobox').fill(fixture.name);
+   await tap(page.getByRole('option').filter({hasText:fixture.name}));
+  };
+  try {
+   await r('membership-refused',async()=>{
+    originalRoster=(await session.groups.call('GET',path+'/users')).body.users;
+    await tap(member.getByRole('button',{name:`Remove ${person} from the group`,exact:true}));await confirmation.waitFor();
+    const demoted=rosterBody(originalRoster);demoted.users.find(m=>m.user['@id']===session.user.profile['@id']).administrator=false;
+    assert.equal((await mutate(session.otherUser.auth,'PUT',path+'/users',demoted,{base:GROUP_SERVER})).status,200);
+    session.expectedNetworkFailures.add('Membership change after administrator rights were revoked');
+    try {
+     const response=page.waitForResponse(res=>new URL(res.url()).pathname===path+'/users'&&res.request().method()==='PUT');
+     await tap(confirmation.getByRole('button',{name:'Yes',exact:true}));assert.equal((await response).status(),403);
+     await confirmation.waitFor({state:'hidden'});
+     const alert=page.getByRole('alert').last();await alert.waitFor();await alert.scrollIntoViewIfNeeded();
+     const after=await call(session.otherUser.auth,'GET',path+'/users',undefined,{base:GROUP_SERVER});
+     assert.equal(after.status,200);assert.deepEqual(rosterBody(after.body.users),demoted);
+    } finally {session.expectedNetworkFailures.clear();}
+   },'Real membership refusal after administrator access is revoked while the confirmation is open. The group roster is unchanged.');
+   await r('member-view',async()=>{
+    session.expectedNetworkFailures.add('Non-administrator roster read is intentionally refused');
+    try {
+    const refused=page.waitForResponse(res=>new URL(res.url()).pathname===path+'/users'&&res.request().method()==='GET');
+    await selectFixture();assert.equal((await refused).status(),403);
+    const message=page.getByText('You are a member of this group, but not a Group Administrator.',{exact:true});
+    await message.waitFor();await message.scrollIntoViewIfNeeded();
+    assert.equal(await page.getByRole('button',{name:'Save',exact:true}).count(),0);
+    assert.equal(await page.locator('.groups-member-count').count(),0);
+    }finally{session.expectedNetworkFailures.clear();}
+   },'A real non-administrator member sees membership context without administrator controls or the private roster.');
+  } finally {
+   if(originalRoster){
+    assert.equal((await mutate(session.otherUser.auth,'PUT',path+'/users',rosterBody(originalRoster),{base:GROUP_SERVER})).status,200);
+    await selectFixture();await member.waitFor();
+   }
+  }
   await r('remove-confirmation',async()=>{
    await tap(member.getByRole('button',{name:`Remove ${person} from the group`,exact:true}));await confirmation.waitFor();
   });
