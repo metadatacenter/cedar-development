@@ -3420,6 +3420,52 @@ All tests supports repository/name/category filtering and pages of 100 tests, wi
 across the filtered result. Run history exposes source identity and
 retained diagnostics. Refresh records reads newly completed runs.
 
+Test history is shared through the Nexus raw repository
+`https://nexus.bmir.stanford.edu/repository/cedar-test-history/`. Both reads and uploads require
+Nexus authentication. The CLI uses
+`BMIR_NEXUS_USERNAME` / `BMIR_NEXUS_PASSWORD`, falling back to the `bmir-nexus-releases` server
+in `~/.m2/settings.xml`. Each machine needs its own existing credentials; no credential file is
+shared. The anonymous user’s `cedar-public-repository-read` role grants reads to the 20 existing
+public repositories explicitly, excluding test history; new public repositories need a read
+privilege added to that role. The legacy wildcard role is no longer assigned to the anonymous user.
+Authenticated users still need appropriate repository permissions. Uploaded records include test
+names, outcomes, timestamps, source identities, machine labels and failure diagnostics. Credential-shaped diagnostic values are redacted. Raw HTTP
+reports, stored artifacts, workspaces and screenshots are not uploaded.
+
+After `cedarcli build ...`, `cedarcli ci run ...`, `cedarcli test frontends`, `cedarcli test e2e`
+and `cedarcli test cee-demos`, a background process uploads new observations and downloads other
+machines' observations, including when the command fails. While the review board is running it
+synchronizes on startup and every minute; the visible Tests area refreshes every minute too.
+Offline failures never change a build/test verdict. Retained local results and downloaded history
+remain available, and pending uploads retry on the next command or board synchronization.
+The machine filter applies to counts and repeated-failure history; **All machines** combines them.
+Suite rows, run rows and per-test history show the originating machine. Category totals count a
+test configuration once across machines, while each machine's executions contribute to its history.
+
+On another machine, update `cedar-cli` and the reporter-bearing repositories, then run:
+
+```bash
+cedarcli test history --machine-label "Laptop" --sync
+cedarcli test ui-review-board
+```
+
+`cedarcli test history` shows local synchronization status without contacting Nexus. `--sync`
+performs an immediate exchange and reports an error if it cannot finish. `--machine-label` changes
+the friendly name without changing the machine's identity. The default label is its hostname.
+The board shows the last successful synchronization and exposes failures under Evidence limitations.
+
+The local `.cedar/reports/test-monitor/` directory holds `machine.json` (a generated stable UUID),
+`runs/` (original observations), `outbox/` (durable pending uploads), `shared/` (verified downloaded
+bundles), `published.json` (queued revisions), and `sync.json` (exchange status). Keep `machine.json`
+local: do not copy it onto another computer. Historical records without origin metadata are labeled
+as collected on the importing machine, rather than asserting where the original test executed.
+Nexus stores compressed, immutable bundles under `v1/<machine UUID>/<SHA-256>.json.gz`, with
+redeployment disabled. Each bundle is checksum-verified before use. A new version of an observation
+replaces that observation in the view; retries of an upload and local/downloaded copies do not
+increase the test count. There is no shared index to overwrite, and no automatic history deletion.
+A lost upload acknowledgement is recovered by verifying the stored bytes. A damaged local bundle
+is downloaded again. Do not delete the local identity or cache as a way to retry synchronization.
+
 CLI shell test commands retain fresh individual results in
 `.cedar/reports/test-monitor/runs/` before isolated workspaces are removed, on both success and
 failure. Maven's sibling reactor modules are collected under their own repositories. The supported
