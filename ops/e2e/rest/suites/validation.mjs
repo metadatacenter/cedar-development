@@ -169,7 +169,9 @@ async function numericRangeJourney(auth, folderId) {
 async function semanticVerification(auth) {
   suite('validate: semantic facts distinguish invalid, omitted and unavailable checks');
   const iri = 'urn:cedar:e2e:semantic-probe';
-  const verify = valueConstraints => call(auth,'POST','/bioportal/validate-term',{iri,valueConstraints},{base:TERMINOLOGY});
+  const verify = valueConstraints => call(auth,'POST','/bioportal/validate-term',{termIri:iri,valueConstraints},{base:TERMINOLOGY});
+  checkStatus(await call(auth,'POST','/bioportal/validate-term',{iri,valueConstraints:{}},{base:TERMINOLOGY}),400,
+    'the retired iri verification parameter is refused');
   const unchecked = await verify({});
   check(unchecked.status === 200 && unchecked.body?.status === 'notChecked' && unchecked.body?.code === 'semanticNotChecked' && unchecked.body?.iri === iri,
     'no terminology constraints means not checked, never proof of existence',unchecked.text);

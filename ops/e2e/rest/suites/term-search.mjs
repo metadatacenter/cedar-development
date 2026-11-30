@@ -158,6 +158,13 @@ async function served(auth, query) {
 }
 
 export async function run({ user1 }) {
+  suite('term-search: retired query parameters are refused');
+  for (const path of ['/search/hierarchy', '/properties', '/properties/hierarchy', '/properties/roots', '/properties/versions']) {
+    for (const name of ['sourceAcronym', 'versionId', 'termIri', 'propertyIri']) {
+      checkStatus(await call(null, 'GET', `${path}?${name}=retired`, undefined, { base: TERMINOLOGY }),
+        400, `${path} refuses ${name}`);
+    }
+  }
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
   const issva = await served(user1.auth, 'source_acronym=ISSVA');
@@ -219,7 +226,7 @@ export async function run({ user1 }) {
     skip(placed, 'no class was found to ask about');
     return {};
   }
-  const query = new URLSearchParams({ sourceAcronym: classHit.sourceAcronym, termIri: classHit.termIri });
+  const query = new URLSearchParams({ source_acronym: classHit.sourceAcronym, term_iri: classHit.termIri });
   const tree = await call(null, 'GET', `/search/hierarchy?${query}`, undefined, { base: TERMINOLOGY });
   if (!check(tree.status === 200, hierarchyAnswers, `expected 200, got ${tree.status}: ${(tree.text ?? '').slice(0, 200)}`)) {
     skip(hierarchyAccepted, 'the hierarchy did not answer');

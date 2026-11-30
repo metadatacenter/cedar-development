@@ -1315,22 +1315,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
-- **23. Complete the REST terminology compatibility migration.**
-  **Production consequence:** withdrawing compatibility names before supported released callers
-  migrate breaks those callers.
-
-  Confirm that every supported host has adopted component releases that send `source_acronym`,
-  `version_id`, `property_iri` and `term_iri` on versioned query routes and `termIri` in the
-  `validate-term` body. Include external embedding hosts; a local reactor proves only the applications
-  it builds and serves. Then remove the server's camelCase
-  query aliases and its `iri` body alias, and update the contract tests to reject the retired names
-  while continuing to accept the canonical names. Keep the release and host-adoption evidence with
-  the removal. The artifact model's `termUri` properties are outside this migration.
-
-  Done when supported released callers use the canonical names and the server no longer accepts
-  the compatibility names. First-generation route retirement is tracked separately in item 24.
-
-- **24. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **23. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1353,7 +1338,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **25. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
+- **24. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
   **Production consequence:** until then a train can complete with smoke tiers that fail only on the
   Docker stack, so a fault that appears only there reaches a release unnoticed.
 
@@ -1366,7 +1351,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   `continue-on-error` from the smoke step and the advisory branch from `docker_acceptance.py
   record`. Done when a train completes only on a passing Docker smoke.
 
-- **26. Reduce the remaining graph-read costs in finding and index construction.** The large-store
+- **25. Reduce the remaining graph-read costs in finding and index construction.** The large-store
   finding run of 2026-11-29 still exceeded its 750 ms p95 budget for sorted folder contents
   (1,731 ms), reports (1,055 ms) and details (802 ms), with twenty concurrent users. Profile those
   paths through authorization, action projection, category and parent reads, then batch the facts

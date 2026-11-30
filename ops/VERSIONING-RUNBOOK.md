@@ -30,7 +30,7 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 ## Exact identifier membership verification
 
-`POST /bioportal/validate-term` accepts `{ "iri": "…", "valueConstraints": { … } }` using the
+`POST /bioportal/validate-term` accepts `{ "termIri": "…", "valueConstraints": { … } }` using the
 field's complete `_valueConstraints`, including source identity, release pins, ontology/class/branch/
 value-set constraints and actions. Do not submit a label query or a reduced list of acronyms. The
 HTTP 200 response carries `status`, `code`, `message` and the unchanged `iri`; malformed requests
@@ -1068,14 +1068,14 @@ The local-only API is unauthenticated, like version-aware class search:
   `offset`. Unscoped search uses the index; a scoped request reads the requested ontology
   snapshot. Every hit reports the ontology version that answered, including when the corpus index is
   behind the catalog.
-- `GET /properties?sourceAcronym=...&versionId=...&propertyIri=...&kind=...`: one property and its
-  literal annotations and parent IRIs. `versionId` is the same ontology version used for classes;
+- `GET /properties?source_acronym=...&version_id=...&property_iri=...&kind=...`: one property and its
+  literal annotations and parent IRIs. `version_id` is the same ontology version used for classes;
   omitted means `latest`.
 - `GET /properties/hierarchy` with those parameters and optional `limit` and `offset`: the selected
   property, its ancestor graph's nodes and a page of its direct children.
-- `GET /properties/roots?sourceAcronym=...&versionId=...&kind=...` with optional `limit` and
+- `GET /properties/roots?source_acronym=...&version_id=...&kind=...` with optional `limit` and
   `offset`: a page of roots.
-- `GET /properties/versions?sourceAcronym=...`: ontology releases with `propertiesAvailable`, so
+- `GET /properties/versions?source_acronym=...`: ontology releases with `propertiesAvailable`, so
   a pre-extraction version is distinguishable from one that contains zero properties.
 
 By default a hierarchy or roots page holds 50 properties and a search page holds 20. No page holds

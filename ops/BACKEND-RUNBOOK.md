@@ -2976,6 +2976,21 @@ ontology path variables to `{acronym}` and value-set variables to `{id}` changes
 parameter names only, not request URLs.
 
 
+**Client-visible change: terminology parameter names.** Versioned GET routes
+`/search/hierarchy`, `/properties` and `/properties/*` use `source_acronym`, `version_id`,
+`term_iri` and `property_iri` as applicable. Their retired camelCase query aliases return 400,
+including when supplied alongside the canonical name. `POST /bioportal/validate-term` requires
+`{"termIri":"…","valueConstraints":{…}}`; the old top-level `iri` key returns 400. The response
+still names its identifier `iri`. Search request bodies, response models, artifact constraints
+and bridge authority-verification bodies keep their existing field names.
+
+Deploy the updated artifact-server caller with terminology. The CEE, CED and CETP sources use
+these canonical names; the REST smoke and performance probes do too. External embedding hosts
+must adopt component versions with those callers before using the stricter server; local checks
+do not establish external host adoption. Include this parameter retirement in the release notice.
+The legacy editor's `/bioportal/search`, `/bioportal/property-search` and
+`/bioportal/ontologies/{acronym}/properties/*` routes remain until that editor retires.
+
 ### Request-body boundaries
 
 `cedarcli check openapi` requires every object request body to state `additionalProperties`

@@ -1206,7 +1206,7 @@ label cannot answer it: ACESO labels a class "Disease" three times over, once pe
 merges, and the three are told apart by what is above them and nothing else.
 
 ```
-GET /search/hierarchy?sourceAcronym=DOID&termIri=http://purl.obolibrary.org/obo/DOID_1909
+GET /search/hierarchy?source_acronym=DOID&term_iri=http://purl.obolibrary.org/obo/DOID_1909
 ```
 
 ```json
@@ -1230,13 +1230,13 @@ GET /search/hierarchy?sourceAcronym=DOID&termIri=http://purl.obolibrary.org/obo/
 }
 ```
 
-`versionId` is optional and names the release to read. Without it, the release read is the one an
+`version_id` is optional and names the release to read. Without it, the release read is the one an
 unpinned search of the source reads: the release the index holds, or the catalog's current release
 where the index holds none. Either way the answer comes from that release's snapshot, because a
 hierarchy belongs to a release. Measured on 2026-11-11, NCIT's Melanoma has 18 children and 253
 descendants at 24.01e, and 20 and 321 at 26.07d.
 
-`sourceAcronym` and `termIri` are required: an IRI addresses a term only within a source, and OBO
+`source_acronym` and `term_iri` are required: an IRI addresses a term only within a source, and OBO
 terms are imported across ontologies. `path` runs root first and is absent where the term is a root of its
 ontology — 1.8 million of the index's 13.9 million terms are. `children` is alphabetical and capped
 at fifty, with `childCount` saying how many there are in all.
