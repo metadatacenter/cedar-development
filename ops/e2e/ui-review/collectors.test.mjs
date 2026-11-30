@@ -39,7 +39,10 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     recorded.push(id); capturedStates.push({id});
   };
   record.failure = () => {};
-  await (await collectorFor(app))(session, record);
+  await (await collectorFor(app))(session, record, {publicationJourney:async({checkpoint})=>{
+    // This dry run checks the capture/catalog contract; the live shared journey proves behavior.
+    for(const state of ['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'])await checkpoint(state);
+  }});
   return recorded;
 }
 
@@ -76,6 +79,9 @@ test('every collector records exactly its catalog states, once each', async t =>
     assert(!states.includes(failed.startsWith('group-')?'group-administrator-confirmation-1440':'draft-version-chain-1440'));
     for(const id of ['group-selected-375','draft-version-chain-375','text-200-375'])assert(states.includes(id),id);
   }
+  const refused = await dryRun('workspace','chromium',[],'publication-refused-1440');
+  assert(!refused.includes('publication-recovered-1440'), 'a failed shared checkpoint stops its dependent journey');
+  for(const id of ['publication-refused-375','draft-creation-recovered-375','text-200-375'])assert(refused.includes(id),id);
   const metadata = await dryRun('metadata-editor', 'chromium', [], 'type-temporal-1440');
   for (const id of ['list-too-short-1440', 'readonly-link-1440', 'save-conflict-375', 'text-200-375']) assert(metadata.includes(id), id);
   const richStates=[];

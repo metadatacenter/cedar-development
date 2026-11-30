@@ -5,13 +5,14 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {inventory,validateSources,readEvidence,KNOWN_GAPS} from './state-inventory.mjs';
-import {requiredStates,catalogSha256} from './catalog.mjs';
+import {APPS,PROFILES,requiredStates,catalogSha256} from './catalog.mjs';
 import {hash} from './contract.mjs';
 
 test('the inventory separates known missing conditions, variants and uninventoried applications',()=>{
  const r=inventory();
- assert.equal(r.summary.implementedVariants,1643);
- assert.equal(r.families.filter(x=>x.status==='not-implemented').length,KNOWN_GAPS.length);
+ assert.equal(r.summary.implementedVariants,APPS.reduce((n,app)=>n+Object.keys(PROFILES).reduce((sum,p)=>sum+requiredStates(app,p).length,0),0));
+ assert.equal(r.families.filter(x=>x.status==='not-implemented').length,KNOWN_GAPS.length-2);
+ assert.equal(r.families.find(x=>x.id==='publication-refused').status,'not-captured');
  assert.equal(r.uninventoried.length,4);
  const editing=r.families.find(x=>x.app==='metadata-editor'&&x.id==='edited');
  assert.equal(editing.variants.length,6);

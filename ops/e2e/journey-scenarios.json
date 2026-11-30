@@ -847,6 +847,14 @@
   ],
   "publication": [
     {
+      "id": "publication-refusal",
+      "promise": "Non-owner publication refusal retains input and changes no artifact."
+    },
+    {
+      "id": "draft-creation-refusal",
+      "promise": "Non-owner draft refusal retains input and changes no artifact."
+    },
+    {
       "id": "metadata-template-identity",
       "promise": "Publish/new draft preserves metadata template identity"
     },

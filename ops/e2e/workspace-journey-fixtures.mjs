@@ -51,7 +51,8 @@ export const row = (p, name) =>
   p.locator("tbody tr").filter({ has: p.getByRole("link", { name, exact: true }) }).first();
 
 /** Selecting a row opens its information. The date cell is clicked, since the name cell's link opens the artifact. */
-export const showInformation = (p, name) => row(p, name).locator("td").nth(1).click();
+const click = target => target.click();
+export const showInformation = (p, name, activate = click) => activate(row(p, name).locator("td").nth(1));
 
 /**
  * Waits until Workspace has rendered its listing in list view, without writing shared preferences.
@@ -134,12 +135,12 @@ export async function listed(p, base, id, name) {
 }
 
 /** Opens a row's action menu and chooses an action once the menu offers it enabled. */
-export async function menu(p, name, label) {
-  await row(p, name).getByRole("button", { name: "Actions for " + name, exact: true }).click();
+export async function menu(p, name, label, activate = click) {
+  await activate(row(p, name).getByRole("button", { name: "Actions for " + name, exact: true }));
   const item = p.locator(".resource-menu").getByRole("button", { name: label, exact: true });
   await item.waitFor();
-  // click waits for this exact item to become enabled in every engine.
-  await item.click();
+  // Both click and tap wait for this exact item to become enabled.
+  await activate(item);
 }
 
 // OpenView changes, the only PATCH a dialog sends, publications and drafts confirm with "Ok" rather than "Save".
@@ -147,9 +148,9 @@ const confirmLabel = (method, path) =>
   (method === "PATCH" && typeof path === "string") || /publication|create-draft-artifact/.test(path) ? "Ok" : "Save";
 
 /** Confirms the open dialog, asserts the write the confirmation sends, and returns once the dialog has closed. */
-export async function save(p, write, method, path, status = 200, conditional = false) {
+export async function save(p, write, method, path, status = 200, conditional = false, activate = click) {
   const data = await write(p, method, path,
-    () => modal(p).getByRole("button", { name: confirmLabel(method, path), exact: true }).click(),
+    () => activate(modal(p).getByRole("button", { name: confirmLabel(method, path), exact: true })),
     status, conditional);
   await modal(p).waitFor({ state: "hidden" });
   return data;

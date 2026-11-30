@@ -3,6 +3,7 @@ import {captureJourney} from './journeys.mjs';
 import {PAIRED_WIDTHS} from './catalog.mjs';
 import {container,field} from './fixtures.mjs';
 import {folderPage,pointer} from './interactions.mjs';
+import {publicationJourney} from '../publication-journey.mjs';
 import {enterVersion} from '../workspace-journey-fixtures.mjs';
 
 export async function collectPublicationWorkflows(session,record){
@@ -43,5 +44,32 @@ export async function collectPublicationWorkflows(session,record){
    await version(draft);const previous=page.getByRole('tabpanel',{name:'Version',exact:true}).locator('.previous-versions').filter({hasText:'1.0.0'});
    await previous.waitFor();await previous.scrollIntoViewIfNeeded();
   },'The draft’s Version panel shows its preceding published version.');
+ });
+}
+
+// Reuse the behavioral journey: its assertions establish each checkpoint before capture.
+// Fixture creation goes through the capture ledger so identities are recorded before any write.
+export async function collectPublicationFailures(session,record,journey=publicationJourney){
+ const {page}=session;
+ for(const width of PAIRED_WIDTHS)await captureJourney(session,record,`publication-refusals-${width}`,async()=>{
+  await page.setViewportSize({width,height:width===1440?1000:667});
+  session.expectedNetworkFailures.add('Real owner-only publication and draft refusals');
+  try {
+   await journey({page,base:session.base,user:session.user,otherUser:session.otherUser,
+    folderId:session.user.profile.homeFolderId,name:'UI review version refusal '+width,created:[],
+    createFixture:session.put,activate:target=>pointer(session,target),
+    pass:(id,detail)=>session.actions.push({label:id,detail,outcome:'verified',at:new Date().toISOString()}),
+    write:async(p,method,path,gesture,status=200)=>{
+     const [response]=await Promise.all([p.waitForResponse(r=>r.request().method()===method&&
+      (path instanceof RegExp?path.test(new URL(r.url()).pathname):new URL(r.url()).pathname.startsWith(path))),gesture()]);
+     const body=await response.json().catch(()=>undefined);
+     assert.ok((Array.isArray(status)?status:[status]).includes(response.status()),`${method} ${path}: ${response.status()} ${JSON.stringify(body)}`);
+     return body;
+    },
+    checkpoint:async id=>record(`${id}-${width}`,async()=>{
+     if(id.endsWith('-recovered'))await page.locator('dialog.action-dialog[open]').waitFor({state:'hidden'});
+    },'Shared publication journey: real owner-only refusal retains the requested version; restoring ownership allows the same form to succeed.'),
+   });
+  } finally {session.expectedNetworkFailures.clear();}
  });
 }

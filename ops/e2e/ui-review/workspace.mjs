@@ -1,5 +1,5 @@
 import {collectGroupWorkflows} from './group-workflows.mjs';
-import {collectPublicationWorkflows} from './publication-workflows.mjs';
+import {collectPublicationWorkflows,collectPublicationFailures} from './publication-workflows.mjs';
 import assert from 'node:assert/strict';
 import {captureJourney} from './journeys.mjs';
 import {workspaceFixtures} from './fixtures.mjs';
@@ -7,7 +7,7 @@ import {WIDTHS,PAIRED_WIDTHS} from './catalog.mjs';
 import {RESOURCE,USER_SERVER,GROUP_SERVER} from '../rest/lib.mjs';
 import {waitForPage,folderPage,listingReady,pointer,keyboard,setChecked,textSizeStates,holdRequests,refuseConnections,staleRevision} from './interactions.mjs';
 
-export async function collectWorkspace(session,record) {
+export async function collectWorkspace(session,record,{publicationJourney}={}) {
   const {page}=session;
   await session.login();
   const f=await workspaceFixtures(session);
@@ -352,5 +352,6 @@ export async function collectWorkspace(session,record) {
   }
   await collectGroupWorkflows(session,record);
   await collectPublicationWorkflows(session,record);
+  await collectPublicationFailures(session,record,publicationJourney);
   await captureJourney(session,record,'text-size',async()=>{await textSizeStates(session,record,()=>folderPage(session,f.listing,f.rows.slice(0,50)));});
 }

@@ -2632,6 +2632,20 @@ checked by the harness suite, so a missing source anchor or journey cannot quiet
 inventory. When adding a condition to the catalog, use its inventory identifier: the missing entry
 then merges with the implemented variants rather than becoming a duplicate coverage claim.
 
+The publication capture adapter reuses `publicationJourney` rather than reproducing its navigation.
+Its optional `checkpoint` callback runs after behavioral assertions; `createFixture` routes setup
+through the review ledger, and `activate` preserves mouse versus touch input. The ordinary journey
+runner exercises the same refusal and recovery path without taking screenshots. Two temporary
+ownership transfers provoke real owner-only refusals, verify the version inputs and unchanged stored
+artifact, then restore the original permissions before confirming the same form. New draft identities
+remain subject to the review browser's pre-write registration guard.
+
+The catalog adds publication refusal/recovery and draft refusal/recovery at 1440 and 375 pixels:
+eight states per profile, bringing Workspace to 208 Chromium and 205 WebKit-touch states. Across the
+five applications this is 835 and 824 variants, representing 465 implemented conditions plus nine
+known missing conditions (474 known in total). These counts describe the catalog; the inventory's
+evidence statuses establish whether the corresponding captures are available and valid.
+
 ###### What the Catalog Covers
 
 The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:
@@ -2957,8 +2971,9 @@ are journalled before creation; cleanup reconciles a lost creation reply by that
 conditionally deletes and verifies absence. Browser group mutations are restricted to those
 owned identities. New drafts must originate from an owned artifact, target an owned folder, and
 supply a local identity verified absent and journalled before the command is released. Ownership
-confirmation is cancelled, so cleanup never depends on recovering an artifact transferred to
-another account.
+confirmation in the sharing gallery is cancelled. The shared publication refusal journey temporarily
+transfers its own template to the second test user through REST, verifies a real owner-only refusal,
+and restores ownership and the original grants in `finally` before fixture cleanup.
 
 Ctrl-C allows up to 60 seconds for cleanup. A force-killed or otherwise interrupted process may
 leave the lock and its persisted fixture ledger behind. Confirm that the owner PID in the lock's
