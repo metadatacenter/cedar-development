@@ -1311,9 +1311,12 @@ each page starts strictly after the preceding page's last identifier. It neither
 pages nor repeats their count query. The initial count is a progress estimate; an empty page ends
 the scan. A create behind the cursor reaches the destination through mirroring.
 
-Eight workers then build documents and write them a thousand at a time. Each document reads its
-permissions, categories and folder facts from the graph and, for an artifact, its content from the
-artifact server. A field's names and value-set references come from the same content fetch. Rebuild
+Each thousand-resource batch reads full materialized permissions, category ancestor identifiers and
+parent folder identifiers in three bounded graph transactions. The ACL includes inherited everybody
+permissions, named roles and group members; it is not the current caller's access map. Separate
+aggregations prevent category and grant rows from multiplying. Eight workers then fetch and extract
+artifact content using those facts, and the coordinator writes the thousand-document bulk. A field's
+names and value-set references come from the same content fetch. Rebuild
 bulk writes create absent documents only, so they cannot overwrite a newer mirrored save. A delete
 is recorded before it removes the mirrored document, and each bulk removes anything marked deleted
 while that batch was built. The job's status, at `GET /jobs/{id}`, reports the phase and rate.
@@ -1326,16 +1329,19 @@ job this command started rather than whichever job ran last over the index, so a
 started after yours cannot be mistaken for it, and a `FAILED` carries the reason — which the resource
 server log has in full.
 
-For phase timings, take a Java 17 Flight Recording of the resource-server process during a search
-profile or rebuild. The `org.metadatacenter.SearchPhase` event records a phase, duration and number
-of resources, with no query text or identifiers. Search phases are `opensearch`, `assemble`,
-`authorize` and `open-folders`; rebuild phases are `enumerate`, `rebuild-permissions`,
-`rebuild-categories` and `rebuild-document`. A short recording captures listing and a sample of
+For phase timings, take a Java 17 Flight Recording of the resource-server process during a search,
+finding profile or rebuild. The custom events record phase, duration and resource count without
+query text or identifiers. `org.metadatacenter.SearchPhase` records `opensearch`, `assemble`,
+`authorize`, `open-folders`, `enumerate`, `rebuild-document` and `rebuild-bulk`. Each
+`rebuild-document` also names its resource type. `org.metadatacenter.GraphReadPhase` records
+`path`, `folder-list`, `folder-count`, `folder-access`, `report-access`, `report-actions`,
+`report-instance-count`, `report-categories`, `report-version-history`, `rebuild-permissions`,
+`rebuild-categories` and `rebuild-parents`. A short recording captures listing and a sample of
 document construction without retaining an event for every document in a long rebuild:
 
 ```bash
 "$JAVA_HOME/bin/jcmd" <resource-pid> JFR.start name=search settings=profile duration=180s filename=/tmp/cedar-search.jfr
-"$JAVA_HOME/bin/jfr" print --json --events org.metadatacenter.SearchPhase /tmp/cedar-search.jfr
+"$JAVA_HOME/bin/jfr" print --json --events org.metadatacenter.SearchPhase,org.metadatacenter.GraphReadPhase /tmp/cedar-search.jfr
 ```
 
 Read the file after the recording ends. For an entire finding profile, omit `duration` and finish
@@ -5769,7 +5775,7 @@ median and 9.8 ms p95. Median page time across successive quarters was 7.0, 6.9,
 with no sort or offset scan. The identifier index already exists, so this requires no migration.
 
 The complete rebuild finished in 47 minutes 36 seconds and promoted a new index containing all
-305,028 resources, matching the previous index count. Document construction remains almost all
+305,028 resources, matching the previous index count. Document construction accounted for almost all
 of that time. The historical 52-minute run used the earlier backend, so it is not a controlled
 comparison of document-building throughput; the cursor page timings and query plans isolate the
 enumeration improvement.
@@ -5777,6 +5783,77 @@ enumeration improvement.
 The runs are `2026-11-29-search-baseline` and `2026-11-29-search-final` under
 `ops/e2e/reports/rest-perf/runs/`. Source patches, the served jar checksum, phase recordings and
 query plans are retained under `$CEDAR_HOME/.cedar/reports/search-performance-20261129/`.
+
+The subsequent graph-read comparison on the same day batches folder-page and breadcrumb access,
+reuses the versioned artifact read in details, and shares the path and access facts within each
+details/report response. Actions still use the existing capability rules and versioning successor
+check; the listing's `isLatestVersion` flag cannot replace that check. No permission cache is added.
+All seventeen finding routes then passed their 750 ms p95 budget with twenty concurrent users over
+three minutes. All 121,259 response checks passed and none of the 71,003 requests failed.
+
+| Finding route | Before p95 | After p95 |
+|---|---|---|
+| Sorted folder contents | 1,731 ms | 83 ms |
+| Contents extract | 722 ms | 79 ms |
+| Details | 802 ms | 72 ms |
+| Report | 1,055 ms | 174 ms |
+
+These are closed-loop runs, so throughput rose from about 144 to 392 requests a second. They do
+not hold arrival rate constant, and background logging pressure differs. A complete finding
+warm-up preceded the measured run. The application-log consumer stayed enabled; at the user's
+request its remaining 230,203 warm-up log records were discarded before the final run rather than
+waiting for them to drain. No queue was cleared during measured traffic. Queue counts, the
+truncation record, flight recordings, source hashes and patches are retained under
+`$CEDAR_HOME/.cedar/reports/graph-read-performance-20261129/`. The runs are
+`2026-11-29-graph-warmup` and `2026-11-29-graph-final` under
+`ops/e2e/reports/rest-perf/runs/`.
+
+The recording separates folder list, count and access decoration: their p95s are 14.7, 13.3 and
+13.5 ms. Report access and action projection are 11.6 and 14.0 ms; version history, instance counts
+and categories are 25.5, 68.2 and 33.7 ms. These phase samples span fixture setup, measured reads and
+cleanup. The final run's application-log backlog peaked at 474,958 records. After cleanup, another
+357,936 pending records were discarded under the same request. The consumer remains enabled;
+improving read latency has not bounded the log queue or made its consumer keep up.
+
+The three rebuild graph queries were profiled with 1,000 identifiers at four positions in the
+large store. Every plan uses an identifier index seek, with 2,000 index hits per thousand inputs;
+none scans the resource population. The reported query-memory high-water marks are 6.3 KB for
+permissions, 635 KB for categories and 528 bytes for parents. Excluding the first cold compilation,
+permission batches took 74–96 ms, category batches 16–20 ms and parent batches 25–33 ms in the
+HTTP profiling probe. These are transaction measurements, not estimates of total rebuild speed.
+
+The complete batched rebuild took 627.5 seconds (10 minutes 28 seconds), against the earlier
+2,856.2 seconds (47 minutes 36 seconds), with the same eight workers and thousand-document bulk.
+It promoted all 305,028 documents. A complete before/after comparison found identical identifiers
+and content: 13,297 fields serialize their `PossibleValues` sets in a different order, but every
+member and multiplicity matches; every other document field matches exactly. Both compressed
+document streams and the strict and set-aware comparisons are retained with the evidence.
+
+Enumeration took 4.1 seconds. Across 306 batches, permissions took 10.7 seconds in total, categories
+2.6 seconds and parents 3.8 seconds. Their median batch times were 34.7, 8.2 and 12.2 ms. The 305,028
+document-build events had a 1.27 ms median and 3.55 ms p95; these overlap on eight workers, so their
+491 seconds of summed duration is not wall time. The 306 serial bulk writes instead took 537.3
+seconds, about 86% of the complete rebuild, with a 411 ms median and 3,637 ms p95. Further rebuild
+work therefore needs to investigate OpenSearch bulk writes, especially field payloads.
+
+| Resource type | Documents | Span between first and last document event | Documents/second |
+|---|---:|---:|---:|
+| Folder | 2,126 | 0.44 s | 4,860 |
+| Element | 5,366 | 4.58 s | 1,172 |
+| Field | 141,753 | 523.74 s | 271 |
+| Instance | 150,666 | 81.94 s | 1,839 |
+| Template | 5,117 | 5.87 s | 871 |
+
+Each type occupies a contiguous identifier range. These spans include intervening batches but
+exclude any final bulk after that type's last document event; use the complete job duration for
+overall throughput. The logging backlog peaked at 385,445 records during the fast instance range.
+Compact JSON source bodies total 356.3 MB for fields and 539.1 MB for instances, excluding bulk
+action metadata; field possible values occupy 22.6 MB. Total source bytes alone therefore do not
+explain the field-heavy write cost. `indexed-payload-by-type.json` retains these offline counts.
+Graph-backed tests compare batched ACLs, categories and parents with the scalar readers, including
+moves, membership changes, revocation and deletion. The rebuild suite also verifies that a move
+and revocation after a batch reads its graph facts survive that batch's create-only bulk, alongside
+its existing create/save/delete races. The full Java build passed with those tests.
 
 The finding profile also found a defect that only size exposes. A deep-search walk keeps its
 OpenSearch point in time open between requests and releases it on its last page. On the native

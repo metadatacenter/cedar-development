@@ -1355,65 +1355,20 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   `continue-on-error` from the smoke step and the advisory branch from `docker_acceptance.py
   record`. Done when a train completes only on a passing Docker smoke.
 
-- **25. Reduce the remaining graph-read costs in finding and index construction.** The large-store
-  finding run of 2026-11-29 still exceeded its 750 ms p95 budget for sorted folder contents
-  (1,731 ms), reports (1,055 ms) and details (802 ms), with twenty concurrent users. Profile those
-  paths through authorization, action projection, category and parent reads, then batch the facts
-  each response needs without caching permissions or changing the response contract. The
-  [large-store measurements](BACKEND-RUNBOOK.md#the-large-store) retain the workload and evidence.
+- **25. Reduce field-heavy OpenSearch bulk-write costs during index rebuilds.** The large-store
+  rebuild spends 537 of its 628 seconds in 306 bulk writes. Fields occupy about 524 seconds of the
+  run, against 82 seconds for a slightly larger instance population. Profile bulk request bytes,
+  field possible-value payloads, refresh and merge activity, and server-side write time before
+  changing batch size or concurrency. Fields carry 356 MB of compact source bodies against 539 MB
+  for instances, so total bytes alone do not explain their higher cost. Inspect indexing and
+  analysis work as well. The [large-store measurements](BACKEND-RUNBOOK.md#the-large-store)
+  retain the complete document streams, per-type timings and flight recording.
 
-  Start with folder pages. `FolderContentsResource.findFolderContentsById` decorates each returned
-  row through `PathInfoBuilder.addCurrentUserPermissions`; each scalar authority lookup reads the
-  owner and, for a non-owner, up to three roles. `PathInfoBuilder.getResourcePathExtract` repeats
-  authority and capability reads for every breadcrumb. Reuse `getResourceAccess` for the page and
-  its path, preserving root/system-folder visibility, implicit openness, action/version projections,
-  sort, count and paging. Time the list and count queries separately before changing either query.
-  Include `contents-extract` as a regression case: it shares path decoration and reads category
-  attachments per row only when the caller requests categories.
+  Preserve complete indexed content, the existing mapping and infrastructure versions, bounded
+  memory, create-only bulk semantics, mirrored creates/saves/moves/grant changes/deletes and the
+  pre-promotion count check. Do not drop or truncate possible values to make the payload smaller.
+  Keep the logger enabled and record its queue; the capacity work in item 17 remains separate.
 
-  Then consolidate details and report assembly. `getDetails` reads a versioned artifact for its
-  ETag, but `GraphDbPermissionReader.getArtifactCurrentUserReport` reads the artifact again. Both
-  that reader and `generateArtifactReportResponse` obtain a path for its text and then obtain it
-  again for decorated breadcrumbs. `CurrentUserPermissionUpdaterForGraphDbResource` reads authority
-  directly and again through capabilities, followed by a separate ownership check for versioning.
-  Pass the versioned artifact, path and access facts through one request's assembly. Preserve 403
-  versus 404, ETags, permission/action/error projections, unreadable relationship/version redaction
-  and category-path order. Retain the successor-edge check in versioning; the listing's
-  `isLatestVersion` flag alone is not the report's complete rule. Profile version history, instance
-  counts and category reads before deciding which further facts need batching.
-
-  Index document construction still resolves permissions and categories separately for every
-  resource. The first three-minute sample put each phase near 15 ms median, and an instance-only
-  sample did too. Measure the bulk-write time as well as the document-building phases, then use
-  bounded batches for shared graph facts where that reduces round trips. Preserve mirrored saves,
-  deletes, current permissions, document content and the pre-promotion count check.
-
-  For rebuilds, add bounded readers for full materialized permissions, category ancestor IDs and
-  parent IDs. The current-user access map is not the complete ACL an index document needs: retain
-  inherited everybody permissions, direct/inherited named roles and group-member expansion.
-  `getArtifactMaterializedCategories` currently re-reads the artifact before reading its categories;
-  `createIndexDocument` reads a whole path whose only consumed path entry is the parent identifier.
-  Supply those facts to the existing document workers. Keep permission, category and parent
-  aggregation separate enough to avoid multiplying their result rows; inspect query plans and bound
-  transaction size and memory. Keep the existing eight workers and thousand-document bulk initially
-  so the graph change can be measured independently of concurrency tuning.
-
-  Extend phase recording to distinguish list/count, breadcrumb/access/action projection, report
-  history/count/category reads, rebuild parent/content reads and bulk writes. Existing recordings
-  do not isolate these costs, and overlapping worker timings cannot predict a total rebuild speedup.
-  Prove response equivalence and immediate revocation with graph-backed tests, including ownership,
-  inherited/group grants, protected folders, versioning edge cases and concurrent deletion. For
-  rebuild batches, compare materialized permissions, categories, parent IDs and complete document
-  content against the scalar path, then exercise concurrent creates, saves, deletes, moves and grant
-  changes. Verify that graph round trips grow with batch count rather than document count.
-
-  Keep these as separate changes: folder pages and breadcrumbs first, details/reports next, rebuild
-  facts last. The implementation belongs to `cedar-resource-server` and the workspace-operations,
-  server-rest and search-operations modules of `cedar-microservice-libraries`; measurement and gates
-  belong to `cedar-development`. No frontend redesign, permission cache, response-shape change,
-  infrastructure upgrade or index-mapping change is part of this scope.
-
-  Done when all finding read routes meet their 750 ms p95 budget against the large store and the
-  rebuild's graph work is batched with measured per-type throughput and concurrent-write coverage.
-  Run with the application-log consumer enabled and record its backlog; the queue-capacity work in
-  item 17 remains separate from these read paths.
+  Done when a complete large-store rebuild demonstrates lower bulk-write wall time with equivalent
+  documents and passing concurrent-write coverage, with the source, payload sizes and configuration
+  retained so the comparison can be repeated.
