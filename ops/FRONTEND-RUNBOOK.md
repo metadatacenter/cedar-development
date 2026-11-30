@@ -3420,6 +3420,33 @@ All tests supports repository/name/category filtering and pages of 100 tests, wi
 across the filtered result. Run history exposes source identity and
 retained diagnostics. Refresh records reads newly completed runs.
 
+The board keeps a searchable test index separate from complete per-test evidence. Selecting a test
+loads its full history against the same snapshot as its row; the displayed controls, first-attempt
+counts, last-ten outcomes, and forty-row detail view remain unchanged. No observations or retries
+are discarded. The original full-inventory API remains available. Index and detail responses are
+compressed when the browser supports it; an unchanged refresh transfers only synchronization status.
+
+The first request after starting the board builds its in-memory index. Subsequent requests check
+the files actually read and the directories used to discover reports, including edits, additions,
+deletions, atomic replacements and changed log targets. Unchanged local evidence and verified Nexus
+bundles are reused; synchronization status changes alone do not rebuild the index. The board retains
+four recent snapshots and reloads an expired selection automatically. Open source disclosures and
+run evidence survive automatic refresh, and pending loads are not overlapped by minute ticks.
+Automatic Nexus exchange runs in the same separate process used after CLI commands, with the
+board's resolved profile passed to it; parsing old reports cannot hold the HTTP server's Python
+interpreter lock. Stopping the board stops scheduling exchanges; an exchange already launched
+can finish and retains its normal offline outbox/retry behavior.
+
+On BMIR-GY0CVQ2Q96 on 30 November 2026, the full comparison covered 6,203 runs, 94,285
+configurations and 1,791,770 observations without any evidence differences. The former compact
+response was 199 MB; the indexed response was about 4.4 MB compressed. A cached browser load took
+1.3 seconds, manual refresh 93 ms, and an unchanged automatic refresh 37 ms / 214 bytes. The first
+index build after starting the process still took about 26 seconds; the first machine-specific
+projection took up to 5.6 seconds, then reused its snapshot. These are measured costs, not latency
+guarantees. The cache is in memory, so a persistent derived index would be needed to remove the
+cold-start rebuild. Evidence for these measurements is under `.cedar/reports/history-performance/`
+on that machine.
+
 Test history is shared through the Nexus raw repository
 `https://nexus.bmir.stanford.edu/repository/cedar-test-history/`. Both reads and uploads require
 Nexus authentication. The CLI uses
