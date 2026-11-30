@@ -2647,10 +2647,35 @@ new condition at both widths and in both profiles, with screenshot inspection of
 previous complete evidence. This is current-at-capture evidence, not a fresh runtime attestation
 for those three applications or an independent LLM review.
 
-The new group-member view exposes one unexcepted axe finding (`aria-required-children`, critical)
-on `.groups-member-list` at both widths and in both profiles. Workspace retains it for review;
-Designer has no automatic findings. The frontend roadmap tracks the markup correction separately
-from capture coverage. The product's design and code have not been changed by this expansion.
+The group-member captures exposed axe's critical `aria-required-children` finding on
+`.groups-member-list`. The November 30 correction supplies the list role and accessible label
+only when members exist; restricted, loading and empty rosters retain their original text and
+layout without claiming an empty ARIA list. Populated rosters retain their labelled list/items.
+The rendered component regression covers populated, restricted, empty and restored member states.
+Workspace passed 2,356 unit tests, 103 tooling tests and 2,653 browser tests.
+
+Fresh Workspace packets are under
+`.cedar/reports/ui-review/group-list-fix-20261130/{chromium,webkit-touch}/workspace`:
+222/222 Chromium and 219/219 touch required states, in 193/159 seconds, with zero automatic
+findings, incomplete states, runtime errors or cleanup errors. Both have successful calibration
+and verified source/served evidence. Eight same-page comparisons (administrator/restricted,
+wide/narrow, both profiles) produced identical screenshot bytes with the fixed attributes and
+with the former role/label restored temporarily, after rendering settled. This isolates the
+attributes' visual effect; it is not a comparison to a separately deployed old build. Evidence:
+`.cedar/reports/group-list-fix-20261130/visual-proof.json`. That directory's `final-inventory.json`
+and `selected.json` validate all ten selected packets: coverage remains 474 captured conditions
+and 1,695 variants. The other eight packets retain their previous evidence; independent review
+is still separate.
+
+The frontend reactor built and deployed graph
+`a52805ff864ea0c69e5ac1db7c66ce5ac481d7cd1bf3131c4aae70ff658e5caf`, with Workspace source hash
+`88b2dbbd3d52d095b1d4cb52e53454c4f79096ebdd0e932e5e0e34665658ce81` (uncommitted at capture).
+Build checks, deployment and served verification passed, but whole-stack smoke failed on an
+unrelated `designer-order` timeout waiting for `.cdk-drag-preview`. The focused rerun passed both
+root and nested ordering; it does not supersede the failed full run. Retained reports:
+`.cedar/build-reports/frontend-runs/20261130T164304Z-d761b307.json`,
+`ops/e2e/reports/smoke-gate/d2b45955e6c7ef6d.json`, and
+`ops/e2e/reports/evidence-Ky2a6q/journeys.json`. The roadmap retains the intermittent timeout.
 
 The initial November 29 inventory has 461 catalogued conditions (1,643 browser/width variants)
 and 11 additional known missing conditions. Four areas still need discovery: authentication,

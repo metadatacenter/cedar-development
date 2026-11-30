@@ -538,12 +538,10 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Correct the Groups non-administrator roster semantics without changing its visual design or
-  disclosing member information. `groups.html` always renders `.groups-member-list` as `role="list"`,
-  even when the private roster is unavailable and no `listitem` exists. The November 30 Workspace
-  captures `group-member-view-1440` and `group-member-view-375` expose axe's critical
-  `aria-required-children` finding. Use appropriate semantics for the restricted/empty state and
-  retain both administrator and non-administrator checks; do not except the finding.
+- Investigate the intermittent Designer reorder smoke timeout: the November 30 whole-stack run
+  waited 25 seconds for `.cdk-drag-preview` in `designer-order`, while an isolated rerun passed
+  both root and nested reordering. Establish whether pointer readiness or application behavior
+  causes the failure, retain the original evidence, and obtain a passing whole-stack run.
 
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
