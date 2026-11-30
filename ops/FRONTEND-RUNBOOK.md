@@ -3409,6 +3409,54 @@ board listens on port 47831 of the loopback interface only. `--port` chooses ano
 lets the system choose one. `--reports` names another report root. The page lists its keyboard
 shortcuts in its header.
 
+The **Tests** area reads retained journey history, local CI artifacts and job logs, frontend
+failure bundles, and build command summaries. Latest suite runs shows category totals and each
+suite's latest recorded outcome. Known tests means distinct named configurations ever observed,
+not a current source-code inventory. Category counts use each known test’s latest observation,
+so a later targeted run does not erase the other tests. Suite rows show their latest execution,
+which may be a subset. Unavailable counts and reused summaries are shown separately.
+Needs attention keeps current failures and recurring failures visible even after a later pass.
+All tests supports repository/name/category filtering and pages of 100 tests, with numbering
+across the filtered result. Run history exposes source identity and
+retained diagnostics. Refresh records reads newly completed runs.
+
+CLI shell test commands retain fresh individual results in
+`.cedar/reports/test-monitor/runs/` before isolated workspaces are removed, on both success and
+failure. Maven's sibling reactor modules are collected under their own repositories. The supported
+formats are JUnit XML (Java, Node's test runner, pytest and Ember/Testem), Playwright JSON, and
+incremental JSONL (Vitest, Jest, Karma and Python unittest). These reporters supplement the normal
+console output without changing test verdicts. Playwright and Vitest retain individual retries;
+Jest retains each invocation, with retry diagnostics where Jest supplies them. The board exposes
+attempt details and recovery counts while counting each named configuration once per execution.
+Repeated attempts preserve a failure even if a later repeat passes.
+
+New reports live under each runner's `test-reports/`, separate from Playwright's disposable
+`test-results/`. Local CI copies fresh reports after **every shell step**, including failed steps,
+before later steps can overwrite them or the container disappears. It also keeps a run-scoped
+`test-monitor-record.json`, so another execution of the same commit does not overwrite its history.
+Job configurations remain separate; a second artifact copy is not a second observation.
+GitHub test jobs upload structured results on success and failure, with 90-day artifact retention.
+The local board reads local CI evidence; it does not fetch remote GitHub artifacts automatically.
+The framework-consumer gate also copies each command’s reports before deleting its disposable
+Angular, React or Ember workspace, retaining them beside its run logs.
+The canonical Vitest reporter is `ops/test-reporters/vitest.mjs`, vendored as
+`scripts/test-monitor-vitest.mjs` beside each consumer. The canonical unittest runner is
+`ops/run_unittest.py`, vendored into standalone repositories that run Python tests; invoke it with
+the usual unittest arguments. Keep vendored copies identical when changing either implementation.
+
+The monitor also reads existing immutable REST and search check reports under
+`ops/e2e/reports/smoke-gate/`, as well as journey history. REST checks, search checks and whole-stack
+journeys have distinct suite names. Search's declared coverage gaps remain attached to run evidence.
+Fixtures, stored artifacts and HTTP request bodies are not imported into test history.
+
+These observations do not alter gate verdicts or permit retries. Direct commands outside cedarcli
+produce the runner's report files; persistent monitor history is captured by cedarcli or local CI.
+Old aggregate-only summaries remain visible with unavailable individual counts: individual results
+cannot be reconstructed from those summaries. Historical failure-only bundles cannot establish
+unbiased failure rates. Failure counts use up to twenty recorded first attempts; linked retries
+remain visible without increasing that denominator. Different sources are shown explicitly, so
+mixed results do not by themselves establish a flaky test.
+
 All screens prefers the newest complete, verified-at-capture packet for each application and
 profile. If none exists, it shows the newest available packet with its limitations. The capture
 selector also exposes partial and older packets. Completeness is relative to the catalog recorded

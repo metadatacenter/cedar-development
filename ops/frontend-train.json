@@ -652,7 +652,7 @@
         [
           "bash",
           "-c",
-          "node --test test/*.test.cjs"
+          "mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-contracts-$$.xml test/*.test.cjs"
         ]
       ],
       "setup": [

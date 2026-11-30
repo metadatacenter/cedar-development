@@ -190,7 +190,7 @@ jobs:
       # trees and stubbed requests; no npm packages, running stack or sibling servers are needed.
       - name: Run the Node ops and performance harness suites
         working-directory: cedar-development
-        run: node --test ops/test-*.mjs ops/e2e/rest-perf/test/*.test.mjs ops/e2e/frontend-cache-policy.test.mjs ops/e2e/ui-review/*.test.mjs
+        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ops/test-*.mjs ops/e2e/rest-perf/test/*.test.mjs ops/e2e/frontend-cache-policy.test.mjs ops/e2e/ui-review/*.test.mjs
 
       # The UI review evidence tests check card crops in all three engines, so they need Firefox
       # and WebKit as well as the Chromium the performance harness drives.
@@ -204,7 +204,7 @@ jobs:
 
       - name: Test UI review evidence capture against static pages
         working-directory: cedar-development/ops/e2e
-        run: node --test ui-review/*.browser-test.mjs
+        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ui-review/*.browser-test.mjs
 
       # Python suites under ops/, ops/tests and ops/repairs. They mock publication and service
       # operations, stand in for the deployment and the library bridges, and never start a CEDAR
@@ -221,7 +221,7 @@ jobs:
       - name: Run the ops suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development
-        run: python -m unittest discover -v -s ops -t ops -p 'test_*.py'
+        run: python ops/run_unittest.py discover -v -s ops -t ops -p 'test_*.py'
 
       # The YAML conversion audit's suite needs the toolchain the conversion-audit job builds, and
       # runs there. Here it could only skip.
@@ -230,18 +230,27 @@ jobs:
         working-directory: cedar-development
         run: |
           conversion_suite=test_cedar_yaml_conversion_audit.py
-          PYTHONPATH=ops/tests python -m unittest -v $(cd ops/tests && for suite in test_*.py; do
+          PYTHONPATH=ops/tests python ops/run_unittest.py -v $(cd ops/tests && for suite in test_*.py; do
             [ "$suite" = "$conversion_suite" ] || echo "${suite%.py}"; done)
 
       - name: Run the repair tool's suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development
-        run: python -m unittest discover -v -s ops/repairs -t ops/repairs -p 'test_*.py'
+        run: python ops/run_unittest.py discover -v -s ops/repairs -t ops/repairs -p 'test_*.py'
 
       - name: Run the frontend performance suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development
-        run: python -m unittest discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
+        run: python ops/run_unittest.py discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
+
+      - name: Retain individual test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-records-test-${{ matrix.os }}
+          path: '**/test-reports/**'
+          if-no-files-found: ignore
+          retention-days: 90
 
   # The YAML conversion audit's end-to-end suite runs both model libraries for real, so it needs
   # what a workstation has beside this checkout: the Java artifact and validation libraries built,
@@ -341,4 +350,13 @@ jobs:
 
       - name: Run the YAML conversion audit end to end
         working-directory: cedar-development
-        run: python -m unittest discover -v -s ops/tests -t ops/tests -p 'test_cedar_yaml_conversion_audit.py'
+        run: python ops/run_unittest.py discover -v -s ops/tests -t ops/tests -p 'test_cedar_yaml_conversion_audit.py'
+
+      - name: Retain individual test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-records-conversion-audit
+          path: '**/test-reports/**'
+          if-no-files-found: ignore
+          retention-days: 90

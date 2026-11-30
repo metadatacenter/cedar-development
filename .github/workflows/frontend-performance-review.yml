@@ -40,7 +40,7 @@ jobs:
           python-version: '3.12'
 
       - name: Verify review and notification semantics
-        run: python -m unittest discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
+        run: python ops/run_unittest.py discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
 
       - name: Collect history, review comparable daily controls and notify milestones
         env:
@@ -85,4 +85,13 @@ jobs:
             review/full-stack-review.json
             review/full-stack-summary.md
           if-no-files-found: error
+          retention-days: 90
+
+      - name: Retain individual test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-records-review
+          path: '**/test-reports/**'
+          if-no-files-found: ignore
           retention-days: 90
