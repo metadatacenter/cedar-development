@@ -3155,7 +3155,7 @@ automation timeout alone does not establish a product defect, and capture is not
 ###### Automatic Checks
 
 Some defects need no judgment to find. After recording each state, capture checks the page with axe
-and with four layout checks, and writes the results beside the state as `<state>.checks.json`. axe
+and with layout checks, and writes the results beside the state as `<state>.checks.json`. axe
 applies every rule it tags for WCAG 2.0, 2.1 and 2.2 at levels A and AA, as the application suites
 do, so colour contrast and the 24-pixel target size are included. The layout checks cover what axe
 does not test:
@@ -3164,6 +3164,17 @@ does not test:
 - text its own box cuts off without an ellipsis or a line clamp
 - a control the viewport cuts off, unless the region holding it scrolls sideways
 - text drawn over other text, unless something opaque covers the lower text
+
+Three more measure only the Designer, inside its shadow root, because they read the Designer's own
+markup. A model reviewing a reduced screenshot misses each by a few pixels:
+
+- a one-row text area holding one line whose line sits more than a pixel from its box's centre
+- one-line boxes of differing heights in one settings tab
+- a header's type off the line of the Name and Version labels, or of the field's name, beside it
+
+A click on a tab moves the pointer away once the tab has opened, so the tab's hover state does not
+read as a second open tab in the next capture. Every other pointer action leaves the pointer where
+it was, because the hover it produces may be the state under review.
 
 The checks run once the screenshot, accessibility snapshot and geometry are written, and move
 neither pointer, focus nor scroll position. Before the screenshot, capture lets finite animations

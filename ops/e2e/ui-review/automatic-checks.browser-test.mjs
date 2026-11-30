@@ -130,3 +130,39 @@ test('a frame from another origin is left out of the checks, inside a shadow roo
   assert.equal(await page.evaluate(() => document.querySelector('#editor').hasAttribute('data-ui-review-foreign')
     || document.querySelector('#editor').shadowRoot.querySelector('[data-ui-review-foreign]') !== null), false);
 });
+
+// A Designer root, so the checks that measure only the Designer reach the markup under test.
+const inDesigner = markup => `<cedar-embeddable-designer></cedar-embeddable-designer><script>
+  document.querySelector('cedar-embeddable-designer').attachShadow({mode: 'open'}).innerHTML = ${JSON.stringify(markup)};
+</script>`;
+const BOXES = `<style>input,textarea{box-sizing:border-box;min-height:36px;border:1px solid #888;font:14px/21px sans-serif;padding:4px 8px}</style>`;
+
+test("a one-line text area in the Designer is reported when its line sits at its top, not when it is centred", async t => {
+  const found = await layout(t, inDesigner(`${BOXES}
+    <textarea class="top" rows="1">Participant</textarea>
+    <textarea class="centred" rows="1" style="padding-block:6.5px">Participant</textarea>
+    <textarea class="long" rows="3">One\ntwo\nthree</textarea>`));
+  assert.deepEqual(found.filter(v => v.rule === 'text-area-line-off-centre').map(v => v.target), ['cedar-embeddable-designer > textarea.top']);
+});
+
+test('one-line boxes of differing heights in one Designer tab are reported, across tabs they are not compared', async t => {
+  const found = await layout(t, inDesigner(`${BOXES}
+    <section role="tabpanel" class="mixed"><input><input style="min-height:32px;line-height:18px"></section>
+    <section role="tabpanel" class="even"><input><input></section>
+    <section role="tabpanel" class="other"><input style="min-height:32px;line-height:18px"></section>`));
+  assert.deepEqual(found.filter(v => v.rule === 'unequal-box-heights').map(v => v.target), ['cedar-embeddable-designer > section.mixed']);
+});
+
+test("a template header's type off the line of its Name and Version labels is reported", async t => {
+  const header = shift => `<div class="template-header-card" style="position:relative;width:400px;height:60px;font:14px/18px sans-serif">
+    <span class="container-type-label" style="position:absolute;left:180px;top:${10 + shift}px;line-height:18px">Template</span>
+    <div style="position:absolute;top:10px"><label class="template-field-label">Name</label></div>
+    <div class="version-group" style="position:absolute;right:0;top:10px"><label class="template-field-label">Version</label></div></div>`;
+  const found = await layout(t, inDesigner(header(0) + header(3)), {width: 600, height: 200});
+  assert.equal(found.filter(v => v.rule === 'header-line-misaligned').length, 1);
+});
+
+test('the Designer-only checks leave other applications alone', async t => {
+  const found = await layout(t, `${BOXES}<section role="tabpanel"><input><input style="min-height:32px"></section><textarea rows="1">Top</textarea>`);
+  assert.deepEqual(found.filter(v => ['unequal-box-heights', 'text-area-line-off-centre'].includes(v.rule)), []);
+});

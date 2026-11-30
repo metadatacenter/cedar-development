@@ -208,6 +208,60 @@ export function layoutViolations() {
     reported.add(target);
     add('overlapping-text', target, `"${lower.node.textContent.trim().slice(0, 40)}" lies under "${upper.node.textContent.trim().slice(0, 40)}".`);
   }
+  // The Designer's own boxes and header lines, which a model reading a reduced screenshot misses by a
+  // few pixels. Each Designer root is measured; other applications keep their own layouts.
+  const designerRoots = roots.filter(root => root instanceof ShadowRoot && /^cedar-embeddable-(field-)?designer$/i.test(root.host.localName));
+  const BOX = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select:not([multiple]):not([size]),textarea';
+  // A drawn box holding one line. A one-row text area holds one while it has not grown past its
+  // minimum height and its text does not overflow it.
+  const oneLineBox = box => {
+    const css = getComputedStyle(box), height = box.getBoundingClientRect().height;
+    if (!(parseFloat(css.borderTopWidth) > 0)) return null;
+    if (box.localName === 'textarea' && (box.rows !== 1 || height > (parseFloat(css.minHeight) || 0) + 1 || box.scrollHeight > box.clientHeight + 1)) return null;
+    return {css, line: parseFloat(css.lineHeight), height};
+  };
+  const textCentre = el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const box = range.getClientRects()[0];
+    return box ? (box.top + box.bottom) / 2 : null;
+  };
+  for (const root of designerRoots) {
+    // An input or a select centres its one line; a text area sets its line at its top unless its padding centres it.
+    for (const box of root.querySelectorAll('textarea')) {
+      const measured = shown(box) && oneLineBox(box);
+      if (!measured) continue;
+      const offset = parseFloat(measured.css.borderTopWidth) + parseFloat(measured.css.paddingTop) + measured.line / 2 - measured.height / 2;
+      if (Math.abs(offset) > 1) add('text-area-line-off-centre', selector(box), `Its one line sits ${offset.toFixed(1)}px from the centre of its ${Math.round(measured.height)}px box.`);
+    }
+    // The boxes of one settings tab take one height.
+    for (const panel of root.querySelectorAll('[role=tabpanel]')) {
+      if (!shown(panel)) continue;
+      const heights = new Set();
+      for (const box of panel.querySelectorAll(BOX)) {
+        const measured = shown(box) && oneLineBox(box);
+        if (measured) heights.add(Math.round(measured.height));
+      }
+      if (heights.size > 1) add('unequal-box-heights', selector(panel), `Its one-line boxes are ${[...heights].sort((a, b) => a - b).join(', ')}px tall.`);
+    }
+    // A header's type stands on the line of the labels or the name beside it.
+    for (const header of root.querySelectorAll('.template-header-card')) {
+      const type = header.querySelector(':scope > .container-type-label');
+      if (!type || !shown(type) || getComputedStyle(type).position !== 'absolute') continue;
+      const lines = [type, header.querySelector('.template-field-label'), header.querySelector('.version-group .template-field-label')]
+        .filter(el => el && shown(el)).map(textCentre).filter(centre => centre !== null);
+      if (lines.length > 1 && Math.max(...lines) - Math.min(...lines) > 1)
+        add('header-line-misaligned', selector(type), `The type and the labels beside it lie ${(Math.max(...lines) - Math.min(...lines)).toFixed(1)}px apart.`);
+    }
+    for (const header of root.querySelectorAll('.field-header')) {
+      const type = header.querySelector(':scope > .field-type-label'), name = header.querySelector('.field-name');
+      if (!type || !name || !shown(type) || getComputedStyle(header).gridTemplateAreas.includes('type type')) continue;
+      const css = getComputedStyle(name), typeLine = textCentre(type);
+      const nameLine = name.getBoundingClientRect().top + parseFloat(css.borderTopWidth) + parseFloat(css.paddingTop) + parseFloat(css.lineHeight) / 2;
+      if (typeLine !== null && Math.abs(typeLine - nameLine) > 1)
+        add('header-line-misaligned', selector(type), `The type lies ${(typeLine - nameLine).toFixed(1)}px from the name's first line.`);
+    }
+  }
   return found;
 }
 
