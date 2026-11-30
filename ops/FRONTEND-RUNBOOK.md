@@ -2648,6 +2648,22 @@ five applications this is 835 and 824 variants, representing 465 implemented con
 known missing conditions (474 known in total). These counts describe the catalog; the inventory's
 evidence statuses establish whether the corresponding captures are available and valid.
 
+The November 29 shared-workflow expansion is verified in
+`.cedar/reports/ui-review/workflow-coverage-framed-20261129/{chromium,webkit-touch}/workspace`.
+The complete runs captured 208/208 and 205/205 required states in 177 and 144 seconds, respectively,
+with no automatic findings, incomplete states, runtime errors or cleanup errors. Calibration and
+frozen evidence hashes passed. The focused checks also captured all eight new checkpoints in each
+profile; the review harness passed 104 checks and the journey harness passed 84. This is capture
+and behavioral evidence, not an independent LLM review.
+
+`.cedar/reports/state-inventory-20261129/after.json` validates all ten selected packets, with
+`selected.json` naming them. It reports 465 captured conditions and nine known unimplemented
+conditions, across 1,659 required variants. Workspace is freshly recaptured; the other applications
+use their existing complete packets, including older touch evidence. The board selects these
+packets automatically and shows 836 Chromium and 825 touch images: each profile includes one
+supplemental Workspace pagination image beyond its required catalog. Current-at-capture evidence
+must not be described as a fresh verification of every application in today's deployment.
+
 ###### What the Catalog Covers
 
 The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:
