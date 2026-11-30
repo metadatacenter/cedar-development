@@ -7934,6 +7934,11 @@ screen reader speaks, which the
 The table gives each component's status for every criterion. Reassess a criterion after a change
 that touches it, and update the assessment date and commits with it.
 
+CED's 3.3.2 stays Partial. Since 2026-11-30 a field card's name box carries no caption, by the
+user's decision: the box is the card's title, its placeholder labels it while it is empty, and its
+accessible name stays "Enter field name" once it holds text. The option boxes and the library
+search keep their visible labels, and `persistent-labels.spec.ts` holds all three.
+
 | Criterion | Level | CED | CEE | Term picker | Workspace |
 | --- | --- | --- | --- | --- | --- |
 | 1.1.1 Non-text Content | A | Met | Met | Met | Met |
