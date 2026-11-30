@@ -2,10 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox, webkit} from 'playwright';
 import {waitForPage} from './interactions.mjs';
+import {launchOptions} from '../firefox-launch.mjs';
 
 for (const [engine, type] of Object.entries({chromium, firefox, webkit}))
   test(`${engine}: readiness survives document replacement and still waits for the destination condition`, async t => {
-    const browser = await type.launch();
+    const browser = await type.launch(launchOptions(engine));
     t.after(() => browser.close());
     const page = await browser.newPage();
     await page.route('http://readiness.test/**', route => route.fulfill({contentType: 'text/html', body: '<!doctype html><p>Waiting</p>'}));
