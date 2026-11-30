@@ -400,6 +400,12 @@ cedarcli prod configure-frontends      # write CEDAR_HOST into each Angular payl
 cedarcli git status                    # all green; release is on main
 ```
 
+`copy-keycloak-listener` refuses when the installed Keycloak is another major release than the one
+cedar-parent's `keycloak.version` builds the listener for. Until the
+[Keycloak 22 to 26.8.2](#keycloak-22-to-2682) upgrade, production runs 22.0.4 and the listener is
+built for 26.8.2, so the refusal is expected: Keycloak keeps the listener it has, and the deploy
+continues with the next command.
+
 ### 6 · Verify and Rebuild Every CEE Host to the Intended Version
 
 CEE propagation belongs in source control before deployment; do not hand-edit a package manifest on
