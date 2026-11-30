@@ -716,6 +716,14 @@ are ignored. The split Template Designer hosts CED/CEFD for template, element an
 authoring, while metadata population is handled by CEE in Workspace. The legacy metadata widgets, pagination, spreadsheet
 view and their supporting modules are no longer part of any of these applications.
 
+The combined Template Editor's Permissions dialog reads its resource report, existing grants and
+principal directory independently. Existing grant rows resolve their principal from the loaded
+grant when the user/group directory has not arrived yet. Waiting for that unrelated directory
+previously let an enabled role selection change on screen without sending its permissions PUT;
+the faster graph-read path exposed it in the two-user smoke. The controller test holds the
+directory response and verifies both user and group updates. The smoke uses an ordinary role
+selection, allowing Playwright to wait for the control to be enabled, rather than forcing it.
+
 ## Modern Split Workspace
 
 `cedar-workspace` serves a standalone Angular 22 application on `/`, `/dashboard`,
@@ -972,10 +980,11 @@ The reopened Editor enforces the new regex locally before another write can be s
 Run `npm run smoke:journey -- current-template-constraint`; it also runs in the modern Workspace
 smoke. Unlike the injected report checks above, this exercises deployed server validation.
 The pinned-branch journey follows a terminology release from authoring to a saved value. In
-Designer, the real term picker pins NCIT's Melanoma branch to release 24.01e, and the saved template
-must record that release. Editor must then offer the branch as 24.01e holds it, with
-"Melanomatosis" and without "Acral Melanoma", the reverse of the newest release, and every search
-it sends must name the pin. The chosen term saves, the server verifies it against the pinned
+Designer, the real term picker pins OBOREL's "independent continuant" branch to release 2025-03-05,
+and the saved template must record that release. Editor must then offer the branch as 2025-03-05
+holds it, with "container" and without "processed material entity", the reverse of the newest
+release, 2025-12-17, and every search it sends must name the pin. OBOREL is small enough that a
+fresh Docker stack's store can be given both releases, which `ops/terminology_fixture.py` builds. The chosen term saves, the server verifies it against the pinned
 release, and the record reopens with it. Publishing keeps the author's release, and a record of the
 published template reads the branch at that release too. The journey first asks the terminology
 server whether the local store still tells the two releases apart, and fails with a message about
@@ -2999,6 +3008,22 @@ Reviewers do not repeat a group as a finding, and name one they judge mistaken u
 The checks roughly double capture time: all four applications take about seven minutes instead of
 three.
 
+The targeted review of the 11 Metadata Editor `target-size` groups in
+`$CEDAR_HOME/.cedar/reports/ui-review/rest-api-migration-20261129/metadata-editor/` is retained under
+`$CEDAR_HOME/.cedar/reports/designer-ci-followup/`. All 16 occurrences came from controls at the
+sticky header's scroll boundary while the collector centered another field. Replaying those states
+and scrolling each flagged control fully into view cleared its finding without changing the UI:
+the toolbar targets are 30 × 30, logo 216.8 × 40, choice-clear 28 × 28, and identifier actions and
+numeric clear 36 × 36. The numeric input remains 271 × 21 and passes axe's spacing check when fully
+visible. Restoring its captured y-coordinate of 148.5 reproduces both phone-width findings exactly.
+`target-review/review.json` and `number-captured-position/review.json` retain the measurements,
+screenshots and rescan results; the browser-session records retain fixture cleanup.
+
+This is a disposition of the reported groups, not an independent review of all 233 captured states.
+The sealed packet remains unchanged. No selector-wide exception was added: it would also suppress
+a future genuinely undersized or obstructed control. A fresh review must still inspect the captured
+state and distinguish an off-center scroll-boundary fragment from the control being used.
+
 ###### Reviewing
 
 Give the brief and evidence to a fresh reviewer context, without the implementation narrative or a
@@ -3569,6 +3594,73 @@ not the historical timeout's cause. Product navigation and the browser test asse
 and zero-retry policy are unchanged. The full-trace override retains the filmstrip and source files
 (`full-trace-override.json`), and all 2,653 Workspace browser cases pass with the new default and
 the temporary diagnostic hooks removed (`all-browser-verification.log`).
+
+The November 29 trace in `.cedar/build-reports/failures/20261129T140651Z-58b25e8d/`
+identifies a separate grid-card setup race: reloading beneath the previous target's stationary
+pointer opens its name tooltip over the next date click. Each target case now moves the pointer
+outside the card before reloading. Sixty repetitions across Chromium, Firefox and WebKit pass
+against the current source-built Workspace bundle, with the same assertions and deadlines and no
+retries. The bundle identity and focused result are retained under
+`.cedar/reports/search-performance-20261129/frontend-checks/`. This focused result does not replace
+the full reactor or establish the cause of the earlier script-termination failure.
+
+The CED Firefox failure in `.cedar/build-reports/failures/20261129T142851Z-0c001d81/`
+occurred in the combined published-field/read-only accessibility test. Eight isolated repetitions
+with full traces exhausted the deadline during axe scans after field interactions had completed;
+the traces are in the same evidence directory's `ced-readonly-before/`. The eight accessibility
+states now have independent tests, as the editable-field tabs already do, and each tab test also
+checks the complete tab inventory. The accessibility rules, assertions, deadlines and zero-retry
+policy are unchanged. The field-insertion scroll test also waits for the picker's opening scroll
+before resetting its starting position. These nine cases pass three repetitions in each engine
+(81 executions). This identifies the reproduced scan-budget problem, not the cause of every
+historical settings-tab timeout.
+
+The subsequent full reactor, `20261129T144539Z-e22720cb`, passed 1,635 CED browser cases before
+Firefox's palette-close assertion failed. Its screenshot and context are retained in
+`.cedar/build-reports/failures/20261129T150053Z-023e2311/`; the full trace was not enabled.
+The failing browser stage used native macOS Firefox. Twelve isolated repetitions of the unchanged
+case pass in the Linux Playwright container with failure tracing enabled, at the same deadlines and
+with no retries. Their result is `ced-palette-close-repeats.log` under the search-performance
+evidence directory's `frontend-checks/`. The different platform and focused workload do not rule
+out the failure or establish its cause. The full reactor stopped before redeployment and
+whole-stack smoke.
+
+The failing case is `browser/tests/focus-return.spec.ts`,
+`adding > closing the palette with its Close button returns focus to Add field`. Native macOS
+Firefox reproduces it under load. With twelve busy processes beside 16 test workers, one of 150
+repetitions failed with a full trace; forty repetitions at eight workers on an idle machine all
+passed. The palette fades in with a short slide, and `FieldTypePickerComponent`'s first render
+scrolls the designer list smoothly, over about 650 ms, to bring the palette into view. In the
+failing trace Playwright pressed Close about 110 ms after the palette appeared, at a point 47 px
+below where Close comes to rest. Its stability check compares two animation frames, and a stalled
+scroll frame satisfied it. Instrumented runs show what follows. The press lands on Close, the
+release lands on the moving palette, and the browser sends the `click` to their common ancestor,
+so `close()` never runs. A controlled press during a scroll reproduces this every time. The
+original failure screenshot shows the pointer resting on the Temporal tile below Close.
+
+The palette-close tests now record the list's scrolling before opening the palette and wait for
+the slide to finish and the list's `scrollend` before pressing Tab. The wait precedes the Tab
+because moving focus interrupts the smooth scroll without a `scrollend` in Chromium and cancels it
+in WebKit. The real click, assertions, deadlines and zero-retry policy are unchanged, and the
+product needs no change. Under the same load, 300 Firefox and 450 three-engine repetitions pass.
+The reproduction trace, instrumented recordings and repetition logs are under
+`.cedar/reports/ced-palette-close-20261129/`. The full reactor at fix `b0efbde`, with four
+term-picker test races fixed beside it, then passed all 3,537 CED browser cases, redeployment,
+served-bundle verification and every whole-stack smoke tier, recorded as
+`ops/e2e/reports/smoke-gate/e279a8d5a59f5913.json`.
+
+The five CED unit timeouts in `20261129T140957Z-6d3519c0` have not recurred. The cases normally
+cost 0.05 to 0.7 s, roughly fifty times the cases beside them, and two of the failure stacks end in
+a bundled module's one-time initialization. In the failing reactor the unit stage ran 17,103 tests
+in 160 s, 109 s of it test execution. After a restart of the workstation, the same gate at the same
+allocation (9 unit workers in a 12-worker pool, with coverage) ran them in 16.6 s, about 10 s of it
+test execution. The failing run's tests therefore ran about ten times slower, and a 0.5 s case
+reaches the 5-second deadline under that slowdown. Before the restart, the workstation held a load
+average near 100 with the CPU mostly idle, `launchservicesd` at about 150% CPU and about 12 GB in
+the memory compressor. These observations point to host starvation, not to the tests, but no
+measurement taken during the failing run confirms it. The gate's output and load samples are under
+`.cedar/reports/ced-unit-timeouts-20261129/`. A local checkout has warm lint and type caches that
+the reactor's fresh copy lacks, so a checkout gate loads the unit stage less than the reactor does.
 
 The original CEE readiness trace contains successful asset responses and a rendered form, but one
 simple browser evaluation took about 39.5 seconds. The other CEE failure reports slow document/helper
@@ -6066,6 +6158,36 @@ cutoff, broken rendering/editing, uncaught errors or incomplete coverage fail th
 Reports contain all attempts; failed samples cannot improve a median. Existing output directories
 are refused. `report.json`, `summary.md` and screenshots are retained; the local directory also
 keeps frozen inputs. CI uploads only reports/screenshots, not ephemeral TLS keys.
+
+The lab pins its temporary certificate's public key in Chromium. Merely allowing certificate
+errors in a Playwright context is insufficient: Chromium does not write those responses to its
+HTTP cache, so a warm navigation may download the component again when the renderer's memory
+cache does not survive. This produced a 3.75-second component download in every warm large-host
+candidate sample of Designer run `46238924405`, while its baseline reused the bundle. The lab
+test now closes the cold page and opens a new one before checking the warm script's cache hit and
+zero transferred bytes; it fails with the previous certificate-error behavior. An unrelated
+certificate still fails. Historical reports retain their actual transfer counts; compare those
+before treating an older warm result as a rendering regression. The fixed reference artifacts and
+timing budgets are unchanged. See Chromium's
+[HTTP-cache certificate handling](https://chromium.googlesource.com/chromium/src/net/+/39d75d5f2f9d1df0f9ed2d18ec0ac081e8dc747a/http/http_cache_transaction.cc).
+
+Designer host `222fd583` passed all 48 paired rows on the first attempt in
+[run 46246981073](https://github.com/metadatacenter/cedar-template-designer/actions/runs/46246981073),
+with no inconclusive rows. CED `f45584c9` avoids JavaScript name-sizing measurements where native
+field sizing is available; model library `ca464bc` avoids per-character URI separator checks and
+ASCII transport allocations without changing validation verdicts. The 100-field warm equivalent
+CEF row improved by a paired 183.5 ms against the push base and remained within tolerance against
+the unchanged fixed reference (181.7 ms, about 6.2%). Host warm CLS was 0.0002 at both document
+sizes. Budgets and reference artifacts were unchanged. Reports are retained under
+`$CEDAR_HOME/.cedar/reports/designer-ci-followup/identifier-ci/`.
+
+The model change passed 12,655 tests and the offline production snapshot: Java and TypeScript
+agreed on all 302,441 validation verdicts, with no YAML round-trip failures for validator-accepted
+artifacts. The 15 accepted
+artifacts not read by both libraries exactly match the previous audit's findings. The audit is
+retained under the same follow-up directory in `identifier-snapshot/`. The broader local reactor
+has separate Workspace browser failures tracked in the frontend roadmap; this CI result does not
+claim a completed local redeployment or whole-stack smoke.
 
 A timing regression requires the median paired increase to exceed both 10% and 100 ms for
 readiness, or both 15% and 50 ms for blocking time over 50 ms. A CLS regression is an increase

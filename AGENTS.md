@@ -27,6 +27,7 @@ cedarcli native logs <svc>     # follow one log
 cedarcli native health         # exits non-zero unless every managed application is healthy
 cedarcli git status            # working-tree state across all repos
 cedarcli check versions        # version consistency; --strict also fails a checkout behind its remote or a stale fetch
+cedarcli check toolchain       # every JDK, Node, Python, Maven, npm-tool and server version against cedar-cli's toolchain.json
 cedarcli check ci              # CI at every develop head a train would capture
 cedarcli ci run <repo>         # run a repo's own CI here at origin/develop; gates accept the record
 cedarcli ci coverage           # which repos local CI answers for, and the registry's drift check

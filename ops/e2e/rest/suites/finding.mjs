@@ -1,3 +1,4 @@
+import { principalCollection } from '../lib.mjs';
 // Finding things, and whether what you can find matches what you are allowed to see.
 //
 // Search has two backends, which is the single most important thing to know here. The sharing views,
@@ -153,7 +154,7 @@ export async function run({ user1, user2, folderId }) {
   suite('finding: a grant to everybody becomes findable');
 
   const toAll = await template('Everybody');
-  const everybody = await (async () => (await group(user1.auth, 'GET', '/groups')).body?.groups
+  const everybody = await (async () => (await principalCollection(user1.auth, 'groups')).body?.groups
       ?.find(g => g.specialGroup === 'EVERYBODY'))();
   if (toAll && check(!!everybody, 'the everybody group is present', 'it could not be found')) {
     if (checkStatus(await mutate(user1.auth, 'PUT', `${toAll.at}/permissions`,

@@ -618,11 +618,24 @@ jobs:
             train-npm-v1-${{ runner.os }}-${{ runner.arch }}-publish-picker-
 
       - name: Gate, build, publish, and verify the captured term picker
+        env:
+          # A WebKit language check has failed here once and never in isolation, here or locally.
+          # A trace of each failed browser test is the evidence the next failure needs.
+          CEDAR_TEST_TRACE: 'on'
         run: |
           python3 controller/ops/frontend_train.py publish-picker \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
+
+      - name: Keep the failed browser tests' traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: picker-browser-failures
+          path: ${{ runner.temp }}/CEDAR/cedar-embeddable-term-picker/browser/test-results
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Record the verified term-picker artifact
         run: |
@@ -1530,11 +1543,31 @@ jobs:
       max-parallel: 5
       matrix:
         image: ${{ fromJSON(needs.record-backend-plan.outputs.microservices) }}
+    env:
+      # The jar-fetch stage of each server image starts from this repository. It holds the Maven
+      # plugin that stage runs, kept between trains, so about fifteen images building at once no
+      # longer each fetch it from Central, which throttled one of them with HTTP 429.
+      CEDAR_DOCKER_MAVEN_SEED: ${{ github.workspace }}/maven-seed
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: controller
+      - name: Restore the jar-fetch Maven repository
+        id: maven-seed
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/maven-seed
+          key: jarfetch-maven-dependency-plugin-3.5.0-maven-3.9.11-eclipse-temurin-17
+      - name: Fetch the jar-fetch Maven plugin once
+        if: steps.maven-seed.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$CEDAR_DOCKER_MAVEN_SEED/repository"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$CEDAR_DOCKER_MAVEN_SEED/repository:/seed" maven:3.9.11-eclipse-temurin-17 \
+            mvn -q -B -Dmaven.repo.local=/seed \
+            org.apache.maven.plugins:maven-dependency-plugin:3.5.0:get \
+            -Dtransitive=false -Dartifact=junit:junit:4.13.2
       - name: Build and publish ${{ matrix.image }}
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
@@ -1652,6 +1685,11 @@ jobs:
           names='auth resource user group messaging monitor bridge terminology open openview workspace designer monitoring bridging content cedar shared artifact worker repo'.split()
           print('127.0.0.1 '+' '.join(n+'.metadatacenter.orgx' for n in names))
           PYTHON
+
+      # The pinned-branch journey pins a terminology release, and an empty store holds none. This
+      # store holds the two small OBOREL releases the journey compares, and nothing else.
+      - name: Give the fresh stack its versioned terminology fixture
+        run: python3 "$CEDAR_HOME/cedar-development/ops/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
 
       - name: Start the verified candidate from empty volumes
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600

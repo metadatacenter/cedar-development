@@ -58,15 +58,15 @@ test('available vocabularies execute all seven assertions', async t => {
   });
   const id = 'https://repo.example/templates/offline';
   const result = await exercise(t, (url, options) => {
-    if (url.includes('/versions/current')) return answer(200, { id: 'doid-version' });
-    if (url.includes('/version-current')) return answer(200, { id: 'vs-version' });
+    if (url.includes('/versions/current?source_acronym=')) return answer(200, { id: 'issva-version' });
+    if (url.includes('/versions/current?collection=')) return answer(200, { id: 'vs-version' });
     if (options.method === 'POST' && url.includes('/templates?')) return answer(201, { '@id': id });
     if (options.method === 'PATCH' && url.endsWith('/publication')) return answer(200);
     if (options.method === 'GET' && url.includes('/templates/')) return answer(200, {
       _valueConstraints: {
-        ontologies: [{ acronym: 'DOID', version: { id: 'doid-version' } }],
-        branches: [{ version: { id: 'doid-version' } }],
-        classes: [{ version: { id: 'doid-version' } }],
+        ontologies: [{ acronym: 'ISSVA', version: { id: 'issva-version' } }],
+        branches: [{ version: { id: 'issva-version' } }],
+        classes: [{ version: { id: 'issva-version' } }],
         valueSets: [{ vsCollection: 'CEDARVS', version: { id: 'vs-version' } }, { vsCollection: 'ZZVS' }],
       },
     });

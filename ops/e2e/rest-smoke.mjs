@@ -1,3 +1,4 @@
+import { principalCollection } from './rest/lib.mjs';
 // End-to-end suites at the REST layer: every service running, no browser.
 //
 //   npm run smoke:rest              all suites
@@ -141,7 +142,7 @@ async function stampedLeftovers(auth, homeFolderId, second) {
       if (leftBehind(nameOf(node))) leftovers.push({ where, detail: nameOf(node) });
     }
   }
-  const groups = await group(auth, 'GET', '/groups');
+  const groups = await principalCollection(auth, 'groups');
   if (groups.status !== 200) {
     leftovers.push({ where: 'group listing', detail: `${groups.status}: ${groups.text}` });
   } else {

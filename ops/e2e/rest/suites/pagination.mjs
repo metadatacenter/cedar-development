@@ -340,7 +340,7 @@ export async function run({ user1, user2, admin, folderId }) {
     checkStatus(defaults, 200, `${listing.name} accepts empty optional filters as absent`);
     check(defaults.body?.request?.version === 'all' && defaults.body?.request?.publicationStatus === 'all' &&
         ['folder', 'field', 'element', 'template', 'instance'].every(kind =>
-          defaults.body?.request?.resource_types?.includes(kind)),
+          defaults.body?.request?.resourceTypes?.includes(kind)),
     `${listing.name} uses the unfiltered defaults for empty optional filters`, 'empty filters changed the defaults');
     for (const [what, qs, named] of badFilters) {
       const res = await call(auth, 'GET', `${listing.path}${sep}${qs}`);
@@ -537,13 +537,15 @@ export async function run({ user1, user2, admin, folderId }) {
 
   // A POST body is the exception. Published CEE sends `page: 1` and a page size in its integrated
   // search, so the first page asked for by number is still answered, and any other page is refused.
+  // OBOREL is served from the local store on every stack, the fresh Docker stack's fixture included,
+  // so the answer never depends on BioPortal.
   const integrated = paging => call(auth, 'POST', '/bioportal/integrated-search', {
     parameterObject: {
       valueConstraints: {
-        ontologies: [{ uri: 'https://data.bioontology.org/ontologies/DOID', acronym: 'DOID', numTerms: 0, name: 'DOID' }],
+        ontologies: [{ uri: 'https://data.bioontology.org/ontologies/OBOREL', acronym: 'OBOREL', numTerms: 0, name: 'OBOREL' }],
         branches: [], classes: [], valueSets: [],
       },
-      inputText: 'disease',
+      inputText: 'entity',
     },
     ...paging,
   }, { base: TERMINOLOGY });

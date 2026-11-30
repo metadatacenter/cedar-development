@@ -5,11 +5,12 @@ import { editorStatus } from "./metadata-journey-fixtures.mjs";
 import { editorSave, pathId } from "./workspace-journey-fixtures.mjs";
 
 // An author can pin a controlled-term branch to a release other than the newest, and the record a
-// user then fills must offer the branch as that release had it. NCIT's Melanoma branch serves as the
-// example because the store holds many of its releases and the branch changed between them. In
-// release 24.01e it holds "Melanomatosis", which later releases place elsewhere, and it lacks "Acral
-// Melanoma", which they add. A field that silently read the newest release would offer the second
-// and not the first, so the pair tells the two readings apart in both directions.
+// user then fills must offer the branch as that release had it. OBOREL's "independent continuant"
+// branch serves as the example: the ontology is small, so a fresh stack can be given both releases,
+// and the branch changed between them. In release 2025-03-05 it holds "container", which the newest
+// release, 2025-12-17, drops, and it lacks "processed material entity", which the newest adds. A
+// field that silently read the newest release would offer the second and not the first, so the pair
+// tells the two readings apart in both directions.
 //
 // The journey picks the release in Designer through the real term picker, reads the saved template
 // back, and then fills a record in Editor. It checks what the field offers, that every search Editor
@@ -21,23 +22,27 @@ import { editorSave, pathId } from "./workspace-journey-fixtures.mjs";
 //
 // The journey acts as the runner's first test user only and never signs in as another account.
 
-const NCIT = "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl";
-const MELANOMA = NCIT + "#C3224";
+const OBO = "http://purl.obolibrary.org/obo/";
+const ACRONYM = "OBOREL";
+const BRANCH = { iri: OBO + "BFO_0000004", label: "independent continuant" };
+/** The field the journey adds, and the name a record stores its value under. */
+const FIELD = "Entity";
 const RELEASE = {
-  id: "4d680c1a97514e31f7433e942d97f01c6909a6dfc1766a675b7fc095c048207d",
-  effectiveDate: "2024-02-01T00:00:00.000+00:00",
-  declaredVersion: "24.01e",
+  id: "70643302a340661a214747cf5745f2e58c7f3d20ad866984b19442e183c84842",
+  effectiveDate: "2025-03-05T18:09:41.000-08:00",
+  declaredVersion: "2025-03-05",
 };
 /** In the branch at the pinned release and not at the newest. */
-const PINNED_ONLY = { iri: NCIT + "#C9499", label: "Melanomatosis" };
+const PINNED_ONLY = { iri: OBO + "OBI_0000967", label: "container" };
 /** In the branch at the newest release and not at the pinned one. */
-const NEWEST_ONLY = { iri: NCIT + "#C204883", label: "Acral Melanoma" };
-/** In the branch at both, so a search for "Acral" has an answer to wait for either way. */
-const IN_BOTH = "Acral Lentiginous Melanoma";
+const NEWEST_ONLY = { iri: OBO + "COB_0000026", label: "processed material entity" };
+/** A search that also finds the newest-only term, and a term it finds at both releases, so it has an answer to wait for either way. */
+const SHARED_QUERY = "material";
+const IN_BOTH = "material entity";
 
-const branch = version => ({ acronym: "NCIT", uri: MELANOMA, maxDepth: 0, ...(version ? { version } : {}) });
+const branch = version => ({ acronym: ACRONYM, uri: BRANCH.iri, maxDepth: 0, ...(version ? { version } : {}) });
 
-/** The labels the terminology server offers for a search of the Melanoma branch, at a release or the newest. */
+/** The labels the terminology server offers for a search of the branch, at a release or the newest. */
 async function offered(inputText, version) {
   const reply = await call(null, "POST", "/bioportal/integrated-search", {
     parameterObject: {
@@ -59,13 +64,13 @@ async function storeDistinguishesReleases() {
   const pinned = { id: RELEASE.id };
   const facts = {
     pinnedHas: (await offered(PINNED_ONLY.label, pinned)).includes(PINNED_ONLY.label),
-    pinnedLacks: !(await offered("Acral", pinned)).includes(NEWEST_ONLY.label),
+    pinnedLacks: !(await offered(SHARED_QUERY, pinned)).includes(NEWEST_ONLY.label),
     newestLacks: !(await offered(PINNED_ONLY.label)).includes(PINNED_ONLY.label),
-    newestHas: (await offered("Acral")).includes(NEWEST_ONLY.label),
+    newestHas: (await offered(SHARED_QUERY)).includes(NEWEST_ONLY.label),
   };
   assert.ok(Object.values(facts).every(Boolean),
-    `the local terminology store no longer distinguishes NCIT ${RELEASE.declaredVersion} from the newest release `
-    + `in the Melanoma branch, so this journey cannot tell a pinned search from an unpinned one: ${JSON.stringify(facts)}`);
+    `the local terminology store no longer distinguishes ${ACRONYM} ${RELEASE.declaredVersion} from the newest release `
+    + `in the ${BRANCH.label} branch, so this journey cannot tell a pinned search from an unpinned one: ${JSON.stringify(facts)}`);
 }
 
 /**
@@ -101,14 +106,14 @@ export async function pinnedBranchJourney(args) {
   const templateId = made.body["@id"];
   created.push({ collection: "templates", id: templateId });
 
-  // Designer: a Controlled Terms field, constrained through the picker to the branch at 24.01e.
+  // Designer: a Controlled Terms field, constrained through the picker to the branch at the pinned release.
   await page.goto(designer + "/templates/edit/" + pathId(templateId));
   await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
   await page.getByRole("button", { name: "Add field", exact: true }).click();
   await page.getByRole("button", { name: "Controlled Terms", exact: true }).click();
   const card = page.locator("app-field-card")
     .filter({ has: page.locator(".field-type-label", { hasText: "Controlled Terms" }) });
-  await card.getByRole("textbox", { name: "Enter field name", exact: true }).fill("Diagnosis");
+  await card.getByRole("textbox", { name: "Enter field name", exact: true }).fill(FIELD);
   const settings = card.locator("app-field-settings");
   const toggle = settings.locator(".settings-toggle");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
@@ -116,14 +121,14 @@ export async function pinnedBranchJourney(args) {
   await page.getByRole("button", { name: /Edit controlled-term constraints/ }).click();
 
   const picker = page.locator("cedar-embeddable-term-picker");
-  await picker.locator("input[type=search]").fill("Melanoma");
+  await picker.locator("input[type=search]").fill(BRANCH.label);
   await picker.locator(".tab", { hasText: "Branches" }).click();
   // A `has` locator is resolved inside each candidate, so it starts from the page, not the picker.
   await picker.locator(".rowhead")
-    .filter({ has: page.locator(".title").filter({ hasText: /^melanoma$/i }) }).click();
-  const ncit = picker.locator(".child").filter({ has: page.locator(".who").filter({ hasText: /^NCIT$/ }) });
-  await ncit.click();
-  await ncit.locator("button.of").click();
+    .filter({ has: page.locator(".title").filter({ hasText: new RegExp(`^${BRANCH.label}$`, "i") }) }).click();
+  const source = picker.locator(".child").filter({ has: page.locator(".who").filter({ hasText: new RegExp(`^${ACRONYM}$`) }) });
+  await source.click();
+  await source.locator("button.of").click();
   const release = picker.locator(".history button.release").filter({ hasText: RELEASE.declaredVersion });
   // The release list says which release each entry is, by the hash that a pin records.
   await release.filter({ hasText: RELEASE.id.slice(0, 12) }).click();
@@ -131,27 +136,27 @@ export async function pinnedBranchJourney(args) {
   await chosen.filter({ hasText: RELEASE.declaredVersion }).waitFor();
   await picker.locator(".hierarchy-choice").getByRole("button", { name: "Select", exact: true }).click();
   const table = picker.locator(".constraint-table").first();
-  await table.locator("tbody tr").filter({ hasText: "Melanoma" }).filter({ hasText: RELEASE.declaredVersion }).waitFor();
+  await table.locator("tbody tr").filter({ hasText: BRANCH.label }).filter({ hasText: RELEASE.declaredVersion }).waitFor();
   assert.equal(await table.locator("tbody tr").count(), 1, "the field has one constraint, the branch");
   await picker.getByRole("button", { name: "Done", exact: true }).click();
   await picker.waitFor({ state: "detached" });
   await editorSave(page, write, "PUT", "templates");
 
   const template = (await call(user.auth, "GET", "/templates/" + enc(templateId))).body;
-  const constraints = template.properties.Diagnosis._valueConstraints;
+  const constraints = template.properties[FIELD]._valueConstraints;
   assert.deepEqual(
     { ontologies: constraints.ontologies, classes: constraints.classes, valueSets: constraints.valueSets },
     { ontologies: [], classes: [], valueSets: [] }, "the branch is the field's only constraint");
   assert.equal(constraints.branches.length, 1);
-  assert.equal(constraints.branches[0].uri, MELANOMA);
-  assert.equal(constraints.branches[0].acronym, "NCIT");
+  assert.equal(constraints.branches[0].uri, BRANCH.iri);
+  assert.equal(constraints.branches[0].acronym, ACRONYM);
   assert.deepEqual(constraints.branches[0].version, RELEASE, "the template records the release the author chose");
-  pass("pin-branch-release", `Designer's term picker pins NCIT's Melanoma branch to release ${RELEASE.declaredVersion}, `
+  pass("pin-branch-release", `Designer's term picker pins ${ACRONYM}'s ${BRANCH.label} branch to release ${RELEASE.declaredVersion}, `
     + "and the saved template records that release's identifier, date and declared version");
 
   // Editor: a new record of the draft template, whose field searches the branch at the pinned release.
-  const diagnosis = await newRecord(args, templateId, folderId, "draft");
-  await offersPinnedBranch(page, diagnosis);
+  const field = await newRecord(args, templateId, folderId, "draft");
+  await offersPinnedBranch(page, field);
   pass("pinned-branch-values", `Editor offers the branch as release ${RELEASE.declaredVersion} holds it: `
     + `"${PINNED_ONLY.label}" and not "${NEWEST_ONLY.label}", the reverse of the newest release, and every search names the pin`);
 
@@ -160,17 +165,17 @@ export async function pinnedBranchJourney(args) {
     () => page.locator("#button-save-metadata").click(), 201);
   await editorStatus(page, /^Saved$/).waitFor();
   const record = (await call(user.auth, "GET", "/template-instances/" + enc(saved["@id"]))).body;
-  assert.equal(record.Diagnosis["@id"], PINNED_ONLY.iri);
-  assert.equal(record.Diagnosis["rdfs:label"], PINNED_ONLY.label);
+  assert.equal(record[FIELD]["@id"], PINNED_ONLY.iri);
+  assert.equal(record[FIELD]["rdfs:label"], PINNED_ONLY.label);
   const report = await call(user.auth, "POST", "/artifact-validations/instance", record);
   assert.equal(report.status, 200, report.text);
   assert.equal(report.body.isValid, true, report.text);
   // The newest release does not hold the term in the branch, so a pass here is a check at the pin.
-  assert.ok(report.body.findings.some(finding => finding.path === "/Diagnosis/@id"
+  assert.ok(report.body.findings.some(finding => finding.path === `/${FIELD}/@id`
     && finding.code === "controlledTermVerified" && finding.verificationStatus === "passed"), report.text);
   await page.reload();
   await editorStatus(page, /^Unmodified$/).waitFor();
-  assert.equal(await diagnosis.inputValue(), PINNED_ONLY.label);
+  assert.equal(await field.inputValue(), PINNED_ONLY.label);
   pass("pinned-value-saved", `A term only release ${RELEASE.declaredVersion} places in the branch saves, `
     + "the server verifies it against the pinned release, and the record reopens with it");
 
@@ -180,19 +185,19 @@ export async function pinnedBranchJourney(args) {
   assert.ok([200, 201].includes(published.status), published.text);
   const frozen = (await call(user.auth, "GET", "/templates/" + enc(templateId))).body;
   assert.equal(frozen["bibo:status"], "bibo:published");
-  assert.deepEqual(frozen.properties.Diagnosis._valueConstraints.branches.map(entry => entry.version), [RELEASE],
+  assert.deepEqual(frozen.properties[FIELD]._valueConstraints.branches.map(entry => entry.version), [RELEASE],
     "publishing keeps the release the author pinned rather than freezing the current one");
   await offersPinnedBranch(page, await newRecord(args, templateId, folderId, "published"));
   pass("published-pin-kept", `Publishing keeps the branch at release ${RELEASE.declaredVersion}, `
     + "and a record of the published template offers the branch as that release holds it");
 }
 
-/** Opens a new record of the template in Editor and returns its Diagnosis field. */
+/** Opens a new record of the template in Editor and returns its controlled-term field. */
 async function newRecord({ page, base, name }, templateId, folderId, label) {
   await page.goto(base + "/instances/create/" + enc(templateId) + "?folderId=" + enc(folderId));
   await editorStatus(page, /^Unmodified$/).waitFor();
   await page.locator("#instance-name").fill(`${name} pinned branch ${label} record`);
-  return page.locator("cedar-embeddable-editor").getByLabel("Diagnosis", { exact: false }).first();
+  return page.locator("cedar-embeddable-editor").getByLabel(FIELD, { exact: false }).first();
 }
 
 /**
@@ -207,9 +212,9 @@ async function offersPinnedBranch(page, field) {
   };
   page.on("request", observe);
   try {
-    const acral = await suggestionsFor(page, field, "Acral");
-    assert.ok(acral.includes(IN_BOTH), `"${IN_BOTH}" is in the branch at every release: ${JSON.stringify(acral)}`);
-    assert.ok(!acral.includes(NEWEST_ONLY.label),
+    const shared = await suggestionsFor(page, field, SHARED_QUERY);
+    assert.ok(shared.includes(IN_BOTH), `"${IN_BOTH}" is in the branch at every release: ${JSON.stringify(shared)}`);
+    assert.ok(!shared.includes(NEWEST_ONLY.label),
       `"${NEWEST_ONLY.label}" is offered, but release ${RELEASE.declaredVersion} does not hold it in the branch`);
     const pinnedOnly = await suggestionsFor(page, field, PINNED_ONLY.label);
     assert.ok(pinnedOnly.includes(PINNED_ONLY.label),
@@ -217,7 +222,7 @@ async function offersPinnedBranch(page, field) {
   } finally {
     page.off("request", observe);
   }
-  for (const text of ["Acral", PINNED_ONLY.label])
+  for (const text of [SHARED_QUERY, PINNED_ONLY.label])
     assert.ok(searches.some(search => search?.inputText === text), `Editor never searched for ${JSON.stringify(text)}`);
   for (const search of searches) {
     assert.deepEqual(search.valueConstraints.branches.map(entry => entry.version?.id), [RELEASE.id],

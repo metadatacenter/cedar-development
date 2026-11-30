@@ -59,10 +59,10 @@ export async function run({ user1, homeFolderId }) {
         `contents did not mention it: ${names.slice(0, 200)}`);
   }
 
-  // Rename through PUT, and confirm it took.
+  // Replace both mutable properties through PUT, and confirm it took.
   const renamed = `${parentName} renamed`;
   const put = await mutate(auth, 'PUT', parentAt,
-      { 'schema:name': renamed, 'schema:description': 'renamed by the REST suites' });
+      { name: renamed, description: 'renamed by the REST suites' });
   if (checkStatus(put, 200, 'folder renamed')) {
     const after = await call(auth, 'GET', parentAt);
     check(after.body?.['schema:name'] === renamed, 'the rename is visible on a fresh read',
@@ -134,8 +134,8 @@ export async function run({ user1, homeFolderId }) {
   const home = `/folders/${enc(homeFolderId)}`;
   const deleteHome = await mutate(auth, 'DELETE', home);
   checkStatus(deleteHome, 400, 'the home folder cannot be deleted');
-  const renameHome = await mutate(auth, 'PUT', home,
-      { 'schema:name': `Home renamed by the REST suites ${RUN}`, 'schema:description': 'attempt' });
+  const renameHome = await mutate(auth, 'PATCH', home,
+      { name: `Home renamed by the REST suites ${RUN}`, description: 'attempt' });
   check(renameHome.status === 400, 'the home folder cannot be renamed',
       `expected 400, got ${renameHome.status} — if 200, the home folder was just renamed for real: `
       + (renameHome.text ?? '').slice(0, 300));

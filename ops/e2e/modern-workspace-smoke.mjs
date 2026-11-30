@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { chromium, firefox, webkit } from "playwright";
+import { firefoxLaunch } from "./firefox-launch.mjs";
 import { actors, artifactBody, call, mutate, enc, poll } from "./rest/lib.mjs";
 import { captureCreates, recordCreate, rendered, dashboardAddress } from "./journey-fixtures.mjs";
 import { editorStatus } from "./metadata-journey-fixtures.mjs";
@@ -29,6 +30,7 @@ import { collectPageErrors, journeyBrowser } from "./journey-browser.mjs";
 import { scenarioTracker } from "./journey-contract.mjs";
 import { JOURNEYS } from "./journey-registry.mjs";
 import { enter, evidencePath, record } from "./split-steps.mjs";
+
 const chainOnly = process.argv.slice(2).includes("--chain-only");
 const browserName = process.argv.slice(2).find(arg => arg.startsWith("--browser="))?.slice(10) ?? "chromium";
 const browserType = new Map(Object.entries({ chromium, firefox, webkit })).get(browserName);
@@ -42,7 +44,10 @@ const names = Object.fromEntries(
   ["folder", "template", "element", "instance"].map((k) => [k, `Angular journey ${k} ${stamp}`]),
 );
 const { user1, user2 } = await actors();
-const browser = await browserType.launch({ headless: !process.env.HEADED });
+const browser = await browserType.launch({
+  headless: !process.env.HEADED,
+  ...(browserName === "firefox" ? firefoxLaunch : {}),
+});
 record({ event: "browser", browser: browserName, version: browser.version() });
 const created = [];
 const bodies = new Map();

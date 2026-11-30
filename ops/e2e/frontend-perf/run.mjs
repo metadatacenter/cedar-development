@@ -90,7 +90,8 @@ if (values.plan) {
     let cases = choose(scenarios(domain,data.ids,data.folderId));
     report.metadata.scenarios = cases.map(({id,readiness,actionName}) => ({id,readiness,action:actionName ?? null}));
     browser = await chromium.launch({headless:true,handleSIGINT:false,handleSIGTERM:false,
-      args:['--host-resolver-rules='+modernHostResolverRules(lab.rules),'--no-proxy-server']});
+      args:['--host-resolver-rules='+modernHostResolverRules(lab.rules),'--no-proxy-server',
+        '--ignore-certificate-errors-spki-list='+lab.certificateSpki]});
     report.metadata.browser = browser.version();
     report.metadata.node = process.version;
     const sessions = await authenticate(browser,cases,directory);

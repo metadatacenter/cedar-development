@@ -89,6 +89,9 @@ PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH:/opt/homebrew/bin"
 # intrinsic off, decoding runs the plain Java loop instead. Every server JVM this controller starts
 # gets the flag; drop it only once every host runs a JDK that has the fix.
 CEDAR_JVM_MITIGATIONS="-XX:-UseBASE64Intrinsics"
+# The Python toolchain.json declares, which cedarcli resolves and passes as CEDAR_PYTHON; a direct
+# run of this script falls back to whatever python3 the shell offers.
+CEDAR_PY="${CEDAR_PYTHON:-python3}"
 # Loopback is safest for the native-only stack. Set this to 0.0.0.0 when Docker nginx must proxy
 # to the native Angular development servers through host.docker.internal.
 CEDAR_FRONTEND_BIND_HOST="${CEDAR_FRONTEND_BIND_HOST:-127.0.0.1}"
@@ -465,7 +468,7 @@ stage_running_jar() {
 # previous editor on screen while package.json, the lock and the release ledger all name the new
 # one. Check both hops, in both frontends.
 cee_version() {  # echoes the version $1 records for CEE, under package key $2 or at the top level
-  python3 - "$1" "$2" <<'CEEPY' 2>/dev/null
+  "$CEDAR_PY" - "$1" "$2" <<'CEEPY' 2>/dev/null
 import json, sys
 path, key = sys.argv[1], sys.argv[2]
 try:
@@ -503,12 +506,12 @@ cee_of() {  # echoes current|STALE|- for the Embeddable Editor frontend $1 serve
   local manifest="$root/node_modules/cedar-embeddable-editor/package.json"
   local installed="$root/node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js"
   local servedjs="$root/app/third_party_components/cedar-embeddable-editor/cedar-embeddable-editor.js"
-  command -v python3 >/dev/null 2>&1 || { echo '-'; return; }
+  command -v "$CEDAR_PY" >/dev/null 2>&1 || { echo '-'; return; }
   [ -f "$lock" ] || { echo '-'; return; }          # not an npm-managed checkout; nothing to compare
   [ -f "$manifest" ] && [ -f "$installed" ] && [ -f "$servedjs" ] || { echo STALE; return; }
   # Development reactor artifacts are an alternative to release pins, not stale packages.
   # Verify the immutable tarball, npm's install provenance and both copies of the bundle.
-  if [ "${CEDAR_PROFILE:-}" = develop ] && python3 "$CEDAR_DEVELOP_HOME/ops/frontend_reactor_runtime.py" "$CEDAR_HOME" "$root"; then
+  if [ "${CEDAR_PROFILE:-}" = develop ] && "$CEDAR_PY" "$CEDAR_DEVELOP_HOME/ops/frontend_reactor_runtime.py" "$CEDAR_HOME" "$root"; then
     echo current
     return
   fi
@@ -660,7 +663,9 @@ start_one() {
           # CEDAR_HOME is unset for the install: a checkout that resolves a sibling through it
           # picks up the workspace clone rather than its own dependency. cedar-cli's rule runs it
           # again if npm dropped an optional dependency after a failed download.
-          if ! (cd "$dir" && env -u CEDAR_HOME python3 "$CEDAR_HOME/cedar-cli/org/metadatacenter/npm_install.py" \
+          # -P keeps the script's folder off sys.path: its sibling package `operator` would shadow
+          # the standard library's, which Python 3.15's collections imports at startup.
+          if ! (cd "$dir" && env -u CEDAR_HOME "$CEDAR_PY" -P "$CEDAR_HOME/cedar-cli/org/metadatacenter/npm_install.py" \
                   npm ci --no-audit --no-fund >> "$log" 2>&1); then
             echo "  $name: REFUSED TO START — npm ci failed; see $log" >&2
             return 1
@@ -676,7 +681,7 @@ start_one() {
         fi
       fi
       if [ "${CEDAR_PROFILE:-}" = develop ]; then
-        if ! python3 "$CEDAR_DEVELOP_HOME/ops/frontend_reactor_runtime.py" sync "$CEDAR_HOME" "$dir"; then
+        if ! "$CEDAR_PY" "$CEDAR_DEVELOP_HOME/ops/frontend_reactor_runtime.py" sync "$CEDAR_HOME" "$dir"; then
           echo "  $name: REFUSED TO START — installing reactor components failed" >&2
           return 1
         fi
@@ -816,7 +821,7 @@ health_of() {  # echoes healthy|UNHEALTHY|slow|starting|down
 health_failures() {
   local admin; admin=$(admin_port "$1")
   [ "$admin" = 0 ] && return 0
-  curl -s -m "$HEALTH_PROBE_TIMEOUT" "http://127.0.0.1:$admin/healthcheck" 2>/dev/null | python3 -c '
+  curl -s -m "$HEALTH_PROBE_TIMEOUT" "http://127.0.0.1:$admin/healthcheck" 2>/dev/null | "$CEDAR_PY" -c '
 import json, sys
 try:
     checks = json.load(sys.stdin)
@@ -920,7 +925,7 @@ frontend_serves() {
   for n in "$@"; do
     args+=(--frontend "$n" "$(fe_origin "$n")" "$(fe_ready_entries "$n")")
   done
-  if ! report=$(python3 "$FRONTEND_READY" --deadline "$deadline" \
+  if ! report=$("$CEDAR_PY" "$FRONTEND_READY" --deadline "$deadline" \
                   --request-timeout "$FRONTEND_READY_REQUEST_TIMEOUT" "${args[@]}" 2>&1); then
     report=$(printf '%s\n' "$report" | tail -n 1)
     for n in "$@"; do printf '%s\twaiting\tthe readiness check failed: %s\n' "$n" "$report"; done

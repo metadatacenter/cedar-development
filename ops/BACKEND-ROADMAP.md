@@ -111,8 +111,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
   After applying the patch, regenerate the search index from Neo4j. The rebuild reads every
   filesystem resource from the folder server, 310,463 of them on 2026-10-03. A copy of production's
-  305,028 took 52 minutes on the workstation, so time a rebuild on staging before choosing a
-  window. Users do not wait for it, because
+  305,028 took about 48 minutes on the workstation on 2026-11-29, so time a rebuild on staging
+  before choosing a window. Users do not wait for it, because
   search keeps serving the old index until the new one is complete. Then verify the role counts and
   representative direct, group and inherited access paths for artifacts, folders and categories.
   Remove the compatibility interpretation of `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and
@@ -512,25 +512,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Maintenance
 
-- **14. Make search answer quickly in a production-sized store.** **Production consequence:**
-  search pages take a second or more where the workstation answers in milliseconds. Against the
-  large store, a production snapshot served by the native stack, a search for 50 results took
-  1,259 ms at the 95th percentile against 16 ms on the native store, and a sorted search 1,242 ms
-  against 15 ms. Under the 50-user soak, search took 1.5 seconds and conditional saves 3 seconds,
-  about three times the native figures. The runbook's
-  [large store section](BACKEND-RUNBOOK.md#the-large-store) has the whole comparison. Where the
-  time goes is not yet measured: the OpenSearch query over 300,000 documents, the permission clauses
-  it carries, or the graph reads made for each hit afterwards.
-
-  The search rebuild has two costs of the same kind left. It lists the resources by offset, so each
-  page of the listing costs more than the last, and 305,028 resources took 15 minutes to list. Each
-  document then takes several small graph reads, one after another, which keeps eight workers to
-  about 140 resources a second.
-
-  Done when the finding profile's search routes meet their thresholds against the large store, and
-  the rebuild's listing costs the same at every page.
-
-- **15. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
+- **14. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
   remaining server upgrades except Keycloak's, which item 7 owns. Order them by risk, lowest first.
@@ -577,7 +559,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **16. Make database schema evolution an explicit, privileged release operation.** Application
+- **15. Make database schema evolution an explicit, privileged release operation.** Application
   startup can change CEDAR's relational schemas today. Monitor, worker and messaging each carry a
   byte-identical `hibernate.properties` under `src/main/resources` that sets
   `hibernate.hbm2ddl.auto=update`, nothing in `cedar-main.yml` overrides it, and monitor and worker
@@ -638,7 +620,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **17. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
+- **16. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
   and the build enforces it. 21 is the next LTS and the natural target, but the lock exists for a
   reason: newer JDKs (23/25) crash Keycloak (`getSubject … security manager`) and OpenSearch will not
   start under them. So this is not a blind bump — verify Keycloak and OpenSearch run on 21 first, then
@@ -667,7 +649,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
-- **18. Bound the application-log queue, and let its consumer keep up.** Application logging can
+- **17. Bound the application-log queue, and let its consumer keep up.** Application logging can
   consume the host it runs on. The Redis queue has no ceiling and the consumer drains far below what
   the stack produces under load, so a busy period grows memory without limit and degrades every
   service while it does. Old rows have a way out, in the prune job the log aggregation work brought
@@ -747,7 +729,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   migration and rollback procedure above; a green Java build is not evidence that a live-table DDL
   change is safe.
 
-- **19. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **18. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -759,7 +741,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   2026-09-10: nine services keep `archivedFileCount: 30`, and messaging, monitor and worker keep
   5.
 
-  Nothing connects these files to the Redis queue of item 18. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 17. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -771,7 +753,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **20. Choose the response timeouts from the durations the request log now carries, and give a
+- **19. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -801,7 +783,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   doubles the wait the call site was promised. With a budget to come out of it becomes safe, and the
   rule can be revisited then.
 
-- **21. Take the dependency upgrades that need code changes.** The versions that could move without
+- **20. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
   What stayed behind stayed deliberately, and it separates into work to do, versions that follow
   something else, and versions whose newest release is not a final.
@@ -817,7 +799,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     replaces the Sesame 2.7.16, Semargl and `jsonld-java-sesame` parsers under all three users with
     RDF4J 3.7.7. It needs the same testing against ingested ontologies as the major. Renovate has
     a pull request open for 4.5.29, and it stays unmerged until that testing is done.
-  - **Jedis 5.2.0 to 8.0.2.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
+  - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
     server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
     `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,
     `JedisPool`, `JedisPoolConfig` and two exception types, in ten main source files across the
@@ -845,10 +827,13 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     comparing the RDF the two providers produce for stored instances.
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.15 to
-  6.3.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.9.0, the Lucene pin
+  6.4.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.10.1, the Lucene pin
   9.12.3 to 10.6.0, and the Neo4j test harness 5.3.0 to 2026.10.2.
+  The harness move also clears the test-scope advisories that no pin can: three against Neo4j 5.3.0
+  itself and four against Shiro, which the parent holds at 1.13.0 because Neo4j 5.3 fails to start
+  on Shiro 2.0 or later.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 15 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 14 rather than taken on
   their own. RESTEasy 6.2.19 to 7.0.6 needs a separate compatibility check against the Keycloak admin
   client; the Keycloak server rollout in item 7 does not require that framework move.
 
@@ -880,7 +865,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   built against logback-core 1.5, and 2.0.14 is the first built against 1.6. Both wait on Dropwizard
   shipping a line built against 1.6.
 
-  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.15 and Jersey 3.1.12
+  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.17 and Jersey 3.1.12
   to 4.0.3 have finals, as do the Jakarta Persistence 3.2.0, Servlet 6.1.0, Validation 3.1.1,
   RESTful Web Services 4.0.0 and Annotations 3.0.0 APIs, against the 3.1.0, 6.0.0, 3.0.2, 3.1.0 and
   2.1.1 the parent manages. Dropwizard 5.0.2 pins the Jakarta EE 10 line of every one of them, so
@@ -890,20 +875,21 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **Versions that follow whatever pulls them in.** The transitive block exists so that every module
   resolves one version of an artifact nothing here depends on directly, which makes these three
   nobody's choice to raise: HK2 locator 3.0.6 to 4.0.3, which follows Jersey; protobuf-java 4.31.1
-  to 4.36.2, which follows Connector/J, the newer of its two users; and Reactor Core 3.7.19 to 3.8.8, which follows OpenSearch with the Lucene pin.
+  to 4.36.2, which follows Connector/J, the newer of its two users; and Reactor Core 3.7.19 to 3.9.0, which follows OpenSearch with the Lucene pin.
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
 
-  Netty, 4.1.140 to 4.2.20, is held for a different reason. The Neo4j driver 5.28.15 is built
+  Netty, 4.1.140 to 4.2.21, is held for a different reason. The Neo4j driver 5.28.15 is built
   against Netty 4.2.17, and the 4.1 pin exists for neo4j-harness 5.3.0, which declares 4.1.84 and
   runs its embedded Bolt server on it. A test dependency therefore sets the Netty every production
   server runs the driver on. Ending the hold needs the harness proved on 4.2, or replaced as the
   parent POM's harness note anticipates.
 
-  **Versions whose newest release is not a final.** These have no final to move to: HttpCore
-  5.5-beta4 and HttpClient 5.7-beta1, SLF4J 2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation
-  2.1.0-M1, and the Jakarta activation and XML binding milestones. The old javax jaxb-api's only
-  newer version is a 2018 build that was never finalized, so it stays too.
+  **Versions whose newest release is not a final.** These have no final to move to: HttpClient
+  5.7-beta1, SLF4J 2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta
+  activation and XML binding milestones. The old javax jaxb-api's only newer version is a 2018 build
+  that was never finalized, so it stays too. HttpCore 5.5 is a final, but it waits with HttpClient:
+  HttpClient 5.6 is built against HttpCore 5.4, and 5.7 is the first line built against 5.5.
 
   Read that list with suspicion, because the report it came from hides releases.
   `versions:display-property-updates` names only the newest version an artifact has, so a
@@ -924,7 +910,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **22. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **21. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1322,7 +1308,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **23. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
+- **22. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
   runtime. A findable DOI is permanent, so the journey must never reach production DataCite.
 
   No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
@@ -1333,21 +1319,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
-- **24. Complete the REST terminology compatibility migration.**
-  **Production consequence:** withdrawing compatibility names before supported released callers
-  migrate breaks those callers.
-
-  Publish a term picker that sends `source_acronym`, `version_id`, `property_iri` and `term_iri`
-  on versioned query routes, and CEE/CED releases that send `termIri` in the `validate-term` body.
-  Confirm that every supported host has adopted those releases. Then remove the server's camelCase
-  query aliases and its `iri` body alias, and update the contract tests to reject the retired names
-  while continuing to accept the canonical names. Keep the release and host-adoption evidence with
-  the removal. The artifact model's `termUri` properties are outside this migration.
-
-  Done when supported released callers use the canonical names and the server no longer accepts
-  the compatibility names. First-generation route retirement is tracked separately in item 25.
-
-- **25. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **23. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1360,33 +1332,43 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   on 2026-11-24 lacked 141 BioPortal ontologies, CADSR-VS and CEDAR's provisional content, so moving
   the editor would also lose results its users get today.
 
-  This item waits on that retirement, and the change that retires the editor deletes the
-  first-generation search and property routes. Two parts do not wait:
-  - Under `/bioportal`, three routes resolve a current version: `ontologies/{acronym}/versions/current`,
-    `classes/version-current?term_iri=` and `vs-collections/version-current?collection=`. The resource
-    server's freeze-on-publish calls all three, so they serve publication rather than the editor.
-    Replace them with one lookup, and move freeze-on-publish onto it.
-  - Production answered at least 3,700 anonymous `GET /bioportal/search` calls between July and November
-    2026. The editor always sends a credential, so these come from another client. Identify it from the
-    request log before the route is withdrawn. Item 9 keeps the route anonymous for embedding hosts,
-    so any successor must answer such callers on the same terms.
+  The change that retires the editor deletes the first-generation search and property routes.
+  Identify the other caller before withdrawal: production answered at least 3,700 anonymous
+  `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
+  credential. Use the request log to establish which embedding host depends on that route.
+  Item 9 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  the same terms.
 
-  The embeddable designer's published bundles contain a `GET /bioportal/search` call that nothing
-  reaches, so they do not block the withdrawal. Done when the version lookups have one form, the
-  anonymous caller is known, and the first-generation search and property routes are gone with the
-  editor.
+  Done when the anonymous caller is known and migrated, and the first-generation search and
+  property routes are gone with the editor.
 
-- **26. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
+- **24. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
   **Production consequence:** until then a train can complete with smoke tiers that fail only on the
   Docker stack, so a fault that appears only there reaches a release unnoticed.
 
   The train runs every smoke tier against its fresh stack and records the verdict without acting on
-  it. On train 2.9.38-dev.20261128.1655 two tiers failed for reasons of the harness rather than
-  CEDAR. The REST tier's MCP checks start a JVM that does not trust the stack's CEDAR CA
-  (`PKIX path building failed`), which also fails its check inventory and allowed skips. The split
-  tier's `pinned-branch` journey needs versioned terminology releases, and the fresh stack's store
-  is empty (`pinnedVersionUnavailable`). Give the MCP JVM the stack's CA, give the fresh stack a
-  small versioned terminology fixture or declare the journey an allowed skip there with its reason,
-  then remove `continue-on-error` from the smoke step and the advisory branch from
-  `docker_acceptance.py record`. Done when a train completes only on a passing Docker smoke.
+  it. Train 2.9.39-dev.20261129.2009 passed the `pinned-branch` journey on its fresh stack, and the
+  REST tier's remaining faults there are addressed: the MCP check's trust store is writable on the
+  runner's packaged JDK, nginx has a Swagger UI checkout to serve at `/api`, the pagination check
+  searches OBOREL, and the term-search, freeze and validation checks search ISSVA instead of DOID,
+  so the fixture holds everything the REST tier reads. None of those has yet run in a train. Once a train's Docker smoke passes, remove
+  `continue-on-error` from the smoke step and the advisory branch from `docker_acceptance.py
+  record`. Done when a train completes only on a passing Docker smoke.
 
+- **25. Reduce field-heavy OpenSearch bulk-write costs during index rebuilds.** The large-store
+  rebuild spends 537 of its 628 seconds in 306 bulk writes. Fields occupy about 524 seconds of the
+  run, against 82 seconds for a slightly larger instance population. Profile bulk request bytes,
+  field possible-value payloads, refresh and merge activity, and server-side write time before
+  changing batch size or concurrency. Fields carry 356 MB of compact source bodies against 539 MB
+  for instances, so total bytes alone do not explain their higher cost. Inspect indexing and
+  analysis work as well. The [large-store measurements](BACKEND-RUNBOOK.md#the-large-store)
+  retain the complete document streams, per-type timings and flight recording.
+
+  Preserve complete indexed content, the existing mapping and infrastructure versions, bounded
+  memory, create-only bulk semantics, mirrored creates/saves/moves/grant changes/deletes and the
+  pre-promotion count check. Do not drop or truncate possible values to make the payload smaller.
+  Keep the logger enabled and record its queue; the capacity work in item 17 remains separate.
+
+  Done when a complete large-store rebuild demonstrates lower bulk-write wall time with equivalent
+  documents and passing concurrent-write coverage, with the source, payload sizes and configuration
+  retained so the comparison can be repeated.

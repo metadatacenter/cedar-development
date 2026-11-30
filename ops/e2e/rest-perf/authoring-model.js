@@ -32,14 +32,14 @@ function field(minimalField, key) {
   return body;
 }
 
-function controlledTermField(minimalField, key) {
+function controlledTermField(minimalField, key, ontology) {
   const body = field(minimalField, key);
   delete body.properties['@value'];
   body.properties['@id'] = { type: 'string', format: 'uri' };
   delete body.required;
   body._valueConstraints = {
     requiredValue: false,
-    ontologies: [{ ...authoringOntology, numTerms: 0 }],
+    ontologies: [{ ...ontology, numTerms: 0 }],
     valueSets: [],
     classes: [],
     branches: [],
@@ -48,7 +48,12 @@ function controlledTermField(minimalField, key) {
   return body;
 }
 
-export function authoringTemplate(minimalTemplate, minimalField, name, description) {
+/**
+ * The template the authoring profile writes. Its two controlled-term fields take their terms from
+ * `ontology`, DOID unless a caller names another: the REST suites use one the fresh Docker stack's
+ * terminology fixture holds.
+ */
+export function authoringTemplate(minimalTemplate, minimalField, name, description, ontology = authoringOntology) {
   const template = clone(minimalTemplate);
   template['@id'] = null;
   template['schema:name'] = name;
@@ -58,8 +63,8 @@ export function authoringTemplate(minimalTemplate, minimalField, name, descripti
     Title: field(minimalField, 'Title'),
     Code: field(minimalField, 'Code'),
     Count: field(minimalField, 'Count'),
-    Disease: controlledTermField(minimalField, 'Disease'),
-    Related: { type: 'array', minItems: 0, items: controlledTermField(minimalField, 'Related') },
+    Disease: controlledTermField(minimalField, 'Disease', ontology),
+    Related: { type: 'array', minItems: 0, items: controlledTermField(minimalField, 'Related', ontology) },
   };
   fields.Code._valueConstraints = { requiredValue: false, regex: '^[A-Z]{2,5}-[0-9]{1,6}$' };
   fields.Count._ui.inputType = 'numeric';

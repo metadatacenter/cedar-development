@@ -10,8 +10,9 @@
 // those belongs here too.
 //
 // Each search must also find something, since an empty collection satisfies any rule about the
-// shape of its hits. The queries are ones DOID and CEDARVS answer, the two vocabularies the freeze
-// suite relies on. When the local store does not serve them, as in production by default, the
+// shape of its hits. The queries are ones ISSVA and CEDARVS answer, the two vocabularies the freeze
+// suite relies on. Both are small enough for the fresh Docker stack's terminology fixture, so the
+// suite runs there too. When the local store does not serve them, as in production by default, the
 // suite skips.
 import { suite, check, checkStatus, skip, call, TERMINOLOGY } from '../lib.mjs';
 import { envelopeProblems } from '../paging-envelope.mjs';
@@ -19,25 +20,25 @@ import { envelopeProblems } from '../paging-envelope.mjs';
 export const name = 'term-search';
 
 const SEARCHES = [
-  { what: 'DOID classes and branches for "melanoma"', kinds: ['class', 'branch'],
-    body: { query: 'melanoma', types: ['class', 'branch'], sources: [{ sourceAcronym: 'DOID' }], limit: 5 } },
-  { what: 'the DOID ontology for "disease"', kinds: ['ontology'],
-    body: { query: 'disease', types: ['ontology'], sources: [{ sourceAcronym: 'DOID' }], limit: 5 } },
+  { what: 'ISSVA classes and branches for "malformation"', kinds: ['class', 'branch'],
+    body: { query: 'malformation', types: ['class', 'branch'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
+  { what: 'the ISSVA ontology for "vascular"', kinds: ['ontology'],
+    body: { query: 'vascular', types: ['ontology'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
   { what: 'CEDARVS value sets for "type"', kinds: ['valueSet'],
     body: { query: 'type', types: ['valueSet'], sources: [{ sourceAcronym: 'CEDARVS' }], limit: 5 } },
 ];
-const PROPERTY_SEARCH = { query: 'material', sources: [{ sourceAcronym: 'DOID' }], limit: 5 };
+const PROPERTY_SEARCH = { query: 'vessel', sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 };
 
 const searchChecks = what => [`the search for ${what} answers`,
   `the answer for ${what} is one the picker accepts`, `and it finds ${what}`];
-const PROPERTY_CHECKS = ['the property search for DOID "material" answers',
-  'its answer carries every field the picker maps', 'and it finds a DOID property'];
+const PROPERTY_CHECKS = ['the property search for ISSVA "vessel" answers',
+  'its answer carries every field the picker maps', 'and it finds an ISSVA property'];
 // The paging envelope, asked of a window past the first row so that the current offset cannot be the
 // zero a default would give: the GET search CED and the metadata editor use, which links its pages,
 // and the versioned POST search the picker uses, which states its window in each kind's results and
 // has no links. The GET search also takes the largest limit and refuses one more.
-const ENVELOPE_GET = '/bioportal/search?q=melanoma&sources=DOID';
-const ENVELOPE_POST = { query: 'melanoma', types: ['class'], sources: [{ sourceAcronym: 'DOID' }], limit: 2, offset: 1 };
+const ENVELOPE_GET = '/bioportal/search?q=malformation&sources=ISSVA';
+const ENVELOPE_POST = { query: 'malformation', types: ['class'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 2, offset: 1 };
 const MAX_LIMIT = 500;
 const ENVELOPE_CHECKS = [
   'the GET search states its window, total, current offset and links at an offset past the first row',
@@ -46,8 +47,10 @@ const ENVELOPE_CHECKS = [
   `the GET search refuses a limit of ${MAX_LIMIT + 1} with 400`,
 ];
 // GET /search/hierarchy, the picker's second call, which it makes when an author opens a class hit.
-// Asked of the first class the melanoma search finds.
-const HIERARCHY_CHECKS = ['the hierarchy of a DOID class answers', 'its answer is one the picker accepts',
+// Asked of the first class the malformation search finds.
+// Skipped with the rest when the store serves no ISSVA, so the run still accounts for it.
+const CLASS_TO_ASK = 'the class search names a class whose hierarchy to ask';
+const HIERARCHY_CHECKS = ['the hierarchy of an ISSVA class answers', 'its answer is one the picker accepts',
   'and it places the class below an ancestor'];
 
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -146,7 +149,7 @@ export function propertyRefusals(body) {
  * it does not; any other failure is the server's and fails the suite.
  */
 async function served(auth, query) {
-  const res = await call(auth, 'GET', `/bioportal/${query}`, undefined, { base: TERMINOLOGY });
+  const res = await call(auth, 'GET', `/versions/current?${query}`, undefined, { base: TERMINOLOGY });
   if (res.status === 404) return false;
   if (res.status !== 200 || !text(res.body?.id) || !res.body.id.trim()) {
     throw new Error(`Cannot tell whether the local store serves ${query}: HTTP ${res.status}`);
@@ -155,14 +158,21 @@ async function served(auth, query) {
 }
 
 export async function run({ user1 }) {
+  suite('term-search: retired query parameters are refused');
+  for (const path of ['/search/hierarchy', '/properties', '/properties/hierarchy', '/properties/roots', '/properties/versions']) {
+    for (const name of ['sourceAcronym', 'versionId', 'termIri', 'propertyIri']) {
+      checkStatus(await call(null, 'GET', `${path}?${name}=retired`, undefined, { base: TERMINOLOGY }),
+        400, `${path} refuses ${name}`);
+    }
+  }
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
-  const doid = await served(user1.auth, 'ontologies/DOID/versions/current');
-  const cedarvs = await served(user1.auth, 'vs-collections/version-current?collection=CEDARVS');
-  if (!doid || !cedarvs) {
-    const reason = `the local terminology store does not serve DOID/CEDARVS (DOID: ${doid}, CEDARVS: ${cedarvs})`;
+  const issva = await served(user1.auth, 'source_acronym=ISSVA');
+  const cedarvs = await served(user1.auth, 'collection=CEDARVS');
+  if (!issva || !cedarvs) {
+    const reason = `the local terminology store does not serve ISSVA/CEDARVS (ISSVA: ${issva}, CEDARVS: ${cedarvs})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,
-      ...ENVELOPE_CHECKS, ...HIERARCHY_CHECKS]) skip(what, reason);
+      ...ENVELOPE_CHECKS, CLASS_TO_ASK, ...HIERARCHY_CHECKS]) skip(what, reason);
     return {};
   }
 
@@ -210,13 +220,13 @@ export async function run({ user1 }) {
       400, refusesOver);
 
   const [hierarchyAnswers, hierarchyAccepted, placed] = HIERARCHY_CHECKS;
-  if (!check(iri(classHit?.termIri), 'the class search names a class whose hierarchy to ask',
+  if (!check(iri(classHit?.termIri), CLASS_TO_ASK,
       'the class search found no class to ask about')) {
     skip(hierarchyAccepted, 'no class was found to ask about');
     skip(placed, 'no class was found to ask about');
     return {};
   }
-  const query = new URLSearchParams({ sourceAcronym: classHit.sourceAcronym, termIri: classHit.termIri });
+  const query = new URLSearchParams({ source_acronym: classHit.sourceAcronym, term_iri: classHit.termIri });
   const tree = await call(null, 'GET', `/search/hierarchy?${query}`, undefined, { base: TERMINOLOGY });
   if (!check(tree.status === 200, hierarchyAnswers, `expected 200, got ${tree.status}: ${(tree.text ?? '').slice(0, 200)}`)) {
     skip(hierarchyAccepted, 'the hierarchy did not answer');

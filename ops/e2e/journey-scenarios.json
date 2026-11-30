@@ -208,19 +208,19 @@
   "pinned-branch": [
     {
       "id": "pin-branch-release",
-      "promise": "Designer's term picker pins NCIT's Melanoma branch to release 24.01e, and the saved template records that release's identifier, date and declared version"
+      "promise": "Designer's term picker pins OBOREL's independent continuant branch to release 2025-03-05, and the saved template records that release's identifier, date and declared version"
     },
     {
       "id": "pinned-branch-values",
-      "promise": "Editor offers the branch as release 24.01e holds it: \"Melanomatosis\" and not \"Acral Melanoma\", the reverse of the newest release, and every search names the pin"
+      "promise": "Editor offers the branch as release 2025-03-05 holds it: \"container\" and not \"processed material entity\", the reverse of the newest release, and every search names the pin"
     },
     {
       "id": "pinned-value-saved",
-      "promise": "A term only release 24.01e places in the branch saves, the server verifies it against the pinned release, and the record reopens with it"
+      "promise": "A term only release 2025-03-05 places in the branch saves, the server verifies it against the pinned release, and the record reopens with it"
     },
     {
       "id": "published-pin-kept",
-      "promise": "Publishing keeps the branch at release 24.01e, and a record of the published template offers the branch as that release holds it"
+      "promise": "Publishing keeps the branch at release 2025-03-05, and a record of the published template offers the branch as that release holds it"
     }
   ],
   "scalar-roundtrip": [

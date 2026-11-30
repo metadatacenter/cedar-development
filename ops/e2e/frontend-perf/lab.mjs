@@ -1,5 +1,5 @@
 import {createServer} from 'node:https';
-import {createHash} from 'node:crypto';
+import {createHash, X509Certificate} from 'node:crypto';
 import {execFileSync, spawn} from 'node:child_process';
 import {cp, mkdir, readFile, writeFile, readdir, stat, symlink, realpath} from 'node:fs/promises';
 import {resolve, join, extname, sep} from 'node:path';
@@ -120,8 +120,13 @@ const mime = {'.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascr
 export async function serve(roots, directory, respond) {
   const key = join(directory,'lab-key.pem'), cert = join(directory,'lab-cert.pem');
   execFileSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-days','1','-subj','/CN=CEDAR performance lab'], {stdio:'ignore'});
+  // Ignoring a certificate error at the context level lets a request finish, but
+  // Chromium still refuses to put that response in its HTTP cache. Trust only
+  // this ephemeral lab key so a warm run survives renderer-memory eviction.
+  const certificate = await readFile(cert);
+  const certificateSpki = createHash('sha256').update(new X509Certificate(certificate).publicKey.export({type:'spki',format:'der'})).digest('base64');
   const cache = new Map();
-  const server = createServer({key:await readFile(key), cert:await readFile(cert)}, async (req,res) => {
+  const server = createServer({key:await readFile(key), cert:certificate}, async (req,res) => {
     try {
       const root = roots[req.headers.host?.split(':')[0]];
       if (!root) {res.writeHead(404).end(); return;}
@@ -149,5 +154,5 @@ export async function serve(roots, directory, respond) {
     } catch {res.writeHead(404).end();}
   });
   await new Promise((accept,reject) => {server.once('error',reject); server.listen(0,'127.0.0.1',accept);});
-  return {server, rules:Object.keys(roots).map(host => `MAP ${host} 127.0.0.1:${server.address().port}`).join(', ')};
+  return {server, certificateSpki, rules:Object.keys(roots).map(host => `MAP ${host} 127.0.0.1:${server.address().port}`).join(', ')};
 }

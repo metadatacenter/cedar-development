@@ -1285,6 +1285,13 @@ reads the graph again after rebuilding a document and removes it if the resource
 that collected these documents before that change still holds them until a search meets them, so
 rebuild it once after deploying the change.
 
+Every indexed search page resolves existence, effective authority and the resource facts used by the
+capability policy in one graph read. The query starts at the page's identifiers and follows their
+ancestors, including inherited and group grants; it does not traverse everything a user owns. The
+same authority decorates the permitted actions. Graph-backed searches also resolve the readable
+page's authorities together. This is a fresh read on every request, including continuation pages,
+so it introduces no permission cache or delay in observing a revocation.
+
 Rebuilding the index from the graph fixes permission drift whatever its cause, since the graph is the
 source of truth. It reads the resources from the folder server, indexes them into a new index, then
 points the `cedar-search` alias at it and deletes the old one:
@@ -1298,21 +1305,49 @@ Call the resource server directly rather than through nginx, which answers an un
 discards the index the alias is serving, so prefer a replay when the dead-letter queue explains the
 drift.
 
-A rebuild first lists every resource from the graph, then builds their documents on eight workers
-and writes them a thousand at a time. Each document takes several small graph reads and, for an
-artifact, a request to the artifact server. One thread used to make them in turn, which at
-production size meant about five hours. On the workstation, a copy of production's 305,028
-resources took 52 minutes: 15 to list them and 37 to index them. Listing pages through the graph by offset, so each page costs
-more than the last. The job's status, at `GET /jobs/{id}`, reports the phase and the rate while it
-runs.
+A rebuild creates its destination and starts mirroring live writes before listing resources. The
+listing follows the immutable identifier through the existing `FileSystemResource(_id)` index:
+each page starts strictly after the preceding page's last identifier. It neither skips the earlier
+pages nor repeats their count query. The initial count is a progress estimate; an empty page ends
+the scan. A create behind the cursor reaches the destination through mirroring.
+
+Each thousand-resource batch reads full materialized permissions, category ancestor identifiers and
+parent folder identifiers in three bounded graph transactions. The ACL includes inherited everybody
+permissions, named roles and group members; it is not the current caller's access map. Separate
+aggregations prevent category and grant rows from multiplying. Eight workers then fetch and extract
+artifact content using those facts, and the coordinator writes the thousand-document bulk. A field's
+names and value-set references come from the same content fetch. Rebuild
+bulk writes create absent documents only, so they cannot overwrite a newer mirrored save. A delete
+is recorded before it removes the mirrored document, and each bulk removes anything marked deleted
+while that batch was built. The job's status, at `GET /jobs/{id}`, reports the phase and rate.
 
 The rebuild is queued rather than performed, so the command answers `202` with the job it started.
 The body carries the job's `jobId` and state, and a `Location` header names the job as
-`/jobs/{id}`. Add `-D-` to the call above to see that header. Poll it until the state leaves
-`RUNNING`. It reports the
+`/jobs/{id}`. Add `-D-` to the call above to see that header. Keep polling while the state is
+`QUEUED` or `RUNNING`. It reports the
 job this command started rather than whichever job ran last over the index, so a rebuild somebody
 started after yours cannot be mistaken for it, and a `FAILED` carries the reason — which the resource
 server log has in full.
+
+For phase timings, take a Java 17 Flight Recording of the resource-server process during a search,
+finding profile or rebuild. The custom events record phase, duration and resource count without
+query text or identifiers. `org.metadatacenter.SearchPhase` records `opensearch`, `assemble`,
+`authorize`, `open-folders`, `enumerate`, `rebuild-document` and `rebuild-bulk`. Each
+`rebuild-document` also names its resource type. `org.metadatacenter.GraphReadPhase` records
+`path`, `folder-list`, `folder-count`, `folder-access`, `report-access`, `report-actions`,
+`report-instance-count`, `report-categories`, `report-version-history`, `rebuild-permissions`,
+`rebuild-categories` and `rebuild-parents`. A short recording captures listing and a sample of
+document construction without retaining an event for every document in a long rebuild:
+
+```bash
+"$JAVA_HOME/bin/jcmd" <resource-pid> JFR.start name=search settings=profile duration=180s filename=/tmp/cedar-search.jfr
+"$JAVA_HOME/bin/jfr" print --json --events org.metadatacenter.SearchPhase,org.metadatacenter.GraphReadPhase /tmp/cedar-search.jfr
+```
+
+Read the file after the recording ends. For an entire finding profile, omit `duration` and finish
+with `jcmd <resource-pid> JFR.stop name=search filename=/tmp/cedar-search.jfr`. Measure with no
+competing build, smoke or rebuild, and let `CEDAR-QUEUE-app-log` drain between runs. A growing log
+backlog consumes Redis memory and continues loading MySQL after the requests have stopped.
 
 ### A Rebuild That Answers 409, and Taking the Index Back
 
@@ -2880,6 +2915,37 @@ queries are `source_acronym`, `version_id`, `property_iri` and `term_iri`; verif
 permit withdrawal. Sending both spellings is a 400. Artifact value-constraint properties, including
 an action's `termUri`, remain part of the artifact model and are not REST parameter names.
 
+**Current terminology versions.** `GET /versions/current` accepts exactly one nonblank selector:
+`source_acronym` for an ontology, `term_iri` for the ontology owning a class, or `collection` for a
+value-set collection. It returns the same local content-hash version triple for all three and
+requires authentication. The former `/bioportal/ontologies/{acronym}/versions/current`,
+`/bioportal/classes/version-current` and `/bioportal/vs-collections/version-current` routes are
+withdrawn. Freeze-on-publish uses this lookup; absent or ambiguous local sources still return 404
+and leave the constraint unpinned.
+
+**JSON request and response spelling.** JSON-only mutations require `Content-Type: application/json`;
+other media types answer 415. Artifact JSON/YAML writes and explicitly declared merge patches keep
+their documented media types. Listing response `request` metadata uses `resourceTypes` and
+`isBasedOn`, matching the other camelCase JSON properties; HTTP query parameters remain
+`resource_types` and `is_based_on`.
+
+**Principal collections.** Resource `GET /users` and Group `GET /groups` return identifier-ordered
+pages with `limit` (default 100, maximum 500), `offset`, `request`, `totalCount`, `currentOffset`
+and `paging` links. Follow `paging.next` to populate a complete selector. Group membership
+`GET /groups/{id}/users` remains the complete, revisioned membership representation.
+
+**Description patches.** An omitted `schema:description` leaves it unchanged, an empty string
+sets empty text, and explicit null removes the property, for groups, folders and artifact patches.
+Artifact patches still pass the complete resulting document through the artifact validator: removing
+a description that its model requires is refused, while empty text remains available for clearing it.
+
+**Client-visible change: folder replacement.** `PUT /folders/{id}` requires `name` and
+`description` for both creation and replacement, as POST does; an empty description clears it.
+Creation needs a parent (`folderId` or `path`). A parent supplied on replacement must match the
+current parent, and an optional `@id` must match the resolved path identity. Partial changes use
+`PATCH` with `schema:name` and/or `schema:description`. Existing-folder replacement still requires
+`If-Match`, and a conditional write cannot recreate a deleted folder. Include this in the release notice.
+
 **Client-visible changes: remaining REST route migration.** Include these changes in the release
 notice. CEDAR callers move with the server; the old routes are absent.
 
@@ -2898,7 +2964,7 @@ notice. CEDAR callers move with the server; the old routes are absent.
 | `POST /command/inclusions-subgraph-update` | `POST /command/update-inclusions-subgraph` |
 | `GET /bioportal/property_search` | `GET /bioportal/property-search` |
 | `GET /bioportal/search?source=…&subtree_root_id=…` | `GET /bioportal/search?source_acronym=…&term_iri=…`; `sources` keeps its existing meaning |
-| `GET /bioportal/classes/version-current?uri=…` | `GET /bioportal/classes/version-current?term_iri=…` |
+| `GET /bioportal/classes/version-current?uri=…` | `GET /versions/current?term_iri=…` |
 
 `collection` is `folders`, `templates`, `template-elements`, `template-fields` or
 `template-instances`, as applicable. A DOI annotation is for an artifact, and publication is for a
@@ -2915,6 +2981,21 @@ read query have named operation routes above; single-resource changes use PATCH.
 ontology path variables to `{acronym}` and value-set variables to `{id}` changes the OpenAPI
 parameter names only, not request URLs.
 
+
+**Client-visible change: terminology parameter names.** Versioned GET routes
+`/search/hierarchy`, `/properties` and `/properties/*` use `source_acronym`, `version_id`,
+`term_iri` and `property_iri` as applicable. Their retired camelCase query aliases return 400,
+including when supplied alongside the canonical name. `POST /bioportal/validate-term` requires
+`{"termIri":"…","valueConstraints":{…}}`; the old top-level `iri` key returns 400. The response
+still names its identifier `iri`. Search request bodies, response models, artifact constraints
+and bridge authority-verification bodies keep their existing field names.
+
+Deploy the updated artifact-server caller with terminology. The CEE, CED and CETP sources use
+these canonical names; the REST smoke and performance probes do too. External embedding hosts
+must adopt component versions with those callers before using the stricter server; local checks
+do not establish external host adoption. Include this parameter retirement in the release notice.
+The legacy editor's `/bioportal/search`, `/bioportal/property-search` and
+`/bioportal/ontologies/{acronym}/properties/*` routes remain until that editor retires.
 
 ### Request-body boundaries
 
@@ -2950,8 +3031,11 @@ them. Include them in the release notice to external API callers.
 - A profile update is `PATCH /users/{id}`, with the same body and rules. `PUT` answers 405.
 - The bridge's `GET /datacite/create-doi` is now `GET /datacite/doi-form`, and
   `GET /datacite/get-doi-metadata/{id}` is now `GET /datacite/doi-metadata/{id}`.
-  `POST /datacite/create-doi` is unchanged. Both DataCite routes now answer 403 rather than 401 to
-  a caller who cannot edit the source artifact.
+  Registration is `POST /datacite/dois` with a closed JSON body containing `sourceArtifactId`,
+  `state` (`draft` or `publish`) and `metadata` (the DataCite metadata instance). The former POST
+  path is withdrawn; mutation arguments are no longer query parameters. DataCite workflows answer
+  403 to a caller who cannot edit the source artifact.
+- The monitor relays search rebuilds at `POST /command/regenerate-search-index`, matching Resource.
 - The monitor serves `/healthcheck/{server}`, `/resources/{kind}/{id}` and
   `/resources/lookup?input=` in place of `/health-check/{server}`, `/resource/{kind}?id=` and
   `/command/resource-id-lookup?input=`.
@@ -2989,7 +3073,10 @@ claim is taken back with `POST /jobs/{id}/reset`. The commands that start a job 
 their 202 `Location` now names `/jobs/{id}`. Every job answers in one `JobStatus` document with
 `jobId`, `kind`, `command`, `state`, the timestamps, `deadlineAt`, `overdue` and `failure`, and the
 resource server's `GET /jobs?kind=search-index` or `?kind=value-sets-import` lists its jobs newest
-first. A value sets import also carries `importStatus`. The resource server's
+first. Worker `GET /jobs?kind=inclusion-subgraph` provides the same paged envelope, restricted to
+administrators, over its latest 100 retained jobs; restart clears that history. Both collections
+accept `limit` (default 100, maximum 500) and `offset`. A value sets import also carries
+`importStatus`. The resource server's
 `GET /command/index-job-status[/{jobId}]` and `GET /command/load-valuesets-ontology-status[/{jobId}]`,
 its `POST /command/reset-search-index-job` and `POST /command/reset-valuesets-import`, the worker's
 `GET /command/regenerate-inclusion-subgraph/{jobId}` and the monitor's `GET /search-index/job-status`
@@ -5596,8 +5683,7 @@ the second instance folder of such a pair a suffix, `[2]`.
 
 `serve` stops the native microservices and the native Mongo, Neo4j and OpenSearch, publishes the
 containers on the native ports and starts the microservices against them. The first `serve` after a
-load also rebuilds the search index, which took 52 minutes, 15 of them listing the resources, and
-records the time in `state.json`. `release` reverses the switch and
+load also rebuilds the search index and records the time in `state.json`. `release` reverses the switch and
 leaves the large store's volumes as they are, so the next `serve` takes minutes. Both commands stop
 and start the microservices, which interrupts anyone else using the stack, so check that no other
 session needs it first.
@@ -5645,6 +5731,129 @@ Docker's port forwarding, which adds a little to each store round trip. Routes t
 such as group membership, ran no slower there, so that overhead is not what separates the two
 columns. No graph transaction stayed open longer than 5 seconds at any of the samples taken every
 20 seconds through the rebuild and all three profiles.
+
+The search comparison of 2026-11-29 used the same large store, twenty concurrent users and the
+three-minute finding profile. A complete finding warm-up preceded the final measurement, and its
+application-log queue was empty when the run started. All seven search routes passed their 750 ms
+p95 threshold; all 44,756 response checks passed and none of the 26,221 requests failed. This is a
+closed-loop workload: faster responses let it issue about 144 requests a second, against 76 in the
+baseline, rather than holding the arrival rate constant.
+
+| Search route | Before p95 | After p95 |
+|---|---|---|
+| 10 results | 868 ms | 177 ms |
+| 50 results | 3,141 ms | 210 ms |
+| Sorted | 3,007 ms | 195 ms |
+| Time window | 1,508 ms | 195 ms |
+| Deep | 796 ms | 198 ms |
+| Shared with me | 353 ms | 225 ms |
+| By template | 135 ms | 188 ms |
+
+The whole finding profile still failed three non-search thresholds: sorted folder contents at
+1,731 ms, reports at 1,055 ms and details at 802 ms. Its logging also outpaced the consumer: more
+than 330,000 application-log events remained during cleanup. Leave the logger enabled when
+measuring, and let it drain before the next run. The baseline slowed markedly in its last minute,
+so its end-to-end improvement includes changing background pressure; the phase recording separately
+identifies the per-hit permission reads as the dominant search cost.
+
+For pages of fifty, the flight recordings put authorization at 680 ms median and 2,975 ms p95
+before batching, against 5.4 ms median and 31.3 ms p95 afterwards. OpenSearch itself stayed near
+16–17 ms median and 50–56 ms p95. Response assembly stayed near 8 ms median. Those timings separate
+the permission-query change from the background pressure in the end-to-end figures.
+
+A separate sixty-second run used twenty concurrent readers and queries that each returned fifty
+hits from the copied production artifacts, rather than just the profile's fixtures. Unfiltered
+`q=a`, instance-only `q=a`, field-only `q=cell` and sorted `q=a` searches had p95s of 323, 342, 303
+and 323 ms respectively. All 10,179 requests succeeded with fifty hits. The earlier baseline was
+about 6–6.5 seconds p95; the final run began with the log queue empty and did not leave a backlog.
+The exact queries and results are in `broad-final.json` beside the phase recordings.
+
+Cursor enumeration read all 305,087 graph resources in 4.1 seconds, retaining 305,028 indexable
+resources; the earlier offset enumeration took fifteen minutes. Its 612 page reads had a 6.2 ms
+median and 9.8 ms p95. Median page time across successive quarters was 7.0, 6.9, 5.3 and 5.9 ms.
+`PROFILE` at positions 0, 50,000, 150,000 and 300,000 showed 501 index reads for each 500-row page,
+with no sort or offset scan. The identifier index already exists, so this requires no migration.
+
+The complete rebuild finished in 47 minutes 36 seconds and promoted a new index containing all
+305,028 resources, matching the previous index count. Document construction accounted for almost all
+of that time. The historical 52-minute run used the earlier backend, so it is not a controlled
+comparison of document-building throughput; the cursor page timings and query plans isolate the
+enumeration improvement.
+
+The runs are `2026-11-29-search-baseline` and `2026-11-29-search-final` under
+`ops/e2e/reports/rest-perf/runs/`. Source patches, the served jar checksum, phase recordings and
+query plans are retained under `$CEDAR_HOME/.cedar/reports/search-performance-20261129/`.
+
+The subsequent graph-read comparison on the same day batches folder-page and breadcrumb access,
+reuses the versioned artifact read in details, and shares the path and access facts within each
+details/report response. Actions still use the existing capability rules and versioning successor
+check; the listing's `isLatestVersion` flag cannot replace that check. No permission cache is added.
+All seventeen finding routes then passed their 750 ms p95 budget with twenty concurrent users over
+three minutes. All 121,259 response checks passed and none of the 71,003 requests failed.
+
+| Finding route | Before p95 | After p95 |
+|---|---|---|
+| Sorted folder contents | 1,731 ms | 83 ms |
+| Contents extract | 722 ms | 79 ms |
+| Details | 802 ms | 72 ms |
+| Report | 1,055 ms | 174 ms |
+
+These are closed-loop runs, so throughput rose from about 144 to 392 requests a second. They do
+not hold arrival rate constant, and background logging pressure differs. A complete finding
+warm-up preceded the measured run. The application-log consumer stayed enabled; at the user's
+request its remaining 230,203 warm-up log records were discarded before the final run rather than
+waiting for them to drain. No queue was cleared during measured traffic. Queue counts, the
+truncation record, flight recordings, source hashes and patches are retained under
+`$CEDAR_HOME/.cedar/reports/graph-read-performance-20261129/`. The runs are
+`2026-11-29-graph-warmup` and `2026-11-29-graph-final` under
+`ops/e2e/reports/rest-perf/runs/`.
+
+The recording separates folder list, count and access decoration: their p95s are 14.7, 13.3 and
+13.5 ms. Report access and action projection are 11.6 and 14.0 ms; version history, instance counts
+and categories are 25.5, 68.2 and 33.7 ms. These phase samples span fixture setup, measured reads and
+cleanup. The final run's application-log backlog peaked at 474,958 records. After cleanup, another
+357,936 pending records were discarded under the same request. The consumer remains enabled;
+improving read latency has not bounded the log queue or made its consumer keep up.
+
+The three rebuild graph queries were profiled with 1,000 identifiers at four positions in the
+large store. Every plan uses an identifier index seek, with 2,000 index hits per thousand inputs;
+none scans the resource population. The reported query-memory high-water marks are 6.3 KB for
+permissions, 635 KB for categories and 528 bytes for parents. Excluding the first cold compilation,
+permission batches took 74–96 ms, category batches 16–20 ms and parent batches 25–33 ms in the
+HTTP profiling probe. These are transaction measurements, not estimates of total rebuild speed.
+
+The complete batched rebuild took 627.5 seconds (10 minutes 28 seconds), against the earlier
+2,856.2 seconds (47 minutes 36 seconds), with the same eight workers and thousand-document bulk.
+It promoted all 305,028 documents. A complete before/after comparison found identical identifiers
+and content: 13,297 fields serialize their `PossibleValues` sets in a different order, but every
+member and multiplicity matches; every other document field matches exactly. Both compressed
+document streams and the strict and set-aware comparisons are retained with the evidence.
+
+Enumeration took 4.1 seconds. Across 306 batches, permissions took 10.7 seconds in total, categories
+2.6 seconds and parents 3.8 seconds. Their median batch times were 34.7, 8.2 and 12.2 ms. The 305,028
+document-build events had a 1.27 ms median and 3.55 ms p95; these overlap on eight workers, so their
+491 seconds of summed duration is not wall time. The 306 serial bulk writes instead took 537.3
+seconds, about 86% of the complete rebuild, with a 411 ms median and 3,637 ms p95. Further rebuild
+work therefore needs to investigate OpenSearch bulk writes, especially field payloads.
+
+| Resource type | Documents | Span between first and last document event | Documents/second |
+|---|---:|---:|---:|
+| Folder | 2,126 | 0.44 s | 4,860 |
+| Element | 5,366 | 4.58 s | 1,172 |
+| Field | 141,753 | 523.74 s | 271 |
+| Instance | 150,666 | 81.94 s | 1,839 |
+| Template | 5,117 | 5.87 s | 871 |
+
+Each type occupies a contiguous identifier range. These spans include intervening batches but
+exclude any final bulk after that type's last document event; use the complete job duration for
+overall throughput. The logging backlog peaked at 385,445 records during the fast instance range.
+Compact JSON source bodies total 356.3 MB for fields and 539.1 MB for instances, excluding bulk
+action metadata; field possible values occupy 22.6 MB. Total source bytes alone therefore do not
+explain the field-heavy write cost. `indexed-payload-by-type.json` retains these offline counts.
+Graph-backed tests compare batched ACLs, categories and parents with the scalar readers, including
+moves, membership changes, revocation and deletion. The rebuild suite also verifies that a move
+and revocation after a batch reads its graph facts survive that batch's create-only bulk, alongside
+its existing create/save/delete races. The full Java build passed with those tests.
 
 The finding profile also found a defect that only size exposes. A deep-search walk keeps its
 OpenSearch point in time open between requests and releases it on its last page. On the native
@@ -6014,8 +6223,8 @@ offering an update the new rules would hold back.
 pull-through proxy, avoiding Maven Central's hosted-runner rate limit. It groups the Dropwizard,
 Metrics, Jetty, Jersey and Hibernate baseline, and leaves Keycloak and OpenSearch updates behind
 dashboard approval. It holds Java at 17, the Jakarta EE APIs with Jersey and Hibernate on their
-EE 10 lines, Logback below 1.6 and logback-access below 2.0.14, Netty on 4.1, embedded Mongo below
-4.23.0, and the OpenSearch client on the server's 2.19 line. It offers nothing for the pins that
+EE 10 lines, Logback below 1.6 and logback-access below 2.0.14, Netty on 4.1, and the OpenSearch
+client on the server's 2.19 line. It offers nothing for the pins that
 carry another artifact's choice: Lucene and reactor-core follow OpenSearch, hk2-locator follows
 Jersey and protobuf-java follows Connector/J. Nor does it offer the MariaDB
 test binaries, whose single version property has to exist for three platforms. Those move by hand.
@@ -6086,8 +6295,24 @@ no such workflow. `cedar-parent`'s own graph already holds the versions it manag
 declares no dependencies, and `cedar-libraries` and `cedar-project` cannot resolve their sibling
 paths from a lone checkout.
 
+A release pushes `main` before it publishes its artifacts to Nexus, so the workflow starts before
+the tree it resolves exists. The release publishes one repository at a time in name order. On
+2026-11-28 `cedar-admin-tool` reached Nexus four minutes before the `cedar-parent` it inherits. A
+missing parent fails the resolution. A missing sibling fails nothing, because the plugin warns,
+leaves out that sibling's dependencies and submits an incomplete graph. The CEDAR workflow therefore
+resolves the tree with `-U` once a minute until no `org.metadatacenter` artifact is missing, for at
+most 30 minutes, and submits it only then. Any other resolution failure stops it at once. A run that
+gave up because the release stopped before publishing succeeds when re-run after publication.
+
+A repository without a graph shows no alerts, exactly as a clean one does. Before reading an empty
+alert list as clean, check that the workflow's latest run succeeded:
+
+```bash
+gh run list -R metadatacenter/<repository> --workflow dependency-graph.yml -L 1
+```
+
 To see what a repository resolves before a release reaches the graph, run the action's goal in its
-checkout. It writes `target/depgraph.json` in each module:
+checkout. It writes `target/dependency-graph.json` in each module:
 
 ```bash
 ./mvnw -B --settings .m2/nexus-settings.xml com.github.ferstl:depgraph-maven-plugin:4.0.3:graph -DgraphFormat=json
@@ -8896,7 +9121,7 @@ asks DataCite to register it. A request that times out therefore leaves a DOI th
 from DataCite by its identifier. If DataCite holds it, the next request continues from there, and if
 not, the next request registers that same DOI. A published DOI is recorded as `PUBLISHED` before the
 resource server is asked to record it on the artifact. When that write fails,
-`POST /datacite/create-doi?state=publish` answers 502 with `parameters.reconciliationRequired` and the
+`POST /datacite/dois` with `state: "publish"` answers 502 with `parameters.reconciliationRequired` and the
 DOI in `parameters.doi`. Repeating the request records that DOI on the artifact and asks DataCite
 nothing. Until then, the form start and a draft save answer 409 with the same two parameters.
 

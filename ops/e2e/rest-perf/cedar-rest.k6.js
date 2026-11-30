@@ -2332,7 +2332,7 @@ function integratedSearch(data, index, acronym, inputText, operation) {
 
 function termCheck(data, index, term, valueConstraints, operation) {
   const verdict = terminologyCall(data, index, 'POST', '/bioportal/validate-term',
-      { iri: term.iri, valueConstraints }, operation);
+      { termIri: term.iri, valueConstraints }, operation);
   if (!accepted(verdict, [200], `${operation} succeeds`)) return;
   invariant(verdict, `${operation} finds a term of the source permitted`,
       result => result.json()?.status === 'passed');

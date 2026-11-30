@@ -27,11 +27,13 @@ import { journeyBrowser } from "./journey-browser.mjs";
 import { beginHistory, finishHistory, failureCategory } from "./journey-history.mjs";
 import { acquire, release, lockPath, holderOf, describeHolder } from "./split-lock.mjs";
 import { chromium, firefox, webkit } from "playwright";
+import { firefoxLaunch } from "./firefox-launch.mjs";
 import { ENGINES, execution } from "./journey-engines.mjs";
 import { actors, call, mutate, enc } from "./rest/lib.mjs";
 import { captureCreates, recordCreate, dashboardAddress } from "./journey-fixtures.mjs";
 import { JOURNEYS } from "./journey-registry.mjs";
 import { enter, noteFixture, record, evidenceDirectory } from "./split-steps.mjs";
+
 
 const args = process.argv.slice(2);
 const worker = args.includes("--worker");
@@ -176,7 +178,10 @@ async function selectBrowser(engine) {
   browser = undefined;
   authState = undefined;
   browserEngine = engine;
-  browser = await ({ chromium, firefox, webkit })[engine].launch({ headless: !process.env.HEADED });
+  browser = await ({ chromium, firefox, webkit })[engine].launch({
+    headless: !process.env.HEADED,
+    ...(engine === "firefox" ? firefoxLaunch : {}),
+  });
   record({ event: "browser", browser: engine, version: browser.version() });
 }
 

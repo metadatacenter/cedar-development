@@ -3401,10 +3401,10 @@
         "requiredValue": false,
         "ontologies": [
           {
-            "numTerms": 18055,
-            "acronym": "DOID",
-            "name": "Human Disease Ontology",
-            "uri": "https://data.bioontology.org/ontologies/DOID"
+            "numTerms": 193,
+            "acronym": "ISSVA",
+            "name": "International Society for the Study of Vascular Anomalies (ISSVA) Ontology",
+            "uri": "https://data.bioontology.org/ontologies/ISSVA"
           }
         ],
         "valueSets": [
@@ -3512,10 +3512,10 @@
         "classes": [],
         "branches": [
           {
-            "source": "Human Disease Ontology (DOID)",
-            "acronym": "DOID",
-            "uri": "http://purl.obolibrary.org/obo/DOID_4",
-            "name": "disease",
+            "source": "International Society for the Study of Vascular Anomalies (ISSVA) Ontology (ISSVA)",
+            "acronym": "ISSVA",
+            "uri": "http://purl.bioontology.org/ontology/ISSVA/ISSVA_144",
+            "name": "Vascular anomaly",
             "maxDepth": 0
           }
         ],
@@ -3607,25 +3607,25 @@
         "valueSets": [],
         "classes": [
           {
-            "uri": "http://purl.obolibrary.org/obo/DOID_530",
-            "prefLabel": "eyelid disease",
+            "uri": "http://purl.bioontology.org/ontology/ISSVA/ISSVA_148",
+            "prefLabel": "Venous malformation",
             "type": "OntologyClass",
-            "label": "eyelid disease",
-            "source": "DOID"
+            "label": "Venous malformation",
+            "source": "ISSVA"
           },
           {
-            "uri": "http://purl.obolibrary.org/obo/DOID_2825",
-            "prefLabel": "nose disease",
+            "uri": "http://purl.bioontology.org/ontology/ISSVA/ISSVA_036",
+            "prefLabel": "Capillary malformation",
             "type": "OntologyClass",
-            "label": "nose disease",
-            "source": "DOID"
+            "label": "Capillary malformation",
+            "source": "ISSVA"
           },
           {
-            "uri": "http://purl.obolibrary.org/obo/DOID_850",
-            "prefLabel": "lung disease",
+            "uri": "http://purl.bioontology.org/ontology/ISSVA/ISSVA_089",
+            "prefLabel": "Lymphatic malformation",
             "type": "OntologyClass",
-            "label": "lung disease",
-            "source": "DOID"
+            "label": "Lymphatic malformation",
+            "source": "ISSVA"
           }
         ],
         "branches": [],

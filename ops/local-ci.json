@@ -162,7 +162,7 @@
           "linux": "runs each engine and shard in its own arm64 Ubuntu 24.04 container, matching the six separate hosted test servers"
         },
         "test.yml:cef-bundles": {
-          "linux": "build the supported real-component bundles once on the same arm64 Ubuntu 24.04 platform as their consumers"
+          "linux": "fetch the released real-component bundles once on the same arm64 Ubuntu 24.04 platform as their consumers"
         }
       }
     },

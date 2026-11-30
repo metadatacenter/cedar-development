@@ -1,3 +1,4 @@
+import { principalCollection } from '../lib.mjs';
 // Groups over HTTP: their lifecycle, their membership, and who is allowed to change either.
 //
 // Groups live on the group server rather than the resource server, and they are the vehicle for two
@@ -44,7 +45,7 @@ export async function run({ user1, user2 }) {
   const contractProblem = responseContractProblem('group', read);
   check(!contractProblem, 'the group read matches its OpenAPI response schema', contractProblem);
 
-  const listed = await group(user1.auth, 'GET', '/groups');
+  const listed = await principalCollection(user1.auth, 'groups');
   check((listed.body?.groups ?? []).some(g => g['@id'] === id), 'and appears in the listing',
       `the listing held ${(listed.body?.groups ?? []).length} group(s), not including it`);
 
@@ -93,7 +94,7 @@ export async function run({ user1, user2 }) {
   suite('groups: everybody is a group, and a protected one');
 
   const everybody = await everybodyGroup(user1.auth);
-  const all = await group(user1.auth, 'GET', '/groups');
+  const all = await principalCollection(user1.auth, 'groups');
   const marked = (all.body?.groups ?? []).filter(g => g.specialGroup === 'EVERYBODY');
   check(marked.length === 1, 'exactly one group carries the EVERYBODY marker',
       `${marked.length} groups carry it`);

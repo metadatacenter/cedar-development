@@ -87,7 +87,7 @@ async function sampleSource(database, base, token, acronym, perSource) {
     const listed = found.status === 200 && (found.body?.collection ?? []).some(entry => entry['@id'] === term.iri);
     if (!listed) continue;
     const verdict = await post(base, token, '/bioportal/validate-term',
-        { iri: term.iri, valueConstraints: { ontologies: [ontologyConstraint(acronym)] } });
+        { termIri: term.iri, valueConstraints: { ontologies: [ontologyConstraint(acronym)] } });
     if (verdict.status === 200 && verdict.body?.status === 'passed') terms.push({ iri: term.iri, label: term.label });
   }
 
@@ -95,7 +95,7 @@ async function sampleSource(database, base, token, acronym, perSource) {
   for (const term of spread(database, acronym, 'parent_iri IS NOT NULL', perSource).rows) {
     if (children.length === Math.ceil(perSource / 2)) break;
     const verdict = await post(base, token, '/bioportal/validate-term', {
-      iri: term.iri,
+      termIri: term.iri,
       valueConstraints: {
         branches: [{ source: acronym, acronym, uri: term.parentIri, name: 'branch', maxDepth: 0 }],
       },

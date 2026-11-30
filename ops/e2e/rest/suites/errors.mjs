@@ -113,7 +113,7 @@ const UNREACHABLE = [
     'needs a propagation write the artifact server refuses, so it needs a write'],
   ['worker', 'POST /command/regenerate-inclusion-subgraph 409', 'needs a regeneration in flight, which rebuilds '
     + 'the inclusion graph'],
-  ['bridge', 'GET /datacite/doi-metadata/{id} 404 and 502, POST /datacite/create-doi 4xx and 502 from DataCite',
+  ['bridge', 'GET /datacite/doi-metadata/{id} 404 and 502, POST /datacite/dois 4xx and 502 from DataCite',
     'needs DataCite to answer'],
   ['bridge', 'GET /ext-auth/{authority}/search-by-name and GET /ext-auth/{authority}/{id} 4xx and 502 '
     + 'from a registry, and 503 when it does not answer',
@@ -424,7 +424,7 @@ async function priorBodies({ user1, homeFolderId, folderId }) {
   const missing = enc(`https://repo.${HOST}/templates/${randomUUID()}`);
   refusal(await call(auth, 'GET', `/datacite/doi-form?source_artifact_id=${missing}`, undefined, { base: BRIDGE }),
       'opening the DOI form for an artifact that does not exist is refused with a message', { message: true });
-  refusal(await call(auth, 'POST', `/datacite/create-doi?source_artifact_id=${missing}&state=draft`, {},
+  refusal(await call(auth, 'POST', '/datacite/dois', {sourceArtifactId: missing, state: 'draft', metadata: {}},
       { base: BRIDGE }), 'and so is registering a DOI for it', { message: true });
 }
 

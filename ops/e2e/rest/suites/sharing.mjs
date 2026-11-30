@@ -1,3 +1,4 @@
+import { principalCollection } from '../lib.mjs';
 // Sharing over HTTP, as two real users. The permission matrices in the Java suites assert what a
 // grant confers; this asserts that asking for it over the API produces exactly that grant.
 import { isDeepStrictEqual } from 'node:util';
@@ -69,7 +70,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
     // Viewer can read would pass just as well if Viewer had quietly become Editor.
     checkStatus(await call(user2.auth, 'GET', at), 200, `${role}: the second user can read it`);
     const write = await mutate(user2.auth, 'PUT', at,
-        { 'schema:name': `${folderName} renamed by the grantee`, 'schema:description': 'attempt' });
+        { name: `${folderName} renamed by the grantee`, description: 'attempt' });
     if (role === 'viewer') {
       checkStatus(write, 403, 'viewer: the grantee cannot rename it');
     } else {
@@ -229,7 +230,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
   // user by design — you cannot grant to someone you cannot name — and refused outright to an
   // anonymous caller. Assert both, and that the list actually contains the two people the grants above
   // were made between, each usable as a grant target (it carries the @id those requests key on).
-  const listed = await call(user1.auth, 'GET', '/users');
+  const listed = await principalCollection(user1.auth, 'users');
   if (checkStatus(listed, 200, 'a logged-in user can list the user directory')) {
     const ids = new Set((listed.body?.users ?? []).map(u => u['@id']));
     check(ids.has(user1.profile['@id']) && ids.has(user2.profile['@id']),

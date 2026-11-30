@@ -25,7 +25,7 @@ export async function run({ user1, user2, homeFolderId }) {
   }
 
   const rename = (auth, at, name) =>
-      mutate(auth, 'PUT', at, { 'schema:name': name, 'schema:description': 'write attempt by the REST suites' });
+      mutate(auth, 'PUT', at, { name, description: 'write attempt by the REST suites' });
 
   suite('group sharing: a grant to a group reaches its members');
 
@@ -118,7 +118,7 @@ export async function run({ user1, user2, homeFolderId }) {
           `HTTP ${opened.status}, ETag ${etag}`)) continue;
       const changedName = `${target.name} edited`;
       checkStatus(await call(user2.auth, 'PUT', target.at,
-          { 'schema:name': changedName, 'schema:description': 'Editor wins over Viewer' },
+          { name: changedName, description: 'Editor wins over Viewer' },
           { headers: { 'If-Match': etag } }), 200, `${source}: the stronger group grant permits a write`);
       check((await call(user1.auth, 'GET', target.at)).body?.['schema:name'] === changedName,
           `${source}: the permitted write is stored`, 'the rename was not stored');
@@ -136,7 +136,7 @@ export async function run({ user1, user2, homeFolderId }) {
           `HTTP ${reader.status}, ETag ${readerTag}`)) continue;
       const before = await call(user1.auth, 'GET', target.at);
       checkStatus(await call(user2.auth, 'PUT', target.at,
-          { 'schema:name': `${target.name} forbidden`, 'schema:description': 'must not be stored' },
+          { name: `${target.name} forbidden`, description: 'must not be stored' },
           { headers: { 'If-Match': readerTag } }), 403, `${source}: the remaining Viewer cannot write immediately`);
       const after = await call(user1.auth, 'GET', target.at);
       check(before.status === 200 && after.status === 200 &&

@@ -99,8 +99,15 @@ def initialize(home, candidate_state=None):
     (state/'ci-resource-limits.json').write_text(json.dumps({'microservices':{'services':{name:{key:value for key,value in settings.items() if key != 'volumes'} for name,settings in override['services'].items()}},'infrastructure':infra}))
     # Nginx's read-only mounts must exist. These fixed-field measurements require no shared assets
     # or ontology index, and do not exercise external terminology integrations.
-    for name in ('cedar-shared-data', 'cedar-swagger-ui', 'terminology-store'):
+    for name in ('cedar-shared-data', 'terminology-store'):
         (home/name).mkdir(exist_ok=True)
+    # Nginx serves the Swagger UI at /api from this checkout, as the native stack does. An empty
+    # directory there answered 403, which failed the REST tier's API documentation checks. A train
+    # does not capture the repository, so its develop head is taken, as a workstation has it.
+    if not (home/'cedar-swagger-ui').exists():
+        subprocess.run(['git', 'clone', '--quiet', '--depth', '1', '--branch', 'develop',
+                        'https://github.com/metadatacenter/cedar-swagger-ui.git', str(home/'cedar-swagger-ui')],
+                       check=True)
 
 
 def read_json(url):

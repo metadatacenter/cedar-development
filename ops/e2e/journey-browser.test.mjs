@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
 import { collectPageErrors, journeyBrowser } from "./journey-browser.mjs";
+import { launchOptions } from "./firefox-launch.mjs";
 import { dashboardAddress, openListing, listingIdle, focused, rendered, waitForState, tabKey } from "./journey-fixtures.mjs";
 import { ready, listing, navigate } from "./workspace-journey-fixtures.mjs";
 
@@ -211,7 +212,7 @@ test("a context whose initialization fails is still closed without masking the o
 
 for (const [engine, type] of Object.entries({chromium, firefox, webkit})) {
   test(`${engine}: state helpers await conditions and frames with a patched page Promise`, async () => {
-    const browser = await type.launch();
+    const browser = await type.launch(launchOptions(engine));
     try {
       const page = await (await browser.newContext()).newPage();
       await page.setContent('<div class="table-scroll" aria-busy="true"></div><input aria-label="Name">');
@@ -250,7 +251,7 @@ for (const [engine, type] of Object.entries({chromium, firefox, webkit})) {
 
 for (const [engine, type] of Object.entries({chromium, firefox, webkit})) {
   test(`${engine}: platform Tab gestures reach native buttons in both directions`, async () => {
-    const browser = await type.launch();
+    const browser = await type.launch(launchOptions(engine));
     try {
       const page = await browser.newPage();
       await page.setContent('<input aria-label="Before"><button>Save</button><input aria-label="After">');

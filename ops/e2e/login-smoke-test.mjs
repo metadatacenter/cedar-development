@@ -1081,7 +1081,7 @@ async function changeUserShare(page, folderId, templateName, userName, role) {
   const shareRow = modal.locator('#shared-users .share-access-row').filter({ hasText: userName }).first();
   await shareRow.waitFor({ state: 'visible', timeout: 10_000 });
   await expectPermissionUpdate(page, async () => {
-    await shareRow.locator('select').selectOption(role, { force: true });
+    await shareRow.locator('select').selectOption(role);
   });
   const shownRole = await shareRow.locator('select').inputValue();
   if (shownRole !== role) {
