@@ -829,6 +829,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.15 to
   6.4.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.10.1, the Lucene pin
   9.12.3 to 10.6.0, and the Neo4j test harness 5.3.0 to 2026.10.2.
+  The harness move also clears the test-scope advisories that no pin can: three against Neo4j 5.3.0
+  itself and four against Shiro, which the parent holds at 1.13.0 because Neo4j 5.3 fails to start
+  on Shiro 2.0 or later.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
   against the pinned server it talks to, so these are sequenced behind item 14 rather than taken on
   their own. RESTEasy 6.2.19 to 7.0.6 needs a separate compatibility check against the Keycloak admin
