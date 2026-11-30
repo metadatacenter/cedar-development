@@ -3426,26 +3426,44 @@ counts, last-ten outcomes, and forty-row detail view remain unchanged. No observ
 are discarded. The original full-inventory API remains available. Index and detail responses are
 compressed when the browser supports it; an unchanged refresh transfers only synchronization status.
 
-The first request after starting the board builds its in-memory index. Subsequent requests check
-the files actually read and the directories used to discover reports, including edits, additions,
-deletions, atomic replacements and changed log targets. Unchanged local evidence and verified Nexus
-bundles are reused; synchronization status changes alone do not rebuild the index. The board retains
-four recent snapshots and reloads an expired selection automatically. Open source disclosures and
-run evidence survive automatic refresh, and pending loads are not overlapped by minute ticks.
+The board keeps a disposable SQLite index under `$CEDAR_HOME/.cedar/cache/test-history/`,
+scoped to the home, report and local-CI roots. A new process validates the files actually read,
+report-discovery directories, machine identity, archive bundle identities and parser implementation
+before reusing it. Edits (including restored modification times), additions, deletions, atomic
+replacements and changed log targets invalidate the affected snapshot. Synchronization status
+changes alone do not rebuild the index. Parsed local runs also survive restart, so a new remote
+bundle does not require reparsing unchanged local logs.
+
+Each generation prepares all known machine indexes using the same run observations. Complete
+per-test histories are stored once and decoded only when selected; a machine selection filters
+that complete history using the same verdict/recovery rules as the original inventory. Cache rows
+have checksums, cache files have private permissions, and publication uses atomic replacement.
+Missing, obsolete or damaged caches rebuild from retained evidence; a cache write failure leaves
+the in-memory view available. The cache is local derived data, never synchronized or authoritative.
+Deleting it with the board stopped is safe and causes a rebuild on the next request; do not delete
+the retained reports or shared history bundles.
+
+The board retains four recent row/detail snapshots, including open SQLite readers across a cache
+replacement, and reloads an expired or damaged selection automatically. Open source disclosures
+and run evidence survive automatic refresh, and pending loads are not overlapped by minute ticks.
 Automatic Nexus exchange runs in the same separate process used after CLI commands, with the
 board's resolved profile passed to it; parsing old reports cannot hold the HTTP server's Python
 interpreter lock. Stopping the board stops scheduling exchanges; an exchange already launched
 can finish and retains its normal offline outbox/retry behavior.
 
-On BMIR-GY0CVQ2Q96 on 30 November 2026, the full comparison covered 6,203 runs, 94,285
-configurations and 1,791,770 observations without any evidence differences. The former compact
-response was 199 MB; the indexed response was about 4.4 MB compressed. A cached browser load took
-1.3 seconds, manual refresh 93 ms, and an unchanged automatic refresh 37 ms / 214 bytes. The first
-index build after starting the process still took about 26 seconds; the first machine-specific
-projection took up to 5.6 seconds, then reused its snapshot. These are measured costs, not latency
-guarantees. The cache is in memory, so a persistent derived index would be needed to remove the
-cold-start rebuild. Evidence for these measurements is under `.cedar/reports/history-performance/`
-on that machine.
+On BMIR-GY0CVQ2Q96 on 30 November 2026, the persistent-cache comparison covered 6,261 runs,
+94,285 configurations and 1,856,652 observations without evidence differences, including every
+complete test history and both machine views. A newly started board with a valid derived cache
+became visible in Chromium in 0.85 seconds (previously about 26 seconds). First machine selections
+took 0.16 and 0.24 seconds (previously up to 5.6 seconds). Manual refresh took 93 ms and an unchanged
+automatic refresh 33 ms / 211 bytes. Complete selected evidence still loaded in about 2 ms.
+
+Creating the cache from scratch took about 40 seconds and 223 MiB on that archive, including all
+machine indexes and durable evidence. A missing/invalid cache or genuinely changed source snapshot
+can therefore still require a rebuild; restart timings are not empty-cache rebuild timings. These
+measurements are not latency guarantees. Evidence and the full comparison are under
+`.cedar/reports/history-cold-performance/` on that machine; earlier transfer/refresh measurements
+are under `.cedar/reports/history-performance/`.
 
 Test history is shared through the Nexus raw repository
 `https://nexus.bmir.stanford.edu/repository/cedar-test-history/`. Both reads and uploads require
