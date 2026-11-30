@@ -63,7 +63,7 @@ export async function publicationJourney(args) {
   await refusedAsFormerOwner("publication", "PATCH", /\/publication$/, "1.0.0");
   await save(page, write, "PATCH", /\/publication$/, [200, 201], false, activate);
   await listed(page, base, record.folderId, templateName);
-  await checkpoint("publication-recovered", page);
+  await checkpoint("publication-recovered", page, {artifactId: record.templateId, version: "1.0.0 Published"});
   await menu(page, templateName, "Create Draft", activate);
   await enterVersion(page, "1.1.0");
   await refusedAsFormerOwner("draft-creation", "POST", "/command/create-draft-artifact", "1.1.0");
@@ -75,7 +75,7 @@ export async function publicationJourney(args) {
     record.templateId);
   pass("metadata-template-identity", "Publish/new draft preserves metadata template identity");
   await listed(page, base, record.folderId, templateName);
-  await checkpoint("draft-creation-recovered", page);
+  await checkpoint("draft-creation-recovered", page, {artifactId: draft["@id"], version: "1.1.0 Draft"});
   await showInformation(page, templateName, activate);
   await activate(page.getByRole("tab", { name: "Version", exact: true }));
   // The tab describes the selected version and names the other one: the draft

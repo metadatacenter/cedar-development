@@ -2638,7 +2638,9 @@ through the review ledger, and `activate` preserves mouse versus touch input. Th
 runner exercises the same refusal and recovery path without taking screenshots. Two temporary
 ownership transfers provoke real owner-only refusals, verify the version inputs and unchanged stored
 artifact, then restore the original permissions before confirming the same form. New draft identities
-remain subject to the review browser's pre-write registration guard.
+remain subject to the review browser's pre-write registration guard. Recovery checkpoints scroll
+the exact resulting artifact's version/status into view and assert that its complete cell fits
+the viewport; an offscreen result cannot pass merely because the listing loaded.
 
 The catalog adds publication refusal/recovery and draft refusal/recovery at 1440 and 375 pixels:
 eight states per profile, bringing Workspace to 208 Chromium and 205 WebKit-touch states. Across the

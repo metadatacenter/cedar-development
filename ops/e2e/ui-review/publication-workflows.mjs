@@ -66,8 +66,17 @@ export async function collectPublicationFailures(session,record,journey=publicat
      assert.ok((Array.isArray(status)?status:[status]).includes(response.status()),`${method} ${path}: ${response.status()} ${JSON.stringify(body)}`);
      return body;
     },
-    checkpoint:async id=>record(`${id}-${width}`,async()=>{
-     if(id.endsWith('-recovered'))await page.locator('dialog.action-dialog[open]').waitFor({state:'hidden'});
+    checkpoint:async(id,_page,artifact)=>record(`${id}-${width}`,async()=>{
+     if(id.endsWith('-recovered')){
+      await page.locator('dialog.action-dialog[open]').waitFor({state:'hidden'});
+      // A phone's navigation can push the result below the screenshot. Frame the exact
+      // artifact/version that the journey created, rather than accepting an offscreen result.
+      const status=page.locator(`[data-resource-id="${artifact.artifactId}"]`).getByRole('gridcell',{name:artifact.version,exact:true});
+      await status.scrollIntoViewIfNeeded();
+      const box=await status.boundingBox(),viewport=page.viewportSize();
+      assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height,
+       `${id}: the recovered artifact version must be fully in the screenshot`);
+     }
     },'Shared publication journey: real owner-only refusal retains the requested version; restoring ownership allows the same form to succeed.'),
    });
   } finally {session.expectedNetworkFailures.clear();}
