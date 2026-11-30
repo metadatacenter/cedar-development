@@ -716,6 +716,14 @@ are ignored. The split Template Designer hosts CED/CEFD for template, element an
 authoring, while metadata population is handled by CEE in Workspace. The legacy metadata widgets, pagination, spreadsheet
 view and their supporting modules are no longer part of any of these applications.
 
+The combined Template Editor's Permissions dialog reads its resource report, existing grants and
+principal directory independently. Existing grant rows resolve their principal from the loaded
+grant when the user/group directory has not arrived yet. Waiting for that unrelated directory
+previously let an enabled role selection change on screen without sending its permissions PUT;
+the faster graph-read path exposed it in the two-user smoke. The controller test holds the
+directory response and verifies both user and group updates. The smoke uses an ordinary role
+selection, allowing Playwright to wait for the control to be enabled, rather than forcing it.
+
 ## Modern Split Workspace
 
 `cedar-workspace` serves a standalone Angular 22 application on `/`, `/dashboard`,
