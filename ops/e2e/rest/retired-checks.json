@@ -636,6 +636,102 @@
       "section": "bodies: every write refuses every malformed body with 400",
       "name": "rename by command: a property the write does not take is refused with 400",
       "reason": "Replaced by the same malformed-body check for PATCH /folders/{id}, named patch folder metadata; the retired command no longer accepts writes."
+    },
+    {
+      "suite": "validation",
+      "section": "validate: a stored controlled-term value is checked against the terminology server",
+      "name": "a template with a field constrained to DOID is created",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "validation",
+      "section": "validate: a stored controlled-term value is checked against the terminology server",
+      "name": "an instance holding a DOID term is saved",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "validation",
+      "section": "validate: a stored controlled-term value is checked against the terminology server",
+      "name": "a term outside DOID is a failed membership that leaves the instance saveable",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "a template constrained to DOID (ontology/branch/class) and CEDARVS is created",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the DOID ontology constraint is pinned to DOID's current version",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the DOID branch constraint is pinned (resolved by acronym)",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the DOID class constraints are pinned (resolved by class IRI → owning ontology)",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the search for DOID classes and branches for \"melanoma\" answers",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the answer for DOID classes and branches for \"melanoma\" is one the picker accepts",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "and it finds DOID classes and branches for \"melanoma\"",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the search for the DOID ontology for \"disease\" answers",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the answer for the DOID ontology for \"disease\" is one the picker accepts",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "and it finds the DOID ontology for \"disease\"",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the property search for DOID \"material\" answers",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "and it finds a DOID property",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the hierarchy of a DOID class answers",
+      "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
     }
   ]
 }
