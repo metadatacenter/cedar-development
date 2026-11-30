@@ -2620,6 +2620,38 @@ or `partially-captured`. This is not a current-deployment attestation or indepen
 `ops/e2e/ui-review/state-inventory.mjs` combines catalogued conditions with explicit source-backed
 missing conditions and existing journey references. Width suffixes are collapsed only when they
 match the catalog's declared width; field types and other content differences remain distinct.
+The latest validated inventory (November 30) has **474 captured conditions**, **1,695 required
+browser/width variants**, and **zero unimplemented conditions in the known inventory**. This closes
+the nine previously listed gaps; it does not enumerate every possible application state. The review
+board displays 854 Chromium and 843 touch images, including one supplemental Workspace image per
+profile beyond the required catalog.
+
+| Application | Chromium required | WebKit touch required |
+| --- | ---: | ---: |
+| Designer | 202 | 200 |
+| Field Designer | 109 | 107 |
+| Workspace | 222 | 219 |
+| Metadata Editor | 233 | 231 |
+| OpenView | 87 | 85 |
+| Total | 853 | 842 |
+
+The complete new packets are under
+`.cedar/reports/ui-review/nine-missing-20261130/{chromium,webkit-touch}/{workspace,designer}`.
+Workspace took 194/158 seconds and Designer 350/283 seconds for Chromium/touch respectively.
+All four have complete states, successful calibration, verified frozen evidence, and no runtime
+or cleanup errors. The full review harness passed 105 tests. Focused runs also exercised each
+new condition at both widths and in both profiles, with screenshot inspection of narrow layouts.
+
+`.cedar/reports/nine-missing-20261130/final-inventory.json` validates all ten selected packets;
+`selected.json` records their identities. Field Designer, Metadata Editor and OpenView reuse their
+previous complete evidence. This is current-at-capture evidence, not a fresh runtime attestation
+for those three applications or an independent LLM review.
+
+The new group-member view exposes one unexcepted axe finding (`aria-required-children`, critical)
+on `.groups-member-list` at both widths and in both profiles. Workspace retains it for review;
+Designer has no automatic findings. The frontend roadmap tracks the markup correction separately
+from capture coverage. The product's design and code have not been changed by this expansion.
+
 The initial November 29 inventory has 461 catalogued conditions (1,643 browser/width variants)
 and 11 additional known missing conditions. Four areas still need discovery: authentication,
 Monitoring, Bridging and supported legacy paths. No application-wide coverage percentage is claimed.

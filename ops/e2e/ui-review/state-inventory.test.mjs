@@ -13,6 +13,9 @@ test('the inventory separates known missing conditions, variants and uninventori
  assert.equal(r.summary.implementedVariants,APPS.reduce((n,app)=>n+Object.keys(PROFILES).reduce((sum,p)=>sum+requiredStates(app,p).length,0),0));
  assert.equal(r.families.filter(x=>x.status==='not-implemented').length,0);
  assert.equal(r.families.find(x=>x.id==='publication-refused').status,'not-captured');
+ const future=inventory([],[{app:'workspace',id:'future-condition',title:'Future condition',expected:[{id:'future-condition-1440',width:1440}]}]);
+ assert.equal(future.summary.familiesByStatus['not-implemented'],1);
+ assert.equal(future.families.find(x=>x.id==='future-condition').variants.length,Object.keys(PROFILES).length);
  assert.equal(r.uninventoried.length,4);
  const editing=r.families.find(x=>x.app==='metadata-editor'&&x.id==='edited');
  assert.equal(editing.variants.length,6);
