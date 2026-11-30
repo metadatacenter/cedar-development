@@ -3421,8 +3421,13 @@ across the filtered result. Run history exposes source identity and
 retained diagnostics. Refresh records reads newly completed runs.
 
 The board keeps a searchable test index separate from complete per-test evidence. Selecting a test
-loads its full history against the same snapshot as its row; the displayed controls, first-attempt
-counts, last-ten outcomes, and forty-row detail view remain unchanged. No observations or retries
+loads its full history against the same snapshot as its row and moves focus and the viewport to
+the existing detail heading. Each row shows the latest recorded result and its date. Imported
+failure-bundle results are labeled **Historical failure**, and a latest pass is labeled
+**Passing — latest recorded**, including when repeated earlier failures keep it in Needs attention.
+The attention summary separates these cases from other latest recorded failures. These are
+recorded executions, not verification of today's source. The first-attempt counts, last-ten
+outcomes, and forty-row detail view remain unchanged. No observations or retries
 are discarded. The original full-inventory API remains available. Index and detail responses are
 compressed when the browser supports it; an unchanged refresh transfers only synchronization status.
 
