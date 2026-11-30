@@ -6146,8 +6146,8 @@ offering an update the new rules would hold back.
 pull-through proxy, avoiding Maven Central's hosted-runner rate limit. It groups the Dropwizard,
 Metrics, Jetty, Jersey and Hibernate baseline, and leaves Keycloak and OpenSearch updates behind
 dashboard approval. It holds Java at 17, the Jakarta EE APIs with Jersey and Hibernate on their
-EE 10 lines, Logback below 1.6 and logback-access below 2.0.14, Netty on 4.1, embedded Mongo below
-4.23.0, and the OpenSearch client on the server's 2.19 line. It offers nothing for the pins that
+EE 10 lines, Logback below 1.6 and logback-access below 2.0.14, Netty on 4.1, and the OpenSearch
+client on the server's 2.19 line. It offers nothing for the pins that
 carry another artifact's choice: Lucene and reactor-core follow OpenSearch, hk2-locator follows
 Jersey and protobuf-java follows Connector/J. Nor does it offer the MariaDB
 test binaries, whose single version property has to exist for three platforms. Those move by hand.
