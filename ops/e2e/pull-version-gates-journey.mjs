@@ -345,12 +345,11 @@ export async function reusableChangedDraftJourney(ctx) {
   try {
     await open(ctx, plain, folderId);
     const panel = await versionPanel(page, "field");
-    await panel.getByText("It exists only here.", {exact: true}).waitFor();
-    // The tab says where the child lives and, since the host can store it, what each kind of save gives.
+    await panel.getByText("Made here", {exact: true}).waitFor();
+    await panel.getByText("It is not stored as a reusable artifact.", {exact: true}).waitFor();
+    // The tab identifies a local child and offers storage without introducing recovery controls.
     assert.deepEqual((await panel.locator("p.version-note").allTextContents()).map(note => note.trim()),
-      ["It exists only here.", "Save it to the repository to reuse it in other templates.",
-        "A draft can still change, and a template that adds it gets its own copy.",
-        "A published version is frozen, and templates link to it and can upgrade to newer versions."]);
+      ["It is not stored as a reusable artifact."]);
     assert.deepEqual(await actionsOf(panel), ["Save as reusable draft", "Publish as reusable"]);
     assert.equal(await panel.getByRole("alert").count(), 0);
     await untouched(ctx, plain, observed);
