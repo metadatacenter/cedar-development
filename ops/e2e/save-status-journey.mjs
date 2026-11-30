@@ -82,13 +82,13 @@ export async function saveStatusJourney({page, base, designer, user, folderId, n
       }
       await route.abort("failed");
     };
-    const check = page.getByRole("button", {name: "Check save status", exact: true});
+    const check = page.getByRole("button", {name: metadata ? "Check save status" : "Check whether it saved", exact: true});
     await page.route(match, lose);
     try {
       await save.click();
       await check.waitFor();
     } finally { await page.unroute(match, lose); }
-    if (confirmedOnly) await page.getByText(/Use Check save status before saving again/).waitFor();
+    if (confirmedOnly) await page.getByText(metadata ? /Use Check save status before saving again/ : /Before saving again, use Check whether it saved/).waitFor();
     assert.equal(writes, 1);
     const afterAttempt = await read();
     if (!committed) assert.deepEqual(afterAttempt.body, before.body);

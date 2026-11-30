@@ -128,7 +128,7 @@ export async function configurationDraftJourney(args) {
         if (!metadata)
           assert.equal(
             await page
-              .getByRole("button", { name: "Restore draft", exact: true })
+              .getByRole("button", { name: "Restore changes", exact: true })
               .isVisible(),
             false,
           );
@@ -142,7 +142,10 @@ export async function configurationDraftJourney(args) {
         })
         .click();
       await page
-        .getByRole("button", { name: "Restore draft", exact: true })
+        .getByRole("button", {
+          name: metadata ? "Restore draft" : "Restore changes",
+          exact: true,
+        })
         .click();
       if (metadata) {
         await settled(amount, "1.2");

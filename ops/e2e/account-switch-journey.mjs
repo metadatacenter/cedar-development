@@ -83,7 +83,10 @@ export async function accountSwitchJourney(args) {
       await f.ready(page);
       assert.equal(
         await page
-          .getByRole("button", { name: "Restore draft", exact: true })
+          .getByRole("button", {
+            name: f.metadata ? "Restore draft" : "Restore changes",
+            exact: true,
+          })
           .isVisible(),
         false,
       );
@@ -93,7 +96,10 @@ export async function accountSwitchJourney(args) {
       await login(1);
       await page.goto(f.url);
       await page
-        .getByRole("button", { name: "Restore draft", exact: true })
+        .getByRole("button", {
+          name: f.metadata ? "Restore draft" : "Restore changes",
+          exact: true,
+        })
         .click();
       await f.ready(page);
       await settled(f.input(page), "Owner retained work");
@@ -101,7 +107,10 @@ export async function accountSwitchJourney(args) {
       await login(2);
       await page.goto(f.url);
       await page
-        .getByRole("button", { name: "Restore draft", exact: true })
+        .getByRole("button", {
+          name: f.metadata ? "Restore draft" : "Restore changes",
+          exact: true,
+        })
         .click();
       await waitForState(page,
         ({ selector }) =>

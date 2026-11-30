@@ -1035,7 +1035,7 @@ is reopened after a reload and takes up the retained identity and values. `uncer
 loses the reply to Designer's Create new draft, committed or not, and settles it after a reload.
 Every case ends with exactly one result: one artifact, folder, copy, successor or publication.
 Where Designer or the metadata editor created the artifact, a conditional edit follows, and the
-reopened page offers neither Restore draft nor Check save status. Run
+reopened page offers no control to restore retained changes or to check a save. Run
 `npm run smoke:journey -- uncertain-create uncertain-workspace-create uncertain-version`. All three
 also run in the modern Workspace smoke, and none signs in as another user.
 The partial-version journeys check that Designer's Create new draft stores nothing when the server
@@ -4898,7 +4898,10 @@ as described below. A lost response, server error, timeout or acknowledgement wi
 that saving could not be confirmed. An uncertain create or publish/create-draft operation
 also hides Reload, so it cannot repeat the write. Its outcome is settled by the identity the
 write carried, as [settling a create or version write](#create-outcome-recovery) explains.
-An unconfirmed existing-identity update offers **Check save status** separately from Reload.
+An unconfirmed existing-identity update offers a save check separately from Reload: Designer's
+**Check whether it saved** and the metadata editor's **Check save status**. Designer's Reload reads
+**Discard changes and reopen** while the Designer holds unsaved changes, and **Reload designer**
+otherwise.
 The host reads the artifact and its permission report without calling `loadArtifact`. Matching
 the opened content and revision permits a conditional retry; matching the submitted content
 at a new revision advances the saved baseline and ETag while keeping newer edits. The
@@ -4907,7 +4910,7 @@ annotations, order and unknown content still count. Server normalization that ca
 reconciled exactly leaves Save blocked. Failed reads and denied access preserve the draft and
 allow another check; they do not claim the artifact was deleted. A late first commit after an
 unchanged read makes the retry stale, so the server refuses it rather than overwriting it.
-A successful existing-identity update whose reply omits its ETag also offers Check save status.
+A successful existing-identity update whose reply omits its ETag also offers the save check.
 The retained opened revision and exact submitted body allow a matching newer stored snapshot
 to restore saving without replacing CED or CEFD, losing newer input or repeating the write.
 Because the update is known to have succeeded, an old opened revision cannot release this
@@ -4920,7 +4923,8 @@ Both hosts retain unfinished work in the tab's `sessionStorage`, scoped to the d
 signed-in account, artifact kind and identity, or the destination folder for a new artifact.
 The component APIs `captureDraft()` and `restoreDraft()` preserve unfinished control input,
 validation gates and accepted content separately from a server-saveable artifact. Reload offers
-**Restore draft** after fresh artifact, template and permission reads. It never silently replaces
+the retained changes after fresh artifact, template and permission reads, through Designer's
+**Restore changes** and the metadata editor's **Restore draft**. It never silently replaces
 the latest document or grants the retained draft's former permissions. Neither host displays
 recovery-file download or import controls. Server errors and
 warnings retain their submitted-content key in that envelope: restoring the same rejected content
@@ -4961,7 +4965,7 @@ query parameter, and its journal also keeps the submitted definition, the source
 opened ETag. A create attempt answered 412 or 428 means only that the identity is occupied. The
 outcome stays unresolved until a check settles it, and is reported as neither success nor failure.
 
-After an uncertain create or version write, the alert names **Check save status**, and that
+After an uncertain create or version write, the alert names the save check, and that
 control appears in this state as well as for existing-identity updates. The check reads the
 identity and settles the outcome as one of three:
 
@@ -4975,7 +4979,7 @@ identity and settles the outcome as one of three:
   for the session offers **Sign in again**.
 
 Discard stays refused until the outcome is settled. A journal written before hosts recorded an
-identity carries none, so its uncertain create stays blocked without Check save status.
+identity carries none, so its uncertain create stays blocked without a save check.
 
 Workspace's resource dialogs settle their writes the same way. New folder creates by
 `PUT /folders/<identity>`. Copy sends the copy's identity as `copyId`, and Create Draft sends the
@@ -5039,7 +5043,7 @@ Additional focused checks, also included in the regular modern smoke:
   with 503/disconnected listing and inventory reads; retain confirmed counts, prevent automatic
   retries, and delete only remaining resources using refreshed revisions after recovery.
 - `uncertain-create`: lose the reply to Designer and metadata creates that committed, did not
-  commit, or committed late, across reload, sign-in and the open tab. Check save status adopts the
+  commit, or committed late, across reload, sign-in and the open tab. The save check adopts the
   artifact or re-enables Save under the same identity, and each create series leaves exactly one
   artifact.
 - `uncertain-workspace-create`: lose the reply to New folder, Copy, Create Draft and Publish.

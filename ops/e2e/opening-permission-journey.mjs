@@ -85,11 +85,11 @@ export async function signInPermissionJourney(args) {
       await grant(f.path,'viewer');
       await withBrowserAuthentication("permission recovery sign-in", async () => {
         await reader.getByRole('button',{name:'Sign in again',exact:true}).click();
-        await reader.locator('#username').or(reader.getByRole('button',{name:'Restore draft',exact:true})).first().waitFor();
+        await reader.locator('#username').or(reader.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true})).first().waitFor();
         if(await reader.locator('#username').isVisible()) {await reader.locator('#username').fill(process.env.CEDAR_FRONTEND_local_USER2_LOGIN||'test2@test.com');await reader.locator('#password').fill(process.env.CEDAR_FRONTEND_local_USER2_PASSWORD||'test2');await reader.locator('#kc-login').click();}
-        await reader.getByRole('button',{name:'Restore draft',exact:true}).waitFor();
+        await reader.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).waitFor();
       });
-      await reader.getByRole('button',{name:'Restore draft',exact:true}).click();
+      await reader.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).click();
       await waitForState(reader, ({selector,value})=>JSON.stringify(document.querySelector(selector)?.captureDraft?.())?.includes(value),{selector:f.metadata?'cedar-embeddable-editor':'cedar-embeddable-designer',value:'Retained across sign-in'});assert.ok(!(await f.save(reader).count()) || await f.save(reader).isDisabled());
       const recheck=reader.getByRole('button',{name:'Recheck access',exact:true});await recheck.click();await reader.getByText(/do not currently have permission to update/).waitFor();
       assert.ok(!(await f.save(reader).count()) || await f.save(reader).isDisabled());assert.equal(writes,refusedWrites);assert.deepEqual((await call(user.auth,'GET',f.path)).body,before);

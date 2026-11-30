@@ -51,7 +51,8 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
       return route.abort('failed');
     };
     const save=page.locator(metadata?'#button-save-metadata':'#save');
-    const recovery=page.getByRole('button',{name:signingIn?'Recheck access':'Check save status',exact:true});
+    const recovery=page.getByRole('button',{name:signingIn?'Recheck access':metadata?'Check save status':'Check whether it saved',exact:true});
+    const restore=page.getByRole('button',{name:metadata?'Restore draft':'Restore changes',exact:true});
     await page.route(matcher,intercept);
     try {
       await save.click();
@@ -72,18 +73,18 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
         await page.getByRole('button',{name:'Sign in again',exact:true}).click();
         if(failure==='expired-sso') {
           await page.locator('#username').waitFor();
-          assert.equal(await page.getByRole('button',{name:'Restore draft',exact:true}).isVisible(), false,
+          assert.equal(await restore.isVisible(), false,
             'An expired SSO cookie cannot bypass credential entry');
-        } else await page.locator('#username').or(page.getByRole('button',{name:'Restore draft',exact:true})).first().waitFor();
+        } else await page.locator('#username').or(restore).first().waitFor();
         if(failure==='expired-sso' || await page.locator('#username').isVisible()) {
           await page.locator('#username').fill(process.env.CEDAR_FRONTEND_local_USER1_LOGIN||'test1@test.com');
           await page.locator('#password').fill(process.env.CEDAR_FRONTEND_local_USER1_PASSWORD||'test1');
           await page.locator('#kc-login').click();
         }
-        await page.getByRole('button',{name:'Restore draft',exact:true}).waitFor();
+        await restore.waitFor();
       });
     } else await page.reload();
-    await page.getByRole('button',{name:'Restore draft',exact:true}).click();
+    await restore.click();
     if(kind==='field')await page.getByRole('tab',{name:'Presentation',exact:true}).click();
     await waitForState(page, ({element,value})=>element.value===value,
       {element:await input.elementHandle(),value:'Retained '+failure});
@@ -101,7 +102,7 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
     await page.reload();
     // A loaded page has already decided whether to offer a draft.
     await status(/^Unmodified$/).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Restore draft',exact:true}).isVisible(),false);
+    assert.equal(await restore.isVisible(),false);
     if(!metadata)assert.equal(await page.locator('#draft-offer').isVisible(),false);
     page.off('request',countWrites);
     pass(`restore-${kind}-${failure}`, failure==='expired-sso'

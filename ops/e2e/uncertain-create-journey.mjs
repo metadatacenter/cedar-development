@@ -8,11 +8,12 @@ import {assertNoRecoveryFiles} from "./recovery-boundary-journey.mjs";
 // A client sends every create and new version under an identity it minted and journaled before
 // sending, so a lost reply is settled by reading that identity, never by repeating the write. These
 // journeys lose real replies at the browser's request boundary, after the server committed the write
-// or before the write reached it, and settle each outcome through the existing controls: Check save
-// status in Designer and the metadata editor, and Retry in Workspace's resource dialogs. A late
-// commit is modelled by a real REST PUT of the body the browser sent. Every fault is page-scoped and
-// removed in finally. Every case works in a folder of its own, so the count of what that folder holds
-// is exact, and absences are asserted only once the page has reached a settled state.
+// or before the write reached it, and settle each outcome through the existing controls: Check
+// whether it saved in Designer, Check save status in the metadata editor, and Retry in Workspace's
+// resource dialogs. A late commit is modelled by a real REST PUT of the body the browser sent. Every
+// fault is page-scoped and removed in finally. Every case works in a folder of its own, so the count
+// of what that folder holds is exact, and absences are asserted only once the page has reached a
+// settled state.
 //
 // All three journeys act as the runner's first test user. The sign-in case returns through the SSO
 // cookie, or through the login form if that has expired. That journey belongs in the identity
@@ -20,7 +21,9 @@ import {assertNoRecoveryFiles} from "./recovery-boundary-journey.mjs";
 
 const resource = new URL(RESOURCE).origin;
 const uuid = id => id.split("/").at(-1);
-const UNCONFIRMED = "could not confirm whether";
+// Words from the message the metadata editor and Designer each show while a write's outcome is unknown.
+const EDITOR_UNCONFIRMED = "could not confirm whether";
+const DESIGNER_UNCONFIRMED = "cannot tell whether it was stored";
 const MINTED = collection => new RegExp(`^https://repo\\.[^/]+/${collection}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`);
 export const VERSION_COMMAND = "/template-drafts/";
 export const versionCommand = url => url.origin === resource && url.pathname.startsWith(VERSION_COMMAND);
@@ -235,7 +238,7 @@ async function showDescription(page, kind) {
 
 /**
  * One Designer create series. Committed: the reply is lost after the server stored the artifact, and
- * after a reload the restored draft's Check save status adopts it at its edit address. Uncommitted:
+ * after a reload the restored draft's status check adopts it at its edit address. Uncommitted:
  * the write never reaches the server, the check is refused for the session, and after Sign in again
  * the restored draft's check finds nothing, so Save sends the same identity again. Late: the check in
  * the open tab finds nothing, the original request then commits, and the next Save is refused as
@@ -264,9 +267,9 @@ async function designerCreate(args, root, kind, outcome) {
     await (await showDescription(page, kind)).fill("Submitted " + outcome);
     const sent = await loseCreate({page, collection, created, committed: outcome === "committed",
       save: () => page.locator("#save").click(),
-      settled: () => page.locator("#message").filter({hasText: UNCONFIRMED}).waitFor()});
+      settled: () => page.locator("#message").filter({hasText: DESIGNER_UNCONFIRMED}).waitFor()});
     const path = `/${collection}/${enc(sent.id)}`;
-    // While the outcome is unknown, the input stays, Save is blocked, only Check save status is offered and nothing claims success.
+    // While the outcome is unknown, the input stays, Save is blocked, only Check whether it saved is offered and nothing claims success.
     assert.equal(await page.locator("#save").isDisabled(), true);
     assert.notEqual(await page.locator("#state").textContent(), "Saved");
     assert.deepEqual(await authored(), [name, "Submitted " + outcome]);
@@ -283,7 +286,7 @@ async function designerCreate(args, root, kind, outcome) {
       await authoredAs("Submitted committed");
       await designerShows(page, "#check-save");
       await check.click();
-      await page.locator("#message").filter({hasText: "The stored version matches your submitted changes"}).waitFor();
+      await page.locator("#message").filter({hasText: "Your last save was stored"}).waitFor();
       await page.waitForURL(url => editAddress(url, route, sent.id));
       await page.locator("#state").filter({hasText: /^Saved$/}).waitFor();
       await designerShows(page);
@@ -332,7 +335,7 @@ async function designerCreate(args, root, kind, outcome) {
       ]);
       assert.ok([412, 428].includes(occupied.status()), `an occupied identity answered ${occupied.status()}`);
       assert.equal(fixtureAt(occupied.url()).id, sent.id);
-      await page.locator("#message").filter({hasText: UNCONFIRMED}).waitFor();
+      await page.locator("#message").filter({hasText: DESIGNER_UNCONFIRMED}).waitFor();
       assert.equal(await page.locator("#save").isDisabled(), true);
       await designerShows(page, "#check-save");
       await check.click();
@@ -394,7 +397,7 @@ async function editorCreate(args, root, templateId, outcome) {
     await instanceName.fill(name);
     await notes.fill("Submitted " + outcome);
     const sent = await loseCreate({page, collection, created, committed: outcome === "committed",
-      save: () => save.click(), settled: () => alert(UNCONFIRMED).waitFor()});
+      save: () => save.click(), settled: () => alert(EDITOR_UNCONFIRMED).waitFor()});
     const path = `/${collection}/${enc(sent.id)}`;
     assert.equal(await save.isDisabled(), true);
     assert.notEqual((await status.textContent()).trim(), "Saved");
@@ -460,7 +463,7 @@ async function editorCreate(args, root, templateId, outcome) {
       ]);
       assert.ok([412, 428].includes(occupied.status()), `an occupied identity answered ${occupied.status()}`);
       assert.equal(fixtureAt(occupied.url()).id, sent.id);
-      await alert(UNCONFIRMED).waitFor();
+      await alert(EDITOR_UNCONFIRMED).waitFor();
       assert.equal(await save.isDisabled(), true);
       await editorShows(page, "Check save status");
       await check.click();
@@ -747,8 +750,8 @@ export async function uncertainWorkspaceCreateJourney(args) {
 
 /**
  * Designer's Create new draft with its reply lost, after the server created the successor or before
- * the request reached it. After a reload the restored draft's Check save status reads the draft
- * identity the request carried. Committed: Designer adopts the successor at its edit address.
+ * the request reached it. After a reload the restored draft's status check reads the draft identity
+ * the request carried. Committed: Designer adopts the successor at its edit address.
  * Uncommitted: the source is still the opened draft, and Save sends the same draft identity again.
  */
 export async function uncertainVersionJourney(args) {
@@ -789,7 +792,7 @@ export async function uncertainVersionJourney(args) {
         const dialog = page.locator("#version-dialog");
         await dialog.waitFor();
         await dialog.getByRole("button", {name: "Create new draft", exact: true}).click();
-        await page.locator("#message").filter({hasText: UNCONFIRMED}).waitFor();
+        await page.locator("#message").filter({hasText: DESIGNER_UNCONFIRMED}).waitFor();
       } finally { await page.unroute(versionCommand, lose); }
       assert.equal(failure, undefined, failure?.stack);
       assert.ok(attempt?.etag, "the version write is conditional on the opened revision");
@@ -812,7 +815,7 @@ export async function uncertainVersionJourney(args) {
       assert.notEqual(await page.locator("#state").textContent(), "Saved");
       await page.locator("#check-save").click();
       if (outcome === "committed") {
-        await page.locator("#message").filter({hasText: "The stored version matches your submitted changes"}).waitFor();
+        await page.locator("#message").filter({hasText: "Your last save was stored"}).waitFor();
         await page.waitForURL(url => editAddress(url, "templates", attempt.draftId));
         await page.locator("#state").filter({hasText: /^Saved$/}).waitFor();
         await designerShows(page);

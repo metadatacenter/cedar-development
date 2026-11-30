@@ -46,7 +46,10 @@ export async function restoredValidationJourney(args) {
       await issues.waitFor();
       await page.reload();
       await page
-        .getByRole("button", { name: "Restore draft", exact: true })
+        .getByRole("button", {
+          name: f.metadata ? "Restore draft" : "Restore changes",
+          exact: true,
+        })
         .click();
       await f.ready(page);
       await settled(f.input(page), "Rejected draft");

@@ -35,9 +35,9 @@ async function fieldTab(page, name) {
 }
 
 /** Reloads and restores the retained draft, which the page offers once it has loaded. */
-async function restore(page) {
+async function restore(page, metadata) {
   await page.reload();
-  await page.getByRole("button", {name: "Restore draft", exact: true}).click();
+  await page.getByRole("button", {name: metadata ? "Restore draft" : "Restore changes", exact: true}).click();
 }
 
 /**
@@ -64,7 +64,7 @@ export async function restoredControlShapesJourney(args) {
     assert.equal(await page.locator("#save").isDisabled(), true);
     await designerShows(page);
 
-    await restore(page);
+    await restore(page, false);
     panel = await fieldTab(page, "Constraints");
     for (const [label, value] of Object.entries(typed)) await settled(panel.getByLabel(label, {exact: true}), value);
     await panel.getByRole("alert").filter({hasText: message}).waitFor();
@@ -114,7 +114,7 @@ export async function restoredControlShapesJourney(args) {
   await editorStatus(page, /^Modified$/).waitFor();
   assert.equal(await save.isDisabled(), true);
   await malformed();
-  await restore(page);
+  await restore(page, true);
   await settled(reference, "not an address");
   assert.equal(await save.isDisabled(), true, "the restored malformed IRI keeps saving blocked");
   await malformed();
@@ -199,7 +199,7 @@ export async function restoredNewerEditsJourney(args) {
       await cee.getByLabel("Detail", {exact: true}).fill("New visit");
     }
     const save = page.locator(metadata ? "#button-save-metadata" : "#save");
-    const check = page.getByRole("button", {name: "Check save status", exact: true});
+    const check = page.getByRole("button", {name: metadata ? "Check save status" : "Check whether it saved", exact: true});
     const matcher = identifies(collection, id);
     let submitted, failure;
     const lose = async route => {
@@ -231,7 +231,7 @@ export async function restoredNewerEditsJourney(args) {
     }
     if (metadata) assert.equal(committed.Visits.length, 2);
 
-    await restore(page);
+    await restore(page, metadata);
     await presentation();
     await settled(input(), "Submitted before the outage");
     assert.equal(await save.isDisabled(), true, "a restored unsettled save waits for its status check");
@@ -248,7 +248,7 @@ export async function restoredNewerEditsJourney(args) {
       release();
       await check.waitFor({state: "hidden"});
     } finally { release(); await page.unroute(matcher, hold); }
-    if (!metadata) await page.locator("#message").filter({hasText: "The stored version matches your submitted changes. Your current edits have been kept."}).waitFor();
+    if (!metadata) await page.locator("#message").filter({hasText: "Your last save was stored. Changes made since then are still here."}).waitFor();
     assert.equal(await input().inputValue(), "Typed while the status was checked");
     await status(/^Modified$/).waitFor();
     await saveEnabled(page, metadata ? "#button-save-metadata" : "#save");
@@ -276,7 +276,7 @@ export async function restoredNewerEditsJourney(args) {
     await status(/^Unmodified$/).waitFor();
     await presentation();
     await settled(input(), "Typed while the status was checked");
-    for (const control of ["Restore draft", "Check save status"])
+    for (const control of metadata ? ["Restore draft", "Check save status"] : ["Restore changes", "Check whether it saved"])
       assert.equal(await page.getByRole("button", {name: control, exact: true}).count(), 0, `${control} shown after a clean reopen`);
     if (!metadata) await designerShows(page);
     pass(`newer-edits-${kind}`, schema
@@ -334,7 +334,7 @@ export async function unresolvedVersionJourney(args) {
         const dialog = page.locator("#version-dialog");
         await dialog.waitFor();
         await dialog.getByRole("button", {name: "Create new draft", exact: true}).click();
-        await page.locator("#message").filter({hasText: "could not confirm whether"}).waitFor();
+        await page.locator("#message").filter({hasText: "cannot tell whether it was stored"}).waitFor();
       } finally { await page.unroute(versionCommand, lose); }
       assert.equal(failure, undefined, failure?.stack);
       const draftPath = "/templates/" + enc(draftId);
@@ -344,7 +344,7 @@ export async function unresolvedVersionJourney(args) {
       await page.locator("#draft-offer").waitFor();
       await page.waitForFunction(() => document.querySelector("#restore-draft")?.disabled === false);
       await page.locator("#discard-draft").click();
-      await page.locator("#message").filter({hasText: "The previous create or version operation is unresolved. Restore the draft and use Check save status before discarding it."}).waitFor();
+      await page.locator("#message").filter({hasText: "The previous create or version operation is unresolved. Restore the changes and use Check whether it saved before discarding them."}).waitFor();
       await designerShows(page, "#draft-offer");
       assert.ok(await page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("cedar.designer.draft:"))),
         "the refused discard keeps the retained draft");
@@ -367,7 +367,7 @@ export async function unresolvedVersionJourney(args) {
       await designerShows(page, "#check-save");
       await page.locator("#check-save").click();
       if (outcome === "discard-refused") {
-        await page.locator("#message").filter({hasText: "The stored version matches your submitted changes"}).waitFor();
+        await page.locator("#message").filter({hasText: "Your last save was stored"}).waitFor();
         await page.waitForURL(url => editAddress(url, "templates", draftId));
         await page.locator("#state").filter({hasText: /^Saved$/}).waitFor();
         await designerShows(page);

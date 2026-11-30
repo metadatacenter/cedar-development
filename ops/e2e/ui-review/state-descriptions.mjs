@@ -14,7 +14,7 @@ const standalone = {
   'save-unconfirmed': 'The harness deliberately interrupted a temporary-field save; inspect the host’s existing uncertain-save recovery state.',
   'save-status-checked': 'The author checked the interrupted save against the backend; the unsaved edit remains available.',
   'draft-offered': 'Reloading after an unsaved field edit shows the host’s retained-draft offer.',
-  'draft-restored': 'Restore draft brings the edited standalone field name back into the editor.',
+  'draft-restored': 'Restore changes brings the edited standalone field name back into the editor.',
   'long-name': 'A standalone field has the long name Participant preferred contact information and follow-up availability.',
 };
 const label = value => value.replace(/-/g,' ').replace(/\b(iri|doi|orcid|ror|rrid|pfas|nih)\b/gi,s=>s.toUpperCase()).replace(/^./,s=>s.toUpperCase());
