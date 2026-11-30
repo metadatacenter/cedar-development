@@ -20,8 +20,8 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     : app==='openview' ? process.env.CEDAR_OPENVIEW_FRONTEND||`https://openview.${HOST}`
     : process.env.CEDAR_WORKSPACE_BASE||`https://workspace.${HOST}`;
   for(const url of [base,RESOURCE,USER_SERVER,GROUP_SERVER])requireLocal(url);
-  // Workspace shares a fixture with the second test account, so it holds that account's lock too.
-  const locks=(app==='workspace'?['ui-review-user1','ui-review-user2']:['ui-review-user1']).map(name=>join(process.env.CEDAR_HOME,'.cedar/locks',name));
+  // Sharing and permission-recovery captures use the second account and hold its lock too.
+  const locks=(['workspace','designer','metadata-editor'].includes(app)?['ui-review-user1','ui-review-user2']:['ui-review-user1']).map(name=>join(process.env.CEDAR_HOME,'.cedar/locks',name));
   await mkdir(join(process.env.CEDAR_HOME,'.cedar/locks'),{recursive:true});
   const releaseLocks=held=>Promise.all(held.map(lock=>rm(lock,{recursive:true,force:true})));
   for(const [index,lock] of locks.entries()){

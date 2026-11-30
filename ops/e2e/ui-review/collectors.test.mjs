@@ -1,3 +1,4 @@
+import {RECOVERY_STAGES,PERMISSION_STAGES,ACCOUNT_STAGES} from './recovery-definitions.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {APPS, PROFILES, REGIONS, profile, requiredStates, unmatchedRegions} from './catalog.mjs';
@@ -22,6 +23,7 @@ function inert() {
 async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt = null) {
   let minted = 0;
   const recorded = [];
+  const recoveryNames=new Set();
   const session = {
     page: inert(), base: 'https://ui-review.test', user: {profile: {homeFolderId: 'https://repo.test/folders/home'}},
     otherUser: {profile: {firstName: 'Test', lastName: 'User 2'}},
@@ -40,7 +42,17 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     recorded.push(id); capturedStates.push({id});
   };
   record.failure = () => {};
-  await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),publicationJourney:async({checkpoint})=>{
+  await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),recoveryJourney:async({checkpoint,page,kinds,failures,name})=>{
+    assert(!recoveryNames.has(name),'independent recovery journeys need distinct fixture-folder names');recoveryNames.add(name);
+    for(const kind of kinds)for(const failure of failures)for(const stage of [...RECOVERY_STAGES,...(failure==='expired-sso'?['credentials']:[])])
+      await checkpoint(`recovery-${kind}-${failure.replaceAll(' ','-')}-${stage}`,page);
+  },openingJourney:async({checkpoint,page,kinds})=>{
+    for(const stage of PERMISSION_STAGES.slice(0,6))await checkpoint(`permission-${kinds[0]}-${stage}`,page);
+  },permissionJourney:async({checkpoint,page,kinds})=>{
+    for(const stage of PERMISSION_STAGES.slice(6))await checkpoint(`permission-${kinds[0]}-${stage}`,page);
+  },accountJourney:async({checkpoint,page,kinds})=>{
+    for(const stage of ACCOUNT_STAGES)await checkpoint(`account-${kinds[0]}-${stage}`,page);
+  },publicationJourney:async({checkpoint})=>{
     // This dry run checks the capture/catalog contract; the live shared journey proves behavior.
     for(const state of ['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'])await checkpoint(state);
   }});
@@ -83,6 +95,19 @@ test('every collector records exactly its catalog states, once each', async t =>
   const refused = await dryRun('workspace','chromium',[],'publication-refused-1440');
   assert(!refused.includes('publication-recovered-1440'), 'a failed shared checkpoint stops its dependent journey');
   for(const id of ['publication-refused-375','draft-creation-recovered-375','text-200-375'])assert(refused.includes(id),id);
+  for(const app of ['designer','field-designer','metadata-editor']) {
+    const kind=app==='designer'?'template':app==='field-designer'?'field':'metadata';
+    const states=await dryRun(app,'chromium',[],`recovery-${kind}-outage-offered-1440`);
+    assert(!states.includes(`recovery-${kind}-outage-restored-1440`),'failed restoration setup cannot establish later coverage');
+    assert(states.includes(`recovery-${kind}-lost-reply-clean-reopen-1440`),'independent failures still run');
+    assert(states.includes(`recovery-${kind}-outage-clean-reopen-375`),'independent phone journey still runs');
+  }
+  const account=await dryRun('designer','chromium',[],'account-template-other-clean-1440');
+  assert(!account.includes('account-template-owner-restored-1440'));
+  assert(account.includes('account-template-other-reopened-375'));
+  const permission=await dryRun('designer','chromium',[],'permission-template-read-only-1440');
+  assert(!permission.includes('permission-template-granted-1440'));
+  assert(permission.includes('permission-template-draft-saved-1440'));
   const metadata = await dryRun('metadata-editor', 'chromium', [], 'type-temporal-1440');
   for (const id of ['list-too-short-1440', 'readonly-link-1440', 'save-conflict-375', 'text-200-375']) assert(metadata.includes(id), id);
   const richStates=[];

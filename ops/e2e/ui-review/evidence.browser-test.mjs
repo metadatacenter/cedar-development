@@ -145,3 +145,18 @@ test('the census finds custom elements inside shadow roots and tells shown from 
     <script>document.querySelector('app-dialog dialog').showModal();</script>`);
   assert.deepEqual(await renderedComponents(page), {present: ['app-closed', 'app-dialog'], visible: ['app-dialog']});
 });
+
+for(const type of ['password','text'])test(`capture refuses a populated credential control with type ${type} before writing evidence`,async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'ui-review-credential-'));
+  const browser=await chromium.launch();
+  t.after(async()=>{await browser.close();await rm(directory,{recursive:true,force:true});});
+  const page=await (await browser.newContext()).newPage();
+  await page.setContent(`<label>Password <input id="password" type="${type}" autocomplete="current-password" value="must-not-be-retained"></label>`);
+  const session={page,directory,states:[],actions:[],flush:async()=>{},regions:[]};
+  await assert.rejects(captureState(session,'credentials'),/nonempty password/);
+  assert.deepEqual(await readdir(directory),[]);
+  await page.locator('#password').fill('');
+  await captureState(session,'credentials');
+  for(const name of (await readdir(directory)).filter(name=>!name.endsWith('.png')))
+    assert.equal((await readFile(join(directory,name),'utf8')).includes('must-not-be-retained'),false,name);
+});

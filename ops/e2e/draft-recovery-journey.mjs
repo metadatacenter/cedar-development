@@ -8,15 +8,18 @@ import {artifactBody, call, mutate, enc, RESOURCE} from './rest/lib.mjs';
 // These journeys act as the runner's first test user. The sign-in case returns through the SSO
 // cookie. Separate expired-sso cases expire the browser's Keycloak cookies and require the real
 // credential form, while retaining the tab's application storage. Neither signs in as another account.
-export async function draftRecoveryJourney({page,base,designer,user,folderId,name,created,write,pass}) {
-  folderId = await journeyFolder({user, folderId, name, created}, "recovery");
+export async function draftRecoveryJourney({page,base,designer,user,folderId,name,created,write,pass,
+  createFixture, kinds=['template','element','field','metadata'], failures, activate=target=>target.click(), checkpoint=async()=>{}}) {
+  folderId = await journeyFolder({user, folderId, name, created, createFixture}, "recovery");
   async function create(collection,body) {
+    if(createFixture)return createFixture(collection,body,folderId);
     const made=await call(user.auth,'POST','/'+collection+'?folder_id='+enc(folderId),body);
     assert.equal(made.status,201,made.text);created.push({collection,id:made.body['@id']});return made.body['@id'];
   }
-  for(const kind of ['template','element','field','metadata']) for(const failure of [
+  for(const kind of kinds) for(const failure of failures ?? [
     'outage','lost reply','sign-in', ...(['template','metadata'].includes(kind)?['expired-sso']:[]),
   ]) {
+    const capture=stage=>checkpoint(`recovery-${kind}-${failure.replaceAll(' ','-')}-${stage}`,page);
     const signingIn = failure==='sign-in' || failure==='expired-sso';
     const metadata=kind==='metadata';
     const collection=metadata?'template-instances':{template:'templates',element:'template-elements',field:'template-fields'}[kind];
@@ -36,7 +39,7 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
     const component=page.locator(metadata?'cedar-embeddable-editor':kind==='field'?'cedar-embeddable-field-designer':'cedar-embeddable-designer');
     const status=text=>metadata?editorStatus(page,text):page.locator('#state').filter({hasText:text});
     await status(/^Unmodified$/).waitFor();
-    if(kind==='field')await page.getByRole('tab',{name:'Presentation',exact:true}).click();
+    if(kind==='field')await activate(page.getByRole('tab',{name:'Presentation',exact:true}));
     const input=metadata?component.getByLabel('Notes',{exact:true}):page.getByPlaceholder(kind==='field'?'Field description':'Add description...',{exact:true}).first();
     await input.fill('Retained '+failure);
     const matcher=url=>url.origin===new URL(RESOURCE).origin && url.pathname.startsWith('/'+collection+'/') &&
@@ -55,9 +58,10 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
     const restore=page.getByRole('button',{name:metadata?'Restore draft':'Restore changes',exact:true});
     await page.route(matcher,intercept);
     try {
-      await save.click();
+      await activate(save);
       await recovery.waitFor();assert.equal(await save.isDisabled(),true);
     } finally {await page.unroute(matcher,intercept);}
+    await capture('blocked');
     const refusedWrites = writes;
     if(signingIn) {
       await withBrowserAuthentication("draft recovery sign-in", async () => {
@@ -70,32 +74,36 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
           await page.context().addCookies(cookies.map(cookie=>({...cookie,expires:1})));
           assert.equal((await page.context().cookies()).filter(sso).length, 0, 'SSO cookies actually expired');
         }
-        await page.getByRole('button',{name:'Sign in again',exact:true}).click();
+        await activate(page.getByRole('button',{name:'Sign in again',exact:true}));
         if(failure==='expired-sso') {
           await page.locator('#username').waitFor();
+          await capture('credentials');
           assert.equal(await restore.isVisible(), false,
             'An expired SSO cookie cannot bypass credential entry');
         } else await page.locator('#username').or(restore).first().waitFor();
         if(failure==='expired-sso' || await page.locator('#username').isVisible()) {
           await page.locator('#username').fill(process.env.CEDAR_FRONTEND_local_USER1_LOGIN||'test1@test.com');
           await page.locator('#password').fill(process.env.CEDAR_FRONTEND_local_USER1_PASSWORD||'test1');
-          await page.locator('#kc-login').click();
+          await activate(page.locator('#kc-login'));
         }
         await restore.waitFor();
       });
     } else await page.reload();
-    await restore.click();
-    if(kind==='field')await page.getByRole('tab',{name:'Presentation',exact:true}).click();
+    await restore.waitFor();await capture('offered');
+    await activate(restore);
+    if(kind==='field')await activate(page.getByRole('tab',{name:'Presentation',exact:true}));
     await waitForState(page, ({element,value})=>element.value===value,
       {element:await input.elementHandle(),value:'Retained '+failure});
     assert.equal(await input.inputValue(),'Retained '+failure);
     assert.equal(await save.isDisabled(),true);
     assert.equal(writes,refusedWrites,'reload, sign-in and restoration must not replay the write');
-    const beforeRecovery=writes;await recovery.click();
+    await capture('restored');
+    const beforeRecovery=writes;await activate(recovery);
     await waitForState(page, selector=>!document.querySelector(selector)?.disabled,metadata?'#button-save-metadata':'#save');
     assert.equal(writes,beforeRecovery,'restoration and status checks must not repeat a write');
+    await capture('rechecked');
     await input.fill('Next after '+failure);
-    await write(page,'PUT','/'+collection+'/',()=>save.click(),200,true);
+    await write(page,'PUT','/'+collection+'/',()=>activate(save),200,true);
     const stored=await call(user.auth,'GET',path);assert.equal(stored.status,200,stored.text);
     assert.equal(metadata?stored.body.Notes['@value']:stored.body['schema:description'],'Next after '+failure);
     await page.locator(metadata?'.metadata-save-status':'#state').filter({hasText:/^Saved$/}).waitFor();
@@ -104,6 +112,7 @@ export async function draftRecoveryJourney({page,base,designer,user,folderId,nam
     await status(/^Unmodified$/).waitFor();
     assert.equal(await restore.isVisible(),false);
     if(!metadata)assert.equal(await page.locator('#draft-offer').isVisible(),false);
+    await capture('clean-reopen');
     page.off('request',countWrites);
     pass(`restore-${kind}-${failure}`, failure==='expired-sso'
       ? `${kind}: expired SSO cookies require credential login, preserve the draft without replaying its write, and allow a conditional save and clean reopen`

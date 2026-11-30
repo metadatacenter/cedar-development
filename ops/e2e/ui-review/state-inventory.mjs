@@ -27,7 +27,7 @@ export const EXCLUSIONS = [{app:'workspace',id:'api-key-create-confirmation',rea
 export const DISCOVERY = [{app:'designer',id:'import-preview-failed',reason:'The import dialog exposes search and selected-artifact loading errors, but no separate preview. Establish a reachable preview failure surface before requiring a capture.'}];
 
 export const UNINVENTORIED = [
-  {app:'authentication',reason:'Inventory sign-in, session expiry, refusal and recovery screens before assigning a state count.'},
+  {app:'authentication',reason:'Credential entry/refusal, editor session recovery and same-tab account-switch draft isolation are catalogued with their host applications. Inventory remaining account-wide authentication routes, password reset, registration and cross-tab isolation before assigning a whole-area count.'},
   {app:'monitoring',reason:'Inventory report, query, trace, rebuild and unavailable/denied states.'},
   {app:'bridging',reason:'Inventory artifact conversion, input, result and error states.'},
   {app:'legacy-editors',reason:'Determine supported fallback entry points and reachable states before expanding capture.'},

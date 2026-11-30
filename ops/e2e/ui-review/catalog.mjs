@@ -1,3 +1,4 @@
+import {recoveryConditions} from './recovery-definitions.mjs';
 import {createHash} from 'node:crypto';
 import {richScenarios} from './rich-definitions.mjs';
 import {describeScenario} from './state-descriptions.mjs';
@@ -148,7 +149,7 @@ const metadata = [
 ];
 export function scenarios(app, profileName = 'chromium') {
   if (!APPS.includes(app)) throw new Error('Unknown UI review application: '+app);
-  return baseScenarios(app, profileName).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
+  return baseScenarios(app, profileName).concat(paired(recoveryConditions(app).map(id=>[id,'authentication-and-recovery']))).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
     .map(scenario => ({...describeScenario(app, scenario), ...scenario}));
 }
 function baseScenarios(app, profileName) {

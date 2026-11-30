@@ -10,10 +10,11 @@ import {journeyFolder} from './journey-fixtures.mjs';
 // These are the statuses either host shows once it has loaded what it opened, edited or not.
 const LOADED=/^(Unmodified|Modified|Saved|Read only|Reload required|Save status unconfirmed)$/;
 
-export async function recoveryFixture(args,kind,suffix,{pattern=false}={}) {
+export async function recoveryFixture(args,kind,suffix,{pattern=false,open=true}={}) {
   const {page,base,designer,user,name,created}=args;
   const folderId=await journeyFolder(args,suffix+' '+kind);
   async function create(collection,body) {
+    if(args.createFixture)return args.createFixture(collection,body,folderId);
     const r=await call(user.auth,'POST','/'+collection+'?folder_id='+enc(folderId),body);
     assert.equal(r.status,201,r.text);created.push({collection,id:r.body['@id']});return r.body['@id'];
   }
@@ -40,7 +41,7 @@ export async function recoveryFixture(args,kind,suffix,{pattern=false}={}) {
   }
   const save=p=>p.locator(metadata?'#button-save-metadata':'#save');
   const matcher=url=>url.origin===new URL(RESOURCE).origin&&url.pathname.startsWith('/'+collection+'/')&&decodeURIComponent(url.pathname.split('/').at(-1)).split('/').at(-1)===id.split('/').at(-1);
-  await page.goto(url);await ready(page);await assertNoRecoveryFiles(page);
+  if(open){await page.goto(url);await ready(page);await assertNoRecoveryFiles(page);}
   return {id,path,url,input,ready,save,matcher,metadata,collection,folderId,templateId};
 }
 // A restored draft can remount the form, so the input is found afresh on every read. The poll lasts

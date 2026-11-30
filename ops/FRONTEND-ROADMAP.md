@@ -538,6 +538,11 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
+- Fix and review the real Keycloak sign-in page findings exposed by the recovery captures:
+  insufficient link contrast (3.87:1), a missing document language, and a 500px document with
+  an off-screen video link at the 375px viewport. Preserve the agreed layout and interaction design;
+  validate both initial credential entry and the invalid-password response. The initial evidence is
+  `.cedar/reports/ui-review/recovery-expansion-20261130/chromium/designer`.
 - Triage the alignment/control-height findings in Designer and Field Designer, and the
   partially obscured target-size findings in Metadata Editor's rich-form scrolling states.
   Use `.cedar/reports/current-release-refresh-20261130/validated-packets.json` and its referenced
@@ -546,9 +551,9 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
-- Inventory important states outside the five capture applications, including authentication,
-  Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog and component
-  census are not denominators for the whole frontend estate.
+- Inventory remaining account-wide authentication routes, password reset, registration and cross-tab
+  isolation, plus Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog
+  and component census are not denominators for the whole frontend estate.
 - Extend state-specific visibility checks to remaining captures where an image could omit its intended
   subject. Verify the actual named target and retain diagnostic evidence when it is
   absent; screenshot existence alone does not establish the intended state was reached.

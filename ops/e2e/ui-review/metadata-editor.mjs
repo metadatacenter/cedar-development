@@ -1,4 +1,5 @@
 import {settledDashboard} from './dashboard-readiness.mjs';
+import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
 import {captureJourney} from './journeys.mjs';
 import {collectRichMetadata} from './rich-states.mjs';
 import assert from 'node:assert/strict';
@@ -235,6 +236,7 @@ export async function collectMetadataEditor(session,record,options={}) {
         ()=>tap(page.locator('dialog.confirmation-dialog[open]').getByRole('button',{name:'Yes',exact:true})));
     });
     }
+  await collectRecoveryWorkflows(session,record,'metadata-editor',options);
   await captureJourney(session,record,'text-size',async()=>{await textSizeStates(session,record,()=>open(f.records[5]));});
   }finally{page.off('dialog',leaveAnyway);}
 }

@@ -2620,46 +2620,71 @@ or `partially-captured`. This is not a current-deployment attestation or indepen
 `ops/e2e/ui-review/state-inventory.mjs` combines catalogued conditions with explicit source-backed
 missing conditions and existing journey references. Width suffixes are collapsed only when they
 match the catalog's declared width; field types and other content differences remain distinct.
-The latest validated inventory (November 30) has **474 captured conditions**, **1,695 required
-browser/width variants**, and **zero unimplemented conditions in the known inventory**. This closes
-the nine previously listed gaps; it does not enumerate every possible application state. The review
-board displays 854 Chromium and 843 touch images, including one supplemental Workspace image per
-profile beyond the required catalog.
+The latest validated inventory (November 30) has **573 captured conditions**, **2,091 required
+browser/width variants**, and **zero unimplemented conditions in the known inventory**. The review
+board displays **1,052 Chromium and 1,041 WebKit touch images**: 2,093 in total, including one
+supplemental Workspace image per profile. Width/browser variants are not independent workflows,
+and these counts do not enumerate every possible application state.
 
-| Application | Chromium required | WebKit touch required |
-| --- | ---: | ---: |
-| Designer | 202 | 200 |
-| Field Designer | 109 | 107 |
-| Workspace | 222 | 219 |
-| Metadata Editor | 233 | 231 |
-| OpenView | 87 | 85 |
-| Total | 853 | 842 |
+| Application | Known conditions | Chromium required | WebKit touch required |
+| --- | ---: | ---: | ---: |
+| Designer | 207 | 302 | 300 |
+| Field Designer | 83 | 141 | 139 |
+| Workspace | 94 | 222 | 219 |
+| Metadata Editor | 151 | 299 | 297 |
+| OpenView | 38 | 87 | 85 |
+| Total | 573 | 1,051 | 1,040 |
 
-The post-release refresh on November 30 validates all ten application/profile packets against
-runtime graph `d6609f5482ac2d47a66baf891ad1d08f924bbcb43c8e594f18ec9f1dbc94c777`.
-Evidence is under `.cedar/reports/ui-review/current-release-refresh-20261130/`: the five Chromium
-packets, four touch packets, and `reports-settled-touch` for Metadata Editor. The selected identities
-and frozen-file validation are recorded in
-`.cedar/reports/current-release-refresh-20261130/{selected,validated-packets,final-inventory}.json`.
-All 474 conditions and 1,695 required variants are captured; 1,697 images include the two supplemental
-Workspace states. These packets have no incomplete states, runtime errors or cleanup errors.
-They are not independently reviewed or defect-free: automatic checks report 7/7 grouped findings
-in Designer, 4/4 in Field Designer, and 11/12 in Metadata Editor for Chromium/touch. Workspace and
-OpenView have none. The Designer findings concern alignment and control heights; Metadata Editor
-findings include targets partially obscured beneath its sticky header during rich-form scrolling.
+The recovery/access expansion adds 99 conditions to the earlier 474: 50 in Designer, 16 in Field
+Designer, and 33 in Metadata Editor. Shared behavioral journeys capture outages, lost save replies,
+expired SSO and real credential entry/refusal, retained-draft restoration, permission loss/regrant,
+denied create destinations, and real same-tab account switching. Both widths (1440 and 375) and
+both profiles exercise the new checkpoints. Each checkpoint retains behavioral assertions and links
+to the other states in its flow. Fixture writes pass through the capture ledger and browser mutation
+guard; permission changes use the real backend. Capture rejects a nonempty password control before
+writing any evidence, including a failed checkpoint's diagnostic screenshot.
 
-The initial touch Metadata Editor packet and two retries remain retained. They record the known
+All ten application/profile packets were freshly captured against runtime graph
+`346440176654423c10503feb4634194dc0a349da1fb20d3a169470a639b30513` under
+`.cedar/reports/ui-review/recovery-expansion-20261130/{chromium,webkit-touch}/APP`.
+`.cedar/reports/recovery-expansion-20261130/{selected,validated-packets,final-inventory}.json`
+records the selected packets and validates source/served identity, completeness, frozen evidence
+hashes and calibration. Every packet has zero incomplete states, unexpected runtime errors and
+cleanup errors. This is current-at-capture evidence, not an ongoing deployment attestation.
+
+These packets await independent review. Automatic check groups (Chromium/touch) are:
+Designer 12/12, Field Designer 9/9, Metadata Editor 16/17, Workspace 0/0, OpenView 0/0. Repeated
+groups across profiles and applications are not separate underlying defects. The new real sign-in captures expose insufficient link contrast, a missing
+page language and narrow-screen horizontal overflow; the editor alignment/control-height and
+rich-form sticky-header clipping findings remain open. Workspace and OpenView have no automatic
+findings in these packets.
+
+The capture expansion exposed and verified a Metadata/CEE integration correction: CEE configuration
+is assigned once. A fresh editable element restores the live retained draft when permission returns;
+ordinary save-outcome checks keep the existing form. The focused Metadata recheck captured all 66
+new Chromium variants without runtime or cleanup errors after the correction. Normal and restored
+screens retain their existing design, with recovery controls absent when no recovery is needed.
+
+Verification passed 115 review-harness tests, 88 journey-harness tests, 2,356 Workspace unit tests,
+103 Workspace tooling tests and 2,653 Workspace browser tests. The final whole-stack smoke passed
+2,781 REST checks, 29 core browser steps, all 118 split units and all 1,248 implemented search cases
+(the search suite retains its declared coverage gaps). Its retained report is
+`cedar-development/ops/e2e/reports/smoke-gate/23ee331e44b0a88a.json`. The initial smoke failure from
+an obsolete reusable-child wording assertion was corrected against the current interface before
+the full passing rerun; it did not require a product design change.
+
+The preceding post-release refresh remains under
+`.cedar/reports/ui-review/current-release-refresh-20261130/`, with its selected-packet record in
+`.cedar/reports/current-release-refresh-20261130/`. Its failed touch Metadata retries are retained:
 four dashboard-departure access-control errors and one separate NetworkError coincident with
-cancelled YouTube startup resources. The collector observes completion of the template reports
-for every displayed dashboard row before leaving that setup page. A generic network-idle lifecycle
-wait is insufficient after an SPA transition. Delayed report batches and HTTP refusal are tested in
-Chromium and WebKit; refusals still fail readiness. Static-media collection also waits for the
-static document's initial network-idle checkpoint. Runtime errors remain unsuppressed, and these
-capture setup boundaries do not establish a product-level navigation fix. The complete review
-harness passes 113 tests. The shared-history session's failed whole-stack smoke is not superseded
-by a successful visual capture.
+cancelled YouTube startup resources. Capture setup observes completion of the template reports for
+every displayed dashboard row before departure. A generic network-idle lifecycle wait is insufficient
+after an SPA transition. Delayed report batches and HTTP refusal are tested in Chromium and WebKit;
+refusals still fail readiness. Static-media collection also waits for the static document's initial
+network-idle checkpoint. Errors remain unsuppressed; setup readiness does not establish that the
+application handles arbitrary departure while background requests remain pending.
 
-The complete new packets are under
+The preceding nine-condition expansion packets are under
 `.cedar/reports/ui-review/nine-missing-20261130/{chromium,webkit-touch}/{workspace,designer}`.
 Workspace took 194/158 seconds and Designer 350/283 seconds for Chromium/touch respectively.
 All four have complete states, successful calibration, verified frozen evidence, and no runtime
@@ -5185,6 +5210,14 @@ metadata conflict that retains the draft through reload and restoration, keeps s
 and opens the newer record only after confirmed discard. It also verifies that normal, edited and
 conflicted metadata screens have no comparison controls. The regular Workspace stack smoke includes
 these journeys too. Fixtures are removed when the run ends.
+
+CEE configuration is assigned once per mounted element. Ordinary Metadata save-outcome and access
+checks retain the existing element. If a restored draft opened read-only and a fresh permission
+check grants editing, the host captures the live draft, configures a fresh editable element once,
+and restores that draft before replacing the old form. A failed restoration leaves the old form
+intact and saving blocked. The draft API carries unfinished input as well as accepted values;
+changing permissions must not serialize through only the accepted metadata or assign configuration
+a second time. The Metadata recovery test double enforces this one-assignment contract.
 
 Additional focused checks, also included in the regular modern smoke:
 

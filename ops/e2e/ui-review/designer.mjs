@@ -1,3 +1,4 @@
+import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
 import {collectDesignerGaps} from './designer-gaps.mjs';
 import {collectRootElements} from './root-elements.mjs';
 import {collectImportWorkflows} from './import-workflows.mjs';
@@ -6,7 +7,7 @@ import assert from 'node:assert/strict';
 import {pointer, setChecked, keyboard, textSizeStates, holdSearchRequests, waitForPage, tabKey} from './interactions.mjs';
 import {DESIGNER_TYPES, PREVIEWLESS_TYPES, TERM_PICKER_WIDTHS} from './catalog.mjs';
 
-export async function collectDesigner(session, record) {
+export async function collectDesigner(session, record, options={}) {
   const {page, action, capture} = session;
   const card = () => page.locator('app-field-card').first();
   let savedUrl;
@@ -642,6 +643,7 @@ export async function collectDesigner(session, record) {
     await collectRootElements(session, record);
     await collectImportWorkflows(session, record);
     await collectDesignerGaps(session, record);
+  await collectRecoveryWorkflows(session,record,'designer',options);
     // A missing saved fixture must remain a blocked state rather than a substituted screen.
     await captureJourney(session, record, 'text-size', async () => {
       await textSizeStates(session, record, async () => {

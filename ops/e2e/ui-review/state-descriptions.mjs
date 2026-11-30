@@ -1,3 +1,4 @@
+import {recoveryDescription} from './recovery-definitions.mjs';
 // Descriptions explain the collector's intended setup, never whether the product rendered it
 // correctly. Reviewers must compare that setup with the image, accessibility and action evidence.
 const names = {designer:'Template Designer','field-designer':'Field Designer',workspace:'Workspace','metadata-editor':'Metadata Editor',openview:'OpenView'};
@@ -66,7 +67,7 @@ const added = {
 const settings = new Set(['configuration','presentation','constraints','annotations','metadata','version']);
 export function describeScenario(app, scenario) {
   const id = scenario.id.replace(/-(1440|1100|1024|900|768|375)$/,'');
-  let title=label(id), description;
+  let title=label(id), description=recoveryDescription(id);
   if (added[id]) description=added[id];
   else if (app==='metadata-editor' && id==='draft-offered') description='Reloading an unsaved record shows its stored value and the retained-draft offer.';
   else if (app==='metadata-editor' && id==='draft-restored') description='Restore draft recovers the edited Subject value without saving it.';
