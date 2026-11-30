@@ -538,8 +538,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Capture the remaining significant account, resource and lifecycle states: publication/version
-  failures beyond owner-only refusal, the default-term chooser, and selected-import loading failures. Establish whether
+- Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
 - Inventory important states outside the five capture applications, including authentication,

@@ -1,3 +1,4 @@
+import {collectDesignerGaps} from './designer-gaps.mjs';
 import {collectRootElements} from './root-elements.mjs';
 import {collectImportWorkflows} from './import-workflows.mjs';
 import {captureJourney} from './journeys.mjs';
@@ -640,6 +641,7 @@ export async function collectDesigner(session, record) {
     });
     await collectRootElements(session, record);
     await collectImportWorkflows(session, record);
+    await collectDesignerGaps(session, record);
     // A missing saved fixture must remain a blocked state rather than a substituted screen.
     await captureJourney(session, record, 'text-size', async () => {
       await textSizeStates(session, record, async () => {

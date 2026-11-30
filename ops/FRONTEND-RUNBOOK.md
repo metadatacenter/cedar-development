@@ -2679,6 +2679,12 @@ The original ownership and grants are restored in `finally`. Recursive-delete re
 instance outside the target folder: the inventory must refuse deletion and the existing dialog
 must display the outside-reference reason with Delete disabled. No deletion is submitted.
 
+Designer captures the default-term chooser from the Constraints tab of a corpus-backed controlled
+term field, with the configured ontology visible and no selection saved. The import-load failure
+selects a real review-owned field, refuses connectivity only for the subsequent fetch, and asserts
+that the dialog retains its selection/error without importing a child. Both checkpoints run at
+1440 and 375 pixels in Chromium and WebKit touch; no product UI or baselines are changed.
+
 ###### What the Catalog Covers
 
 The versioned catalog in `ops/e2e/ui-review/catalog.mjs` currently requires **827 states** under the Chromium profile and 816 under the touch profile:

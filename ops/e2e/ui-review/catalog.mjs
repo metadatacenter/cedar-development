@@ -3,6 +3,7 @@ import {richScenarios} from './rich-definitions.mjs';
 import {describeScenario} from './state-descriptions.mjs';
 
 export const DESIGNER_STATES = [
+  ...[1440,375].flatMap(width=>['default-term-chooser','import-load-failed'].map(state=>`${state}-${width}`)),
   'empty', 'empty-panel-a', 'empty-panel-b', 'single', 'single-panel-a', 'single-panel-b',
   'single-preview-a', 'single-preview-b', 'configuration', 'presentation', 'constraints',
   'annotations', 'metadata', 'version', 'collapsed', 'expanded', 'multiple', 'long-name',
