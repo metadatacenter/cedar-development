@@ -923,6 +923,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   `renovate-backend.json` preset changed there between the 2.9.31 release of 2026-10-29, which
   first carried the preset, and the 2.9.38 release of 2026-11-28. Renovate refreshed the dashboard
   for twelve days on that configuration, so a configuration change alone does not explain the stop.
+  An invalid configuration does not explain it either. On 2026-11-29 both files passed `renovate-config-validator`
+  from the current Renovate release, as `main` holds them and as `develop` does. Its one warning
+  asked for the preset's dashboard settings in a newer form, which Renovate converts on reading.
   Two causes are worth checking first. The parent's Maven lookups go through the Nexus proxy, which
   `cedar-docker-build` never queries. The stop also followed the 2.9.34 release of 2026-11-09, whose
   POM Renovate may fail to read. The job log at
