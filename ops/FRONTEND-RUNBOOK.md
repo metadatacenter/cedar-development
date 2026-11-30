@@ -2675,7 +2675,50 @@ unrelated `designer-order` timeout waiting for `.cdk-drag-preview`. The focused 
 root and nested ordering; it does not supersede the failed full run. Retained reports:
 `.cedar/build-reports/frontend-runs/20261130T164304Z-d761b307.json`,
 `ops/e2e/reports/smoke-gate/d2b45955e6c7ef6d.json`, and
-`ops/e2e/reports/evidence-Ky2a6q/journeys.json`. The roadmap retains the intermittent timeout.
+`ops/e2e/reports/evidence-Ky2a6q/journeys.json`.
+
+The retained failed trace identifies a backwards wall-clock step during nested reordering:
+monotonic trace time advanced from 139155.824 to 139207.873 ms while browser wall time fell
+from 1796056769174 to 1796056769137 ms. CDK compares `Date.now()` with its drag-start timestamp,
+so this cancels a drag even with the default zero start delay. The smoke helper in
+`ops/e2e/designer-drag.mjs` records the clock at pointer events and retries once only if it
+observes a backwards step, no preview appears and the complete artifact is unchanged after
+releasing the pointer. Normal preview failures do not retry; repeated clock cancellation or any
+artifact change fails. It always releases the pointer and removes its observation listeners.
+This changes test gesture handling only; application behavior, appearance and time remain unchanged.
+
+The journey harness passes 88 tests, including four browser regressions for clock recovery,
+ordinary missing previews, changed artifacts and repeated clock rollback. A diagnostic browser-only
+clock rollback also exercised real CDK root and nested reordering, saving, reopening and metadata
+binding. Three subsequent runs across Chromium, Firefox and WebKit passed all 18 scenarios without
+clock recovery. Retained logs, the diagnostic injection and the 52-repository post-release source
+inventory are in `.cedar/reports/designer-drag-fix-20261130/`. The diagnostic injection is not part
+of ordinary smoke and never changes the machine clock.
+
+Post-release verification pulled all 52 local repositories to their upstream heads, rebuilt Java
+successfully (`.cedar/build-reports/20261130T170215Z-82c9e4fb.json`), redeployed all 11 microservices
+and the Keycloak listener, and rebuilt/deployed frontend graph
+`eb028ed1c89aad4c413513540c582889c2c4af51e828d8ed0a41ca4bc99e8a6f`.
+The first frontend attempt exposed a separate Firefox delete-element surface setup race. That
+appearance test now waits for its child field and uses the established `clickCentred` handler helper;
+real pointer deletion remains covered by the element and focus-return journeys. Its 60 repeated
+checks (both widths, three engines) and the full Designer suite (3,537 browser checks) passed.
+
+The first smoke on that deployment exposed a separate legacy-sharing setup race: the visible
+modal still had users/groups/permissions reads pending, so entering a name queried an empty roster.
+The smoke now waits for Angular's outstanding requests to settle before entering the name, then
+waits for a real selected principal or an available autocomplete option instead of ignoring a
+one-second option timeout. A complete browser smoke with eight deliberately delayed roster reads
+passed. Neither correction changes product code, styles or interaction behavior.
+
+The final `cedarcli test e2e --rest-workers 4` passed in 445.4 seconds: 2,781 REST checks, both browser
+smoke scripts, 84 split journeys (including both Designer reorder scenarios), and all 1,248 implemented
+search checks. Every tier's evidence is valid and `changedDuringRun` is empty. The source edits were
+uncommitted during verification and are recorded as such; this is development evidence, not a release
+certificate. Report: `ops/e2e/reports/smoke-gate/54e80d31cbc5cc5e.json`. The retained directory
+`.cedar/reports/designer-drag-fix-20261130/` holds a copy of this final report, the earlier failed
+sharing run, the delayed-read diagnostic and the verification logs.
+
 
 The initial November 29 inventory has 461 catalogued conditions (1,643 browser/width variants)
 and 11 additional known missing conditions. Four areas still need discovery: authentication,

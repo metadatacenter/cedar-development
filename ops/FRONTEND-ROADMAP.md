@@ -538,11 +538,6 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Investigate the intermittent Designer reorder smoke timeout: the November 30 whole-stack run
-  waited 25 seconds for `.cdk-drag-preview` in `designer-order`, while an isolated rerun passed
-  both root and nested reordering. Establish whether pointer readiness or application behavior
-  causes the failure, retain the original evidence, and obtain a passing whole-stack run.
-
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
