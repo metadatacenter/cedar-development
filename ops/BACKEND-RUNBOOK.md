@@ -6218,8 +6218,24 @@ no such workflow. `cedar-parent`'s own graph already holds the versions it manag
 declares no dependencies, and `cedar-libraries` and `cedar-project` cannot resolve their sibling
 paths from a lone checkout.
 
+A release pushes `main` before it publishes its artifacts to Nexus, so the workflow starts before
+the tree it resolves exists. The release publishes one repository at a time in name order. On
+2026-11-28 `cedar-admin-tool` reached Nexus four minutes before the `cedar-parent` it inherits. A
+missing parent fails the resolution. A missing sibling fails nothing, because the plugin warns,
+leaves out that sibling's dependencies and submits an incomplete graph. The CEDAR workflow therefore
+resolves the tree with `-U` once a minute until no `org.metadatacenter` artifact is missing, for at
+most 30 minutes, and submits it only then. Any other resolution failure stops it at once. A run that
+gave up because the release stopped before publishing succeeds when re-run after publication.
+
+A repository without a graph shows no alerts, exactly as a clean one does. Before reading an empty
+alert list as clean, check that the workflow's latest run succeeded:
+
+```bash
+gh run list -R metadatacenter/<repository> --workflow dependency-graph.yml -L 1
+```
+
 To see what a repository resolves before a release reaches the graph, run the action's goal in its
-checkout. It writes `target/depgraph.json` in each module:
+checkout. It writes `target/dependency-graph.json` in each module:
 
 ```bash
 ./mvnw -B --settings .m2/nexus-settings.xml com.github.ferstl:depgraph-maven-plugin:4.0.3:graph -DgraphFormat=json
