@@ -799,7 +799,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     replaces the Sesame 2.7.16, Semargl and `jsonld-java-sesame` parsers under all three users with
     RDF4J 3.7.7. It needs the same testing against ingested ontologies as the major. Renovate has
     a pull request open for 4.5.29, and it stays unmerged until that testing is done.
-  - **Jedis 5.2.0 to 8.0.2.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
+  - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
     server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
     `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,
     `JedisPool`, `JedisPoolConfig` and two exception types, in ten main source files across the
@@ -827,7 +827,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     comparing the RDF the two providers produce for stored instances.
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.15 to
-  6.3.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.9.0, the Lucene pin
+  6.4.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.10.1, the Lucene pin
   9.12.3 to 10.6.0, and the Neo4j test harness 5.3.0 to 2026.10.2.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
   against the pinned server it talks to, so these are sequenced behind item 14 rather than taken on
@@ -862,7 +862,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   built against logback-core 1.5, and 2.0.14 is the first built against 1.6. Both wait on Dropwizard
   shipping a line built against 1.6.
 
-  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.15 and Jersey 3.1.12
+  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.17 and Jersey 3.1.12
   to 4.0.3 have finals, as do the Jakarta Persistence 3.2.0, Servlet 6.1.0, Validation 3.1.1,
   RESTful Web Services 4.0.0 and Annotations 3.0.0 APIs, against the 3.1.0, 6.0.0, 3.0.2, 3.1.0 and
   2.1.1 the parent manages. Dropwizard 5.0.2 pins the Jakarta EE 10 line of every one of them, so
@@ -872,20 +872,21 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **Versions that follow whatever pulls them in.** The transitive block exists so that every module
   resolves one version of an artifact nothing here depends on directly, which makes these three
   nobody's choice to raise: HK2 locator 3.0.6 to 4.0.3, which follows Jersey; protobuf-java 4.31.1
-  to 4.36.2, which follows Connector/J, the newer of its two users; and Reactor Core 3.7.19 to 3.8.8, which follows OpenSearch with the Lucene pin.
+  to 4.36.2, which follows Connector/J, the newer of its two users; and Reactor Core 3.7.19 to 3.9.0, which follows OpenSearch with the Lucene pin.
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
 
-  Netty, 4.1.140 to 4.2.20, is held for a different reason. The Neo4j driver 5.28.15 is built
+  Netty, 4.1.140 to 4.2.21, is held for a different reason. The Neo4j driver 5.28.15 is built
   against Netty 4.2.17, and the 4.1 pin exists for neo4j-harness 5.3.0, which declares 4.1.84 and
   runs its embedded Bolt server on it. A test dependency therefore sets the Netty every production
   server runs the driver on. Ending the hold needs the harness proved on 4.2, or replaced as the
   parent POM's harness note anticipates.
 
-  **Versions whose newest release is not a final.** These have no final to move to: HttpCore
-  5.5-beta4 and HttpClient 5.7-beta1, SLF4J 2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation
-  2.1.0-M1, and the Jakarta activation and XML binding milestones. The old javax jaxb-api's only
-  newer version is a 2018 build that was never finalized, so it stays too.
+  **Versions whose newest release is not a final.** These have no final to move to: HttpClient
+  5.7-beta1, SLF4J 2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta
+  activation and XML binding milestones. The old javax jaxb-api's only newer version is a 2018 build
+  that was never finalized, so it stays too. HttpCore 5.5 is a final, but it waits with HttpClient:
+  HttpClient 5.6 is built against HttpCore 5.4, and 5.7 is the first line built against 5.5.
 
   Read that list with suspicion, because the report it came from hides releases.
   `versions:display-property-updates` names only the newest version an artifact has, so a
