@@ -3412,10 +3412,18 @@ one uncaptioned is refused. One state per partition is reviewed
 independently a second time, and reported candidates receive independent verification. Each of these
 reviewers' assessments is sealed before that same session sees the concealed calibration cases.
 Its calibration answer must answer each case exactly once, and the answer schema names every case.
-Every answer schema lists a verdict after the observation or reason behind it. A reviewer writes
-properties in schema order, and a verdict written first cannot be revised by the reasoning that
-follows: on 25 November, Workspace's touch review missed a planted defect four times with reasons
-such as "the issue flag should be true". Each calibration fixture also proves its premise by a
+A verdict must follow the observation or reason behind it, because a verdict written first cannot be
+revised by the reasoning that follows. On 25 November, Workspace's touch review missed a planted
+defect four times with reasons such as "the issue flag should be true". Listing the verdict last
+within each object does not secure that order. Within a small object a reviewer writes the short
+verdict first: in the review of 30 November it wrote an aspect's status before its observation in
+5,016 of 5,148 assessments, and a calibration flag before its reason in 2,959 of 3,373. It keeps the
+order of an object's larger members, so the reviewer answers with its reasoning in one member and
+its verdicts in a later one, named so that they also sort in that order: `observations` then
+`verdicts` for an assessment's aspects and for calibration, and `assessments` then `verdicts` for
+verification. The coordinator joins the two by identifier into the shape it stores, validates and
+scores, so a verdict that is missing, repeated or names no case still fails validation. Codex's
+answer as written is kept in `answer.json`; Claude's is in `events.jsonl`. Each calibration fixture also proves its premise by a
 clear margin, since a layout that holds by a few pixels is one a careful reviewer can measure the
 other way.
 An answer that skips or repeats one has not been scored, so the same session is asked once more;
