@@ -538,11 +538,11 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Triage the alignment/control-height findings in Designer and Field Designer, and the
-  partially obscured target-size findings in Metadata Editor's rich-form scrolling states.
-  Use `.cedar/reports/current-release-refresh-20261130/validated-packets.json` and its referenced
-  evidence to distinguish intrinsic sizing defects from clipping beneath the sticky header;
-  preserve the agreed design when fixing confirmed defects.
+- Diagnose the optional WebKit `reusable-changed-draft` journey's uncaught
+  `route.fulfill: Route is already handled!` in `ops/e2e/journey-fixtures.mjs`.
+  Retain `.cedar/reports/editor-layout-20261130/reusable-webkit-first.log` and prove all seven
+  scenarios complete in that profile after identifying and correcting the cause;
+  the passing Chromium journey and full smoke do not cover this optional WebKit invocation.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.

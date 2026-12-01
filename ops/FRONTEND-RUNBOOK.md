@@ -2644,31 +2644,45 @@ to the other states in its flow. Fixture writes pass through the capture ledger 
 guard; permission changes use the real backend. Capture rejects a nonempty password control before
 writing any evidence, including a failed checkpoint's diagnostic screenshot.
 
-The recovery expansion freshly captured all ten application/profile packets against runtime graph
-`346440176654423c10503feb4634194dc0a349da1fb20d3a169470a639b30513` under
-`.cedar/reports/ui-review/recovery-expansion-20261130/{chromium,webkit-touch}/APP`.
-The subsequent shared sign-in correction refreshes Designer, Field Designer and Metadata Editor
-in both profiles under `.cedar/reports/ui-review/signin-theme-20261130/PROFILE/APP`; Workspace and
-OpenView retain their complete recovery-expansion evidence. The frontend graph is unchanged; the
-Keycloak theme's source hashes and browser-served CSS verification are recorded separately in
-`.cedar/reports/signin-theme-20261130/final-confirmed/results.json`.
-
+The latest refresh captures all ten application/profile packets against runtime graph
+`7287f88d748b56f6b9a38a2e549b8d1ea2cf3a8a625f27c85822afc1e5224932` under
+`.cedar/reports/ui-review/editor-layout-20261130/{chromium,webkit-touch}/APP`.
 The current selection and complete validation are in
-`.cedar/reports/signin-theme-20261130/{selected,validated-packets,final-inventory}.json`.
+`.cedar/reports/editor-layout-20261130/{selected,validated-packets,final-inventory}.json`.
 Every selected packet has zero incomplete states, unexpected runtime errors and cleanup errors,
 with verified source/served identity, frozen-file hashes and calibration. This is current-at-capture
 evidence, not an ongoing deployment attestation.
 
 These packets await independent review. Automatic check groups (Chromium/touch) are:
-Designer 7/7, Field Designer 4/4, Metadata Editor 11/12, Workspace 0/0, OpenView 0/0.
-Repeated groups across profiles and applications are not separate underlying defects. The shared
-sign-in language, form-link contrast and horizontal-overflow findings are absent in all six refreshed
-packets. The focused sign-in check passes initial and invalid-password states at five widths in both
-profiles (20 states), plus real sign-in, keyboard order and link hover/focus contrast. Desktop control
-geometry is unchanged; the existing tutorial panel and artwork fit narrow screens. The
-[Keycloak theme deployment procedure](BACKEND-RUNBOOK.md) covers the versioned stylesheet URL and
-persistent compressed CSS cache. Editor alignment/control-height and rich-form sticky-header
-clipping findings remain open. Workspace and OpenView have no automatic findings in these packets.
+Designer 0/0, Field Designer 0/0, Metadata Editor 11/12, Workspace 0/0, OpenView 0/0.
+Repeated groups across profiles are not separate underlying defects. The refreshed Designer
+packets verify the current header alignment, equal control heights and centred single-line textareas.
+The Metadata groups remain raw scroll-edge findings: controls partly obscured by the sticky bars,
+not blanket exceptions to the target-size check. Revealing each probed control clears its size/spacing
+warning and gives it an unobscured pointer/touch target. The host also reveals an obscured focused
+control, including focus moves within CEE's shadow root that do not reach a document listener.
+It leaves visible fields, modal controls and the ordinary layout unchanged.
+
+Run the focused regression from the native profile with
+`npm --prefix "$CEDAR_HOME/cedar-development/ops/e2e" run smoke:metadata-targets -- --output=/absolute/new-directory`.
+It refuses to overwrite evidence and retains raw findings. The latest run passes 32 states and 32
+target rechecks across both browser profiles at 1440 and 375 pixels, including number-input and DOI scroll-edge
+reproductions. The latest proof is
+`.cedar/reports/editor-layout-20261130/final-all-targets/results.json`; the earlier failing probes
+remain beside it. Normal desktop Metadata screenshots are byte-identical in both profiles before
+and after the focus correction (`normal-screen-comparison.json`). Full frontend build, deployment
+and whole-stack smoke passed for the same runtime graph (`smoke-shadow-final.json`): 2,781 REST
+checks, 29 core browser steps, 360 split smoke checks and 1,730 search cases, with the search
+suite's declared gaps retained. The separately attempted optional WebKit reusable-draft journey
+remains a roadmap follow-up; its interrupted run's exact temporary fixtures were removed and
+recorded in `interrupted-probe-cleanup.json`.
+
+The shared sign-in language, form-link contrast and horizontal-overflow findings remain absent in
+all six editor packets. Its focused check covers initial and invalid-password states at five widths
+in both profiles (20 states), plus real sign-in, keyboard order and link hover/focus contrast; see
+`.cedar/reports/signin-theme-20261130/final-confirmed/results.json`.
+The [Keycloak theme deployment procedure](BACKEND-RUNBOOK.md) covers the versioned stylesheet
+URL and persistent compressed CSS cache.
 
 The capture expansion exposed and verified a Metadata/CEE integration correction: CEE configuration
 is assigned once. A fresh editable element restores the live retained draft when permission returns;
