@@ -344,6 +344,14 @@ dependency is at its newest release except the ones below. Most of them wait on 
 release, one needs browser authentication integration, one is held by a design decision and one failed its
 trial. The figures were measured on 2026-11-25.
 
+**Security maintenance.**
+
+- **CEE development-only `minimatch`.** GitHub Dependabot alert
+  [27](https://github.com/metadatacenter/cedar-embeddable-editor/security/dependabot/27)
+  reports a high-severity quadratic compilation issue in the locked transitive version 11.0.5
+  (GHSA-cf2h-pxjq-68xw). Upgrade the development dependency chain to at least 11.0.7 and verify
+  lint, builds and tests. This is a tooling dependency, not a deployed browser dependency.
+
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
@@ -579,21 +587,6 @@ The frontend runbook links the complete calibrated Designer review and focused f
   with host resource pressure; a recovered screenshot does not establish the native cause.
   Preserve the original `state-coverage-touch-20261127/workspace` evidence and any new operator
   diagnostics outside reviewer packets.
-- Diagnose the uncaught WebKit `/templates/.../report due to access control checks` errors in
-  `capture-reliability-touch-20261127/metadata-editor` and its focused
-  `capture-reliability-metadata-touch-20261127` recheck. The recheck places all four on the dashboard
-  5 ms before departure into the next editing journey. Determine why the existing background-
-  enrichment cancellation guard still permits those errors; preserve both incomplete packets and
-  do not suppress them based on a successful earlier capture. Reproduce the same four-report
-  failure retained in `current-release-refresh-20261130/webkit-touch/metadata-editor` and
-  `current-release-refresh-20261130/settled-media-touch`; a capture that waits for completed
-  reports does not prove the application handles departure while those reads remain pending.
-- Handle navigation-cancelled CEE terminology lookups without spurious failure logging, while
-  retaining real request failures. The focused November 27 Metadata Editor touch recheck records
-  a cancelled `POST /bioportal/integrated-search` followed 1–2 ms later by the `null` lookup error
-  and HTTP status 0 after `rich-term-cleared-375`. Reproduce that teardown boundary and verify
-  cancellation ownership before changing CEE; the six earlier cancellation probes did not
-  reproduce the November 26 failure. Preserve both the original and the new diagnostic evidence.
 - Add semantic change selection for review prioritization. Raw image-byte changes include dynamic
   fixture text and do not establish meaningful layout changes. Any assessment reuse must identify
   the exact evidence, reviewer/model and prompt version, and keep unreviewed states explicit.

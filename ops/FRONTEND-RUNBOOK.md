@@ -2838,6 +2838,39 @@ refusals still fail readiness. Static-media collection also waits for the static
 network-idle checkpoint. Errors remain unsuppressed; setup readiness does not establish that the
 application handles arbitrary departure while background requests remain pending.
 
+The departure paths now have explicit request lifetimes, without changing the rendered interface.
+Workspace retires its background report batch at `beforeunload`, before WebKit can tear down its
+network context; `pagehide` remains the fallback and a persisted `pageshow` reloads enrichment
+without losing selection. The new early-boundary unit regression fails on the former pagehide-only
+implementation. Six browser cases use a real HTTP fixture in Chromium, Firefox and WebKit to
+verify cancellation before pagehide, ordinary full-page navigation and Back restoration. The
+Workspace unit/tooling suites pass 2,363 and 103 tests respectively.
+
+CEE unsubscribes pending controlled-term HTTP requests and debounce timers on departure rather
+than turning their transport cancellation into a lookup error. A cancelled navigation leaves the
+query stream usable; pagehide suspends it and a bfcache return reads the current query again.
+Real failures still use the existing failure notice and permit a subsequent retry. Four lifecycle
+regressions fail before the change; the complete CEE unit suite passes 1,325 tests, and nine real
+HTTP browser cases pass across the three engines. These cover real page departure, explicitly
+dispatched cancelled-navigation and persisted-page lifecycle events, and a genuine service failure
+followed by a successful retry. The persisted-page tests prove the lifecycle handlers, not that a
+browser chose to admit the page to bfcache. No status-zero
+error filter or browser-error suppression is used. Evidence, including failing-before results and
+fixture setup diagnostics, is retained in `.cedar/reports/navigation-cancellation-20261201/`;
+`focused-verification.json` summarizes the checks. The earlier incomplete capture packets remain
+historical evidence rather than being relabelled as passing.
+
+The combined frontend reactor then passed in 1,978.9 seconds, including consumer demos, local
+deployment, served-bundle verification and whole-stack smoke. The immutable build is
+`461316a84b6428f6eb7ca230be41de3f6b1c6c14a00abdfbe98ee046721cd43f`; it includes Workspace
+`683aa899` and CEE `05dbcb90` (the latter includes the cancellation fix `ab4a9ede`). Smoke source
+digest `2d7341c9d7ed2146` covers 41 clean, unchanged source heads: 2,781 REST checks, 29 core
+browser steps, 374 split-journey checks and 1,766 search checks passed. Search retains its declared
+maintenance/isolated-stack coverage gaps. `full-smoke.json`, `reactor-timings.json` and `reactor.log`
+in the same evidence directory retain the result. The broad browser suites also passed: Workspace
+2,656, CEE 4,782, CED 3,546, Template Designer 2,286, OpenView 1,137 and Bridging 693. The separate
+UI-review capture was explicitly skipped; this verification does not claim a new capture packet.
+
 The preceding nine-condition expansion packets are under
 `.cedar/reports/ui-review/nine-missing-20261130/{chromium,webkit-touch}/{workspace,designer}`.
 Workspace took 194/158 seconds and Designer 350/283 seconds for Chromium/touch respectively.
