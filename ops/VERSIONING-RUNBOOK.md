@@ -1172,6 +1172,13 @@ searches only within it, through `bioportal/integrated-search`, showing one chip
 Without `fieldConstraints`, multiple fixed `sources` appear in a vocabulary/release selector so two
 pins of the same acronym are searched and browsed separately.
 
+The details pane follows the active result tab. A tab with no selected row shows no details;
+returning to a tab restores its selected term, branch, ontology, value set or property. A term
+reached inside a branch tree belongs to the Branches tab. New search results clear the selections
+on every tab. The compact desktop picker keeps its full-width search and reserved details space,
+so hiding details does not move the Ontologies filter, tabs or results. On a phone, the empty
+pane takes no space, matching the initial unselected layout.
+
 The picker validates the supplied draft as well as edits before Done. Its central
 report identifies invalid identifiers, releases, depths, actions, duplicate entries,
 disabled types and limits by row. Invalid rows remain removable; invalid depth edits
