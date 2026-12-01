@@ -3823,6 +3823,52 @@ This selection adds no screenshot copies, periodic capture jobs or model calls. 
 account for most retained storage; decision text and answers are small JSON files. Retention and
 capture cleanup remain separate from selecting which image a decision displays.
 
+#### Sharing review decisions and answers across machines
+
+Review metadata sharing is separate from test-history sharing and is opt-in on each machine:
+
+```bash
+cedarcli test review-history --enable --sync
+cedarcli test review-history                 # local status, including conflicts and pending uploads
+cedarcli test review-history --sync          # exchange now
+cedarcli test ui-review-board               # exchange at startup and every minute while open
+```
+
+Use each computer's own existing test-history machine identity and Nexus credentials. Do not copy
+`machine.json`. Metadata uses immutable `review-v1/<machine>/<checksum>.json.gz` revisions in the
+existing private `cedar-test-history` Nexus repository. Only `decisions.json` and `answers.json`
+are exchanged. Screenshot bodies, capture packets, screen-inspection notes, raw reports and
+credentials stay local. The original metadata files are backed up once under
+`ui-review-board/sharing/original/`; immutable revisions retain subsequent values and deletions.
+The journal and pending outbox are under `ui-review-board/sharing/`. Repeating an unchanged
+synchronization adds no revision. Offline edits remain available and queued for retry.
+
+Shared decision steps carry application, browser profile, state ID and reference-image checksum.
+Each machine resolves those identifiers against its own verified captures. If it has no matching
+capture, the existing evidence-limitation message explains the absence; sharing metadata does not
+claim that another machine's screen was inspected locally. Reload the page after synchronization
+to see received metadata, without replacing an image or note during an ongoing review.
+
+Decision slugs and their answers are shared identifiers. Answers and links for machine-specific
+review findings carry a machine namespace, so two local `designer-0001` issues cannot overwrite
+one another. Received issues appear in the existing answer list and can be linked to local
+findings; original findings remain tied to their local evidence.
+
+Revisions name the prior revisions the edit was based on. Concurrent differing values are retained
+and reported as conflicts; every machine selects the same provisional value using revision order,
+with an explicit conflict note in the existing decision/evidence area. This is not automatic
+approval. Inspect the competing revisions named by `cedarcli test review-history`. Recording the
+intended answer again resolves an answer conflict against all received revisions. For a decision
+definition, edit the local definition as needed and confirm its reported key:
+
+```bash
+cedarcli test review-history --resolve decision/<slug> --sync
+```
+
+Never resolve an unseen revision by copying one computer's entire metadata directory over another.
+Setup and verification on one computer do not establish that any other physical computer has
+enabled sharing or synchronized.
+
 A review produced outside the coordinator appears on the board once it is stored in the
 coordinator's format. `designer-claude-mouse-20261124` holds a Claude review of the final November
 Designer mouse capture this way, with its method and its departures from the coordinator in
