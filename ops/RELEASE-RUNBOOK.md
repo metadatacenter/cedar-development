@@ -514,8 +514,31 @@ durable record after a release stops being current.
 ## Release Notes
 
 This guidance applies to platform and public component release notes, including the TypeScript
-model library. Focus on behavior users and integrators can observe, compatibility implications,
-and any action needed when upgrading.
+model library. Lead with what users see and the benefit: faster searches, more reliable sharing,
+or edits that are preserved. Describe the affected task and its improved behavior in plain language.
+Use short paragraphs and benefit-led headings such as “Faster Search and Browsing” and “More
+Reliable Sharing”. A release note is a selected account of meaningful improvements, not a commit
+inventory or an explanation of how the code works.
+
+For a maintenance release, say so in the introduction and summarize its main performance,
+reliability and usability improvements. Platform notes open with the release title, a brief
+announcement and that summary, followed by links to the previous platform release and the relevant
+component notes. The [CEDAR 2.9.39 notes](https://github.com/metadatacenter/cedar-project/releases/tag/release-2.9.39)
+are the style reference.
+
+Translate implementation changes into observable outcomes. Write “Search results and folder
+contents load faster, particularly in large repositories” rather than “Permission checks run in
+batches, reducing database queries”. For a fix, explain the action that previously failed and what
+now works. Omit internal query strategies, layout measurements, worker deadlines and dependency
+plumbing from the platform narrative. Do not turn every low-level fix into a feature section or
+claim a visible performance improvement without supporting evidence.
+
+Keep the platform announcement focused on users. Detailed REST API migrations and technical
+contracts belong in linked API or upgrade documentation; include a concise compatibility note
+only when readers need it to decide or act on an upgrade. Component notes may include the specific
+embedding contract, package version or upgrade action an integrator needs, after explaining its
+effect. Preserve the distinction between an npm component release and a release of an authoring
+application. Honor the agreed editorial scope when revising or publishing notes.
 
 Do not include references to CEDAR's internal artifact collection, shared test corpus, corpus
 counts or sizes, or production snapshot validation. Omit snapshot dates, artifact and instance

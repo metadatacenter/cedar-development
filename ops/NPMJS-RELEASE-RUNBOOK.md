@@ -432,10 +432,20 @@ for CEE, CED and CETP, the sentence naming the model the package aligns with. Ed
 publishing it.
 
 CEE, CED and CETP release notes address embedders. Open with the version and npm package link, then
-a short paragraph describing the main change. Use the changelog's Added, Changed, Removed, Fixed and
-Security headings as applicable; lead bullets with the concrete change. Keep bullets to one or two
-sentences (normally 20–30 words), selecting changes embedders need to know about rather than copying
-the full changelog. Close with the prerelease-build information and full changelog link.
+a short paragraph explaining what improves for their users or integration. Call a maintenance
+release a maintenance release. Use the changelog's Added, Changed, Removed, Fixed and Security
+headings as applicable; lead each bullet with the observable outcome. For example, “Preserves
+pattern edits while validation is running” tells an embedder what authors gain; internal worker
+timing or rendering mechanics do not. Keep bullets to one or two sentences (normally 20–30 words),
+selecting changes embedders need to know about rather than copying the full changelog.
+
+Apply the same benefit-led writing to the TypeScript model library: explain what an application
+can read, write, validate or save more reliably, then give any necessary compatibility or upgrade
+instruction. Keep engine internals and algorithm details in developer documentation. A dependency-only
+release can be brief: state the model version adopted and its relevant benefit, and clarify whether
+embedding properties and events change. Do not imply new search, selection or editing features when
+the release only updates a shared library. Close with the prerelease-build information and full
+changelog link.
 
 ## Failure Rules
 
