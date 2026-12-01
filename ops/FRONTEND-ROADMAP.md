@@ -470,6 +470,35 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
+### 12. Resolve Metadata Editor Target-Size Findings
+
+Investigate and resolve the 11 grouped axe `target-size` findings (16 occurrences) in the
+Metadata Editor capture at
+`$CEDAR_HOME/.cedar/reports/ui-review/automatic/20261201T213026Z-cc63654e/metadata-editor/capture.json`.
+The findings are identical to the preceding `20261201T005426Z-25241592` capture. Most report
+partially obscured targets, so establish whether each reflects host/component clipping, scroll
+position, insufficient hit area or a capture-measurement problem before choosing a fix.
+
+Cover these affected controls and retained states:
+
+- The logo in `rich-populated-phone-1440`; Expand All, Collapse All and the menu trigger in
+  `rich-populated-radio-1440`.
+- The choice-clear button in `rich-populated-orcid-1440` and `rich-populated-multi-select-list-375`.
+- The RRID page link and Clear button in `rich-populated-date-1440`.
+- The PubMed page link and Clear button in `rich-populated-controlled-term-1440`,
+  `rich-term-suggestions-1440` and `rich-term-selected-1440`.
+- The input and Clear button in `rich-term-cleared-375`; identify their stable accessible names
+  before adding regression assertions rather than relying on generated Angular selectors.
+
+Reproduce each finding in the deployed Metadata Editor at the recorded viewport and scroll
+position, then verify pointer reachability, keyboard focus and the applicable WCAG 2.2 target-size
+or spacing requirement. Preserve the existing layout and information; obtain agreement before any
+additional visible design change. Correct measurement problems only with evidence of the actual
+rendered target, without lowering thresholds or silently adding exceptions. Add focused browser
+regressions, rerun the affected captures and inspect the ordinary editing screens. Close this item
+only when every group has a verified fix or a documented, justified measurement disposition and
+the conformance evidence is updated. Retain the original screenshots, checks and review answers.
+
 
 <a id="ced"></a>
 
@@ -479,7 +508,7 @@ Keep CED responsible for editing, rendering, local validation and host-facing UI
 contracts. The embedding host owns storage, authentication, permissions, server
 validation requests, publishing, version allocation and provenance.
 
-### 12. Add Host Restrictions to the CED Embedding Contract
+### 13. Add Host Restrictions to the CED Embedding Contract
 
 A host cannot bound the field types an author may add. Only the author's own preference filters
 the field types on offer, and the author can lift that filter.
@@ -505,7 +534,7 @@ to a host-supplied editable document that asserts this.
 
 ## Independent UI Review
 
-### 13. Agree the Remaining Presentation Choices
+### 14. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -525,8 +554,6 @@ The sealed review evidence and this proposal are linked from the frontend runboo
   should explicitly name releases instead of saying “of 2”.
 - Decide whether ontology names should remain visible while their release histories scroll, through
   a retained or repeated heading. Preserve the current scrolling behavior until agreed.
-- Decide whether Term details should retain the last inspected term with clearer context or follow
-  the active tab and selection. This changes displayed information or selection behavior.
 - Agree whether missing Image and YouTube notices should include each complete authored field name.
 
 The frontend runbook links the complete calibrated Designer review and focused follow-up evidence.
@@ -536,7 +563,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 14. Extend Meaningful State Coverage and Reviewer Calibration
+### 15. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
