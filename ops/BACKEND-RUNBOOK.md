@@ -5113,6 +5113,127 @@ repository's suites. A module tested mainly from a sibling, such as
 own tests reach, and by the full build's gate to its repository and any-test figures. To raise a floor after adding tests, set the property to the new figure less two points.
 Lowering one is a decision to accept less coverage, and the commit should say why.
 
+### Mutation Testing
+
+Coverage reports which code a suite runs. It does not report whether the suite would notice that
+code doing the wrong thing. Mutation testing measures that. A mutation tester changes the compiled
+code in one small way at a time, for example by negating a condition, replacing a return value or
+removing a call, and then runs the tests that cover the changed line. Each changed version is a
+mutant. A mutant that makes a test fail is killed. A mutant that every test survives marks behavior
+that no assertion holds, and the share of mutants killed is the mutation score. A survivor is a lead
+rather than a verdict. Some mutants change nothing a caller can observe, such as the text of a log
+message, while others expose a test that runs code without checking its result.
+
+For CEDAR's Java code the mutation tester is PIT. A run costs many times an ordinary test run, so
+no build, CI job or gate runs it. Run it as part of deliberate work on a module's tests: once before
+writing tests, to find the behavior nothing asserts, and again afterwards, to confirm that the new
+tests kill what they were written for. On 2026-11-30, PIT took about 2.5 minutes over
+`cedar-model-validation-library` on eight threads.
+
+#### Running PIT in a Scratch Copy
+
+PIT runs in a scratch copy of a repository, never in the checkout. Its plugin is declared only in
+the copy's POM. No real POM names PIT, and no commit adds it, so its pinned versions live in the
+copy rather than in `cedar-parent`. `git archive` makes the copy from a commit, which leaves the
+working tree untouched and gives the run a known source:
+
+```bash
+SCRATCH=$(mktemp -d)
+git -C "$CEDAR_HOME/cedar-model-validation-library" archive HEAD | tar -x -C "$SCRATCH"
+```
+
+Then add the plugin to the copy's `<build><plugins>`. `pitest-maven` 1.30.2 with
+`pitest-junit5-plugin` 1.2.3 runs CEDAR's JUnit 5 suites. `targetClasses` selects the classes to
+mutate, and a run is most useful when it names the classes under study rather than the whole module:
+
+```xml
+<plugin>
+  <groupId>org.pitest</groupId>
+  <artifactId>pitest-maven</artifactId>
+  <version>1.30.2</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.pitest</groupId>
+      <artifactId>pitest-junit5-plugin</artifactId>
+      <version>1.2.3</version>
+    </dependency>
+  </dependencies>
+  <configuration>
+    <targetClasses><param>org.metadatacenter.model.validation.*</param></targetClasses>
+    <targetTests><param>org.metadatacenter.*</param></targetTests>
+    <threads>8</threads>
+    <timestampedReports>false</timestampedReports>
+    <outputFormats><param>XML</param><param>HTML</param></outputFormats>
+  </configuration>
+</plugin>
+```
+
+Run it from the copy. The JaCoCo agent adds nothing to a mutation run, so `-Djacoco.skip=true`
+leaves it out:
+
+```bash
+cd "$SCRATCH"
+./mvnw -B -Djacoco.skip=true test-compile org.pitest:pitest-maven:mutationCoverage > pit.log 2>&1
+```
+
+The report is written to `target/pit-reports/`. `index.html` shows each class's source with its
+surviving mutants marked, and `mutations.xml` lists every mutant with its status and the test that
+killed it, which makes a before-and-after comparison a matter of comparing two files.
+
+#### Server and Integration Suites Under PIT
+
+A suite that starts an application or an embedded store needs three further steps.
+
+First, the suite builds its configuration from the CEDAR variables. Source the develop profile, as
+for any Maven command run outside `cedarcli`, before starting the run:
+
+```bash
+export CEDAR_HOME=$HOME/CEDAR CEDAR_PROFILE=develop
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-native.sh"
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+```
+
+Second, PIT starts test JVMs of its own and reads none of Surefire's configuration. The system
+properties and environment variables that `cedar-parent` gives every Surefire JVM therefore have to
+be repeated in PIT's `jvmArgs` and `environmentVariables`. Without the first property, for example,
+the test-support library's class-isolation extension is never registered, and one class's
+environment override leaks into the next. Compare the list with the Surefire
+`systemPropertyVariables` in `cedar-parent` when either changes:
+
+```xml
+<jvmArgs>
+  <value>-Djunit.jupiter.extensions.autodetection.enabled=true</value>
+  <value>-Dcedar.test.suppressAppLogQueue=true</value>
+  <value>-Dcedar.test.dependencyTimeoutMillis=1000</value>
+  <value>-Djdk.httpclient.enableAllMethodRetry=false</value>
+  <value>-Dcedar.test.embedded.keepAcrossSessions=true</value>
+</jvmArgs>
+<environmentVariables>
+  <CEDAR_REDIS_PERSISTENT_HOST>127.0.0.1</CEDAR_REDIS_PERSISTENT_HOST>
+  <CEDAR_REDIS_PERSISTENT_PORT>1</CEDAR_REDIS_PERSISTENT_PORT>
+</environmentVariables>
+```
+
+Third, the last of those properties keeps the embedded stores alive between test units. The
+test-support library's launcher-session listener stops the shared embedded MongoDB and MariaDB when
+a launcher session closes. Surefire opens one session for a whole JVM. PIT opens one for each test
+unit, so without the property the first unit's close stops the stores and every later integration
+test fails. With `cedar.test.embedded.keepAcrossSessions=true`, closing a session leaves the stores
+running, and a JVM shutdown hook stops them when the JVM exits. The property is off by default, and
+no ordinary build sets it. It requires a `cedar-test-support-library` snapshot built on 2026-12-01
+or later.
+
+#### Orphaned Embedded Stores After a Run
+
+PIT ends the test JVM of a mutant that hangs or exceeds its time limit, and a JVM ended that way may
+not stop its children. A PIT run can therefore leave embedded mongods running after it finishes.
+Every test-bearing Maven command that `cedarcli` runs refuses to start while such an orphan remains.
+Stop the orphans after a run, before the next build:
+
+```bash
+cedarcli test cleanup
+```
+
 ### REST Performance Testing
 
 `ops/e2e/rest-perf` is the k6 load harness for the real REST stack. It is deliberately separate from

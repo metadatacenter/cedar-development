@@ -1321,6 +1321,103 @@ histories; extended counts apply to each mode independently.
 The preview-answer carry tests have their own existing `CARRY_FUZZ_RUNS` and
 `CARRY_FUZZ_RUN` controls; they do not use the history-test variables above.
 
+## Mutation Testing
+
+Coverage thresholds report which code a suite runs. They do not report whether the suite would
+notice that code doing the wrong thing. Mutation testing measures that. A mutation tester changes
+the source in one small way at a time, for example by negating a condition, replacing a string or
+removing a statement, and runs the tests that cover the change. Each changed version is a mutant. A
+mutant that makes a test fail is killed. A mutant that every test survives marks behavior that no
+assertion holds, and the share of mutants killed is the mutation score. A survivor is a lead rather
+than a verdict, since some mutants change nothing a caller can observe.
+
+For CEDAR's TypeScript code the mutation tester is Stryker. A run takes far longer than the
+ordinary gate, so no gate or CI job runs it. Run it during deliberate work on a module's tests:
+before writing tests, to find what nothing asserts, and afterwards, to confirm that the new tests
+kill what they were written for. The Java counterpart, PIT, is described in
+[Mutation Testing](BACKEND-RUNBOOK.md#mutation-testing) in the backend runbook.
+
+### Running Stryker in a Scratch Copy
+
+Stryker runs in a scratch copy of a repository, never in the checkout, and no repository declares
+it as a dependency. `git archive` makes the copy from a commit, so the run has a known source and
+the working tree stays untouched. Install the repository's own dependencies in the copy, then
+Stryker 10.1.1 and the runner that matches the repository's test framework, with `--no-save` so
+that the copy's manifest and lock file stay as committed:
+
+```bash
+SCRATCH=$(mktemp -d)
+git -C "$CEDAR_HOME/cedar-model-typescript-library" archive HEAD | tar -x -C "$SCRATCH"
+cd "$SCRATCH"
+npm ci
+npm install --no-save @stryker-mutator/core@10.1.1 @stryker-mutator/jest-runner@10.1.1
+```
+
+The model library tests with Jest. CEE's domain harness and CED test with Vitest, and take
+`@stryker-mutator/vitest-runner@10.1.1` in place of the Jest runner.
+
+A `stryker.config.json` in the copy names the files to mutate and the settings that govern the
+run. A run is most useful when `mutate` names the files under study rather than the whole source
+tree:
+
+```json
+{
+  "testRunner": "jest",
+  "jest": { "projectType": "custom", "configFile": "jest.stryker.config.js" },
+  "mutate": ["src/org/metadatacenter/model/cedar/template-instance/InstanceValidator.ts"],
+  "coverageAnalysis": "perTest",
+  "ignoreStatic": true,
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "concurrency": 14,
+  "timeoutMS": 30000,
+  "reporters": ["json", "html", "clear-text", "progress-append-only"]
+}
+```
+
+Run it from the copy, with its output redirected to a file:
+
+```bash
+npx stryker run > stryker.log 2>&1
+```
+
+The report is written to `reports/mutation/`. `mutation.html` shows each file's source with its
+surviving mutants marked, and `mutation.json` records every mutant with its status.
+
+### Stryker Settings That Matter
+
+Four settings account for most of what a run costs.
+
+- **`coverageAnalysis: "perTest"`** makes Stryker record, during its initial run, which tests cover
+  each mutant, and then run only those tests for that mutant. Without it each mutant runs the whole
+  suite. The model library's suite holds about 12,600 tests, and its validator mutants were each
+  covered by about 600 of them.
+- **`ignoreStatic: true`** leaves out static mutants, those in code that runs once when a module
+  loads, such as a top-level constant. No test can be credited with covering one, so Stryker would
+  otherwise run the whole suite for each of them. Ignored mutants do not count toward the score.
+- **`incremental: true`** keeps each mutant's result in `incrementalFile`. A later run in the same
+  copy tests again only the mutants whose code or covering tests changed, which makes the run after
+  a round of new tests far cheaper than the first. `npx stryker run --force` tests every mutant
+  again.
+- **`concurrency`** sets the number of test-runner processes. Each runner is a test process of its
+  own, so the repository's own worker count must drop to one, or the runners compete for the same
+  cores. On the 16-core workstation 14 runners leave room for Stryker itself.
+
+The repository's test configuration needs one further change in the copy. The model library's Jest
+configuration adds `scripts/test-monitor-reporter.cjs`, which writes a record of every test result
+to `test-reports/`. Under Stryker it would write one file per runner for every mutant. A
+configuration of the copy's own, which the Jest runner reads through `jest.configFile`, removes the
+reporter and sets the worker count to one:
+
+```js
+// jest.stryker.config.js
+const base = require('./jest.config.js');
+module.exports = { ...base, reporters: ['default'], maxWorkers: 1 };
+```
+
+On 2026-11-30 a full Stryker run over the model library's 15 validator and policy files, 4,662
+mutants, took 118 minutes on 14 runners. Its initial run of 12,651 tests took 75 seconds.
+
 <a id="cee"></a>
 
 ## Embeddable Editor (CEE/CEF)
