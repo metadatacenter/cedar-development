@@ -5,6 +5,7 @@ import { contentMatrix, accessMatrix, accessConfigurations, accessStates, paging
 import { exactResults, assertNoDisclosure, assertSearchLinks, converge, searchPath, walkSearch, resultMetadata, resultAuthority } from './assertions.mjs';
 import { drainPool, workerCount } from '../scheduler.mjs';
 import { timedPhase } from './execution.mjs';
+import { transitionChecks } from './transitions.mjs';
 
 export function recorder(report, checkpoint = () => {}) {
   const seen = new Set();
@@ -94,8 +95,8 @@ export async function runRest({ fixtures, request, report, scope, check, workers
           await fixtures.permissions(target, grant ? { [kind]: config.role } : {});
           if (!grant) {
             // Security assertion is immediate; eventual index cleanup must not hide a disclosure.
-            for (const endpoint of ['search', 'search-deep'])
-              assertNoDisclosure(await request('reader', 'GET', searchPath(testFor('value'), scope, { endpoint })), [id]);
+            for (const endpoint of ['search', 'search-deep']) for (const actor of ['reader', 'observer'])
+              assertNoDisclosure(await request(actor, 'GET', searchPath(testFor('value'), scope, { endpoint })), [id]);
           }
           await converge(async () => exactResults(await request('reader', 'GET', searchPath(testFor('name'), scope)), grant ? [id] : []),
             { describe: `${config.source}/${config.role}/${state} projection` });
@@ -216,4 +217,4 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
   });
 }
 
-export const restCheckIds = [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).concat(lifecycleChecks);
+export const restCheckIds = [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).concat(lifecycleChecks, transitionChecks);

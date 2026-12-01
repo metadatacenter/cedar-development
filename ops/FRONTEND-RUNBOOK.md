@@ -5707,6 +5707,18 @@ commands that chain them.
 `src/test-setup.ts` filters that one message so it cannot bury a real failure;
 anything else jsdom says still reaches the console.
 
+**jsdom also lacks layout observation and modal dialog methods.** The shared
+`src/test-setup.ts` supplies an inert `ResizeObserver` and dialog open/close state
+for unit tests. Responsive unit tests install their own observer callbacks and
+restore the shared fallback afterwards. Browser suites remain responsible for
+real layout, focus and top-layer behavior; these substitutes do not ship in CED.
+
+**Coverage mode gives test files virtual locations.** Corpus imports use a
+workspace-root `import.meta.glob('/src/...')` path, as the other corpus suites do.
+A relative glob can silently load no fixtures in coverage mode even when an ordinary
+unit run loads them. Keep the explicit 38-template inventory assertion in the
+container-codec suite so this cannot turn into a passing run with missing cases.
+
 **A template's top-level `required` is JSON Schema's**, naming every property an
 instance must carry, including the provenance keys. The author's required flag is
 `_valueConstraints.requiredValue` on the field. Reading the first as the second is

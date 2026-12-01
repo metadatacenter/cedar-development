@@ -4054,7 +4054,7 @@ index lifecycle or documents.
 The **artifact search acceptance matrix** lives under `ops/e2e/rest/search/` and is a required
 fourth tier of `cedarcli test e2e`. It runs after the browser and split tiers, while the REST tier
 may still be running beside them. It runs the full REST
-matrix and seven browser scenarios against one shared corpus. The standalone `cedarcli test search`
+matrix and twenty browser scenarios against one shared corpus. The standalone `cedarcli test search`
 command still defaults to an offline inventory. Use the CLI:
 
 ```bash
@@ -4074,16 +4074,22 @@ Field names, property keys, preferred labels and UI overrides intentionally diff
 wrong-field values, same-name private twins, absent/null/empty values, literal/linked values, ontology
 labels with different URIs, nested/repeated values, typed values, and readable instances of private
 templates. The 91 hand-authored queries expand across owner/reader and `/search`/`/search-deep` into
-364 exact-result checks. Permissions add 792 cells: direct/group/inherited grants at viewer/editor/
-manager, plus direct/inherited everybody viewer, crossed with private/granted/revoked, two actors,
+364 exact-result checks. Permissions add 1,188 cells: direct/group/inherited grants at viewer/editor/
+manager, plus direct/inherited everybody viewer, crossed with private/granted/revoked, three actors,
 name/value queries, both endpoints and all three sharing views. Another 48 cells walk single-row pages
 by offset and continuation, including literal percent/braces and empty-result links. Sixteen protocol
 cells cover malformed queries, conflicting template selectors, identifier offsets and unusable
 continuations; 21 lifecycle
 checks cover rename, value and ontology changes, overlapping grants, membership, moves, deletion
-and continuation revocation, caller binding and sharing-view binding. Seven browser scenarios cover
+and continuation revocation, caller binding and sharing-view binding. Another 73 checks cover
+Everyone Editor/Manager refusals without altering existing Viewer grants, administrator visibility,
+anonymous refusals, publication/version transitions, category/modification-time intersections and
+OpenView transitions. The API permits only Viewer for Everyone; the suite asserts that policy
+without changing it. Twenty browser scenarios cover
 entry, exact rows, reload/Back, type filtering, opening the intended identity and searching within
-both sharing views. The browser module uses the shared search runner; the complete corpus uses
+both sharing views, separately as owner and reader. Each identity also verifies search rows while
+a separate fixture is private, granted Viewer access, and revoked. Those browser-only fixtures
+are removed and their absence checked before the fixed REST content inventory runs. The browser module uses the shared search runner; the complete corpus uses
 its own fixture lifecycle and retains the same stack lock as the main journey registry.
 
 The standard e2e command creates and cleans up the corpus automatically. For focused work,
@@ -4096,9 +4102,18 @@ cedarcli test search --live --tier all
 cedarcli test search --live --tier all --workers 1  # serial diagnosis
 ```
 
-A full run creates the 55 core artifacts plus 15 transition instances, 25 folders and one group,
-using the existing two test accounts. It changes only its own grants/memberships and artifacts.
-It does not rebuild, redeploy, restart services, reset indexes or call external terminology providers.
+A normal full run creates the 55 core artifacts plus 21 transition instances, two versioned
+templates, two categories, 29 folders and one group, plus two short-lived browser permission
+fixtures when browser checks are selected. Maintenance adds one further transition instance. It uses the two existing test accounts, an
+independent ordinary observer, the configured administrator and anonymous requests. Categories are
+created and cleaned up as administrator; artifacts and grants remain confined to this run.
+The observer is a reusable local test identity, provisioned on first use through Keycloak with only
+the `normal` role. Its account and empty home persist between runs, like test1/test2. Credentials
+are retained only in `$CEDAR_HOME/.cedar/test-identities/search-observer.json` with mode 0600,
+never in the evidence. Provisioning refuses remote targets and refuses to alter a pre-existing
+account not owned by its receipt. Local Keycloak administrator credentials and the CEDAR admin key
+are required. Ordinary runs do not rebuild, redeploy, restart services, reset indexes or call
+external terminology providers.
 Run it after other work using the same test accounts has finished. It shares the split-tier lock
 and refuses before authentication if another journey run holds it. Reports and the fixture ledger
 default to `.cedar/reports/search/<uuid>.json`; `--report` chooses another path. Requests omit
@@ -4112,7 +4127,27 @@ Ambiguous POST outcomes remain recorded for investigation; cleanup never sweeps 
 On a shared development stack, expressions are wrapped in `RUN_TOKEN AND (expression)` and fixtures
 carry the token in their descriptions. All returned hits are checked, without filtering the answer
 down to known IDs. `--isolated` removes the wrapper for a dedicated test stack and must not be used
-to claim exact global counts on an occupied stack. Neither mode is a search-engine performance benchmark.
+to claim exact global counts on an occupied stack. Before creating artifacts, isolated mode now
+requires an administrator match-all search to prove that no artifacts already occupy the deployment.
+Neither mode is a search-engine performance benchmark.
+
+For explicit local operational coverage, use:
+
+```bash
+cedarcli test search --live --tier all --maintenance --workers 4
+```
+
+Maintenance is restricted to the native `develop` stack and a loopback resource connection. It adds
+five checks: revocation while the worker is stopped, recovery of queued changes after the worker
+returns, completion of a distinct index-rebuild job, preservation of a write made during that rebuild,
+and preservation of permissions. The worker is stopped and restored through `cedarcli native`; a
+`finally` block attempts restoration even if a stop or assertion fails. The rebuild is started through
+the resource server and polled by its exact job ID; failures and unfinished jobs cannot pass. It
+rebuilds the shared derived index, so run this deliberate maintenance pass while the local stack is
+otherwise idle. Its worker state and rebuild job are retained in the report. It holds the same
+journey lock as normal search runs. The five checks are absent from the ordinary smoke gate, and
+the ordinary inventory still reports that limitation. Unwrapped global-count claims additionally
+need an empty isolated deployment; passing a scoped maintenance run does not establish them.
 
 Search defaults to four concurrent independent reads. `--workers 1..4` controls the standalone
 runner; `cedarcli test e2e --rest-workers N` controls both the ordinary REST suite pool and the

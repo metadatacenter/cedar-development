@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { definitions, byAlias, corpusDigest } from './corpus.mjs';
-import { queries, expectedAliases, journeyScenarios, openContracts } from './queries.mjs';
+import { queries, expectedAliases, journeyInventory as journeyScenarios, openContracts } from './queries.mjs';
+import { transitionChecks } from './transitions.mjs';
+import { maintenanceChecks } from './maintenance.mjs';
 
 export const actors = ['owner', 'reader'];
 export const endpoints = ['search', 'search-deep'];
@@ -14,16 +16,17 @@ export const accessConfigurations = [
   { source: 'everybody', role: 'viewer' },
   { source: 'everybody-inherited', role: 'viewer' },
 ];
+export const accessActors = ['owner', 'reader', 'observer'];
 export const accessStates = ['private', 'granted', 'revoked'];
 export const accessQueries = ['name', 'value'];
 export const sharingViews = ['', 'shared-with-me', 'shared-with-everybody'];
 export const accessMatrix = accessConfigurations.flatMap(config => accessStates.flatMap(state =>
-  actors.flatMap(actor => accessQueries.flatMap(query => endpoints.flatMap(endpoint => sharingViews.map(sharing => ({
+  accessActors.flatMap(actor => accessQueries.flatMap(query => endpoints.flatMap(endpoint => sharingViews.map(sharing => ({
     id: `access/${config.source}/${config.role}/${state}/${actor}/${query}/${endpoint}/${sharing || 'all'}`,
     ...config, state, actor, query, endpoint, sharing,
     visible: sharing === 'shared-with-everybody' ? state === 'granted' && config.source.startsWith('everybody')
       : sharing === 'shared-with-me' ? actor === 'reader' && state === 'granted' && !config.source.startsWith('everybody')
-      : actor === 'owner' || state === 'granted',
+      : actor === 'owner' || (state === 'granted' && (actor === 'reader' || config.source.startsWith('everybody'))),
   })))))));
 export const pagingMatrix = ['field-literal', 'field-phrase', 'repeated-alpha', 'metadata-or-content', 'roles-read-content', 'metadata-nonmatch',
   'public-view-with-term', 'shared-view-with-term', 'literal-percent-quote', 'literal-percent-plus', 'literal-percent-nested', 'literal-braces']
@@ -41,18 +44,15 @@ export const lifecycleChecks = ['rename-new', 'rename-old-gone', 'value-new', 'v
   'move-inherited-grant', 'move-private-revocation', 'delete-removes-content', 'delete-read-404',
   'continuation-revocation', 'continuation-cross-user-refused', 'continuation-sharing-change-refused'].map(id => `lifecycle/${id}`);
 export const exclusions = [
-  'Only two existing test identities are used in this first implementation; independent third-user, administrator and anonymous matrices remain to add.',
-  'Publication/version transitions, category/date-filter combinations, OpenView, index rebuilds and worker outages are not implemented in this initial probe.',
-  'Everybody manager/editor grants are excluded until their intended public-authority policy is specified.',
+  'Index rebuilds and worker outages run only with explicit --maintenance on the local native development stack.',
   'Run-scoped mode wraps each expression in a unique metadata term; unwrapped semantics and uncontaminated global totals require an isolated stack.',
-  'The browser journey uses the reader identity; owner and permission-state transitions run at REST.',
 ];
 
 export function validateInventory() {
   const aliases = definitions.map(item => item.alias);
   assert.equal(new Set(aliases).size, aliases.length, 'Duplicate artifact alias');
   assert.equal(new Set(queries.map(test => test.id)).size, queries.length, 'Duplicate query case');
-  const ids = [...contentMatrix, ...accessMatrix, ...pagingMatrix, ...protocolMatrix].map(row => row.id).concat(lifecycleChecks);
+  const ids = [...contentMatrix, ...accessMatrix, ...pagingMatrix, ...protocolMatrix].map(row => row.id).concat(lifecycleChecks, transitionChecks);
   assert.equal(new Set(ids).size, ids.length, 'Duplicate matrix cell');
   for (const test of queries) {
     assert.ok(test.query && test.family && test.matches && test.types.length, test.id);
@@ -66,25 +66,29 @@ export function validateInventory() {
   }
   return true;
 }
-export function plan({ isolated = false, tier = 'rest', workers = 4 } = {}) {
+export function plan({ isolated = false, maintenance = false, tier = 'rest', workers = 4 } = {}) {
   validateInventory();
   const inputHashes = Object.fromEntries(readdirSync(new URL('./', import.meta.url)).filter(name => /\.(mjs|json)$/.test(name)).sort()
     .map(name => [name, createHash('sha256').update(readFileSync(new URL(name, import.meta.url))).digest('hex')]));
   for (const name of ['minimal-template.json', 'minimal-element.json', 'minimal-field.json', 'minimal-instance.json'])
     inputHashes[`../../fixtures/${name}`] = createHash('sha256').update(readFileSync(new URL(`../../fixtures/${name}`, import.meta.url))).digest('hex');
   const harnessDigest = createHash('sha256').update(JSON.stringify(inputHashes)).digest('hex');
-  return { status: 'OFFLINE_PLAN_NOT_EXECUTED', corpusDigest, harnessDigest, inputHashes, scope: isolated ? 'isolated-unwrapped' : 'unique-run-token', tier, workers,
+  const lifecycle = [...lifecycleChecks, ...transitionChecks, ...(maintenance ? maintenanceChecks : [])];
+  const limitations = exclusions.filter(item => !(maintenance && item.startsWith('Index rebuilds')) && !(isolated && item.startsWith('Run-scoped mode')));
+  return { status: 'OFFLINE_PLAN_NOT_EXECUTED', corpusDigest, harnessDigest, inputHashes, scope: isolated ? 'isolated-unwrapped' : 'unique-run-token', tier, workers, maintenance,
     artifacts: Object.fromEntries(['field', 'element', 'template', 'instance'].map(kind => [kind, definitions.filter(item => item.kind === kind).length])),
     queries: queries.length, matrixCells: { content: contentMatrix.length, access: accessMatrix.length,
-      paging: pagingMatrix.length, protocol: protocolMatrix.length, lifecycle: lifecycleChecks.length, journey: journeyScenarios.length },
-    plannedWrites: { coreArtifacts: definitions.length, transitionInstances: tier === 'journey' ? 0 : accessConfigurations.length + 4,
-      folders: tier === 'journey' ? 3 : accessConfigurations.length * 2 + 3, groups: 1, newUsers: 0,
+      paging: pagingMatrix.length, protocol: protocolMatrix.length, lifecycle: lifecycle.length, journey: journeyScenarios.length },
+    plannedWrites: { coreArtifacts: definitions.length, transitionInstances: tier === 'journey' ? 0 : accessConfigurations.length + 10 + (maintenance ? 1 : 0),
+      browserPermissionInstances: tier === 'rest' ? 0 : 2,
+      transitionTemplates: tier === 'journey' ? 0 : 2, categories: tier === 'journey' ? 0 : 2,
+      folders: tier === 'journey' ? 3 : accessConfigurations.length * 2 + 7, groups: 1, newUsers: 'One reusable local observer is provisioned on first use; its protected credentials and empty home persist.',
       cleanup: 'Delete only identities recorded by this run; preserve a ledger of unresolved creates and failed cleanup.' },
-    dimensions: { actors, endpoints, accessConfigurations, accessStates, accessQueries, sharingViews },
+    dimensions: { actors, accessActors, endpoints, accessConfigurations, accessStates, accessQueries, sharingViews },
     families: Object.fromEntries([...new Set(queries.map(test => test.family))].map(family =>
       [family, queries.filter(test => test.family === family).length])),
-    openContracts, exclusions,
+    openContracts, exclusions: limitations,
     cells: { content: contentMatrix.map(({ test, ...row }) => ({ ...row, query: test.query, family: test.family, types: test.types, parameters: test.parameters ?? {} })),
       access: accessMatrix, paging: pagingMatrix.map(({ test, ...row }) => ({ ...row, query: test.query })),
-      protocol: protocolMatrix, lifecycle: lifecycleChecks, journey: journeyScenarios } };
+      protocol: protocolMatrix, lifecycle, journey: journeyScenarios } };
 }

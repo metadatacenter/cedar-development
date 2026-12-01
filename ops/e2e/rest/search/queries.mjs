@@ -125,5 +125,11 @@ export const journeyScenarios = [
   { id: 'type-filter', promise: 'Selecting Instance retains the expression and sends the selected resource type' },
   { id: 'open-identity', promise: 'Opening a matching row loads that exact instance, despite an identically named private instance' },
   { id: 'public-sharing', case: 'public-view-with-term', promise: 'Search and reload retain Shared with Everyone and render only public matches' },
-  { id: 'personal-sharing', case: 'shared-view-with-term', promise: 'Search retains Shared with Me, including shared-folder descendants and excluding public matches' }
+  { id: 'personal-sharing', case: 'shared-view-with-term', promise: 'Search retains Shared with Me, including shared-folder descendants and excluding public matches' },
+  { id: 'permissions-private', promise: 'Search renders a private fixture only for its owner' },
+  { id: 'permissions-granted', promise: 'Search renders the exact fixture after a Viewer grant converges' },
+  { id: 'permissions-revoked', promise: 'Search removes a revoked fixture from the reader while retaining it for its owner' }
 ];
+
+// Each existing journey runs with its own authenticated owner/reader context.
+export const journeyInventory = journeyScenarios.flatMap(item => [item, { ...item, id: `owner/${item.id}` }]);

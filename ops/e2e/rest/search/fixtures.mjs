@@ -20,25 +20,25 @@ export class Fixtures {
     assert.ok(item, `No created fixture ${alias}`);
     return `/${item.collection}/${enc(item.id)}`;
   }
-  async create(alias, collection, body, { folder, server = 'resource' } = {}) {
+  async create(alias, collection, body, { folder, server = 'resource', actor = 'owner', createPath, statuses = [201] } = {}) {
     assert.ok(!this.bodies.has(alias), `Duplicate create ${alias}`);
     const intent = { alias, collection, body: structuredClone(body), state: 'requested' };
     this.report.fixtures.push(intent);
     this.checkpoint();
-    const path = `/${collection}${folder ? '?folder_id=' + enc(folder) : ''}`;
-    const response = await this.request('owner', 'POST', path, body, { server });
+    const path = createPath ?? `/${collection}${folder ? '?folder_id=' + enc(folder) : ''}`;
+    const response = await this.request(actor, 'POST', path, body, { server });
     if ([400, 401, 403, 404, 405, 415, 422].includes(response.status)) {
       Object.assign(intent, { state: 'rejected', status: response.status });
       this.checkpoint();
     }
-    status(response, 201, `create ${alias}`);
+    status(response, statuses, `create ${alias}`);
     assert.ok(response.body?.['@id'], `Create ${alias} omitted its identity`);
     const id = response.body['@id'];
     // Register before readback so a refused/lost read still cleans up the accepted create.
-    this.created.push({ alias, collection, id, server });
+    this.created.push({ alias, collection, id, server, actor });
     Object.assign(intent, { state: 'created', id });
     this.checkpoint();
-    const read = status(await this.request('owner', 'GET', `/${collection}/${enc(id)}`, undefined, { server }), 200, `read ${alias}`);
+    const read = status(await this.request(actor, 'GET', `/${collection}/${enc(id)}`, undefined, { server }), 200, `read ${alias}`);
     this.bodies.set(alias, read.body);
     intent.stored = read.body;
     this.checkpoint();
@@ -121,12 +121,12 @@ export class Fixtures {
     for (const item of [...this.created].reverse()) {
       const path = `/${item.collection}/${enc(item.id)}`;
       try {
-        const read = await this.request('owner', 'GET', path, undefined, { server: item.server });
+        const read = await this.request(item.actor ?? 'owner', 'GET', path, undefined, { server: item.server });
         if (read.status === 404) continue;
         status(read, 200, `cleanup read ${item.alias}`);
-        status(await this.request('owner', 'DELETE', path, undefined, { server: item.server, conditional: true, current: read }),
+        status(await this.request(item.actor ?? 'owner', 'DELETE', path, undefined, { server: item.server, conditional: true, current: read }),
           [200, 204, 404], `cleanup ${item.alias}`);
-        status(await this.request('owner', 'GET', path, undefined, { server: item.server }), 404, `cleanup verify ${item.alias}`);
+        status(await this.request(item.actor ?? 'owner', 'GET', path, undefined, { server: item.server }), 404, `cleanup verify ${item.alias}`);
       } catch (error) { failures.push({ alias: item.alias, id: item.id, message: error.message }); }
     }
     for (const intent of this.report.fixtures.filter(item => item.state === 'requested'))
