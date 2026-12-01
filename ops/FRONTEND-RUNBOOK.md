@@ -2673,9 +2673,19 @@ remain beside it. Normal desktop Metadata screenshots are byte-identical in both
 and after the focus correction (`normal-screen-comparison.json`). Full frontend build, deployment
 and whole-stack smoke passed for the same runtime graph (`smoke-shadow-final.json`): 2,781 REST
 checks, 29 core browser steps, 360 split smoke checks and 1,730 search cases, with the search
-suite's declared gaps retained. The separately attempted optional WebKit reusable-draft journey
-remains a roadmap follow-up; its interrupted run's exact temporary fixtures were removed and
-recorded in `interrupted-probe-cleanup.json`.
+suite's declared gaps retained. The earlier interrupted probe's exact temporary fixtures were
+removed and recorded in `interrupted-probe-cleanup.json`.
+
+Reusable-draft recovery is also required in the regular Chromium, Firefox and WebKit smoke selection.
+Its waits use `waitForState` to poll synchronous page state from Node: WebKit can return the page's
+Zone-patched Promise from `waitForFunction` before the condition settles, causing assertions and
+teardown to overtake an in-flight route. The pending-create case checks its actual 201 response,
+and the visible Version-tab lookup settles before reopening. All seven scenarios pass in each
+engine; the full build/deployment/smoke proof is
+`.cedar/reports/webkit-reusable-20261130/full-smoke.json` (374 split checks, with all other tiers passing).
+The same directory retains the 20-scenario focused proof, the original failure and verified cleanup
+of the interrupted diagnostic runs. Leaving during an unfinished version-history lookup remains
+separate roadmap work; the settled journey does not suppress that error.
 
 The shared sign-in language, form-link contrast and horizontal-overflow findings remain absent in
 all six editor packets. Its focused check covers initial and invalid-password states at five widths

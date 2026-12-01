@@ -538,11 +538,12 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Diagnose the optional WebKit `reusable-changed-draft` journey's uncaught
-  `route.fulfill: Route is already handled!` in `ops/e2e/journey-fixtures.mjs`.
-  Retain `.cedar/reports/editor-layout-20261130/reusable-webkit-first.log` and prove all seven
-  scenarios complete in that profile after identifying and correcting the cause;
-  the passing Chromium journey and full smoke do not cover this optional WebKit invocation.
+- Investigate WebKit's `/template-elements/.../versions due to access control checks` error
+  when leaving Designer's Version tab during a history lookup. Reproduce the departure retained in
+  `.cedar/reports/webkit-reusable-20261130/navigation-cancellation.log` and its referenced trace;
+  determine whether cancellation produces an application rejection or a browser diagnostic, and
+  handle departure without hiding real network failures. A journey that waits for the visible
+  lookup to finish does not verify departure while it remains pending.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
