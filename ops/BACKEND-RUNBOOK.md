@@ -4073,8 +4073,8 @@ The corpus contains 13 standalone fields, two reusable elements, four templates 
 Field names, property keys, preferred labels and UI overrides intentionally differ. Contrasts include
 wrong-field values, same-name private twins, absent/null/empty values, literal/linked values, ontology
 labels with different URIs, nested/repeated values, typed values, and readable instances of private
-templates. The 91 hand-authored queries expand across owner/reader and `/search`/`/search-deep` into
-364 exact-result checks. Permissions add 1,188 cells: direct/group/inherited grants at viewer/editor/
+templates. The 100 hand-authored queries expand across owner/reader and `/search`/`/search-deep` into
+400 exact-result checks. Permissions add 1,188 cells: direct/group/inherited grants at viewer/editor/
 manager, plus direct/inherited everybody viewer, crossed with private/granted/revoked, three actors,
 name/value queries, both endpoints and all three sharing views. Another 48 cells walk single-row pages
 by offset and continuation, including literal percent/braces and empty-result links. Sixteen protocol
@@ -4171,11 +4171,22 @@ the sharing filter as well as the query and caller.
 
 The matrix encodes the user guide's substring, Boolean precedence and public-sharing narrowing
 promises even where source inspection suggests a discrepancy; live failures must not be converted
-into new expected results just to pass. `openContracts` separately records unresolved key/name,
-display-override, repeated-occurrence correlation, literal-URI and post-revocation-count semantics.
-Third-user/admin/anonymous cases, version/publication transitions, category/date-filter combinations,
-OpenView, outages and rebuilds remain outside this initial probe. Every plan and report names these
-gaps. A successful run is labelled `IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS`, never full search
+into new expected results just to pass. `resolvedContracts` records the retained search semantics,
+and the fixed corpus and continuation lifecycle checks hold them:
+
+- Field selectors match `schema:name` and `skos:prefLabel`. A differing JSON property key and a
+  template's `_ui.propertyLabels` display override are not searchable aliases.
+- Boolean AND applies across the document. Different repeated element occurrences can satisfy
+  different clauses; this syntax does not promise same-occurrence correlation.
+- Full HTTP(S) URL syntax targets linked identifiers, including when quoted. A URL stored as literal
+  text is searchable by ordinary text tokens, but does not become a linked identifier.
+- Continuations retain their original snapshot count after revocation. Every returned hit is still
+  checked against current permissions; empty pages can carry a continuation and must be followed.
+
+`openContracts` is empty. The declared limitations concern explicit maintenance coverage and an
+empty isolated deployment for unwrapped/global-count checks, not undecided query semantics.
+Every plan and report names the applicable gaps. A successful run is labelled
+`IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS`, never full search
 certification. A standalone run alone is not release-gate evidence; the whole-stack gate includes
 this matrix, with its declared gaps, alongside the other three required tiers. The source/input
 digests accompany every report.

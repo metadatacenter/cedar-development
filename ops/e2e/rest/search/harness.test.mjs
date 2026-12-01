@@ -157,8 +157,8 @@ test('parallel matrices finish every read before the next permission mutation or
 
 test('matrix covers every declared query, identity and endpoint, with no absent oracle members', () => {
   assert.equal(validateInventory(), true);
-  assert.equal(queries.length, 91);
-  assert.equal(contentMatrix.length, 364);
+  assert.equal(queries.length, 100);
+  assert.equal(contentMatrix.length, 400);
   assert.equal(accessMatrix.length, 1188);
   assert.equal(pagingMatrix.length, 48);
   assert.equal(protocolMatrix.length, 16);
@@ -311,7 +311,11 @@ test('offline modes cannot call live execution, even with mixed or misspelled fl
     assert.throws(() => parseOptions(flags));
   assert.equal(live, 0);
   assert.equal(plan().status, 'OFFLINE_PLAN_NOT_EXECUTED');
-  assert.ok(plan().openContracts.length && plan().exclusions.length);
+  assert.deepEqual(plan().openContracts, []);
+  assert.deepEqual(plan().resolvedContracts.map(item => item.id), [
+    'field-key-versus-name', 'display-override', 'same-repeat-correlation', 'literal-uri-value', 'post-revoke-count',
+  ]);
+  assert.ok(plan().exclusions.length);
 });
 
 test('offline guard rejects HTTP and raw TCP rather than trusting tests not to call the stack', async () => {

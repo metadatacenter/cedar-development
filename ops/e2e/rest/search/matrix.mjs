@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { definitions, byAlias, corpusDigest } from './corpus.mjs';
-import { queries, expectedAliases, journeyInventory as journeyScenarios, openContracts } from './queries.mjs';
+import { queries, expectedAliases, journeyInventory as journeyScenarios, openContracts, resolvedContracts } from './queries.mjs';
 import { transitionChecks } from './transitions.mjs';
 import { maintenanceChecks } from './maintenance.mjs';
 
@@ -87,7 +87,7 @@ export function plan({ isolated = false, maintenance = false, tier = 'rest', wor
     dimensions: { actors, accessActors, endpoints, accessConfigurations, accessStates, accessQueries, sharingViews },
     families: Object.fromEntries([...new Set(queries.map(test => test.family))].map(family =>
       [family, queries.filter(test => test.family === family).length])),
-    openContracts, exclusions: limitations,
+    openContracts, resolvedContracts, exclusions: limitations,
     cells: { content: contentMatrix.map(({ test, ...row }) => ({ ...row, query: test.query, family: test.family, types: test.types, parameters: test.parameters ?? {} })),
       access: accessMatrix, paging: pagingMatrix.map(({ test, ...row }) => ({ ...row, query: test.query })),
       protocol: protocolMatrix, lifecycle, journey: journeyScenarios } };

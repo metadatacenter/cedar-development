@@ -190,6 +190,7 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
   const first = await request('reader', 'GET', searchPath(pitTest, scope, { endpoint: 'search-deep', limit: 1, continuation: 'start' }));
   assert.equal(first.status, 200);
   assert.equal(first.body.resources.length, 1);
+  assert.equal(first.body.totalCount, pitIds.length, 'Continuation starts with the complete permitted snapshot count');
   assert.ok(first.body.continuation, 'Three hits at limit one must produce a continuation');
   await record('continuation-cross-user-refused', async () => {
     const reply = await request('owner', 'GET', searchPath(pitTest, scope,
@@ -211,6 +212,7 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
       const response = await request('reader', 'GET', searchPath(pitTest, scope, { endpoint: 'search-deep', limit: 1, continuation: token }));
       assertNoDisclosure(response, pitIds);
       assert.equal(response.body.resources.length, 0);
+      assert.equal(response.body.totalCount, first.body.totalCount, 'Revocation must not rewrite the continuation snapshot count');
       token = response.body.continuation;
     }
     assert.ok(!token, 'Revoked continuation did not terminate');
