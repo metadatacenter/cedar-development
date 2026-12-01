@@ -537,6 +537,22 @@ form#kc-select-back-form div.login-pf-social-section {
 
 /* CEDAR CUSTOM */
 
+/* Keep the existing blue links readable on the white form in every interaction state. */
+#kc-content a:not(.zocial):not(.btn) {
+    color: #0079b8;
+}
+
+#kc-content a:not(.zocial):not(.btn):hover,
+#kc-content a:not(.zocial):not(.btn):focus {
+    color: #00659b;
+}
+
+/* Retain the 500/840px desktop panels, but do not widen a smaller viewport. */
+.kc-video {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
 #cedar-small-logo {
     background-image: url(../img/cedar-logo-image.png);
     background-repeat: no-repeat;
@@ -568,7 +584,7 @@ a.cedar-header:hover {
     background-image:url('../img/video-background.png');
     background-repeat: no-repeat;
     background-position: center bottom;
-    background-size: 840px;
+    background-size: cover;
     width: 840px;
     height: 250px;
     font-size:20px;
@@ -584,7 +600,7 @@ a.cedar-header:hover {
     background-image:url('../img/video-background.png');
     background-repeat: no-repeat;
     background-position: center bottom;
-    background-size: 500px;
+    background-size: cover;
     width: 500px;
     height: 170px;
     font-size:20px;

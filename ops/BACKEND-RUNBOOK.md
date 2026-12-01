@@ -6444,6 +6444,30 @@ The classic `keycloak` parent theme still ships in 26.8.2. `cedar-03` keeps its 
 its login template tests registration availability directly and an empty social-provider list with
 `?has_content`. Its `register.ftl` preserves the classic field order and controls instead of inheriting
 26's reordered form and added password controls; server-side user-profile validation still applies.
+Theme sources live in both platform mirrors under
+`os-mirror/{development-macos,virtualbox-ubuntu}/CEDAR_HOME/keycloak/themes/cedar-03/login`.
+When deploying a theme edit, stop Keycloak with `cedarcli native stop keycloak`, copy the changed
+theme files into `$CEDAR_HOME/keycloak/themes/cedar-03/login`, remove only the generated
+`$CEDAR_HOME/keycloak/data/tmp/kc-gzip-cache/*/login/cedar-03/css/login.css.gz` entries, then run
+`cedarcli native start keycloak`. Restart alone retains those compressed CSS entries. Bump the
+stylesheet query revision in `theme.properties` when CSS changes so an existing browser cache also
+fetches the new stylesheet; keep both platform styles and query revisions identical.
+
+The shared template uses Keycloak's resolved `${lang}` value. Form text links retain their blue hue
+with sufficient contrast in normal, hover and focus states. The tutorial panel keeps its 500/840px
+desktop limits, fits narrower viewports and scales its existing artwork. No form controls, content,
+field order or desktop dimensions change.
+
+On the local development stack after deployment, with the native profile loaded, run
+`npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/evidence` from
+`cedar-development`. It verifies the actual served CSS
+hash, language, axe checks, horizontal bounds, keyboard order, link interaction contrast and real
+sign-in after an invalid password. It records initial/refused screenshots at 1440, 840, 768, 375 and
+320 pixels in Chromium and WebKit touch. Passwords are cleared before evidence is written. The
+November 30 proof is `.cedar/reports/signin-theme-20261130/final-confirmed/results.json`; all 20 states pass.
+The retained `before` evidence reproduces the three original findings, and desktop control geometry
+and video-panel width match before/after at 1440 pixels in both profiles.
+
 Do not switch it to `keycloak.v2` as part of this upgrade. Both realm seeds restore
 `nonce` and `session_state` for the three browser clients while the legacy JavaScript adapters remain.
 Both seeds also exclude `iss` from authentication responses for those legacy adapters, preventing

@@ -58,6 +58,7 @@
     "smoke:workspace:modern": "node modern-workspace-smoke.mjs",
     "presmoke:workspace:modern:full": "npm run test:journey-harness",
     "smoke:workspace:modern:full": "node split-tier.mjs",
+    "smoke:signin-theme": "node signin-theme-smoke.mjs",
     "smoke:account": "node account-pages-smoke.mjs",
     "smoke:account:all": "npm run smoke:account -- profile && npm run smoke:account -- settings && npm run smoke:account -- groups && npm run smoke:account -- privacy",
     "smoke:workspace:lifecycle": "node workspace-lifecycle-smoke.mjs all",

@@ -2644,20 +2644,31 @@ to the other states in its flow. Fixture writes pass through the capture ledger 
 guard; permission changes use the real backend. Capture rejects a nonempty password control before
 writing any evidence, including a failed checkpoint's diagnostic screenshot.
 
-All ten application/profile packets were freshly captured against runtime graph
+The recovery expansion freshly captured all ten application/profile packets against runtime graph
 `346440176654423c10503feb4634194dc0a349da1fb20d3a169470a639b30513` under
 `.cedar/reports/ui-review/recovery-expansion-20261130/{chromium,webkit-touch}/APP`.
-`.cedar/reports/recovery-expansion-20261130/{selected,validated-packets,final-inventory}.json`
-records the selected packets and validates source/served identity, completeness, frozen evidence
-hashes and calibration. Every packet has zero incomplete states, unexpected runtime errors and
-cleanup errors. This is current-at-capture evidence, not an ongoing deployment attestation.
+The subsequent shared sign-in correction refreshes Designer, Field Designer and Metadata Editor
+in both profiles under `.cedar/reports/ui-review/signin-theme-20261130/PROFILE/APP`; Workspace and
+OpenView retain their complete recovery-expansion evidence. The frontend graph is unchanged; the
+Keycloak theme's source hashes and browser-served CSS verification are recorded separately in
+`.cedar/reports/signin-theme-20261130/final-confirmed/results.json`.
+
+The current selection and complete validation are in
+`.cedar/reports/signin-theme-20261130/{selected,validated-packets,final-inventory}.json`.
+Every selected packet has zero incomplete states, unexpected runtime errors and cleanup errors,
+with verified source/served identity, frozen-file hashes and calibration. This is current-at-capture
+evidence, not an ongoing deployment attestation.
 
 These packets await independent review. Automatic check groups (Chromium/touch) are:
-Designer 12/12, Field Designer 9/9, Metadata Editor 16/17, Workspace 0/0, OpenView 0/0. Repeated
-groups across profiles and applications are not separate underlying defects. The new real sign-in captures expose insufficient link contrast, a missing
-page language and narrow-screen horizontal overflow; the editor alignment/control-height and
-rich-form sticky-header clipping findings remain open. Workspace and OpenView have no automatic
-findings in these packets.
+Designer 7/7, Field Designer 4/4, Metadata Editor 11/12, Workspace 0/0, OpenView 0/0.
+Repeated groups across profiles and applications are not separate underlying defects. The shared
+sign-in language, form-link contrast and horizontal-overflow findings are absent in all six refreshed
+packets. The focused sign-in check passes initial and invalid-password states at five widths in both
+profiles (20 states), plus real sign-in, keyboard order and link hover/focus contrast. Desktop control
+geometry is unchanged; the existing tutorial panel and artwork fit narrow screens. The
+[Keycloak theme deployment procedure](BACKEND-RUNBOOK.md) covers the versioned stylesheet URL and
+persistent compressed CSS cache. Editor alignment/control-height and rich-form sticky-header
+clipping findings remain open. Workspace and OpenView have no automatic findings in these packets.
 
 The capture expansion exposed and verified a Metadata/CEE integration correction: CEE configuration
 is assigned once. A fresh editable element restores the live retained draft when permission returns;
