@@ -3802,6 +3802,27 @@ checks:
 A decision that departs from this form is marked "Not ready to decide" on the board with what it
 lacks, and `cedarcli test ui-review-board --plan` lists it and exits 1.
 
+On page load, design-decision screenshots automatically follow the newest complete,
+verified-at-capture packet for the original application's browser profile. Matching uses the
+capture's state ID, including its viewport variant, rather than a filename guess. The original
+step path stays in `decisions.json`; neither capture packets nor answers are rewritten or copied.
+Historical review findings continue to show the exact evidence their reviewers assessed.
+Set `followLatest: false` on a decision step to keep that step explicitly pinned.
+
+An identical image keeps its reviewed caption. A changed image uses its new capture's note or
+description, with the capture date and profile, and the existing "Not ready to decide" message
+asks for the question and background to be checked again. A recorded answer remains the person's
+answer to that design question; it is not acceptance of a newer screenshot. After inspecting the
+new evidence, update the step path and caption to establish a new reviewed reference. If the newest
+complete packet no longer contains the state, or its image checksum is missing or invalid, the
+board labels the original image as historical and explains the limitation. A newer partial or
+unverified packet never replaces complete evidence. Legacy images without state metadata remain
+pinned. Selection happens when the page loads, so an open image or note is not replaced mid-review.
+
+This selection adds no screenshot copies, periodic capture jobs or model calls. Existing screenshots
+account for most retained storage; decision text and answers are small JSON files. Retention and
+capture cleanup remain separate from selecting which image a decision displays.
+
 A review produced outside the coordinator appears on the board once it is stored in the
 coordinator's format. `designer-claude-mouse-20261124` holds a Claude review of the final November
 Designer mouse capture this way, with its method and its departures from the coordinator in
