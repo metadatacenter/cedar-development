@@ -538,12 +538,6 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 14. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Investigate WebKit's `/template-elements/.../versions due to access control checks` error
-  when leaving Designer's Version tab during a history lookup. Reproduce the departure retained in
-  `.cedar/reports/webkit-reusable-20261130/navigation-cancellation.log` and its referenced trace;
-  determine whether cancellation produces an application rejection or a browser diagnostic, and
-  handle departure without hiding real network failures. A journey that waits for the visible
-  lookup to finish does not verify departure while it remains pending.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.

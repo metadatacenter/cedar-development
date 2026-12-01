@@ -445,8 +445,6 @@ export async function reusableChangedDraftJourney(ctx) {
     assert.equal(saved["schema:description"], edit);
     assert.equal(saved.properties.Reused["pav:derivedFrom"], identity);
     assert.deepEqual(saved.properties.Sibling, template.properties.Sibling);
-    // Saving refreshes the visible Version tab; finish that lookup before reopening.
-    await settledNotes(panel);
     await reopensClean(page);
     assert.equal((await embedded())["pav:derivedFrom"], identity);
     pass(`${kind}-parent-edited-${fault}`, `${kind}: a parent edited while Save as reusable draft is ${fault === "pending" ? "pending" : fault === "unsent" ? "unsent" : "unconfirmed after a lost reply"} keeps its edit, attaches one stored artifact on repetition, and saves and reopens`);

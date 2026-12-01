@@ -2777,12 +2777,34 @@ Reusable-draft recovery is also required in the regular Chromium, Firefox and We
 Its waits use `waitForState` to poll synchronous page state from Node: WebKit can return the page's
 Zone-patched Promise from `waitForFunction` before the condition settles, causing assertions and
 teardown to overtake an in-flight route. The pending-create case checks its actual 201 response,
-and the visible Version-tab lookup settles before reopening. All seven scenarios pass in each
-engine; the full build/deployment/smoke proof is
+and reopening no longer waits for the visible Version-tab lookup to finish. Designer cancels
+page-owned GET requests during an unguarded `beforeunload`, with `pagehide` as a fallback; waiting
+until `pagehide` alone was too late for WebKit's network teardown. A cancelled unsaved-work
+navigation keeps reads available, and dispatched writes retain their existing outcome handling.
+Actual network failures remain errors. Host lifecycle tests cover these cases in Chromium, Firefox
+and WebKit, with unit coverage for response-body cancellation and reads waiting for token refresh.
+
+The earlier full build/deployment/smoke proof is
 `.cedar/reports/webkit-reusable-20261130/full-smoke.json` (374 split checks, with all other tiers passing).
-The same directory retains the 20-scenario focused proof, the original failure and verified cleanup
-of the interrupted diagnostic runs. Leaving during an unfinished version-history lookup remains
-separate roadmap work; the settled journey does not suppress that error.
+That directory retains the 20-scenario focused proof, the original failure and verified cleanup
+of the interrupted diagnostic runs. The history-departure investigation is retained under
+`.cedar/reports/designer-history-20261201/`: `reproduction-summary.json` records the original
+failure, the insufficient pagehide-only candidate and five passing repetitions with cancellation
+at the earlier departure boundary. Those candidate trials injected the staged host bundle. The
+separate `deployed-all-engines.json` verifies all seven scenarios against the deployed host in
+Chromium, Firefox and WebKit, without a bundle override or settling the history lookup before
+reopening; `deployed-webkit-2.json` and `deployed-webkit-3.json` retain two further passing WebKit
+repetitions. The host's 656 unit and 2,286 browser checks pass. Build graph
+`71d3aa86a63b881059dda481595d14efc1e82408f0ad37d60031cdd10b646926` was deployed and its served
+bundles verified. `full-smoke-source-changed.json` retains passing test tiers (2,781 REST checks,
+29 core browser steps, 374 split checks and 1,766 search cases with declared gaps); its overall
+record is failed because concurrent development and term-picker edits changed sources during the
+run. Passing tiers do not override that source-stability failure. The subsequent coordinated run
+is retained as `full-smoke.json`: all four tiers pass with the same counts and no source changes
+during the run, against deployed graph
+`cc63654e55b519eb276738b40bba0555fc4a640f3e8130a22573ea7eae6fe033`.
+That run includes the same Designer cancellation sources and the concurrent term-picker fix;
+its passing record is shared by both investigations.
 
 The shared sign-in language, form-link contrast and horizontal-overflow findings remain absent in
 all six editor packets. Its focused check covers initial and invalid-password states at five widths
