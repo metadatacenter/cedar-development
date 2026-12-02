@@ -6229,25 +6229,28 @@ images' `config/m2/settings.xml` list Central first for the same reason. When an
 fails with 502 or 403, read the usage figures on the Nexus dashboard before retrying. A retry cannot
 succeed until the 24-hour count falls, and each one adds to it.
 
-Each of those workflows gives its tests the same block of `CEDAR_` environment entries, because a
-suite builds a real `CedarConfig` and a variable a component declares but does not receive stops it
-at the first `getInstance`. The block lives once, in `ops/ci-env-block.yml`, and each `ci.yml`
-carries a copy. `ops/check_ci_env.py` asks `CedarConfigEnvironmentDescriptor` through `jshell` what
-the servers actually declare, checks the block still satisfies it, and compares every copy against
-the block; `--apply` rewrites the copies that have drifted. Run it after adding a variable to the
-descriptor, and after any change to a workflow's environment:
+Each of those workflows carries the same short block of `CEDAR_` environment entries. A suite takes
+its configuration from the test-support library's baseline, which ignores the process environment,
+so the block holds only what a CI step still reads from it. `CEDAR_HOME` places the log files
+`cedar-cadsr-tools` writes, and the OpenSearch suites that `-Popensearch-it` runs read the cluster's
+address from `CEDAR_OPENSEARCH_HOST` and `CEDAR_OPENSEARCH_REST_PORT`. The block lives once, in
+`ops/ci-env-block.yml`, and each `ci.yml` carries a copy. `ops/check_ci_env.py` compares every copy
+against the block, and `--apply` rewrites the copies that have drifted. It also asks
+`CedarConfigEnvironmentDescriptor` through `jshell` which variables the servers declare, and reports
+an entry that names a variable no server declares, as a rename or removal leaves behind. Run it after
+renaming a variable, and after any change to a workflow's environment:
 
 ```bash
-ops/check_ci_env.py            # report
-ops/check_ci_env.py --apply    # rewrite the drifted copies
+cedarcli check ci-env            # report
+cedarcli check ci-env --apply    # rewrite the drifted copies
 ```
 
-It is the same instinct as `check_docker_env.py`, pointed at the other set of copies: ask the code
-rather than reading the declaration by eye. Twenty-two repositories held their own copy and nothing
-compared them, so they had diverged — `cedar-monitor-server` carried 55 of the 118 entries, missing
-`CEDAR_SALT_API_KEY`, `CEDAR_TRUSTED_FOLDERS` and both test-user identifiers among sixty-three
-others. Nothing runs this in CI yet, because a check over every repository has no natural home in
-any one of their workflows; until it does, it is a local step.
+Before the baseline ignored the process environment, the block restated all 98 variables the servers
+declared, because a suite built its configuration from the process environment and stopped at the
+first `getInstance` on a declared variable it did not receive. Twenty-two repositories then held
+their own copy, and nothing compared them, so they had diverged. Nothing runs the check in CI yet,
+because a check over every repository has no natural home in any one of their workflows. Until it
+does, it is a local step.
 
 No workflow runs a service container. Search-library and resource-server CI intentionally start
 OpenSearch to verify permission-filter semantics rather than merely the shape of a mocked request.
