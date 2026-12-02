@@ -297,6 +297,9 @@ in the runbook. Release smoke does not require live BioPortal availability.
   Test servers, stubs and embedded stores bind `127.0.0.1` on a port the OS assigns, so neither a
   running dev stack nor a concurrent build collides with them.
   `ops/tests/test_backend_test_port_policy.py` enforces the rule.
+  Tests read no CEDAR variable from the shell. The test-support library supplies every one, so a
+  plain `./mvnw verify` passes with no profile sourced. `ops/tests/test_backend_test_environment_policy.py`
+  enforces that.
 - GitHub Actions builds every Java repo on push and PR to `develop`, and a merge to `develop`
   publishes that repo's snapshot to Nexus. Downstream builds and the Docker images resolve CEDAR
   artifacts from Nexus, never from a checkout, so an unpublished snapshot breaks a consumer that

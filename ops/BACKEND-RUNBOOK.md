@@ -4306,7 +4306,10 @@ it embeds, so whatever that copy holds for the other stores reaches the applicat
 
 In a JVM that carries `cedar-test-support-library`, that copy is never the shell's environment. The
 library's launcher-session listener installs `CedarTestBaseline` as the override when the JVM's test
-session opens. The baseline is the process environment with its addresses replaced: every
+session opens. The baseline takes no CEDAR value from the process environment. Every `CEDAR_*`
+variable comes from `CedarTestEnvironment`, which holds a complete set for every server component,
+and variables outside the CEDAR namespace pass through. A suite therefore behaves the same under a
+developer's profile, in a CI job and in a bare shell. The baseline then replaces the addresses: every
 `CEDAR_*_HOST` becomes `127.0.0.1`, every server's HTTP, admin and stop port becomes `0`, and every
 other `CEDAR_*_PORT` becomes `1`. A store a test does not embed is therefore unreachable rather
 than the developer's own, and a server a test boots without choosing its port binds one the OS
@@ -4329,6 +4332,14 @@ socket allocation across the backend repositories and the shared test-support he
 MariaDB port-zero builders must also carry an exact loopback bind argument. Run it from
 `cedar-development` with
 `python -m unittest ops.tests.test_backend_test_port_policy`.
+
+`ops/tests/test_backend_test_environment_policy.py` guards the baseline the same way. It reports a
+test source that reads a CEDAR variable through `System.getenv` or clears the environment override,
+and a module that builds a CEDAR configuration without `cedar-test-support-library` on its test class
+path, since no baseline is installed there. The OpenSearch `*IT.java` suites are exempt, because
+they read the address of the OpenSearch the CI job starts. Run it from `cedar-development` with
+`python -m unittest ops.tests.test_backend_test_environment_policy`. Both guards run in the release
+tooling CI job.
 
 The suites are JUnit 5. Booted-application tests use `io.dropwizard.testing.DropwizardTestSupport`
 started in a static `@BeforeAll` and stopped in `@AfterAll`. Do not use the JUnit 5
