@@ -3677,7 +3677,7 @@ suite's latest recorded outcome. Known tests means distinct named configurations
 not a current source-code inventory. Category counts use each known test’s latest observation,
 so a later targeted run does not erase the other tests. Suite rows show their latest execution,
 which may be a subset. Unavailable counts and reused summaries are shown separately.
-Needs attention keeps current failures and recurring failures visible even after a later pass.
+Recent failures keeps current failures and recurring failures visible even after a later pass.
 All tests supports repository/name/category filtering and pages of 100 tests, with numbering
 across the filtered result. Run history exposes source identity and
 retained diagnostics. Refresh records reads newly completed runs.
@@ -3686,7 +3686,7 @@ The board keeps a searchable test index separate from complete per-test evidence
 loads its full history against the same snapshot as its row and moves focus and the viewport to
 the existing detail heading. Each row shows the latest recorded result and its date. Imported
 failure-bundle results are labeled **Historical failure**, and a latest pass is labeled
-**Passing — latest recorded**, including when repeated earlier failures keep it in Needs attention.
+**Passing — latest recorded**, including when repeated earlier failures keep it in Recent failures.
 The attention summary separates these cases from other latest recorded failures. These are
 recorded executions, not verification of today's source. The first-attempt counts, last-ten
 outcomes, and forty-row detail view remain unchanged. No observations or retries
