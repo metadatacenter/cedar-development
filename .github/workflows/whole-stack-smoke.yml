@@ -98,6 +98,11 @@ jobs:
           print('127.0.0.1 '+' '.join(n+'.metadatacenter.orgx' for n in names))
           PYTHON
 
+      # The pinned-branch journey pins a terminology release, and an empty store holds none. This
+      # store holds the two small OBOREL releases the journey compares, and nothing else.
+      - name: Give the fresh stack its versioned terminology fixture
+        run: python3 "$CEDAR_HOME/cedar-development/ops/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
+
       - name: Start the completed train from empty volumes
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
 
