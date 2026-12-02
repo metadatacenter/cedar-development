@@ -286,7 +286,7 @@ provider; this command does not copy files over SSH. Do not initialize a differe
 The separate log database host needs no artifact key. Later rotation follows
 [the rotation and rollback procedure](BACKEND-RUNBOOK.md#deploying-and-rotating-the-artifact-service-key).
 
-### Next Staging/Production Rollout: Artifact Authentication, Compatibility Reads and Monitor Counts
+### Next Staging/Production Rollout: Artifact Authentication, Compatibility Reads, Monitor Counts and Search Answers
 
 Rehearse on staging, then deploy the same tested release to production. These instructions assume
 native mode with the **server** profile and the `cedar` service account. Check `cedarcli env status`
@@ -366,6 +366,13 @@ cedarcli native health --group microservices
 - On staging, verify direct artifact business requests with only a user API key return 401, and that
   an ordinary user cannot call resource's `/monitor/artifact-counts` (403). Confirm a stopped count
   dependency produces 503 rather than a successful report containing zeros, then restore it.
+- On staging and again on production, search a common term with a full page of results, signed in
+  as an ordinary user: `https://resource.<environment-domain>/search?q=metadata&limit=100&version=all`.
+  The answer must arrive within seconds and without a 503, and the resource log must show no
+  `ContentTooLongException`. A result the user may edit must still offer editing. Search answers no
+  longer carry each document's users and groups lists, which name every account for a document
+  shared with the Everybody group. On 2026-11-10 production's answers to this search exceeded the
+  100 MB the REST client accepts, and the search failed.
 - Run `cedarcli test e2e` on staging with its configured smoke accounts and fixtures. Production
   acceptance uses its approved test accounts and disposable fixtures; do not assume development
   test credentials exist there. Repeat the public-read and Counts-page checks on production.
