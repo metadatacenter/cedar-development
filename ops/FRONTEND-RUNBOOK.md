@@ -3589,7 +3589,9 @@ verdict first: in the review of 30 November it wrote an aspect's status before i
 order of an object's larger members, so the reviewer answers with its reasoning in one member and
 its verdicts in a later one, named so that they also sort in that order: `observations` then
 `verdicts` for an assessment's aspects and for calibration, and `assessments` then `verdicts` for
-verification. The coordinator joins the two by identifier into the shape it stores, validates and
+verification. The reviewer names a calibration verdict with the word `concern` or `acceptable`
+rather than a bare flag. Read apart from its reason, `true` can mean "correct", and on 1 December two
+reviewers that described a case as correct answered its issue flag true. The coordinator joins the two by identifier into the shape it stores, validates and
 scores, so a verdict that is missing, repeated or names no case still fails validation. Codex's
 answer as written is kept in `answer.json`; Claude's is in `events.jsonl`. Each calibration fixture also proves its premise by a
 clear margin, since a layout that holds by a few pixels is one a careful reviewer can measure the
