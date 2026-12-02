@@ -6,7 +6,7 @@ import { mkdtempSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
-import { collectPageErrors, journeyBrowser } from "./journey-browser.mjs";
+import { collectPageErrors, journeyBrowser, settleBeforeNavigation } from "./journey-browser.mjs";
 import { launchOptions } from "./firefox-launch.mjs";
 import { dashboardAddress, openListing, listingIdle, focused, rendered, waitForState, tabKey } from "./journey-fixtures.mjs";
 import { ready, listing, navigate } from "./workspace-journey-fixtures.mjs";
@@ -281,6 +281,74 @@ test("an error raised in Keycloak's session-check frame is noted and not counted
     { type: "identity-provider-frame-error", message },
     { type: "pageerror", message },
   ]);
+});
+
+test("a reload waits for a request the page starts after a pause, and for a quiet period after it", async () => {
+  // reusable-changed-draft@webkit reloaded once "Saved" appeared, while the Designer's delayed
+  // version lookup was in flight, and WebKit reported the cancelled fetch as an uncaught error.
+  const seen = [];
+  const server = createServer((request, response) => {
+    if (request.url === "/favicon.ico") return response.end();
+    seen.push(request.url);
+    if (request.url === "/later") setTimeout(() => { seen.push("/later answered"); response.end("{}"); }, 200);
+    else if (request.url === "/save") response.end("{}");
+    else response.end(`<button>Save</button><output></output><script>
+      document.querySelector("button").onclick = async () => {
+        await fetch("/save");
+        document.querySelector("output").textContent = "Saved";
+        setTimeout(() => fetch("/later"), 400);
+      };
+      </script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), events = [];
+    settleBeforeNavigation(page, event => events.push(event));
+    await page.goto(base + "/");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    await page.reload();
+    assert.deepEqual(seen, ["/", "/save", "/later", "/later answered", "/"]);
+    assert.deepEqual(events, []);
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test("a navigation goes ahead after the limit and notes the request it leaves in flight", async () => {
+  const server = createServer((request, response) => {
+    if (request.url === "/held") return; // Never answered.
+    response.end(request.url === "/favicon.ico" ? "" : `<script>fetch("/held")</script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), events = [];
+    settleBeforeNavigation(page, event => events.push(event), { quiet: 50, limit: 300 });
+    await Promise.all([page.waitForRequest(base + "/held"), page.goto(base + "/")]);
+    const started = Date.now();
+    await page.reload();
+    assert.ok(Date.now() - started >= 300, "the navigation waited for the limit");
+    assert.deepEqual(events, [{ type: "navigation-unsettled", requests: ["GET " + base + "/held"] }]);
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test("journey pages wait before navigating in WebKit and nowhere else", async () => {
+  for (const [engine, type] of Object.entries({chromium, firefox, webkit})) {
+    const waits = engine === "webkit";
+    const directory = mkdtempSync(join(tmpdir(), "journey-navigation-test-"));
+    const browser = await type.launch(launchOptions(engine));
+    try {
+      const journey = journeyBrowser(browser, { directory });
+      const page = await (await browser.newContext()).newPage();
+      assert.equal(page.reload !== Object.getPrototypeOf(page).reload, waits, engine);
+      assert.equal(page.goto !== Object.getPrototypeOf(page).goto, waits, engine);
+      assert.equal(await journey.finish(), null);
+    } finally { await browser.close(); rmSync(directory, { recursive: true, force: true }); }
+  }
 });
 
 test("a navigation that another navigation overtakes is requested again, and any other failure is not", async () => {

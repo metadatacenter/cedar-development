@@ -4562,6 +4562,14 @@ trace; the tier's timeout record, fixture ledger and sweep report still identify
 test artifact content and can contain session credentials: keep it local and out of Git. Open a
 retained trace with `npx playwright show-trace <context-N.zip>` from `ops/e2e`.
 
+In WebKit, a journey page's `goto` and `reload` first wait until the page has had no fetch or XHR
+request in flight for 500 ms. A navigation cancels the page's requests, and WebKit reports a
+cancelled cross-origin fetch as "Fetch API cannot load … due to access control checks". The Zone.js
+copy bundled in the embedded editors raises that as an uncaught browser error, which would fail a
+journey whose scenarios had all passed. The quiet period outlasts the Designer's 400 ms pause before
+it looks up a child's versions after an edit. A navigation still waiting after 10 s goes ahead, and the
+lane log names the requests that were in flight. Chromium and Firefox navigate without the wait.
+
 `draft-recovery` includes explicit `restore-template-expired-sso` and
 `restore-metadata-expired-sso` scenarios. They expire the browser's Keycloak SSO cookies without
 clearing application storage, require the real username/password form after Sign in again, and
