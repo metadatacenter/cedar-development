@@ -274,7 +274,11 @@ An entry answers three questions — *which* value space (`iri` identity, `acron
 `version` is polymorphic: **absent** → latest · **`"latest"`** → latest ·
 **`{id, effectiveDate, declaredVersion}`** → pinned. `"latest"` is another spelling of absent, not a
 separate state. Both model libraries read either as unpinned and write an unpinned entry with no
-`version`, so a round trip drops an explicit `"latest"`, and nothing may treat the two differently.
+`version`, so a round trip drops an explicit `"latest"`, and nothing that reads a stored constraint may
+treat the two differently. The term picker's host contract is narrower. Its `ControlledTermSet` input
+states an unpinned constraint by leaving `version` out, and `validateConstraints` refuses the string
+`"latest"`. A host holding a stored constraint that says `"latest"` reads it through a model library
+first, which drops the key.
 Branch/class entries evolve identically, and
 there `iri` is derivable for free from the target `uri` (`DOID_4` → `obo/DOID_`).
 
