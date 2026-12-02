@@ -1650,6 +1650,14 @@ esbuild instead.
 
 ### Running the Complete Test Gate
 
+CEE's tooling override pins `minimatch@>=7 <11.0.10` to `11.0.10`. Version 11.0.7 fixes
+GHSA-cf2h-pxjq-68xw but remains affected by two newer advisories, so it is not the safe floor.
+The December 1 update (`6e072377`) passed clean installs, production builds, lint, type checking,
+1,325 unit tests, 7,180 domain tests and 116 coordinator tests. The audit has no remaining
+`minimatch` advisory and no production vulnerability; the separate development-only `cross-spawn`
+finding is tracked in the roadmap. Evidence is retained under
+`.cedar/reports/cee-minimatch-20261201/`. Browser suites were not rerun for this tooling-only patch.
+
 The canonical, non-interactive verification command is run from the CEE
 repository root:
 

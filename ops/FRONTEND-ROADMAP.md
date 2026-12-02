@@ -346,11 +346,10 @@ trial. The figures were measured on 2026-11-25.
 
 **Security maintenance.**
 
-- **CEE development-only `minimatch`.** GitHub Dependabot alert
-  [27](https://github.com/metadatacenter/cedar-embeddable-editor/security/dependabot/27)
-  reports a high-severity quadratic compilation issue in the locked transitive version 11.0.5
-  (GHSA-cf2h-pxjq-68xw). Upgrade the development dependency chain to at least 11.0.7 and verify
-  lint, builds and tests. This is a tooling dependency, not a deployed browser dependency.
+- **CEE development-only `cross-spawn`.** The December 1 tooling audit reports
+  [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), a critical
+  Windows batch-file command-injection advisory in locked version 7.0.6, pulled in by ESLint.
+  Upgrade to at least 7.1.0 and verify the tooling. Production dependencies are not affected.
 
 **Waiting on upstream.**
 
