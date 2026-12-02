@@ -3750,7 +3750,9 @@ machines' observations, including when the command fails. While the review board
 exchanges test and review history on startup and every 15 minutes, listing the repository once for
 both. Each exchange costs requests in proportion to the history it lists, and Nexus Community
 Edition allows 100,000 requests a day, so a shorter interval would approach that limit as history
-grows. The visible Tests area rereads local records every minute; that costs no Nexus requests.
+grows. The visible Tests area rereads local records every minute, which costs no Nexus requests.
+Its **Refresh records** button exchanges with Nexus first, waits for the exchange, about 30
+seconds, and then rereads.
 Offline failures never change a build/test verdict. Retained local results and downloaded history
 remain available, and pending uploads retry on the next command or board synchronization.
 The machine filter applies to counts and repeated-failure history; **All machines** combines them.
