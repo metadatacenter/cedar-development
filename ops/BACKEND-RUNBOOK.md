@@ -4935,11 +4935,16 @@ tests them and the gate checks none of them. They are the Docker recipes, the ad
 caDSR tools, the component demos, and the POM-only projects cedar-clients, cedar-libraries and
 cedar-project.
 
-The gate then records the `develop` head of every train
-repository, starts `npm run smoke:rest`
+The gate then records the `develop` head of every train repository and clears OpenSearch's query
+cache. It starts `npm run smoke:rest`
 in the background, runs `npm run smoke`, `npm run smoke:workspace:modern:full` and
 `npm run smoke:search` one after another beside it, and writes `reports/smoke-gate/<digest>.json`,
-where the digest names the set of heads, beside a `latest.json` copy. After the last tier it reads
+where the digest names the set of heads, beside a `latest.json` copy. The query cache keeps every
+query it has cached until it evicts that query by count or by estimated size. Lucene estimates a
+compound query at 1 KB, while each wildcard pattern CEDAR's search builds for a `*term*` can hold up
+to 180 KB. Across runs these queries can fill the local OpenSearch heap until its circuit breaker
+refuses every search and all the tiers fail together. A clear that fails is reported, and the tiers
+run anyway. After the last tier it reads
 the heads, the working trees, the controller's processes and the deployed frontend build again. A
 head that moved, a clean tree that gained changes, a service served by another process or gone stale,
 or another frontend build turns the record into a failure that lists each change under
