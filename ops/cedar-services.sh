@@ -292,15 +292,17 @@ listener_root() {
   esac
 }
 
-# A pid that has exited, or exited without being reaped, is the process we meant to stop seen one
-# snapshot later. `is_service_process` cannot recognise it: identity is read from the command line,
-# and an exiting process no longer has one. So ask about its state rather than its identity.
-process_exiting() {  # true when the pid is gone or is a zombie
+# A pid that has exited, is exiting, or exited without being reaped is the process we meant to stop
+# seen one snapshot later. `is_service_process` cannot recognise it: identity is read from the
+# command line, and an exiting process no longer has one -- macOS shows it as `(java)`. So ask about
+# its state rather than its identity. macOS marks a process still tearing down with `E`, and one
+# awaiting its parent with `Z`.
+process_exiting() {  # true when the pid is gone, exiting or a zombie
   local pid=$1 state
   kill -0 "$pid" 2>/dev/null || return 0
   state=$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')
   [ -n "$state" ] || return 0
-  case "$state" in Z*) return 0 ;; esac
+  case "$state" in E*|Z*) return 0 ;; esac
   return 1
 }
 
@@ -316,28 +318,40 @@ terminate_tree() {
   kill -TERM "$pid" 2>/dev/null || true
 }
 
+# A JVM that is already shutting down loses its command line before it releases its port, so the
+# pid stop_one recognised a moment earlier can fail recognition here. It is exiting, not foreign:
+# signalling it is unnecessary and refusing it reports a stop that is in fact completing. Only a
+# live process that is not the service is refused.
 stop_port_processes() {
   local name=$1 port=$2 managed=$3 owner root attempt
   if [ -n "$managed" ] && kill -0 "$managed" 2>/dev/null; then
-    if ! is_service_process "$name" "$managed"; then
+    if is_service_process "$name" "$managed"; then
+      root=$(verified_listener_root "$name" "$managed")
+      terminate_tree "$root"
+    elif ! process_exiting "$managed"; then
       echo "  $name: REFUSED TO STOP pid $managed — it is not the expected CEDAR process: $(process_summary "$managed")" >&2
       return 1
     fi
-    root=$(verified_listener_root "$name" "$managed")
-    terminate_tree "$root"
   fi
   attempt=0
-  while owner=$(port_owner "$port") && [ -n "$owner" ] && [ "$attempt" -lt 10 ]; do
-    if ! is_service_process "$name" "$owner"; then
+  while owner=$(port_owner "$port") && [ -n "$owner" ] && [ "$attempt" -lt 20 ]; do
+    if is_service_process "$name" "$owner"; then
+      root=$(verified_listener_root "$name" "$owner")
+      terminate_tree "$root"
+    elif ! process_exiting "$owner"; then
       echo "  $name: REFUSED TO STOP port $port owner pid $owner — it is not the expected CEDAR process: $(process_summary "$owner")" >&2
       return 1
     fi
-    root=$(verified_listener_root "$name" "$owner")
-    terminate_tree "$root"
     sleep 0.5
     attempt=$((attempt+1))
   done
   owner=$(port_owner "$port")
+  if [ -n "$owner" ] && process_exiting "$owner"; then
+    attempt=0
+    while port_open "$port" && [ "$attempt" -lt 10 ]; do sleep 0.5; attempt=$((attempt+1)); done
+    port_open "$port" || return 0
+    owner=$(port_owner "$port")
+  fi
   if [ -n "$owner" ]; then
     if ! is_service_process "$name" "$owner"; then
       echo "  $name: REFUSED TO KILL port $port owner pid $owner — it is not the expected CEDAR process: $(process_summary "$owner")" >&2
@@ -413,8 +427,9 @@ remove_launchd_job() {
   if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
     launchctl remove "$label" >/dev/null 2>&1 || return 1
     # Removal is asynchronous. An immediate submit can otherwise observe the retiring job, reuse
-    # its PID in the pidfile, and leave no replacement once launchd finishes the old removal.
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    # its PID in the pidfile, and leave no replacement once launchd finishes the old removal. The
+    # job stays listed until its JVM exits, and a Dropwizard shutdown can take several seconds.
+    for ((attempt = 0; attempt < 100; attempt++)); do
       launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 || return 0
       sleep 0.1
     done

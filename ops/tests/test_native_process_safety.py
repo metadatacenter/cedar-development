@@ -361,6 +361,56 @@ class NativeProcessSafetyTest(unittest.TestCase):
         self.assertIn("REFUSED TO STOP", result.stderr)
         self.assertNotIn("SIGNALLED", result.stdout + result.stderr)
 
+    def test_a_process_macos_reports_as_exiting_is_exiting(self):
+        for state, expected in (('E', 'exiting'), ('Es', 'exiting'), ('Z', 'exiting'), ('S', 'live')):
+            with self.subTest(state=state):
+                result = self.run_library(
+                    f'ps() {{ echo " {state}"; }}; '
+                    'if process_exiting $$; then echo exiting; else echo live; fi'
+                )
+                self.assertEqual(expected, result.stdout.strip(), result.stderr)
+
+    def test_stop_waits_out_a_service_that_is_already_exiting(self):
+        # The JVM stop_one recognised has begun shutting down by the time stop_port_processes looks
+        # again: its command line reads "(java)" and it still holds the port for a moment.
+        result = self.run_library(
+            'ticks=0; '
+            'process_command() { echo "(java)"; }; '
+            'process_exiting() { return 0; }; '
+            'kill() { [ "$1" = "-0" ] && return 0; echo SIGNALLED; }; '
+            'port_owner() { [ "$ticks" -lt 3 ] && echo 4242; }; '
+            'port_open() { [ "$ticks" -lt 3 ]; }; '
+            'sleep() { ticks=$((ticks+1)); }; '
+            'stop_port_processes resource 9007 4242'
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn('REFUSED', result.stderr)
+        self.assertNotIn('SIGNALLED', result.stdout)
+
+    def test_stop_still_refuses_a_live_foreign_managed_pid(self):
+        result = self.run_library(
+            'process_command() { echo "python unrelated.py"; }; '
+            'process_exiting() { return 1; }; '
+            'kill() { [ "$1" = "-0" ] && return 0; echo SIGNALLED; }; '
+            'port_owner() { echo 4242; }; port_open() { return 0; }; sleep() { :; }; '
+            'stop_port_processes resource 9007 4242'
+        )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('REFUSED TO STOP pid 4242', result.stderr)
+        self.assertNotIn('SIGNALLED', result.stdout)
+
+    def test_stop_still_refuses_a_live_foreign_port_owner(self):
+        result = self.run_library(
+            'process_command() { echo "python unrelated.py"; }; '
+            'process_exiting() { return 1; }; '
+            'kill() { [ "$1" = "-0" ] && return 0; echo SIGNALLED; }; '
+            'port_owner() { echo 4242; }; port_open() { return 0; }; sleep() { :; }; '
+            'stop_port_processes resource 9007 ""'
+        )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('REFUSED TO STOP port 9007', result.stderr)
+        self.assertNotIn('SIGNALLED', result.stdout)
+
     def test_every_microservice_jvm_starts_with_the_base64_intrinsic_off(self):
         """CVE-2026-114938: the flag leads, and CEDAR_JAVA_OPTS follows it for every server."""
         with tempfile.TemporaryDirectory() as directory:
