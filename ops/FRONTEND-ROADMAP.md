@@ -344,13 +344,6 @@ dependency is at its newest release except the ones below. Most of them wait on 
 release, one needs browser authentication integration, one is held by a design decision and one failed its
 trial. The figures were measured on 2026-11-25.
 
-**Security maintenance.**
-
-- **CEE development-only `cross-spawn`.** The December 1 tooling audit reports
-  [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), a critical
-  Windows batch-file command-injection advisory in locked version 7.0.6, pulled in by ESLint.
-  Upgrade to at least 7.1.0 and verify the tooling. Production dependencies are not affected.
-
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's

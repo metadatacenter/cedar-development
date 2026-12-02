@@ -1654,9 +1654,17 @@ CEE's tooling override pins `minimatch@>=7 <11.0.10` to `11.0.10`. Version 11.0.
 GHSA-cf2h-pxjq-68xw but remains affected by two newer advisories, so it is not the safe floor.
 The December 1 update (`6e072377`) passed clean installs, production builds, lint, type checking,
 1,325 unit tests, 7,180 domain tests and 116 coordinator tests. The audit has no remaining
-`minimatch` advisory and no production vulnerability; the separate development-only `cross-spawn`
-finding is tracked in the roadmap. Evidence is retained under
+`minimatch` advisory and no production vulnerability. Evidence is retained under
 `.cedar/reports/cee-minimatch-20261201/`. Browser suites were not rerun for this tooling-only patch.
+
+The subsequent `cross-spawn` lockfile update to 7.1.2 (`f1997991`) stays within ESLint's
+existing compatible dependency range and fixes GHSA-ghv9-86vm-4v8m. Clean installation,
+production builds and the same nonvisual gate passed on macOS (1,325 unit, 7,180 domain and
+116 coordinator tests, plus lint and type checking). The full npm audit reports zero vulnerabilities,
+including development dependencies. Evidence is under `.cedar/reports/cee-cross-spawn-20261201/`.
+The Windows-specific security repair is supplied by the upstream package; Windows execution and
+browser suites were not rerun for this lockfile-only update.
+
 
 The canonical, non-interactive verification command is run from the CEE
 repository root:
