@@ -4021,9 +4021,13 @@ Every server's default test suite runs backend-free: no live Keycloak, Neo4j, Mo
 OpenSearch. The shared `cedar-microservice-libraries/cedar-test-support-library` supplies in-memory authentication
 (`TestAuthUtil` / `InMemoryUserService`, exercising the real API-key path) and embedded backends
 (in-process Neo4j via neo4j-harness, Mongo via Flapdoodle, MariaDB via MariaDB4j standing in for
-MySQL). The suites that exercise the shared libraries against those backends, the workspace and
-permission integration tests, the user-service contract, the credential and route matrices and the
-harness's own tests among them, run in `cedar-microservice-libraries/cedar-library-integration-tests`.
+MySQL). The harness runs the Neo4j release the deployments run. Neo4j 5.26 is built against Lucene
+9.11, while OpenSearch fixes the test classpath's one Lucene at 9.12, which moved a codec class
+Neo4j extends. A module therefore takes the harness through
+`cedar-microservice-libraries/cedar-neo4j-harness-library`, which restores that class at its 9.11
+name, and never declares `neo4j-harness` itself. The suites that exercise the shared libraries
+against those backends, the workspace and permission integration tests, the user-service
+contract, the credential and route matrices and the harness's own tests among them, run in `cedar-microservice-libraries/cedar-library-integration-tests`.
 That leaf module depends on the test-support library, nothing depends on it, and it is not deployed.
 Nor does any suite need an external service. Terminology's BioPortal resource tests run
 against a fake BioPortal that each test class starts. Their CEDAR variables must still be set,
@@ -6678,10 +6682,10 @@ resolved Jetty framework module at a different version, including protocol/WebSo
 transitive dependencies and test dependencies.
 The `org.eclipse.jetty.toolchain.setuid:jetty-setuid-jna` helper has its own version line and is
 outside those two module families.
-Neo4j's embedded test harness has its unused Jetty 9 `jetty-webapp` dependency excluded; the harness
-uses `withDisabledServer()` and exercises Bolt without the legacy HTTP stack. Keep that exclusion
-and the guard when updating the harness. Check the complete Java build after changing Jetty,
-followed by a local microservice redeploy and whole-stack smoke. The startup banner's Jetty version
+Neo4j's embedded test harness has its unused Jakarta EE 8 webapp stack, the `org.eclipse.jetty.ee8`
+and `org.eclipse.jetty.ee` modules, excluded. The harness uses `withDisabledServer()` and exercises
+Bolt without the HTTP stack. Keep those exclusions and the guard when updating the harness. Check
+the complete Java build after changing Jetty, followed by a local microservice redeploy and whole-stack smoke. The startup banner's Jetty version
 comes from `jetty-util`, so a banner alone is not proof of dependency alignment.
 
 Jersey follows the same pattern. `cedar-parent` imports `org.glassfish.jersey:jersey-bom` at the
