@@ -1347,11 +1347,11 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Docker stack, so a fault that appears only there reaches a release unnoticed.
 
   The train runs every smoke tier against its fresh stack and records the verdict without acting on
-  it. Train 2.9.39-dev.20261129.2009 passed the `pinned-branch` journey on its fresh stack, and the
-  REST tier's remaining faults there are addressed: the MCP check's trust store is writable on the
-  runner's packaged JDK, nginx has a Swagger UI checkout to serve at `/api`, the pagination check
-  searches OBOREL, and the term-search, freeze and validation checks search ISSVA instead of DOID,
-  so the fixture holds everything the REST tier reads. None of those has yet run in a train. Once a train's Docker smoke passes, remove
+  it. On train 2.9.39-dev.20261130.1042 the browser, split and search tiers passed, and the
+  REST tier failed only two term-search checks: the GET search at an offset past the first row, and
+  the GET search at the largest limit. The local store answers only a class-scoped search, so under
+  the default scope both went to BioPortal on the stack's placeholder key. The suite now scopes them
+  to classes, and no train has run with that change yet. Once a train's Docker smoke passes, remove
   `continue-on-error` from the smoke step and the advisory branch from `docker_acceptance.py
   record`. Done when a train completes only on a passing Docker smoke.
 
