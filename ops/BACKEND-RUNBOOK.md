@@ -1857,7 +1857,7 @@ template by `schema:isBasedOn`. A CEE suite instance that names none takes the t
 case.
 
 The Java library makes the same comparison over the same corpus. `CorpusYamlTripVerifier` runs in its
-CI after the fixture check, with the families defined in `YamlTripComparison` and the cases that show
+`./mvnw verify`, and so in its CI, after the fixture check, with the families defined in `YamlTripComparison` and the cases that show
 each named in `src/test/resources/concordance/corpus-yaml-trip.json`. It compares 222 cases and
 excludes 7. Each exclusion states its reason and how the message of the refusal that stops the case
 begins, and the verifier fails a case refused with any other message. CEE suite template 004 is
@@ -1950,7 +1950,10 @@ changed its `src/main` since the lock's commit, as its `develop` head on the rem
 fixture recorded from Java code that has since changed is reported rather than trusted.
 
 The artifact library's separate `CorpusFixtureVerifier` gate checks the shared
-`cedar-test-artifacts` renderings. Three historical definitions have inconsistent defaults;
+`cedar-test-artifacts` renderings. A `corpus-verifiers` profile runs it and the two other corpus
+verifiers in the verify phase whenever `../cedar-test-artifacts/artifacts` exists, each in its own
+JVM, so `./mvnw verify` fails on a stale fixture locally as well as in CI. Without the sibling
+checkout Maven skips the three verifiers, and `-DskipTests` skips them too. Three historical definitions have inconsistent defaults;
 `src/test/resources/concordance/corpus-expected-rejections.json` pins their source SHA-256,
 reader exception and sole blocking finding's code/path. The gate must verify each rejection,
 and fails for changed or missing sources, unexpected acceptance or any unlisted rejection.
@@ -2041,7 +2044,7 @@ states the rule and the few keys earlier writers emitted that both readers read 
 The two readers accept the same documents only while they ask for the same keys, and two gates hold
 them to that. `CorpusYamlKeyVerifier` records the keys the Java reader asks for in every mapping of
 every YAML document in the shared corpus, in `src/test/resources/concordance/yaml-key-vocabulary.json`,
-and the artifact library's CI fails when the record is stale. The TypeScript library's
+and the artifact library's `./mvnw verify` fails when the record is stale, locally and in CI. The TypeScript library's
 `YamlKeyVocabularyConcordance` spec reads every corpus document with its own reader and compares the
 keys it asks for with that record, mapping by mapping, once `npm run sync:concordance` has copied it.
 After a change to the Java reader, rewrite the record and commit it before syncing:
@@ -2641,9 +2644,10 @@ The CLI build runs the Java test suites by default: every Java repo is built wit
 `./mvnw clean install`, so a green `cedarcli build` means its unit and embedded integration suites
 passed as well as compiled. `cedarcli build java` and `cedarcli build all` build the libraries and
 the servers in one Maven reactor, through cedar-project's `libraries` profile, which adds
-cedar-libraries to its modules. With tests, they then run the artifact library's three corpus
-verifiers against `$CEDAR_HOME/cedar-test-artifacts`, as its CI does, and
-fail when the corpus is absent. A local build still omits three checks that only CI runs: the
+cedar-libraries to its modules. With tests, the artifact library's `./mvnw verify` runs its three corpus
+verifiers against `$CEDAR_HOME/cedar-test-artifacts`, as its CI does. The build first checks that
+the corpus is present and fails if it is not, because Maven would otherwise skip the verifiers
+silently. A local build still omits three checks that only CI runs: the
 meta-schema regeneration check in `cedar-model-validation-library`, the provided-libraries host
 check in `cedar-keycloak-event-listener`, and the `-Popensearch-it` suites. The default suites are backend-free, so nothing needs to be up. The
 seven build commands that can reach Java — `this`, `parent`, `libraries`, `project`, `clients`,
