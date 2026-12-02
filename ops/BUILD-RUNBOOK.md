@@ -350,8 +350,8 @@ advance. A train therefore owns
 the complete model → CEE → frontend chain; it never silently substitutes whichever dev packages
 happened to have been published before the train began.
 
-Nexus cleanup runs daily at 08:00 UTC: `npm-cedar` removes prereleases after three days and releases
-after thirty. Completion therefore copies the train's tokens, picker, designer and model tarballs,
+Nexus cleanup runs daily at 01:00 Pacific time (09:00 UTC in winter, 08:00 in summer): `npm-cedar`
+removes prereleases after seven days and releases after thirty. Completion therefore copies the train's tokens, picker, designer and model tarballs,
 unchanged, to `npm-cedar-releases`, which has no cleanup policy and disables redeploy. Releases use
 these retained packages for shared-component and non-CEE model pins. The completion record lists
 them under `retainedPackages`; a release refuses a train without that evidence.
@@ -431,8 +431,8 @@ At deployment time, `cedarcli docker start` reads that completion record again. 
 selected pull policy, requires every selected local image tag to carry the recorded repository
 digest, and then starts Compose with pulling disabled. A tag that is absent, locally rebuilt, or
 now resolves to different registry content is rejected before any service starts. Every image tag
-carries the train ID, and Nexus removes a `-dev.` tag from both Docker repositories three days after
-upload, so a machine can pull a train's images only within three days of the train.
+carries the train ID, and Nexus removes a `-dev.` tag from both Docker repositories seven days after
+upload, so a machine can pull a train's images only within seven days of the train.
 The fixed hosted performance baseline is explicitly exempted from cleanup; its exact retained
 inputs and retirement procedure are recorded in the
 [frontend runbook](FRONTEND-RUNBOOK.md#hosted-full-stack-measurements). This exception does not

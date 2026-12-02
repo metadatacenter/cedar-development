@@ -435,7 +435,7 @@ bundle hash with the package staged by the CEE release before changing routes.
 
 Before `npm ci`, the build checks that Nexus still serves every tarball the lockfile installs from
 it, or that the host's npm cache holds it, and names each one that is neither. Release 2.9.21 and
-earlier pin the shared components in `npm-cedar`, which removes a prerelease three days after
+earlier pin the shared components in `npm-cedar`, which removes a prerelease seven days after
 upload. Later releases pin them in `npm-cedar-releases`, which nothing cleans up. To deploy an
 earlier release after its pins are gone, copy each named tarball from a machine whose npm cache
 still holds it, check that its SHA-512 matches the lockfile's integrity, and run
