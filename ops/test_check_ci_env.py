@@ -4,6 +4,7 @@ The npm frontends set CEDAR_ variables of their own in a job-level env: at the i
 of the block uses. A check that took any such entry for a copy reported three frontends as drifted,
 and its --apply replaced their browser jobs' settings with the Java repositories' block.
 """
+import re
 import tempfile
 import unittest
 import unittest.mock
@@ -12,6 +13,10 @@ from pathlib import Path
 import check_ci_env
 
 CANONICAL = check_ci_env.CANONICAL.read_text(encoding="utf-8").rstrip("\n")
+
+# How a suite reads a CEDAR variable straight from the process environment.
+ENVIRONMENT_READ = re.compile(r'getenv\(\)\s*\.\s*getOrDefault\(\s*"(CEDAR_[A-Z0-9_]+)"'
+                              r'|getenv\(\s*"(CEDAR_[A-Z0-9_]+)"')
 
 JAVA = """name: CI
 on: [push]
@@ -66,7 +71,7 @@ class WorkflowSelectionTest(unittest.TestCase):
         self.assertIsNone(check_ci_env.block_region(FRONTEND))
 
     def test_apply_rewrites_a_drifted_copy_and_nothing_else(self):
-        drifted = CANONICAL.replace("      CEDAR_HOST: metadatacenter.orgx\n", "")
+        drifted = CANONICAL.replace("      CEDAR_OPENSEARCH_HOST: 127.0.0.1\n", "")
         self.assertNotEqual(drifted, CANONICAL)
         java = self.workflow("cedar-example-server", JAVA.format(block=drifted))
         frontend = self.workflow("cedar-example-frontend", FRONTEND)
@@ -75,6 +80,31 @@ class WorkflowSelectionTest(unittest.TestCase):
             check_ci_env.rewrite(path, first, last, CANONICAL)
         self.assertEqual(JAVA.format(block=CANONICAL), java.read_text(encoding="utf-8"))
         self.assertEqual(FRONTEND, frontend.read_text(encoding="utf-8"))
+
+
+class BlockContentTest(unittest.TestCase):
+    """The block holds what a CI step reads from the process environment, and nothing more.
+
+    A test JVM configures CEDAR from cedar-test-support-library's baseline, which ignores the
+    process environment, so an entry nothing outside the baseline reads only misleads a reader of
+    the workflow.
+    """
+
+    def test_the_block_holds_the_variables_ci_reads_outside_the_baseline(self):
+        self.assertEqual({"CEDAR_HOME", "CEDAR_OPENSEARCH_HOST", "CEDAR_OPENSEARCH_REST_PORT"},
+                         check_ci_env.names_in(CANONICAL))
+
+    def test_every_variable_an_opensearch_suite_reads_is_in_the_block(self):
+        suites = [path for repository in sorted(check_ci_env.CEDAR_HOME.glob("cedar-*"))
+                  for path in repository.glob("**/src/test/**/*IT.java") if "target" not in path.parts]
+        if not suites:
+            self.skipTest(f"no OpenSearch suite beside cedar-development under {check_ci_env.CEDAR_HOME}")
+        read = set()
+        for path in suites:
+            for match in ENVIRONMENT_READ.finditer(path.read_text(encoding="utf-8")):
+                read.add(match.group(1) or match.group(2))
+        self.assertTrue(read, "the OpenSearch suites read no CEDAR variable, so this scan is stale")
+        self.assertLessEqual(read, check_ci_env.names_in(CANONICAL))
 
 
 class NewestJarTest(unittest.TestCase):
