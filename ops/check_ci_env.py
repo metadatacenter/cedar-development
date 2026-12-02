@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
-"""Check that every Java repository's CI gives its tests the environment the code requires.
+"""Check that every Java repository's CI gives its steps the CEDAR environment they read.
 
-A CEDAR server declares what it needs in code. CedarConfigEnvironmentDescriptor maps each
-SystemComponent to a set of CedarEnvironmentVariable, CedarEnvironmentVariableProvider builds the
-configuration sandbox from it, and a variable a component needs but does not get stops it dead —
-which in a test run means the whole suite fails at the first CedarConfig.getInstance.
+Every Java repository's ci.yml carries a copy of one block of CEDAR_ entries, ops/ci-env-block.yml,
+and this reports, or repairs, any copy that has drifted from it. Until the block existed each
+repository kept its own copy, and they had diverged: cedar-monitor-server's held 55 of the 118
+entries the servers then required.
 
-Every Java repository's ci.yml therefore carries the same block of CEDAR_ entries, and until this
-existed each carried its own copy: twenty-two hand-maintained restatements of one declaration, with
-nothing comparing them to it or to each other. They had already diverged. cedar-monitor-server's
-block held 55 of the 118 entries, missing CEDAR_SALT_API_KEY, CEDAR_TRUSTED_FOLDERS and the two
-test-user identifiers among sixty-three others.
+The block once restated every variable the servers declare, because a suite built its configuration
+from the process environment and a declared variable it did not receive stopped it at the first
+CedarConfig.getInstance. cedar-test-support-library's baseline now gives every test JVM
+CedarTestEnvironment's values and ignores the process environment's CEDAR variables, so the block
+holds only what a CI step still reads from the process environment:
 
-This is the same instinct as check_docker_env.py, pointed at the other set of copies: ask the code
-what it needs rather than reading the declaration by eye, and keep one block rather than one per
-repository. ops/ci-env-block.yml is that block; each repository's ci.yml holds a copy of it, and
-this reports — or repairs — any copy that has drifted.
+    CEDAR_HOME                   cedar-cadsr-tools' logback.xml places its log files under it
+    CEDAR_OPENSEARCH_HOST        the OpenSearch suites (*IT.java) that -Popensearch-it runs
+    CEDAR_OPENSEARCH_REST_PORT   the same suites
+
+The code is still asked, through jshell, which variables the servers declare, so that an entry
+naming a variable that was renamed or removed is reported.
 
     ops/check_ci_env.py                # report
     ops/check_ci_env.py --apply        # report, then rewrite the drifted copies
     ops/check_ci_env.py --jar PATH     # against a config-library jar you point it at
 
-Exits non-zero if any copy has drifted, or if the canonical block no longer satisfies the code.
+Exits non-zero if any copy has drifted, or if the block sets a variable no server declares.
 """
 
 import argparse
@@ -34,28 +36,20 @@ from pathlib import Path
 CEDAR_HOME = Path(os.environ.get("CEDAR_HOME", Path.home() / "CEDAR"))
 CANONICAL = Path(__file__).resolve().parent / "ci-env-block.yml"
 
-# The variables the servers and the two Java tools declare, and which of those something will default
-# rather than demand. The tools count because suites in CI build their configurations as well: the
-# Keycloak library's tests build the admin tool's, so a variable only the tools declare still has to
-# be in the block.
-# A boolean the provider does not receive becomes "false", and a variable declared OPTIONAL is one
-# the reading component defaults itself; anything else it does not receive is fatal, so the block
-# must carry it.
+# The variables the servers and the two Java tools declare. A block entry outside this set names a
+# variable no component reads through the configuration model.
 DUMP = """
 import org.metadatacenter.config.environment.*;
 import org.metadatacenter.model.SystemComponent;
 var declared = new java.util.TreeSet<String>();
-var optional = new java.util.TreeSet<String>();
 for (SystemComponent c : SystemComponent.values()) {
   if (c.getServerName() == null && c != SystemComponent.ADMIN_TOOL && c != SystemComponent.CADSR_TOOL)
     continue;
   for (var v : CedarConfigEnvironmentDescriptor.getVariableNamesFor(c)) {
     declared.add(v.getName());
-    if (v.isBoolean() || v.isOptional()) optional.add(v.getName());
   }
 }
 System.out.println("DECLARED\\t" + String.join(",", declared));
-System.out.println("OPTIONAL\\t" + String.join(",", optional));
 /exit
 """
 
@@ -89,20 +83,18 @@ def find_jar(pattern, explicit=None):
 
 
 def declared_by_servers(config_jar, core_jar):
-    """Ask the code which variables the servers need, and which of those it will default."""
+    """Ask the code which variables the servers and the two Java tools declare."""
     java_home = os.environ.get("JAVA_HOME", "")
     jshell = Path(java_home, "bin", "jshell") if java_home else Path("jshell")
     proc = subprocess.run([str(jshell), "--class-path", f"{config_jar}:{core_jar}", "-q", "-"],
                           input=DUMP, capture_output=True, text=True)
-    declared, optional = set(), set()
+    declared = set()
     for line in proc.stdout.splitlines():
         if line.startswith("DECLARED\t"):
             declared = set(filter(None, line.split("\t", 1)[1].split(",")))
-        elif line.startswith("OPTIONAL\t"):
-            optional = set(filter(None, line.split("\t", 1)[1].split(",")))
     if not declared:
-        sys.exit(f"jshell returned no requirements.\n{proc.stdout}\n{proc.stderr}")
-    return declared, optional
+        sys.exit(f"jshell returned no declarations.\n{proc.stdout}\n{proc.stderr}")
+    return declared
 
 
 # A copy of the block is recognized by its first entry. The npm frontends set a few CEDAR_
@@ -174,17 +166,9 @@ def main():
     if not config_jar or not core_jar:
         sys.exit("Could not find the config and core library jars. Build them, or pass --jar/--core-jar.")
 
-    declared, optional = declared_by_servers(config_jar, core_jar)
-    required = declared - optional
+    declared = declared_by_servers(config_jar, core_jar)
 
     failures = 0
-
-    missing = sorted(required - canonical_names)
-    if missing:
-        failures += 1
-        print(f"{CANONICAL.name} is missing {len(missing)} variable(s) the servers require:")
-        for name in missing:
-            print(f"    {name}")
 
     unknown = sorted(canonical_names - declared)
     if unknown:
@@ -192,9 +176,8 @@ def main():
         print(f"{CANONICAL.name} sets {len(unknown)} variable(s) no server declares:")
         for name in unknown:
             print(f"    {name}")
-
-    if not missing and not unknown:
-        print(f"{CANONICAL.name}: {len(canonical_names)} entries, and the code asks for nothing it lacks")
+    else:
+        print(f"{CANONICAL.name}: {len(canonical_names)} entries, each a variable the code declares")
 
     drifted = []
     for name, path in workflows():
