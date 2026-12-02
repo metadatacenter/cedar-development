@@ -3747,7 +3747,10 @@ reports, stored artifacts, workspaces and screenshots are not uploaded.
 After `cedarcli build ...`, `cedarcli ci run ...`, `cedarcli test frontends`, `cedarcli test e2e`
 and `cedarcli test cee-demos`, a background process uploads new observations and downloads other
 machines' observations, including when the command fails. While the review board is running it
-synchronizes on startup and every minute; the visible Tests area refreshes every minute too.
+exchanges test and review history on startup and every 15 minutes, listing the repository once for
+both. Each exchange costs requests in proportion to the history it lists, and Nexus Community
+Edition allows 100,000 requests a day, so a shorter interval would approach that limit as history
+grows. The visible Tests area rereads local records every minute; that costs no Nexus requests.
 Offline failures never change a build/test verdict. Retained local results and downloaded history
 remain available, and pending uploads retry on the next command or board synchronization.
 The machine filter applies to counts and repeated-failure history; **All machines** combines them.
@@ -3904,7 +3907,7 @@ Review metadata sharing is separate from test-history sharing and is opt-in on e
 cedarcli test review-history --enable --sync
 cedarcli test review-history                 # local status, including conflicts and pending uploads
 cedarcli test review-history --sync          # exchange now
-cedarcli test ui-review-board               # exchange at startup and every minute while open
+cedarcli test ui-review-board               # exchange at startup and every 15 minutes while open
 ```
 
 Use each computer's own existing test-history machine identity and Nexus credentials. Do not copy
