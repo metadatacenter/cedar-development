@@ -3777,7 +3777,14 @@ as collected on the importing machine, rather than asserting where the original 
 Nexus stores compressed, immutable bundles under `v1/<machine UUID>/<SHA-256>.json.gz`, with
 redeployment disabled. Each bundle is checksum-verified before use. A new version of an observation
 replaces that observation in the view; retries of an upload and local/downloaded copies do not
-increase the test count. There is no shared index to overwrite, and no automatic history deletion.
+increase the test count. There is no shared index to overwrite.
+
+Nexus deletes test history after 30 days. The cleanup policy `cedar_raw_30day_test_history_purge`
+on `cedar-test-history` removes `v1/` bundles published more than 30 days ago, and the daily
+Cleanup service task applies it. The policy's asset-name rule, `^/?v1/.*`, leaves review history
+under `review-v1/` untouched. Without it, the repository would gain about 200 files a day without
+limit, and every exchange lists the whole repository. Each machine keeps its local and downloaded
+copies, and never uploads an expired bundle again.
 A lost upload acknowledgement is recovered by verifying the stored bytes. A damaged local bundle
 is downloaded again. Do not delete the local identity or cache as a way to retry synchronization.
 
