@@ -36,8 +36,10 @@ const PROPERTY_CHECKS = ['the property search for ISSVA "vessel" answers',
 // The paging envelope, asked of a window past the first row so that the current offset cannot be the
 // zero a default would give: the GET search CED and the metadata editor use, which links its pages,
 // and the versioned POST search the picker uses, which states its window in each kind's results and
-// has no links. The GET search also takes the largest limit and refuses one more.
-const ENVELOPE_GET = '/bioportal/search?q=malformation&sources=ISSVA';
+// has no links. The GET search also takes the largest limit and refuses one more. It names the class
+// scope because the local store answers no other. Under the default scope, `all`, the search would
+// go to BioPortal on the deployment's key, and release smoke reaches no live BioPortal.
+const ENVELOPE_GET = '/bioportal/search?q=malformation&sources=ISSVA&scope=classes';
 const ENVELOPE_POST = { query: 'malformation', types: ['class'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 2, offset: 1 };
 const MAX_LIMIT = 500;
 const ENVELOPE_CHECKS = [
