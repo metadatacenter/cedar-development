@@ -84,6 +84,18 @@ substitutes the latest release. Pinned explicit classes absent from their releas
 Unpinned sources retain their existing backend. Mixed pinned/unpinned requests keep source order,
 overlaps, depth limits and the same global offset/count contract.
 
+## Term Identifiers in JSON and Transport
+
+Term identifiers in JSON are raw absolute IRIs: `+`, `%2B`, `%25` and `%2F` retain their literal
+spelling. A raw `http://example/term+` and `http://example/term%2B` identify different terms.
+Search, moved-term fallback and pinned retrieval preserve that distinction. For compatibility,
+a fully encoded identifier such as `http%3A%2F%2Fexample%2Fterm%252B` is decoded exactly once;
+it identifies the raw IRI ending in `%2B`. Outbound path construction encodes the raw identity.
+
+The class HTTP path requires transport encoding of the entire IRI. The current Jetty connector
+rejects encoded percent signs before dispatch, so class GET for an IRI with a literal percent
+escape is still a separate limitation; JSON lookup paths and direct service lookups support it.
+
 ## Local Class Lookup Responses
 
 `GET /bioportal/ontologies/{acronym}/classes/{id}` returns the class object for an existing
