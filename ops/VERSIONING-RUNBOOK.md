@@ -883,6 +883,11 @@ identical result sets. Exact counting was slower than snapshot lookup in the DDS
 
 ## Snapshot Branch Search Limits
 
+An empty or omitted `query` with explicitly named sources browses their snapshots. This applies
+to class and branch requests even when the index contains the same current release, so indexed,
+fallback and pinned requests use the same bounded browsing and offset pagination. A source outside
+the serving allowlist contributes no terms. Empty corpus-wide searches remain rejected.
+
 Pinned sources and named sources whose current release is absent from the index use snapshot
 search. For `POST /search` with `types: ["branch"]`, the snapshot applies the matching and
 has-children conditions before retaining up to 1,000 branches per source. Matching leaves do not
