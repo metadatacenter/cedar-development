@@ -198,6 +198,14 @@ standalone.
 `NativeWorker` calls that script for every verb below. Reach for the script directly only for the
 one case the CLI does not cover, noted after the table.
 
+Native start, stop and restart acquire the same local-stack lock as frontend deployment,
+whole-stack smoke and UI capture. A conflicting operation reports the holder's PID and waits
+before changing services. This includes infrastructure and Keycloak commands; aggregate start
+and stop retain ownership across their infrastructure and application phases. Reactor calls
+are reentrant, so deployment can restart services while already holding the lock. Status, health,
+watch and logs remain available without waiting. Direct controller scripts do not acquire this
+CLI lock; use `cedarcli` for lifecycle operations.
+
 The main browser applications run side by side: `ui-main` is the monolith on 4200,
 `ui-workspace` is the extracted Workspace preview on 4201, and `ui-designer` is the extracted
 Template Designer preview on 4202. Starting the previews does not change nginx routing or production
