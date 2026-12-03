@@ -1388,3 +1388,24 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when a complete large-store rebuild demonstrates lower bulk-write wall time with equivalent
   documents and passing concurrent-write coverage, with the source, payload sizes and configuration
   retained so the comparison can be repeated.
+
+- **27. Reconcile declared child-name rules with the reserved-name policy.** Creating a template
+  with a declared child named `schema` returns 400 because `templatePropertiesFieldContent` excludes
+  names beginning with `schema`, while `ReservedNames.isReservedName` permits that name. An
+  attribute-value field can carry the same ordinary top-level instance key legally. This makes
+  authoring support depend on the field form and prevents a declared-field fixture from exercising
+  the same validation request contract.
+
+  Decide the intended namespace-prefix boundary, then align the Java meta-schemas, model readers
+  and TypeScript validation. Cover names equal to and beginning with namespace prefixes, distinct
+  from actual reserved properties such as `schema:name`; preserve JSON-LD context meanings and
+  existing stored artifacts. Verify shared-corpus and production-snapshot parity before changing
+  model acceptance. The REST request-wrapper fix must not reserve ordinary names to hide ambiguity.
+
+- **28. Diagnose intermittent local proxy upstream disconnects.** One complete REST smoke attempt
+  received an NGINX 502 for a malformed `POST /bioportal/validate-term` request that normally returns
+  400. NGINX logged an upstream connection closing before response headers; direct and proxied
+  reprobes returned 400, and the unchanged full rerun passed. This can make local acceptance flaky.
+  Correlate proxy connection reuse, service logs and request timing before changing timeout or
+  keepalive settings. Preserve the failed attempt under
+  `.cedar/audits/rest-followups/scoped-browse-first-attempt.json`; do not classify a retry as a fix.

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  suite, check, checkStatus, skip, call, updateArtifact, artifactBody, cleanup, enc, RUN, BRIDGE, TERMINOLOGY,
+  suite, check, checkStatus, skip, call, updateArtifact, artifactBody, cleanup, enc, RUN, BRIDGE, TERMINOLOGY, ARTIFACT_SERVER,
 } from '../lib.mjs';
 import { authoringInstance, authoringTemplate } from '../../rest-perf/authoring-model.js';
 
@@ -270,6 +270,7 @@ async function semanticVerificationOnWrite(auth, folderId) {
 export async function run({ user1, folderId }) {
   const auth = user1.auth;
   await numericRangeJourney(auth, folderId);
+  await instanceWrapperParity(auth, folderId);
   await semanticVerification(auth);
   await semanticVerificationOnWrite(auth, folderId);
   suite('validation');
@@ -516,4 +517,41 @@ export async function run({ user1, folderId }) {
       `${unreadable.status}: ${(unreadable.text ?? '').slice(0, 160)}`);
 
   return {};
+}
+
+async function instanceWrapperParity(auth, folderId) {
+  suite('validate: ordinary instance and schema fields preserve both request forms');
+  for (const fields of [['instance'], ['schema'], ['instance', 'schema']]) {
+    const label = fields.join('+');
+    // A declared child named schema is blocked by the existing meta-schema. The attribute-value
+    // form is legal and supplies that ordinary top-level property without changing the model.
+    const children = fields.map(key => key === 'schema'
+      ? '  - key: Extra\n    type: attribute-value-field\n    name: Extra\n'
+      : '  - key: instance\n    type: text-field\n    name: instance\n').join('');
+    const template = `type: template\nname: Wrapper fields ${label} ${RUN}\nchildren:\n${children}`;
+    const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, template, {contentType:'application/yaml'});
+    if (!checkStatus(created, 201, `${label}: create the template used by both validation forms`)) continue;
+    cleanup('template', '/templates/' + enc(created.body['@id']), `Wrapper fields ${label} ${RUN}`);
+    const yaml = `type: instance\nname: Wrapper answers ${label} ${RUN}\nisBasedOn: ${created.body['@id']}\n`
+      + (fields.includes('instance') ? 'children:\n  instance:\n    value: answer\n' : '')
+      + (fields.includes('schema') ? 'Extra:\n  schema:\n    value: answer\n    propertyIri: http://schema.org/\n' : '');
+    const saved = await call(auth, 'POST', `/template-instances?folder_id=${enc(folderId)}`, yaml, {contentType:'application/yaml'});
+    if (!checkStatus(saved, 201, `${label}: store a valid instance with ordinary wrapper-named values`)) continue;
+    cleanup('instance', '/template-instances/' + enc(saved.body['@id']), `Wrapper answers ${label} ${RUN}`);
+    for (const valid of [true, false]) {
+      const document = structuredClone(saved.body);
+      if (!valid) document[fields[0]]['@value'] = {bad:true};
+      const reports = [];
+      for (const [surface, opts] of [['artifact', {base:ARTIFACT_SERVER}], ['resource', {}]]) {
+        for (const [form, body] of [['raw', document], ['composite', {schema:created.body, instance:document}]]) {
+          const result = await call(auth, 'POST', '/artifact-validations/instance', body, opts);
+          check(result.status === 200 && result.body?.canSave === valid,
+            `${label}: ${surface} ${form} validates the intended ${valid ? 'valid' : 'invalid'} document`, result.text);
+          reports.push(result.body);
+        }
+      }
+      check(reports.every(report => isDeepStrictEqual(report, reports[0])),
+        `${label}: ${valid ? 'valid' : 'invalid'} verdicts agree across both endpoints and request forms`);
+    }
+  }
 }

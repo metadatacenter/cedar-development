@@ -3015,6 +3015,15 @@ The legacy editor's `/bioportal/search`, `/bioportal/property-search` and
 
 ### Request-body boundaries
 
+`POST /artifact-validations/instance` accepts a raw JSON-LD instance or a JSON composite
+`{"schema": <template>, "instance": <instance>}`. The raw document's `@context` or
+`schema:isBasedOn` identifies it even when ordinary fields are named `schema` or `instance`.
+Only the surrounding composite object unwraps these keys. An omitted or null composite schema
+uses the enclosed instance's template reference; a non-object schema or instance is a 400 error.
+The resource relay preserves the complete request and validation report. Embedded tests store the
+actual template, and the REST validation journey checks valid and invalid raw/composite documents
+through both services using isolated local fixtures.
+
 `cedarcli check openapi` requires every object request body to state `additionalProperties`
 explicitly. It resolves request-body and schema references and checks composed alternatives and
 array payload members. Commands and options are closed (`false`); artifact documents and
