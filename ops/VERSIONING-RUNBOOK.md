@@ -54,6 +54,15 @@ whole subtree even when a finite `maxDepth` is requested; its candidates can the
 term that exact membership correctly rejects. The verifier enforces the declared depth independently.
 Use a genuinely permitted term when a journey expects all quality findings to clear.
 
+## Integrated Retrieval Windows
+
+`POST /bioportal/integrated-retrieve` pages the ordered concatenation of explicit classes,
+ontologies, branches and value sets. The offset is relative to the complete concatenation, so
+an upstream page may begin before the requested window. Retrieval retains that page's internal
+offset and fills only the remaining requested capacity. `totalCount` covers all sources, and
+terms appearing in multiple sources remain repeated; pagination does not deduplicate overlaps.
+The HTTP offset adapter accepts unaligned offsets and returns the requested offset/limit metadata.
+
 ## Local Class Lookup Responses
 
 `GET /bioportal/ontologies/{acronym}/classes/{id}` returns the class object for an existing
