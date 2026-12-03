@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { responseContractProblem } from './response-contract.mjs';
+import { responseContractProblem, componentContractProblem } from './response-contract.mjs';
 
 const answer = body => ({ status: 200, body, headers: new Headers({ 'content-type': 'application/json; charset=utf-8' }) });
 const user = { '@id': 'https://example.org/users/reader' };
@@ -40,4 +40,69 @@ test('contract mistakes, failed HTTP calls and non-JSON responses cannot silentl
   assert.match(responseContractProblem('missing-contract', answer({})), /Unknown response contract/);
   assert.match(responseContractProblem('group', { ...answer({}), status: 403 }), /expected HTTP 200/);
   assert.match(responseContractProblem('group', { ...answer({}), headers: new Headers() }), /expected JSON/);
+});
+
+// Non-empty, representative wire shapes keep nullability fixes from passing only on empty lists.
+// Negative controls prove the schemas still reject the wrong types without coercion.
+test('user summaries retain numeric timestamps and nullable reserved properties', () => {
+  const summary = { lastUpdatedOnTS: 1796230000000, createdOnTS: 1796230000000,
+    'schema:description': null, 'schema:identifier': null, sourceHash: null };
+  assert.equal(responseContractProblem('users', answer({ users: [summary] })), null);
+  assert.match(responseContractProblem('users', answer({ users: [{ ...summary, lastUpdatedOnTS: '1796230000000' }] })), /number/);
+});
+
+test('profile preferences can have no selected folder or modified-date filter', () => {
+  const uiPreferences = { folderView: { currentFolderId: null, sortBy: null, sortDirection: null, viewMode: null },
+    workspace: { modified: null, modifiedAfter: null, modifiedBefore: null }, stylesheet: null };
+  assert.equal(responseContractProblem('profile', answer({ uiPreferences })), null);
+  assert.match(responseContractProblem('profile', answer({ uiPreferences: { workspace: { modified: 'never' } } })), /allowed values/);
+  assert.match(responseContractProblem('profile', answer({ uiPreferences: { folderView: { currentFolderId: 12 } } })), /string/);
+});
+
+test('log boards retain nullable query fields and endpoint-backed boards have no spec', () => {
+  const spec = { table: 'request', from: null, to: null, filters: [{ col: 'userId', op: 'isnull', val: null, vals: null }],
+    groupBy: null, metrics: null, orderBy: null, limit: null, cursor: null, having: null, source: null };
+  assert.equal(responseContractProblem('logBoards', answer([{ spec, note: null, endpoint: null },
+    { spec: null, note: null, endpoint: '/logs/explorer/requests' }])), null);
+  assert.match(responseContractProblem('logBoards', answer([{ spec: { ...spec, groupBy: 'component' } }])), /array/);
+  assert.match(responseContractProblem('logBoards', answer([{ spec: 'query' }])), /object/);
+});
+
+test('log requests allow absent identity and error metadata without accepting wrong scalar types', () => {
+  const row = { globalRequestId: null, handler: null, userId: null, authSource: null, apiKeyHash: null,
+    status: null, durationNanos: 1000, errorPack: null };
+  assert.equal(responseContractProblem('logRequests', answer({ requests: [row] })), null);
+  assert.match(responseContractProblem('logRequests', answer({ requests: [{ ...row, status: '200' }] })), /integer/);
+});
+
+test('terminology catalogs describe omitted details and optional value-set metadata', () => {
+  const details = { categories: null, creationDate: null, description: null, documentation: null,
+    hasOntologyLanguage: null, homepage: null, publication: null, released: null, version: null };
+  assert.equal(responseContractProblem('ontologies', answer([{ details }, { details: null }])), null);
+  assert.match(responseContractProblem('ontologies', answer([{ details: { ...details, categories: 'category' } }])), /array/);
+  const valueSet = { created: null, creator: null, definitions: null, relations: null, synonyms: null };
+  assert.equal(responseContractProblem('valueSets', answer([valueSet])), null);
+  assert.match(responseContractProblem('valueSets', answer([{ ...valueSet, synonyms: 123 }])), /array/);
+  assert.equal(responseContractProblem('valueSetCollections', answer([{ details: null }])), null);
+  assert.match(responseContractProblem('valueSetCollections', answer([{ details: 'details' }])), /object/);
+});
+
+test('all service error schemas admit null enums and scalar, array and structured diagnostic values', () => {
+  const error = { status: 'BAD_REQUEST', statusCode: 400, errorKey: null, errorReasonKey: null, errorType: null,
+    suggestedAction: null, message: null, parameters: { limit: -1, type: 'string', accepted: ['name'], value: null },
+    objects: { report: { valid: false }, outcomes: [] }, entities: null, operation: null, errorId: null };
+  for (const server of ['artifact', 'bridge', 'group', 'messaging', 'monitor', 'openview', 'repo',
+    'resource', 'terminology', 'user', 'worker']) {
+    assert.equal(componentContractProblem(server, 'CedarError', error), null, server);
+    assert.match(componentContractProblem(server, 'CedarError', { ...error, errorKey: 'madeUpError' }), /allowed values/);
+    assert.match(componentContractProblem(server, 'CedarError', { ...error, parameters: [] }), /object/);
+  }
+});
+
+test('nullable sender and resource enums retain their allowed-value restrictions', () => {
+  assert.equal(componentContractProblem('messaging', 'MessageSender', { id: 'https://example.org/users/test', senderType: 'user', processId: null }), null);
+  assert.match(componentContractProblem('messaging', 'MessageSender', { processId: 'unknown-process' }), /allowed values/);
+  const resource = { '@id': 'https://example.org/templates/test', resourceType: 'template', everybodyPermission: null };
+  assert.equal(componentContractProblem('resource', 'FilesystemResourceRecord', resource), null);
+  assert.match(componentContractProblem('resource', 'FilesystemResourceRecord', { ...resource, everybodyPermission: 'admin' }), /allowed values/);
 });

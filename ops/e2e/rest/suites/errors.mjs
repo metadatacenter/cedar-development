@@ -26,6 +26,7 @@
 // input, such as rebuilding an index, is refused before it starts. Requests that would reach an
 // external service before anything could refuse them are not sent, and each such omission is a named
 // entry below, printed with every run.
+import { componentContractProblem } from '../response-contract.mjs';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -142,7 +143,7 @@ const GATEWAY = new Set([502, 503]);
  * Why an answer is not a CedarError, or null when it is one. The status in the body must be the
  * status of the answer, and the body must carry the fields a client reads and no others.
  */
-export function cedarErrorProblem(res) {
+export function cedarErrorProblem(res, server = 'resource') {
   const type = res.headers?.get?.('content-type') ?? '';
   if (!type.startsWith('application/json')) return `answered ${type || 'no content type'}`;
   const body = res.body;
@@ -158,7 +159,7 @@ export function cedarErrorProblem(res) {
   }
   const extra = Object.keys(body).filter(field => !CEDAR_ERROR_FIELDS.has(field));
   if (extra.length) return `carries ${extra.join(', ')}, which a CedarError does not`;
-  return null;
+  return componentContractProblem(server, 'CedarError', body);
 }
 
 export function readSpec(server) {
@@ -387,7 +388,7 @@ async function probeServer({ server, base }, credentials, coverage) {
       } else if (!res.failed && res.status < 400 && probe.answered) {
         coverage.answered.push(`${server}: ${probe.request.method} ${probe.request.path.slice(0, 100)} answered `
           + `${res.status}, which it may: it ${probe.answered}`);
-      } else if (res.failed || res.status < 400 || cedarErrorProblem(res)) {
+      } else if (res.failed || res.status < 400 || cedarErrorProblem(res, server)) {
         failures.push(describe(probe, res));
       } else if (res.status >= 500 && probe.gateway?.includes(res.status)) {
         coverage.serverErrors.push(`${server}: ${describe(probe, res)}`);

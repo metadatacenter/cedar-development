@@ -2828,7 +2828,9 @@ rename is not additive in this sense, because the [REST Naming Convention](#rest
 deletes the old name in the same change.
 
 The committed `swagger.json` and `swagger.yaml` in each server are the machine-readable side of the
-same contract. Maven regenerates them from the resource annotations and `src/main/swagger/openapi-base.yaml`
+same contract. The shared `NullableEnumSchemaFilter` preserves the enum values and adds JSON null
+when the source declares a nullable enum: OpenAPI 3.0 `nullable` alone does not extend an enum.
+It runs on both generated copies and changes documentation only. Maven regenerates them from the resource annotations and `src/main/swagger/openapi-base.yaml`
 during `process-classes`, writing the same document into `src/main/resources` and onto the classpath,
 so the tests and the jar of a build always carry the document that build produced. A source change
 and its generated documents belong in one commit. Adding an
@@ -3930,6 +3932,9 @@ Regression coverage runs in the normal backend-free Maven suites:
 
 Tests use explicit expected policies rather than consulting production mapping code.
 These contracts supplement the redeploy and whole-stack smoke gate; they do not replace it.
+`npm run smoke:rest:live-catalogs` additionally validates the three BioPortal catalog responses
+against their schemas. It runs explicitly, outside release smoke, because these routes can require
+live BioPortal. Non-empty catalog fixtures and incorrect-type controls run in the ordinary REST harness.
 
 ### Production search probe, 2026-10-19
 
@@ -3959,7 +3964,7 @@ the report contains findings. The 2026-10-19 production run against 2.9.25 confi
 | Invalid syntax | Unclosed quote/group returned HTTP 500 on both endpoints. | HTTP 400 survives service exception wrapping. |
 | Pagination | Spaces became literal plus signs; following a `"Dried blood spot"` link changed the query to `"Dried+blood+spot"` and returned 0. | Form-decode query parameters before building offset and continuation links. |
 | Possible values | `[pv]*` found only three fields; `[pv]Yes` found none despite field CDE 4768151 referencing the two-term Yes No Indicator set. | Load the ontology in each indexing process; rebuild existing projections after checking the deployed file. |
-| Public URL scheme | HTTPS requests returned HTTP pagination links. | Resource honors trusted-proxy forwarding headers; deploy the proxy header rules described in the production runbook. |
+| Public URL scheme | HTTPS requests returned HTTP pagination links. | Resource, Monitor and OpenView honor trusted-proxy forwarding headers on their private application connectors; deploy the proxy header rules described in the production runbook. |
 
 Case variants, Boolean count identities and equivalent existence forms passed the admin probe.
 The possible-value observation establishes missing indexed content, while source inspection identifies
@@ -4804,11 +4809,12 @@ authority when the stronger grant or group is removed. `sharing` sends a real ar
 ETag acquired before revocation, verifies unchanged stored content and revision after refusal, and
 retries the same request after access is restored.
 
-The success-schema pilot in `rest/response-contract.mjs` validates group reads, folder permissions
-and folder listings against their committed OpenAPI 3.0 response schemas using Ajv and ajv-formats.
+The success-response checks in `rest/response-contract.mjs` validate group reads, folder permissions,
+folder listings, user summaries and profiles, and Monitor boards and request rows against their committed OpenAPI 3.0 response schemas using Ajv and ajv-formats.
 Call sites record fixed checks outside polling loops; there is no environment switch or automatic
 check per HTTP call. Required fields, nested references, formats and types are enforced without
-coercing responses; extra properties follow each schema's own rule. This supplements the existing
+coercing responses; extra properties follow each schema's own rule. The error sweep also validates
+refusals against each service's `CedarError` schema, including null enums and mixed diagnostic values. This supplements the existing
 behavioral assertions and does not replace the model schemas that govern artifact documents.
 
 On the 16-core workstation, run `cedarcli test e2e --rest-workers 4`. The REST runner uses two

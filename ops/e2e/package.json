@@ -31,6 +31,7 @@
     "test:rest-harness": "mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-5eebe335-$$.xml --test-isolation=none rest/*.test.mjs",
     "presmoke:rest": "npm run test:rest-harness",
     "smoke:rest": "node rest-smoke.mjs",
+    "smoke:rest:live-catalogs": "node rest/live-catalog-contracts.mjs",
     "smoke:rest:live-authorities": "node rest/live-authorities.mjs",
     "perf:rest:provision": "node rest-perf/provision-users.mjs",
     "perf:rest:permissions": "node rest-perf/run-rest.mjs --profile=permissions",

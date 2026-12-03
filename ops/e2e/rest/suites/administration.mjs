@@ -9,7 +9,8 @@
 // The commands are sent only because each must be refused before it starts. A server that accepted
 // one would begin rebuilding or resetting what the rest of the run relies on, which is the defect
 // these checks exist to show.
-import { suite, check, call, MONITOR, RESOURCE, WORKER } from '../lib.mjs';
+import { suite, check, call, MONITOR, RESOURCE, WORKER, USER_SERVER, MESSAGING } from '../lib.mjs';
+import { responseContractProblem } from '../response-contract.mjs';
 import { SERVERS, readSpec } from './errors.mjs';
 
 export const name = 'administration';
@@ -34,7 +35,7 @@ async function refusals(auth, base, requests) {
   return wrong;
 }
 
-export async function run({ user1 }) {
+export async function run({ user1, admin }) {
   const auth = user1.auth;
 
   suite('administration: every server refuses its insight routes to an ordinary user');
@@ -81,5 +82,39 @@ export async function run({ user1 }) {
     const res = await call(auth, 'POST', path, undefined, { base });
     check(res.status === 403, what, `expected 403, got ${res.status}: ${(res.text ?? '').slice(0, 160)}`);
   }
+  suite('administration: successful responses match the committed Swagger contracts');
+  for (const [contract, base, path] of [
+    ['users', RESOURCE, '/users'], ['profile', USER_SERVER, '/users/me'],
+    ['logBoards', MONITOR, '/logs/boards'], ['logRequests', MONITOR, '/logs/explorer/requests?limit=10'],
+  ]) {
+    const response = await call(admin?.auth, 'GET', path, undefined, { base });
+    const problem = responseContractProblem(contract, response);
+    check(problem === null, `${contract}: the served response satisfies its schema`, problem);
+  }
+
+  suite('administration: job pagination remains usable at the integer boundary');
+  for (const [server, base] of [['resource', RESOURCE], ['monitor', MONITOR], ['worker', WORKER]]) {
+    const response = await call(admin?.auth, 'GET', '/jobs?limit=1&offset=2147483647', undefined, { base });
+    check(response.status === 200 && response.body?.jobs?.length === 0,
+        `${server}: the largest offset returns an empty job page`, `HTTP ${response.status}`);
+    if (server === 'monitor') {
+      const links = Object.values(response.body?.paging ?? {}).filter(value => typeof value === 'string');
+      check(links.length > 0 && links.every(link => new URL(link).origin === new URL(MONITOR).origin
+          && new URL(link).pathname === '/jobs' && new URL(link).searchParams.get('limit') === '1'),
+          'monitor: job links use HTTPS ingress and retain the page size', links.join(', '));
+    }
+  }
+  suite('administration: null bodies and unsupported message media types are client errors');
+  for (const path of ['/inclusion-subgraphs/query', '/command/update-inclusions-subgraph']) {
+    const response = await call(auth, 'POST', path, 'null');
+    check(response.status === 400 && response.body?.statusCode === 400,
+        `${path}: a literal null body is refused with the error envelope`, `HTTP ${response.status}`);
+  }
+  const nullMessage = await call(auth, 'POST', '/messages', 'null', { base: MESSAGING });
+  check(nullMessage.status === 400 && nullMessage.body?.statusCode === 400,
+      'messaging: a literal null body is refused with the error envelope', `HTTP ${nullMessage.status}`);
+  const plainMessage = await call(auth, 'POST', '/messages', 'null', { base: MESSAGING, contentType: 'text/plain' });
+  check(plainMessage.status === 415 && plainMessage.body?.statusCode === 415,
+      'messaging: non-JSON POST is refused with 415', `HTTP ${plainMessage.status}`);
   return {};
 }
