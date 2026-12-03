@@ -949,13 +949,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   | Remaining issue | Schema artifacts |
   | --- | ---: |
   | Indexed artifacts whose typed GET returns 404, including on the final retry | 6: 1 template, 1 element, 4 fields |
-  | TypeScript strict-reader diagnostics on Java-validator-valid source schemas; conversions still succeed | 12 templates: 9 open `@context` declarations and 3 missing-child requirements, rechecked on production 2026-10-26 |
 
   Reconcile the unavailable search/graph entries with the store; the legacy `.net` template also
   returns 404 under the corresponding `.org` ID.
 
-  **Close the twelve templates the strict TypeScript reader still refuses.** The validator accepts
-  each and the Java reader reads it, so the two libraries disagree about all twelve. Nine leave a
+  **Preserve dependent instances when normalizing twelve draft templates.** Reading these templates
+  is supported; canonical rewriting can still strengthen their constraints. Nine leave a
   container's `@context` open to further IRIs without an attribute-value child, which
   `settle-context-openness` closes. Three leave children out of `required`, which
   `complete-child-required` lists as both writers do. A template is closed only when no instance

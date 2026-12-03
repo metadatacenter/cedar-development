@@ -7052,6 +7052,22 @@ python3 ops/cedar_snapshot_read_audit.py \
   --known <an earlier list of invalid artifacts, as JSONL>
 ```
 
+Build the exact files supplied to this command immediately before auditing. `cedarcli build java`
+refreshes the Java JAR; `npm run build` in `cedar-model-typescript-library` refreshes its root
+`dist/index.js`. The frontend reactor builds isolated producer packages and does not establish that
+this root bundle is current. Supply `--java-identity` and `--ts-identity` with the built commit or
+working-tree identity; the report also hashes each input. A source checkout's HEAD alone cannot
+identify an older compiled bundle beside it.
+
+The 2026-12-02 recheck rebuilt Java `4dd32e90` and TypeScript `6069a77` and read all 302,441
+artifacts in the 2026-11-16 production snapshot. Both readers accepted every validator-valid artifact,
+all instance and schema validation verdicts agreed, and neither reader refused the other's YAML for
+a validator-valid artifact. This includes the twelve templates previously reported as strict-reader
+refusals. Their open contexts or missing-child requirements produce warnings, not refusals; do not
+change stored templates merely to suppress those warnings. Evidence is retained under
+`$CEDAR_HOME/.cedar/audits/remaining-fixes/current-snapshot/`. Whether a canonical rewrite preserves
+every dependent instance remains a separate question.
+
 Four Java bridges (`cedar_snapshot_read_bridge.java`) and four Node bridges
 (`cedar_snapshot_read_bridge.cjs`) receive each body as served. The Java bridge parses it once with
 `ArtifactSourceParser`, validates it, and reads it with `JsonArtifactReader`; templates reach it
