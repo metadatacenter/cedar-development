@@ -71,6 +71,13 @@ supplies counts and result windows, including when mixed with other sources. Chi
 lookups encode the full IRI, so fragment-bearing identifiers also work in membership verification.
 This retrieval contract does not change the separate integrated-search candidate behavior above.
 
+Explicit `version` pins on retrieval sources resolve only that local snapshot. This includes
+ontology, branch, value-set and enumerated-class sources. A missing release, an unavailable local
+backend or one that cannot honor pins returns 422 `pinnedVersionUnavailable`; retrieval never
+substitutes the latest release. Pinned explicit classes absent from their release are omitted.
+Unpinned sources retain their existing backend. Mixed pinned/unpinned requests keep source order,
+overlaps, depth limits and the same global offset/count contract.
+
 ## Local Class Lookup Responses
 
 `GET /bioportal/ontologies/{acronym}/classes/{id}` returns the class object for an existing
