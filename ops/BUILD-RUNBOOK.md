@@ -109,14 +109,11 @@ it cannot fix. `cedarcli check ci` therefore also requires the newest run of eac
 dispatch preflight refuses otherwise. `cedarcli check ci --dispatch-stale-contracts` starts a run
 of each contract no run covers yet; dispatch the train once they pass.
 
-`cedarcli test e2e` runs the native REST, monolith-browser and split-application tiers and records
-every train repository's `develop` head in `ops/e2e/reports/smoke-gate/`. Dispatch requires a passing
-record for exactly the captured heads, the complete committed REST check inventory, and clean
-sources during the run. Records do not expire, but any later commit, including a runbook edit,
-requires another run. Unhealthy or stale managed services block smoke. No option skips this gate.
-Live BioPortal availability is not part of that gate: terminology health does not fetch its catalogue,
-and release smoke excludes legacy BioPortal pagination and live term-selection journeys. Offline
-terminology route and SQLite integration tests remain required in their normal Java CI suites.
+Dispatch requires the [qualifying smoke evidence](TESTING-RUNBOOK.md#ci-trains-and-release-evidence)
+for exactly the captured heads and committed inventories. `cedarcli test e2e` records all four
+tiers, including search, under `ops/e2e/reports/smoke-gate/`. The testing runbook owns the
+[runtime prerequisites and live-provider boundary](TESTING-RUNBOOK.md#runtime-acceptance).
+No option skips this gate.
 
 The exact-SHA CI probe retries only a short GitHub indexing absence and transient network or
 502/503/504 failures. It names the repository, SHA, attempt, and delay. Pending or red CI,

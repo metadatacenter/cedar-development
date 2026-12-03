@@ -13,7 +13,7 @@ Paths beginning `ops/` are relative to `"$CEDAR_HOME/cedar-development"`. See th
 | Configure or start a native stack | [Environment](#environment-select-the-native-mode-first), [bring-up](#bring-up-sequence) |
 | Restart, inspect health or logs | [Native controller](#the-controller-cedarcli-native), [ports](#port-map), [gotchas](#known-gotchas-and-fixes-the-expensive-ones) |
 | Diagnose authorization or queued work | [Artifact routes](#artifact-route-ownership), [permissions](#artifact-and-folder-permissions), [queues](#the-redis-queues-and-where-failed-permission-events-go), [log backlog](LOG-QUEUE-RUNBOOK.md) |
-| Build and test | [Build](#building-cedar), [test selection](#testing-cedar), [test environment](#default-test-environment), [whole-stack smoke](#end-to-end-smoke-test-opse2e), [CI](#continuous-integration) |
+| Build and test | [Build](#building-cedar), [testing decision table](TESTING-RUNBOOK.md#choose-checks-for-the-change), [test environment](#default-test-environment), [whole-stack smoke](#end-to-end-smoke-test-opse2e), [CI](#continuous-integration) |
 | Audit or repair stored artifacts | [REST inventory](#auditing-production-artifacts-through-rest), [snapshots](#keeping-a-snapshot-of-production), [validation](#validating-every-stored-artifact-with-the-library), [repair](#repairing-a-defect-across-the-stored-population) |
 | Compare Java and TypeScript artifact handling | [Corpus gates](#comparing-the-two-model-libraries), [snapshot audit](#reading-every-artifact-with-both-libraries), [YAML round trip](#round-tripping-every-instance-through-yaml) |
 | Docker or hybrid operation | [Docker runbook](DOCKER-RUNBOOK.md) |
@@ -3666,14 +3666,9 @@ history and interrupts a running regeneration; resubmit after confirming the old
 
 ## Testing CEDAR
 
-| Need | Command or procedure |
-| --- | --- |
-| Full Java build with unit and embedded integration tests | `cedarcli build java` |
-| Understand fixtures, tags and external-service requirements | [Default test environment](#default-test-environment) |
-| Run the OpenSearch integration suites | [OpenSearch setup and profile](#default-test-environment) |
-| Verify a deployed change across services | [Whole-stack smoke](#end-to-end-smoke-test-opse2e); `cedarcli test e2e` |
-| Reproduce test-order failures | [Class-order reproducer](#reproducing-a-flake-that-depends-on-class-order) |
-| Review coverage and performance evidence | [Test coverage](#test-coverage), [code coverage](#code-coverage), [REST performance](#rest-performance-testing) |
+Use the [testing runbook](TESTING-RUNBOOK.md) for check selection, layer boundaries and evidence
+interpretation. This section owns the backend fixtures, integration setup, coverage configuration,
+mutation and performance procedures, and journey diagnostics.
 
 The dated audit records below explain regression coverage at their recorded revisions; their
 counts and timings do not establish the current checkout's test result.
@@ -4064,6 +4059,8 @@ the matching module with the profile; the usual `CEDAR_OPENSEARCH_HOST` and
 run-unique index and delete only that index afterward, so concurrent runs share the engine but not
 index lifecycle or documents.
 
+<a id="search-corpus-tests"></a>
+
 The **artifact search acceptance matrix** lives under `ops/e2e/rest/search/` and is a required
 fourth tier of `cedarcli test e2e`. It runs after the browser and split tiers, while the REST tier
 may still be running beside them. It runs the full REST
@@ -4393,22 +4390,9 @@ a missing file.
 
 ### Test Coverage
 
-The suites fall into layers that answer different questions. Use the current test reports for
-counts; this table describes the coverage each layer provides.
-
-| Layer | What a pass means |
-|---|---|
-| Config load | The server's YAML parses and env substitution resolves |
-| Boot smoke | The application starts |
-| Route surface | Endpoints in the selected inventory answer the expected status, usually 401 for protected routes without credentials |
-| Model validation | Template, element, field and instance schema rules hold |
-| Artifact CRUD | Create, read, update, delete per artifact type, on embedded Mongo |
-| Workspace graph | Permissions, inheritance, moves, categories and revocation, in Neo4j |
-| Matrices | Authorization, permission levels and artifact lifecycle, as tables |
-| Sharing and ownership | The `PUT .../permissions` round trip, including ownership transfer |
-| Content negotiation | YAML and JSON transcode both ways |
-| REST smoke | The real stack, no browser; required checks are in `ops/e2e/rest/expected-checks.json` |
-| End-to-end smoke | The real stack, through a browser |
+The shared [layer map](TESTING-RUNBOOK.md#what-each-layer-proves) defines what each kind of pass
+establishes. The sections below describe the actual browser workflows and their reliability
+contracts; use current reports for execution counts and results.
 
 Browser smoke logs in through Keycloak and verifies request and response headers as part of the
 acceptance contract. Use the report for the tested source to establish whether it passed. In Workspace it conditionally renames and deletes a folder, replaces its
@@ -5167,20 +5151,10 @@ Lowering one is a decision to accept less coverage, and the commit should say wh
 
 ### Mutation Testing
 
-Coverage reports which code a suite runs. It does not report whether the suite would notice that
-code doing the wrong thing. Mutation testing measures that. A mutation tester changes the compiled
-code in one small way at a time, for example by negating a condition, replacing a return value or
-removing a call, and then runs the tests that cover the changed line. Each changed version is a
-mutant. A mutant that makes a test fail is killed. A mutant that every test survives marks behavior
-that no assertion holds, and the share of mutants killed is the mutation score. A survivor is a lead
-rather than a verdict. Some mutants change nothing a caller can observe, such as the text of a log
-message, while others expose a test that runs code without checking its result.
-
-For CEDAR's Java code the mutation tester is PIT. A run costs many times an ordinary test run, so
-no build, CI job or gate runs it. Run it as part of deliberate work on a module's tests: once before
-writing tests, to find the behavior nothing asserts, and again afterwards, to confirm that the new
-tests kill what they were written for. On 2026-11-30, PIT took about 2.5 minutes over
-`cedar-model-validation-library` on eight threads.
+Use PIT for Java under the shared [mutation-testing policy](TESTING-RUNBOOK.md#mutation-testing).
+The procedure below covers scratch setup, integration JVMs and cleanup; PIT is outside ordinary
+build/CI gates. On 2026-11-30, PIT took about 2.5 minutes over `cedar-model-validation-library`
+on eight threads.
 
 #### Running PIT in a Scratch Copy
 
@@ -9031,16 +9005,10 @@ Do not delete snapshot rows or files merely because the `latest` tag moved.
 
 ## End-to-End Smoke Test: `ops/e2e`
 
-**Prerequisite for every development E2E run: current-source packages of ALL components,
-verified in every consumer.** Follow [the reactor contract](FRONTEND-RUNBOOK.md#the-reactor):
-`cedarcli build frontends` builds the complete current-source dependency graph, redeploys it,
-verifies the selected components and runs all smoke tiers. After backend changes, also build
-and redeploy the current Java sources. Use `cedarcli test e2e --rest-workers 4` for a complete
-smoke rerun only while that verified build is still current. Neither a passing smoke result nor
-matching displayed CEE versions establishes freshness by itself. Missing, stale or unverified
-components block acceptance; falling back to old pins is forbidden.
-The build request authorizes local SNAPSHOT resolution and deployment without follow-up questions.
-Registry pin maintenance and release preparation are separate workflows.
+Follow [runtime acceptance](TESTING-RUNBOOK.md#runtime-acceptance) for the four-tier gate and its
+current-source prerequisite, and [the reactor contract](FRONTEND-RUNBOOK.md#the-reactor) for frontend
+build/deployment. `cedarcli test e2e --rest-workers 4` reruns the complete gate against that verified
+runtime. The commands below are diagnostic procedures within it.
 
 One command that proves the whole stack works from the outside, the way users would exercise it.
 The Playwright script logs in through the real Keycloak form, uses Workspace and Designer to create

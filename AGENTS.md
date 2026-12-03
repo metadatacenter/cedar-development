@@ -51,6 +51,8 @@ failure; do not make them the interface. The full command reference is the
 
 Choose the guide by task:
 
+- **Choose tests, understand the layers, inspect evidence or review results:**
+  `cedar-development/ops/TESTING-RUNBOOK.md`
 - **Native backend and native stack:** `cedar-development/ops/BACKEND-RUNBOOK.md`
 - **Open work for the main browser applications:** `cedar-development/ops/FRONTEND-ROADMAP.md`
 - **Maven and Docker build trains:** `cedar-development/ops/BUILD-RUNBOOK.md`
@@ -180,6 +182,12 @@ rest and fix the cross-references that named them.** Number in document order. *
 numbered item — or to a phase number — in a commit or check-in message**; describe the concrete
 change and the surface it affects.
 
+Testing across the estate:
+- [TESTING-RUNBOOK.md](ops/TESTING-RUNBOOK.md) — the cross-system testing entry point: change-to-check
+  decisions, frontend/backend layers, model concordance, REST and journeys, captures and independent
+  review, fuzzing, mutation and performance investigations, and retained/shared evidence. Detailed
+  procedures remain in the area runbooks it links.
+
 The backend — the microservices, the shared Java libraries, the stack itself:
 - [BACKEND-RUNBOOK.md](ops/BACKEND-RUNBOOK.md) — architecture, bring-up, the `cedarcli native`
   controller, port map, the expensive gotchas, building and testing (including which integration
@@ -278,11 +286,14 @@ cedarcli native status
 Then log in at **https://cedar.metadatacenter.orgx** as `test1@test.com` / `test1`
 (also `test2@test.com` / `test2`).
 
-To prove the stack end to end (real Keycloak login, folder and template round-trip, text-field
-population, metadata saves and OpenView): `cd cedar-development/ops/e2e && npm run smoke` — details
-in the runbook. Release smoke does not require live BioPortal availability.
+To verify the complete stack, use `cedarcli test e2e` against a current verified frontend selection;
+see [runtime acceptance](ops/TESTING-RUNBOOK.md#runtime-acceptance). Direct `npm run smoke` covers
+only the legacy browser tier. Release smoke does not require live BioPortal availability.
 
 ## Building and testing
+
+Read [TESTING-RUNBOOK.md](ops/TESTING-RUNBOOK.md) before selecting checks or interpreting a pass.
+Its decision table maps the change to the required layers and their detailed procedures.
 
 - `cedarcli build java` is the authoritative full build (dependency order: parent → libraries →
   servers). It runs every Java repository's unit and embedded integration tests by default, so a

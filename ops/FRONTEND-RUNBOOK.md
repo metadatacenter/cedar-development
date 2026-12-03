@@ -5,12 +5,9 @@ designer (CED/CEFD), and TypeScript model library. Commands in each component se
 that repository unless stated otherwise. See the
 [runbook index and command conventions](../README.md#find-a-runbook) for shared setup.
 
-For a development frontend build, run `cedarcli build frontends`. It has Maven-like SNAPSHOT
-semantics: build current local sources, including uncommitted edits, supply their packages to every
-consumer, verify, redeploy and smoke. Use `cedarcli test frontends` for the source build and checks
-without deployment. Neither requires registry publication or tracked pin changes. The
-[reactor contract](#the-reactor) defines completion and recovery; releases and build trains use
-their separate captured-source workflows.
+Start with the [testing decision table](TESTING-RUNBOOK.md#choose-checks-for-the-change) to select
+checks. The [reactor contract](#the-reactor) defines development build completion and recovery;
+the component sections below own their detailed verification procedures.
 
 Use [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components
 and the main browser applications. Shared design values belong in
@@ -20,6 +17,7 @@ and the main browser applications. Shared design values belong in
 
 | Area | Start here |
 | --- | --- |
+| Testing layers, evidence and review | [Testing runbook](TESTING-RUNBOOK.md) |
 | Development SNAPSHOT build | [The reactor](#the-reactor); `cedarcli build frontends` |
 | CEE/CEF setup and development | [Node](#cee-node-versions--read-this-first), [running](#cee-running-the-app), [build](#cee-building-the-web-component) |
 | CEE/CEF tests | [Complete gate](#cee-running-the-complete-test-gate), [domain harness](#cee-running-the-domain-test-harness), [visual baselines](#cee-running-the-visual-baseline) |
@@ -1259,10 +1257,9 @@ executable at Node 24.22.1, even though the shell's unversioned Node was 26.
 
 ## Seeded history tests
 
-The ordinary test gates include bounded, repeatable generated histories in CED,
-CEE, Workspace, the term picker and the TypeScript model library. These complement example and matrix tests:
-they explore combinations and operation order, while explicit regressions retain
-the small cases discovered by a failing history.
+See the [generated-history overview](TESTING-RUNBOOK.md#generated-histories-and-fuzzing) for its
+role in ordinary gates. The table and commands below identify each implementation and how to
+extend or replay its exploration.
 
 | Repository | Generated histories and their independent checks |
 |---|---|
@@ -1323,19 +1320,9 @@ The preview-answer carry tests have their own existing `CARRY_FUZZ_RUNS` and
 
 ## Mutation Testing
 
-Coverage thresholds report which code a suite runs. They do not report whether the suite would
-notice that code doing the wrong thing. Mutation testing measures that. A mutation tester changes
-the source in one small way at a time, for example by negating a condition, replacing a string or
-removing a statement, and runs the tests that cover the change. Each changed version is a mutant. A
-mutant that makes a test fail is killed. A mutant that every test survives marks behavior that no
-assertion holds, and the share of mutants killed is the mutation score. A survivor is a lead rather
-than a verdict, since some mutants change nothing a caller can observe.
-
-For CEDAR's TypeScript code the mutation tester is Stryker. A run takes far longer than the
-ordinary gate, so no gate or CI job runs it. Run it during deliberate work on a module's tests:
-before writing tests, to find what nothing asserts, and afterwards, to confirm that the new tests
-kill what they were written for. The Java counterpart, PIT, is described in
-[Mutation Testing](BACKEND-RUNBOOK.md#mutation-testing) in the backend runbook.
+Use Stryker for TypeScript under the shared [mutation-testing policy](TESTING-RUNBOOK.md#mutation-testing).
+The procedure below owns scratch setup, runner settings and reports; Stryker is outside ordinary
+gates. Java uses the backend runbook's [PIT procedure](BACKEND-RUNBOOK.md#mutation-testing).
 
 ### Running Stryker in a Scratch Copy
 
@@ -4629,51 +4616,42 @@ Those assert what CEE *does*, deliberately. [FRONTEND-ROADMAP.md](./FRONTEND-ROA
 
 ### Building the Model Library
 
-CEE consumes `@org.metadatacenter/cedar-model-typescript-library` as a published
-package, so this is only needed when working on the library itself.
-
-The library builds on **Node 24.22.1**, the same version CEE uses: `.nvmrc` names
-it, `engines` declares `^24.15.0`, and CI pins it. It sat on Node 20 until
-2026-08-16 — declared `>=20.19.0`, CI pinned 20.20.2, and the runbook called the
-split deliberate on the grounds that the library is a separate build with its own
-toolchain. That reasoning outlived its subject: Node 20 left maintenance in April
-2026, so snapshots were being published from a runtime no longer receiving
-security patches, and the whole gate turned out to pass on 24 unchanged — 86
-suites, 932 tests, and the packed-consumer smoke test that imports the real
-tarball. Nothing needs a sibling checkout: the test corpus is vendored under
-`cedar-test-artifacts/`, along with the reference templates it compares against.
+The development [reactor](#the-reactor) builds the model from local sources and supplies its exact
+package to consumers. For focused library work, run its complete gate from
+`cedar-model-typescript-library` using the Node version pinned by `.nvmrc` and CI.
+The corpus and reference templates are vendored under `cedar-test-artifacts/`; Java-default
+verification also reads the Java source checkout selected by the gate/CI configuration.
 
 ```bash
 npm ci
-npm run lint          # eslint over src, the eslint config and the smoke test
-npm run typecheck     # tsc --noEmit
-npm run test:coverage # jest with coverage thresholds enforced
-npm run test:package  # build the tarball and install it as a consumer would
+npm run test:ci
 ```
 
-`test:package` is the one worth knowing about. It builds the real tarball,
-installs it into a throwaway project outside the repository, and imports it
-through CommonJS, through ESM, and against the shipped declarations. Unit tests
-import from `src/` and so cannot catch a broken `dist/` — a missing export map
-entry, a declaration that does not resolve, a dependency that was only ever a
-devDependency.
+The gate prepares fixtures, then runs coverage, lint, types, JSON/YAML parity, Java-default
+verification and the real package-consumer check. Browser-policy checks run against the package
+output. The executable stage graph is `scripts/test-gate.mjs`; use the individual package scripts
+for focused diagnosis. Browser checks require the Playwright engines and system dependencies that
+the repository configuration selects.
 
-`npm run build` synchronizes the version into `package-dist.json` before webpack
-runs. That file is also where the published *name* comes from, and the name
-selects the channel — scoped for a dev snapshot on Nexus, unscoped for a release
-on npmjs. The repository itself is always `cedar-model-typescript-library`; see
-the channel table below.
+`test:package` builds the real tarball, installs it into a throwaway project outside the repository,
+and imports it through CommonJS, through ESM, and against the shipped declarations. Unit tests
+import from `src/` and cannot catch a missing export map entry, a declaration that does not resolve,
+or a dependency that was only ever a devDependency.
 
-`.github/workflows/test.yml` runs exactly that sequence on `ubuntu-latest` with
-a fifteen-minute ceiling, on every push and pull request to `develop`. Nothing
-renders or screenshots, so it needs no macOS runner and no browser install,
-unlike the CEE gate.
+`npm run build` synchronizes the version into `package-dist.json` before webpack runs. That file
+also supplies the published name: scoped for a development package on Nexus, unscoped for a release
+on npmjs. The repository itself is always `cedar-model-typescript-library`; see the channel table
+below.
 
-The model repository's ordinary test workflow publishes nothing. An immutable CEDAR build train is
-the deliberate exception: it reruns this complete gate against the captured commit, stamps a
-train-owned version and publishes the scoped package before building CEE. CEE resolves that exact
-artifact from the BMIR Nexus npm registry
-(`https://nexus.bmir.stanford.edu/repository/npm-cedar/`) through its own `.npmrc`.
+`.github/workflows/test.yml` verifies pushes and pull requests to `develop` and `main`.
+Its separate browser job restores the gated distributable and checks regex conformance and
+bounded browser execution in the pinned Playwright container. Both jobs must pass before a
+`develop` push can publish a scoped development package to Nexus; public-name release-preparation
+commits do not publish through that job. Local `npm run test:ci` publishes nothing.
+
+An immutable build train runs its captured-source gates, stamps a train-owned version and
+publishes the scoped package before building CEE. See [build trains](BUILD-RUNBOOK.md) and
+[public package releases](NPMJS-RELEASE-RUNBOOK.md) for those separate workflows.
 
 <a id="cee-the-two-channels-and-the-name-that-selects-them"></a>
 

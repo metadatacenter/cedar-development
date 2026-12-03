@@ -30,6 +30,7 @@ development workflow.
 
 | Task | Runbook |
 | --- | --- |
+| Choose checks; understand testing layers, UI review and shared evidence | [Testing](ops/TESTING-RUNBOOK.md) |
 | Operate the native stack; diagnose backend behavior; audit or repair artifacts | [Backend](ops/BACKEND-RUNBOOK.md) |
 | Build and test browser applications, embeddable components and the TypeScript model | [Frontend](ops/FRONTEND-RUNBOOK.md) |
 | Publish or resume an immutable development build train | [Build trains](ops/BUILD-RUNBOOK.md) |
