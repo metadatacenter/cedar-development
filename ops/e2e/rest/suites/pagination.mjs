@@ -141,6 +141,30 @@ export async function run({ user1, user2, admin, folderId }) {
       'walking contents-extract two at a time reassembles every row exactly once',
       `saw ${seenX.length}, ${new Set(seenX).size} distinct, overlap=${overlapX}`);
 
+  const selected = await call(auth, 'GET', `${extract}?field_names=${enc('schema:name,categories')}&sort=name&limit=1`);
+  let projected = selected;
+  const projectedIds = [];
+  const projectionProblems = [];
+  for (let offset = 0; offset < N; offset++) {
+    const row = projected.body?.resources?.[0];
+    if (projected.status !== 200 || projected.body?.totalCount !== N || projected.body?.currentOffset !== offset
+        || projected.body?.resources?.length !== 1 || !row?.['schema:name'] || !Array.isArray(row?.categories)
+        || Object.keys(row ?? {}).sort().join(',') !== '@id,categories,resourceType,schema:name') {
+      projectionProblems.push(`offset ${offset} lost its projection or page metadata`);
+    }
+    projectedIds.push(row?.['@id']);
+    for (const [rel, url] of Object.entries(projected.body?.paging ?? {})) {
+      if (new URL(url).searchParams.get('field_names') !== 'schema:name,categories') projectionProblems.push(`${rel} lost field_names`);
+    }
+    const next = projected.body?.paging?.next;
+    if (!next) break;
+    projected = await call(auth, 'GET', next, undefined, {base: ''});
+  }
+  check(projectionProblems.length === 0 && new Set(projectedIds).size === N
+      && projectedIds.every(id => seenX.includes(id)) && !projected.body?.paging?.next,
+      'following extract paging links preserves requested fields, IDs, counts and offsets',
+      projectionProblems.join('; ') || `walked ${projectedIds.length} rows`);
+
   suite('pagination: search pages the same way');
 
   // Indexing is asynchronous, so wait for the five to arrive before asserting on how they page.

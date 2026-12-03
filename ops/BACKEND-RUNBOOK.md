@@ -4176,7 +4176,10 @@ Indexed search applies the sharing view before counting, sorting and pagination.
 includes caller grants through users, groups and shared-folder descendants, excluding caller-owned
 artifacts and anything Everybody may read, whether the public grant is the resource's own or inherited
 from a folder that contains it. `shared-with-everybody` includes direct and inherited public grants.
-The empty-query sharing views still list their shared roots through the graph, and the graph's
+Combining `category_id` with either sharing view uses indexed search even when `q` is absent,
+so the category and sharing intersection determines the rows, count and pages. `q=*` preserves
+that result set; deep-search continuation tokens also bind the category. Without a category,
+the empty-query sharing views still list their shared roots through the graph, and the graph's
 Shared with Me listing leaves out inherited public read as the index does, so typing a term never
 brings back a resource the listing left out. Workspace preserves
 the selected sharing view on search, reload and clearing the expression; continuation tokens bind

@@ -1,6 +1,6 @@
 // Publish and create-draft: two-service writes that no test exercised before these suites.
 import { isDeepStrictEqual } from 'node:util';
-import { suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, mintId, poll, RUN } from '../lib.mjs';
+import { suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, mintId, poll, RUN, RESOURCE } from '../lib.mjs';
 
 export const name = 'versioning';
 
@@ -169,6 +169,17 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
         {'@id': a, folderId, newVersion: '2.0.0', propagateSharing: false});
     if (!checkStatus(next, 201, `${kind}: create second version`)) continue;
     const b = next.body['@id']; cleanup(kind, at(b), `${label} B`);
+    const location = next.headers.get('location');
+    const expectedLocation = `${RESOURCE}/${collection}/${enc(b.slice(b.lastIndexOf('/') + 1))}`;
+    check(location === expectedLocation, `${kind}: draft Location is its canonical public read URL`,
+        `expected ${expectedLocation}, got ${location}`);
+    const located = location ? await call(auth, 'GET', location, undefined, {base: ''}) : {status: 0};
+    check(located.status === 200 && located.body?.['@id'] === b && b !== a
+        && located.body?.['bibo:status'] === 'bibo:draft' && located.body?.['pav:version'] === '2.0.0'
+        && located.body?.['pav:previousVersion'] === a,
+        `${kind}: following draft Location retrieves its identifier, status, version and predecessor`,
+        `status ${located.status}: ${JSON.stringify(located.body ?? {}).slice(0, 200)}`);
+
     checkStatus(await call(auth, 'PATCH', publicationPath(b), { newVersion: '2.0.0'}), 200,
         `${kind}: publish second version`);
     const copied = await call(auth, 'POST', '/command/copy-artifact-to-folder',

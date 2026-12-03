@@ -1,6 +1,6 @@
 // Categories: the classification tree, and attaching artifacts to it. Twelve routes, none of which
 // had REST coverage.
-import { suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, RUN } from '../lib.mjs';
+import { suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, RUN, permissions, everybodyGroup, poll } from '../lib.mjs';
 
 export const name = 'categories';
 
@@ -180,6 +180,37 @@ export async function run({ user1, user2, admin, folderId }) {
       check(report.status === 200 && several.length === 2 && several.every(category => text.includes(category)),
           'and the report names each of them',
           `the report answered ${report.status} naming ${several.filter(category => text.includes(category)).length} of ${several.length}`);
+    }
+  }
+
+  suite('categories: sharing and category filters intersect');
+  if (art.status === 201) {
+    const artId = art.body['@id'];
+    const everybody = await everybodyGroup(auth);
+    for (const sharing of ['shared-with-me', 'shared-with-everybody']) {
+      const grants = sharing === 'shared-with-me' ? {users: [[user2.profile['@id'], 'viewer']]}
+        : {groups: [[everybody['@id'], 'viewer']]};
+      checkStatus(await mutate(auth, 'PUT', `/templates/${enc(artId)}/permissions`, permissions(user1.profile['@id'], grants)),
+          200, `${sharing}: share the categorized artifact`);
+      const query = `category_id=${enc(id)}&sharing=${sharing}&resource_types=template&limit=1`;
+      const indexed = await poll(async () => {
+        const result = await call(user2.auth, 'GET', `/search?${query}&q=*`);
+        return {done: result.status === 200 && result.body?.totalCount === 1 && result.body?.resources?.[0]?.['@id'] === artId};
+      });
+      check(indexed.done, `${sharing}: the category and sharing projection converges`, 'the isolated artifact was not indexed');
+      for (const endpoint of ['/search', '/search-deep']) {
+        for (const q of ['', '&q=*']) {
+          const result = await call(user2.auth, 'GET', `${endpoint}?${query}${q}`);
+          check(result.status === 200 && result.body?.totalCount === 1 && result.body?.resources?.length === 1
+              && result.body.resources[0]['@id'] === artId,
+              `${endpoint} ${sharing} ${q || 'without q'} returns only the requested category`,
+              `status ${result.status}, count ${result.body?.totalCount}`);
+          const missing = await call(user2.auth, 'GET', `${endpoint}?${query.replace(enc(id), enc(id + '-missing'))}${q}`);
+          check(missing.status === 200 && missing.body?.totalCount === 0 && missing.body?.resources?.length === 0,
+              `${endpoint} ${sharing} ${q || 'without q'} returns zero for a missing category`,
+              `status ${missing.status}, count ${missing.body?.totalCount}`);
+        }
+      }
     }
   }
 
