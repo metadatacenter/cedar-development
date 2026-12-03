@@ -86,7 +86,7 @@ jobs:
           "$CEDAR_HOME/cedar-cli/.venv/bin/pip" install -r "$CEDAR_HOME/cedar-cli/requirements.txt"
           cd "$CEDAR_HOME/cedar-development/ops/e2e"
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
 
       - name: Initialize an empty installation without compatibility mounts
         run: |
