@@ -521,8 +521,8 @@ export async function run({ user1, folderId }) {
 
 async function instanceWrapperParity(auth, folderId) {
   suite('validate: ordinary instance and schema fields preserve both request forms');
-  for (const mode of ['declared', 'attribute']) for (const fields of [['instance'], ['schema'], ['instance', 'schema']]) {
-    const label = fields.join('+') + '-' + mode;
+  for (const mode of ['attribute', 'declared']) for (const fields of [['instance'], ['schema'], ['instance', 'schema']]) {
+    const label = fields.join('+') + (mode === 'declared' ? '-declared' : '');
     const attributes = mode === 'attribute' && fields.includes('schema');
     const children = fields.map(key => attributes && key === 'schema'
       ? '  - key: Extra\n    type: attribute-value-field\n    name: Extra\n'
