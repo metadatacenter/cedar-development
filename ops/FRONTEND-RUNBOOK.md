@@ -3387,6 +3387,18 @@ hover, scroll and focus preconditions before interacting. On phone widths the De
 switches views explicitly and waits for the intended pane before inspecting or editing. An
 automation timeout alone does not establish a product defect, and capture is not a design verdict.
 
+Workspace row selection uses `selectWorkspaceRow`, which waits for the row's rendered
+`aria-selected` state before the next action. At tablet widths, selection also opens the default
+Details panel. Reading the toggle before that render can decide to open a closed panel, then
+click the now-open panel's **Collapse information** control. The 3 December capture timeout at
+`details-open-768` had that exact action sequence. The collector waits for selection instead of
+adding a delay or retrying a toggle; a delayed-render browser regression covers automatic panel
+opening and an explicitly closed panel in Chromium, Firefox and WebKit.
+The corrected collector captured all 222 required Workspace states with zero automatic findings,
+runtime errors or cleanup errors, with served bytes verified and preferences restored. Its packet is
+`.cedar/reports/ui-followup-2026-12-03/workspace/`; the focused collector suites passed 16 tests.
+This completes the capture gap, not an independent assessment of all 222 screens.
+
 ###### Automatic Checks
 
 Some defects need no judgment to find. After recording each state, capture checks the page with axe
@@ -3448,6 +3460,16 @@ This is a disposition of the reported groups, not an independent review of all 2
 The sealed packet remains unchanged. No selector-wide exception was added: it would also suppress
 a future genuinely undersized or obstructed control. A fresh review must still inspect the captured
 state and distinguish an off-center scroll-boundary fragment from the control being used.
+
+The same 11 groups in the 3 December 2026 automatic packet
+`automatic/20261203T195719Z-da641f44/metadata-editor/` were rechecked against that day's
+`da641f440907119728052d4a20cafb5fe320d257176aafff7765d585261350e2` runtime. The documented
+`smoke:metadata-targets` regression passed all 32 states and 32 target rechecks across Chromium
+and WebKit touch at 1440 and 375 pixels. Each revealed target passed axe size/spacing and received
+the pointer; focus revealed each target above the sticky bars. Both sessions restored preferences
+and cleaned their fixtures without runtime or cleanup errors. Evidence is retained in
+`.cedar/reports/ui-followup-2026-12-03/metadata-targets/`. This resolves those reported groups as
+scroll-boundary observations, preserving the original checks and adding no blanket exception.
 
 ###### Reviewing
 
