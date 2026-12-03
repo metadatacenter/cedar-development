@@ -142,7 +142,7 @@ A microservice is ready when its admin health check passes. A frontend is ready 
 page a browser can load, because every development server opens its port before then. Gulp answers
 while its own tasks are still writing the files the page names, and Vite answers the index while its
 dependency optimizer still holds the modules the page imports. The wait therefore runs
-`ops/frontend_ready.py`, which requests each page and, with it, every same-origin script, module
+`ops/runtime/frontend_ready.py`, which requests each page and, with it, every same-origin script, module
 preload and stylesheet the page names and the modules those scripts import statically. A start or
 restart asks each development server on its own port, because the hybrid topology starts the
 frontends before the Docker nginx in front of them. `cedarcli build frontends` asks through nginx
@@ -194,7 +194,7 @@ controller resolves `JAVA_HOME` to a JDK 17 and refuses to start anything on ano
 `/opt/homebrew/bin` on `PATH` (for `node`/`ng`), and sources the profile itself, so it is safe to run
 standalone.
 
-`cedarcli native` is the interface. `ops/cedar-services.sh` is the controller behind it, and
+`cedarcli native` is the interface. `ops/runtime/cedar-services.sh` is the controller behind it, and
 `NativeWorker` calls that script for every verb below. Reach for the script directly only for the
 one case the CLI does not cover, noted after the table.
 
@@ -209,7 +209,7 @@ stable filenames while their bytes change underneath them. Install the canonical
 policy after changing or recreating the local nginx configuration:
 
 ```bash
-bash $CEDAR_HOME/cedar-development/ops/install-local-frontend-cache-policy.sh
+bash $CEDAR_HOME/cedar-development/ops/runtime/install-local-frontend-cache-policy.sh
 ```
 
 The three AngularJS applications also give each development page load a fresh RequireJS cache key,
@@ -1602,7 +1602,7 @@ examining 0 documents in 1 ms. Staging carries them and always did. The embedded
 suites run against creates them too, so a suite runs against the constraint the deployed stores
 enforce.
 
-## Patching Stored Artifacts: `ops/cedar_artifact_patch.py`
+## Patching Stored Artifacts: `ops/artifacts/cedar_artifact_patch.py`
 
 The rules above govern what the server accepts from now on. They say nothing about what a store
 already holds, and several defects are in circulation there: an empty `pav:derivedFrom`, an empty
@@ -1621,7 +1621,7 @@ consumers that correctly choose strict reading.
 One script finds and repairs all ten. It reports by default and writes only under `--apply`:
 
 ```bash
-python3 ops/cedar_artifact_patch.py --tree ../cedar-test-artifacts/artifacts
+python3 ops/artifacts/cedar_artifact_patch.py --tree ../cedar-test-artifacts/artifacts
 ```
 
 Two sources are accepted. `--tree` walks a directory of artifact files, which is how the shared corpus
@@ -1629,7 +1629,7 @@ is read; `--mongo` reads a store, one pass over `templates`, `template-elements`
 `template-instances`:
 
 ```bash
-python3 ops/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar
+python3 ops/artifacts/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar
 ```
 
 The Mongo source needs `pymongo`, and the system Python on this machine is externally managed, so give
@@ -1670,9 +1670,9 @@ The Template Designer deliberately does not perform this repair on load: opening
 silently change what its next save writes. Audit it alone before considering a write:
 
 ```bash
-python3 ops/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar --items 32
+python3 ops/artifacts/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar --items 32
 # only after reviewing the JSON report and taking the ordinary database backup:
-python3 ops/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar \
+python3 ops/artifacts/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar \
   --items 32 --apply --backup-dir /var/backups/cedar-artifact-patch-<RUN_ID>
 ```
 
@@ -1794,7 +1794,7 @@ cd .. && git status --short src/main/resources/   # must be empty before you sta
 Tightening a rule is subject to the same order as any other: the artifact server validates on write,
 and `?verbatim=true` validates too, so a rule that refuses what production already stores makes
 those artifacts unsaveable — including through the repair that would fix them. Measure the corpus
-with `ops/cedar_artifact_rest_audit.py`, repair, and only then tighten.
+with `ops/artifacts/cedar_artifact_rest_audit.py`, repair, and only then tighten.
 
 ### Comparing the Two Model Libraries
 
@@ -3925,14 +3925,14 @@ live BioPortal. Non-empty catalog fixtures and incorrect-type controls run in th
 
 ### Production search probe, 2026-10-19
 
-`ops/cedar_search_readonly_probe.py` performs 68 sequential GETs against `/search` and
+`ops/artifacts/cedar_search_readonly_probe.py` performs 68 sequential GETs against `/search` and
 `/search-deep`, requesting three sample identifiers per query. It checks case, whitespace,
 analyzed punctuation, Boolean count relationships, malformed-query status and returned pagination
 URLs. It refuses redirects and sends the key only to the selected HTTPS origin. Run it without
 putting the key in the command line:
 
 ```bash
-python3 ops/cedar_search_readonly_probe.py \
+python3 ops/artifacts/cedar_search_readonly_probe.py \
   --api-key-file "$HOME/.cedar-admin-key" \
   --out "$CEDAR_HOME/.cedar/reports/search/production-readonly.json"
 ```
@@ -3962,10 +3962,10 @@ contents or availability of production's ontology file. Evidence is in
 OpenSearch and HTTP regression coverage; the full-stack corpus includes the production quote,
 punctuation, escape and spacing cases, and checks that pagination links retain the expression.
 
-The deeper post-deployment audit uses `ops/cedar_search_matrix_audit.py`:
+The deeper post-deployment audit uses `ops/artifacts/cedar_search_matrix_audit.py`:
 
 ```bash
-python3 ops/cedar_search_matrix_audit.py \
+python3 ops/artifacts/cedar_search_matrix_audit.py \
   --api-key-file "$HOME/.cedar-admin-key" \
   --out "$CEDAR_HOME/.cedar/reports/search/production-search-matrix.json"
 ```
@@ -6199,7 +6199,7 @@ artifacts and little else. Measured on 2026-10-07, resolving `cedar-artifact-ser
 repository asked Nexus 119 times. With Nexus listed first, each of the 1,262 files fetched from
 Central had been preceded by two Nexus misses. The cache step falls back to the newest earlier cache
 when the POMs change, because a release bumps every version twice and an exact-match cache started
-every build from an empty repository. The train's `ops/maven-train-settings.xml` and the Docker
+every build from an empty repository. The train's `ops/build/maven-train-settings.xml` and the Docker
 images' `config/m2/settings.xml` list Central first for the same reason. When an upload to Nexus
 fails with 502 or 403, read the usage figures on the Nexus dashboard before retrying. A retry cannot
 succeed until the 24-hour count falls, and each one adds to it.
@@ -6209,7 +6209,7 @@ its configuration from the test-support library's baseline, which ignores the pr
 so the block holds only what a CI step still reads from it. `CEDAR_HOME` places the log files
 `cedar-cadsr-tools` writes, and the OpenSearch suites that `-Popensearch-it` runs read the cluster's
 address from `CEDAR_OPENSEARCH_HOST` and `CEDAR_OPENSEARCH_REST_PORT`. The block lives once, in
-`ops/ci-env-block.yml`, and each `ci.yml` carries a copy. `ops/check_ci_env.py` compares every copy
+`ops/checks/ci-env-block.yml`, and each `ci.yml` carries a copy. `ops/checks/check_ci_env.py` compares every copy
 against the block, and `--apply` rewrites the copies that have drifted. It also asks
 `CedarConfigEnvironmentDescriptor` through `jshell` which variables the servers declare, and reports
 an entry that names a variable no server declares, as a rename or removal leaves behind. Run it after
@@ -6278,7 +6278,7 @@ repository's independent jobs, as GitHub schedules them. Only the jobs that star
 container run one at a time, because they share its name and port. That exclusion is a file lock
 under `$CEDAR_HOME/.cedar/locks`, so it also holds between concurrent `cedarcli ci run` processes.
 
-`ops/local-ci.json` records only what must differ on this machine, each difference with its reason.
+`ops/checks/local-ci.json` records only what must differ on this machine, each difference with its reason.
 That means the steps local CI skips, such as publication or a Linux-only package install, and the
 steps it substitutes, such as an OpenSearch container moved off the native stack's port. It also
 records extra environment, what a job requires (Docker), which jobs exclude one another, and a
@@ -6445,7 +6445,7 @@ npm exec --yes --package=renovate@latest -- renovate-config-validator renovate.j
 Every Renovate pull request runs the repository's normal suite. For `cedar-parent` that suite shows
 only that the POM resolves, so a version change still needs `cedarcli build java`, a redeploy and
 `cedarcli test e2e` before it merges. In addition,
-`ops/check_version_pairing.py` runs in both `cedar-parent` and `cedar-docker-build` CI, checking the
+`ops/checks/check_version_pairing.py` runs in both `cedar-parent` and `cedar-docker-build` CI, checking the
 client versions from the parent POM against the locked server images in the Docker manifest. That
 check is the invariant Renovate cannot infer: a syntactically valid update is not safe when it moves
 only one half of a client/server pair.
@@ -6798,7 +6798,7 @@ and ProGuard configuration and Log4j's plugin cache are such resources. Jackson'
 Each declaration sits directly after the dependency that already brought the artifact, which moves
 it least.
 
-`ops/cedar_dependency_order_check.py` holds declarations to those conditions. It plans one
+`ops/checks/cedar_dependency_order_check.py` holds declarations to those conditions. It plans one
 declaration per used-undeclared artifact, applies them, compares every module's resolved tree and
 classpath with the state before, and blames each violation on the applied declarations that moved
 either jar. Withdraw what it blames, apply again from clean POMs, and repeat until nothing is
@@ -6864,7 +6864,7 @@ the new Hibernate line.
 
 ## Auditing Production Artifacts Through REST
 
-`ops/cedar_artifact_rest_audit.py` is the read-only counterpart to the Mongo/tree patch tool. Its
+`ops/artifacts/cedar_artifact_rest_audit.py` is the read-only counterpart to the Mongo/tree patch tool. Its
 default, intentionally short safety pass enumerates every template and element visible to an API key
 through `/search-deep`, fetches the full artifacts through their typed resource-server GET endpoints,
 and checks the stored documents against the hardened minting and compatibility rules. `--types all`
@@ -6875,7 +6875,7 @@ Keep the key out of shell history and the process list:
 
 ```bash
 export CEDAR_API_KEY=…
-python3 ops/cedar_artifact_rest_audit.py \
+python3 ops/artifacts/cedar_artifact_rest_audit.py \
   --server https://resource.metadatacenter.org \
   --out production-schema-findings.jsonl
 ```
@@ -6907,7 +6907,7 @@ and request failures retain partial output. Resume the same audit without re-enu
 findings by repeating the original arguments and adding `--resume`:
 
 ```bash
-python3 ops/cedar_artifact_rest_audit.py \
+python3 ops/artifacts/cedar_artifact_rest_audit.py \
   --server https://resource.metadatacenter.org \
   --out production-schema-findings.jsonl \
   --resume
@@ -6968,15 +6968,15 @@ the walk.
 ## Keeping a Snapshot of Production
 
 Each audit in this runbook reads production over the network, and each used to keep a cache of its
-own shape. `ops/cedar_snapshot.py` keeps one complete copy that any test can read offline: every
+own shape. `ops/artifacts/cedar_snapshot.py` keeps one complete copy that any test can read offline: every
 template, element, field and instance the key can enumerate, each body exactly as the resource server
 served it. A re-encoded copy would lose duplicated keys and the spelling of numbers, which are among
 the defects these audits look for.
 
 ```bash
-python3 ops/cedar_snapshot.py download
-python3 ops/cedar_snapshot.py list
-python3 ops/cedar_snapshot.py verify
+python3 ops/artifacts/cedar_snapshot.py download
+python3 ops/artifacts/cedar_snapshot.py list
+python3 ops/artifacts/cedar_snapshot.py verify
 ```
 
 `download` uses the REST audit's GET-only client and its `/search-deep` enumeration, so a snapshot is
@@ -7015,14 +7015,14 @@ for entry, body in Snapshot.latest("production").artifacts(types={"instance"}):
 
 ### Reading Every Artifact with Both Libraries
 
-`ops/cedar_snapshot_read_audit.py` asks `cedar-artifact-library` and `cedar-model-typescript-library`
+`ops/artifacts/cedar_snapshot_read_audit.py` asks `cedar-artifact-library` and `cedar-model-typescript-library`
 to read every artifact in a snapshot, and asks `cedar-model-validation-library` to judge each one,
 instances against the template they name. A refusal of an artifact the validator rejects is the
 data's defect. A refusal of an artifact the validator accepts is a reader defect, and finding those
 is the purpose of the audit.
 
 ```bash
-python3 ops/cedar_snapshot_read_audit.py \
+python3 ops/artifacts/cedar_snapshot_read_audit.py \
   --java-classpath <cedar-artifact-library>/target/cedar-artifact-library-<version>-jar-with-dependencies.jar \
   --ts-library <cedar-model-typescript-library>/dist/index.js \
   --out "$CEDAR_HOME/.cedar/audits/<date>-snapshot-read" \
@@ -7682,7 +7682,7 @@ instances CEE could not open now validate and open. Records are under
 
 ## Validating Every Stored Artifact with the Library
 
-`ops/cedar_artifact_validation_audit.py` answers two questions about a deployment in one read-only
+`ops/artifacts/cedar_artifact_validation_audit.py` answers two questions about a deployment in one read-only
 pass. The first is whether each stored template, element, field and instance passes
 `cedar-model-validation-library`, the gate nothing enters production without; an instance is
 validated against the exact template its `schema:isBasedOn` names. The second is how many artifacts
@@ -7691,7 +7691,7 @@ lists. Those are shapes a valid artifact may still have, so every count is split
 walk is the REST audit's: the script imports `cedar_artifact_rest_audit.py` for the GET-only client,
 the `/search-deep` enumeration and its minting rules, so the two audits see the same artifact set.
 
-Validation runs in one JVM. `ops/cedar_validation_bridge.java` is launched in Java's source-file
+Validation runs in one JVM. `ops/artifacts/bridges/cedar_validation_bridge.java` is launched in Java's source-file
 mode on the classpath `cedar_validate.sh classpath` resolves, keeps a bounded cache of templates so
 an instance can be checked against the template it names without the template being sent each time,
 and answers one JSON line per request. It holds no validation logic of its own; every verdict is the
@@ -7702,7 +7702,7 @@ are required; `cedar_validate.sh` finds both.
 
 ```bash
 export CEDAR_API_KEY=…
-python3 ops/cedar_artifact_validation_audit.py \
+python3 ops/artifacts/cedar_artifact_validation_audit.py \
   --server https://resource.metadatacenter.org \
   --out production-validation.jsonl
 ```
@@ -7718,7 +7718,7 @@ to the artifacts a run actually wrote, and the option is repeatable, since a def
 across more than one run:
 
 ```bash
-python3 ops/cedar_artifact_validation_audit.py \
+python3 ops/artifacts/cedar_artifact_validation_audit.py \
   --server https://resource.metadatacenter.org \
   --recheck cedar-artifact-repair.jsonl --recheck mint-chain.jsonl \
   --recheck-outcome repaired --out repair-verify.jsonl
@@ -7792,7 +7792,7 @@ complete for what this key can enumerate and read.
 
 ## Comparing Both Schema Libraries over the Full Stored Corpus
 
-`ops/cedar_schema_matrix_audit.py` caches every enumerated template, element and field, then
+`ops/artifacts/cedar_schema_matrix_audit.py` caches every enumerated template, element and field, then
 checks stored JSON → Java/TypeScript YAML → Java/TypeScript JSON in all four pairings.
 It uses the GET-only REST client and the existing conversion bridges. The cache is a local
 `corpus.sqlite`: compressed sources, per-artifact verdicts, and complete outputs for failures.
@@ -7803,7 +7803,7 @@ bundle. `--classpath` takes a **file**, unlike the older matrix script's inline 
 
 ```bash
 for stage in enumerate fetch convert; do
-  python3 cedar-development/ops/cedar_schema_matrix_audit.py \
+  python3 cedar-development/ops/artifacts/cedar_schema_matrix_audit.py \
     --directory .cedar/audits/schema-matrix-full \
     --classpath /path/to/classpath.txt \
     --ts-library cedar-model-typescript-library/dist/index.js \
@@ -7900,7 +7900,7 @@ YAML byte equality. Plans, preimages, write receipts and the production-verified
 
 ### Stored JSON instance matrix smoke
 
-`ops/cedar_instance_matrix_smoke.py` runs a bounded GET-only instance sample through Java and
+`ops/artifacts/cedar_instance_matrix_smoke.py` runs a bounded GET-only instance sample through Java and
 TypeScript YAML writers and all four JSON reader pairings. Pass `--directory` (a new ignored
 local evidence directory), `--classpath` (a classpath file), `--library` (a built TypeScript
 bundle), `--java` (Java 17), and optionally `--limit` (default 100). Use `--sources` with a
@@ -7939,7 +7939,7 @@ regression; a fresh REST audit is for checking what the deployment currently ser
 
 ### Full production instance matrix
 
-`ops/cedar_instance_matrix_full.py` audits every key-visible production instance through stored
+`ops/artifacts/cedar_instance_matrix_full.py` audits every key-visible production instance through stored
 JSON → Java/TS YAML → Java/TS JSON, with source validation and Java template completion in all
 four lanes. It is GET-only. `--directory`, `--classpath` (a file containing the Java classpath),
 `--library` (the frozen TS bundle), and `--java` identify the run and runtimes; `--resume` reuses
@@ -8048,7 +8048,7 @@ This check does not establish preservation of unrelated source properties.
 
 ## Round-Tripping Every Instance Through YAML
 
-`ops/cedar_instance_roundtrip_audit.py` asks three questions about every template instance a key
+`ops/artifacts/cedar_instance_roundtrip_audit.py` asks three questions about every template instance a key
 can read, and it is the instance counterpart of the schema-artifact conversion audit. Can the
 library read the YAML the deployment serves, and does it write that document back unchanged? Does
 the instance survive a trip through YAML — JSON to the model, out as YAML, back to the model, out
@@ -8061,12 +8061,12 @@ operationally, and it is not the second.
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
-python3 ops/cedar_instance_roundtrip_audit.py \
+python3 ops/artifacts/cedar_instance_roundtrip_audit.py \
   --classpath "$CEDAR_HOME/cedar-artifact-library/target/classes:$(cat classpath.txt)" \
   --records instance-roundtrip.jsonl
 ```
 
-One JVM, `ops/cedar_instance_roundtrip_bridge.java`, stays up for the whole pass, launched in
+One JVM, `ops/artifacts/bridges/cedar_instance_roundtrip_bridge.java`, stays up for the whole pass, launched in
 Java's source-file mode so nothing is compiled ahead of time. Build the artifact library and write
 its dependency classpath first with `mvn -o dependency:build-classpath`. The bridge sustains
 several thousand documents a second, so the pass is bound by reading, not by conversion.
@@ -8395,7 +8395,7 @@ malformed values. Blank unnamed draft rows retain the cleanup described above.
 ### Check a Proposed Template Without Writing It
 
 ```bash
-python3 ops/cedar_template_impact.py \
+python3 ops/artifacts/cedar_template_impact.py \
   --api-key-file "$HOME/.cedar-admin-key" \
   --template-id 'https://repo.metadatacenter.org/templates/...' \
   --proposed proposed-template.json --out template-impact.json
@@ -8498,7 +8498,7 @@ classification, independent index census and held identities.
 contains 66,271 ready candidates (220 templates, 2,140 elements, 60,683 fields and 3,228 instances)
 and 143 held records (140 elements and three instances whose original modifier IDs do not resolve
 to production users). The read-only preflight checked all 66,414 candidates against live stores.
-`ops/cedar_provenance_metadata.py propose` checks each retained verified repair event and saved
+`ops/provenance/cedar_provenance_metadata.py propose` checks each retained verified repair event and saved
 preimage; `preflight` captures current document hashes/revisions and graph preimages. Its policy
 requires the current graph modifier to be the explicitly specified CEDAR Admin account, the graph
 date to fall within that artifact's logged repair window (120 seconds), and the document's original
@@ -8523,7 +8523,7 @@ still running; the currently running stage must not be modified.
 metadata-policy holds are 231 artifacts (85 templates, 143 elements and three instances) with
 57 distinct `https://repo.metadatacenter.net/users/<UUID>` modifiers. A live check found exactly
 one current `https://metadatacenter.org/users/<same UUID>` User for every UUID. These are old URI
-references, not missing users. `ops/cedar_provenance_user_alias.py` prepares their plan using the
+references, not missing users. `ops/provenance/cedar_provenance_user_alias.py` prepares their plan using the
 existing content/revision and repair-evidence guards. The executor requires the explicit
 `--allow-legacy-user-aliases` option and rechecks unique live identity resolution. It restores
 only graph modification provenance, preserving Mongo bodies, ownership, creation metadata and
@@ -8565,7 +8565,7 @@ Admin attribution alone. Retained resource-server warnings and exact successful 
 access entries subsequently established matching actor, modifier and graph timestamps for 7,406;
 one has a potentially conflicting later request and remains held. Five more have matching warnings
 but only disconnected-client access results, and eight have Admin dates predating this incident.
-`ops/cedar_provenance_log_plan.py` preserves the selected raw log lines and fingerprints, checks
+`ops/provenance/cedar_provenance_log_plan.py` preserves the selected raw log lines and fingerprints, checks
 artifact-ID hash collisions, and performs a fresh read-only preflight. All **7,405** selected
 artifacts passed (15 templates, 552 elements, 44 fields, 6,794 instances), including nine legacy
 modifier URIs resolving uniquely to six current users. The 14 held artifacts are excluded.
@@ -8585,12 +8585,12 @@ is kept in private temporary storage outside versioned repositories.
 The task-specific launcher checks a sealed manifest and exact released source baselines, preserves
 the old resource jar/source, builds the tested minimal prevention patches through `cedarcli`,
 pauses microservices, takes an offline Neo4j dump, and executes the tested restoration query in
-explicit transactions. `ops/cedar_provenance_apply.py` refuses changed candidates, unresolved
+explicit transactions. `ops/provenance/cedar_provenance_apply.py` refuses changed candidates, unresolved
 modifiers and active application listeners. It durably journals graph preimages and guarded
 rollback parameters before each transaction, requires every requested row back, and checks whole
 graph postimages plus unchanged Mongo hashes/revisions after each batch. It never writes Mongo.
 An ambiguous commit stops the workflow for journal inspection; it is never retried automatically.
-After restart, `ops/cedar_provenance_verify.py` waits for projection jobs to drain and checks every
+After restart, `ops/provenance/cedar_provenance_verify.py` waits for projection jobs to drain and checks every
 restored candidate against Mongo, Neo4j and search. Its explicitly enabled log-queue option clears
 only the pending `CEDAR-QUEUE-app-log` list above 100,000 messages, leaving other work queues alone.
 The launcher requires the operator's interactive sudo authentication for the backup/service steps.
@@ -8617,7 +8617,7 @@ check Monitor's logging lag and queue depth, fail closed when unavailable, and s
 100,000 queued messages or 600 seconds of lag. See [log-queue triage](LOG-QUEUE-RUNBOOK.md) for
 consumer diagnosis; changing production logging configuration is a separate operation.
 
-`ops/cedar_provenance_audit.py` makes only GET requests. It enumerates all versions and publication
+`ops/provenance/cedar_provenance_audit.py` makes only GET requests. It enumerates all versions and publication
 states of templates, elements, fields, instances and folders, then compares each artifact's JSON
 with its graph details and listing metadata. Folders have no corresponding artifact JSON. Separate
 `--index-only` enumeration uses the tautology `A OR (NOT A)` to force the indexed search path:
@@ -8633,16 +8633,16 @@ consumer; establish capacity before raising them. A stopped run records
 `STOPPED_PRODUCTION_LOG_BACKPRESSURE` and retains its observations.
 
 ```bash
-python3 ops/cedar_provenance_audit.py --api-key-file /private/path/to/key \
+python3 ops/provenance/cedar_provenance_audit.py --api-key-file /private/path/to/key \
   --out "$CEDAR_HOME/.cedar/audits/provenance-run" --workers 16
 # Interrupted runs reuse completed inventories and retry incomplete observations:
-python3 ops/cedar_provenance_audit.py --api-key-file /private/path/to/key \
+python3 ops/provenance/cedar_provenance_audit.py --api-key-file /private/path/to/key \
   --out "$CEDAR_HOME/.cedar/audits/provenance-run" --workers 16 --resume
-python3 ops/cedar_provenance_audit.py --api-key-file /private/path/to/key \
+python3 ops/provenance/cedar_provenance_audit.py --api-key-file /private/path/to/key \
   --out "$CEDAR_HOME/.cedar/audits/provenance-run" --index-only
 ```
 
-`ops/cedar_provenance_plan.py` is an offline classifier. Supply the audit directory, `.cedar/repairs`,
+`ops/provenance/cedar_provenance_plan.py` is an offline classifier. Supply the audit directory, `.cedar/repairs`,
 `--legacy-root "$CEDAR_HOME"` for historical root-level campaign logs, and the observed repair
 account identifier through `--repair-user`. Strong restoration candidates require matching
 preimage provenance, the repair's timestamp window, a matching complete post-repair document and
@@ -8655,7 +8655,7 @@ response representation while retaining the underlying artifact revision. Every 
 changed state stays in `review.jsonl`. Creation-provenance differences are reported separately and
 must not be silently folded into this modification-only repair.
 
-After both censuses finish, `ops/cedar_provenance_report.py --audit <directory> --repair-user <IRI>`
+After both censuses finish, `ops/provenance/cedar_provenance_report.py --audit <directory> --repair-user <IRI>`
 reconciles identifiers and provenance across the graph listing, graph details, artifact document
 and independent index. It also checks that numeric sort timestamps agree with the displayed dates.
 The private `reconciliation.jsonl` retains every discrepancy, including unreadable resources;
@@ -8663,7 +8663,7 @@ The private `reconciliation.jsonl` retains every discrepancy, including unreadab
 For an interrupted census, `--allow-partial` explicitly reports uncompleted index enumerations and
 document reads rather than classifying unread objects as absent or consistent.
 
-`ops/cedar_provenance_restore_plan.py` repeats fresh GET-only checks and prepares batches of at
+`ops/provenance/cedar_provenance_restore_plan.py` repeats fresh GET-only checks and prepares batches of at
 most 100 graph parameters, guarded rollback parameters and the tested Cypher query. It has no
 apply option. The query changes only modification author/date/sort timestamp and the graph revision,
 and queues search reprojection in the same transaction. It uses the existing lifecycle lock,
@@ -8844,7 +8844,7 @@ The review restored populated historical values in instances that already valida
 validity and preservation of meaning as separate checks. For a proposed semantic migration, consult
 the saved source assertions, template history and owner decisions in those evidence directories.
 
-## `ops/cedar_ontology_usage.py`
+## `ops/terminology/cedar_ontology_usage.py`
 
 Inventories which ontologies CEDAR templates + elements reference, by walking their
 `_valueConstraints` (ontologies / branches / class sources / value-set collections) via the resource
@@ -8853,8 +8853,8 @@ aggregate even on Ctrl-C):
 
 ```bash
 export CEDAR_API_KEY=…                                  # read-scoped key is enough
-python3 ops/cedar_ontology_usage.py --out usage.csv     # templates + elements
-python3 ops/cedar_ontology_usage.py --limit 50          # quick sample
+python3 ops/terminology/cedar_ontology_usage.py --out usage.csv     # templates + elements
+python3 ops/terminology/cedar_ontology_usage.py --limit 50          # quick sample
 ```
 
 Caveat: `/search` is permission-scoped, so it inventories what the key can see. For a complete,
@@ -8870,9 +8870,9 @@ corpus for comparing two terminology servers (e.g. the current one against a SQL
 
 ```bash
 export CEDAR_API_KEY=…                                                  # production key, read-only
-python3 ops/cedar_ontology_usage.py --server https://resource.metadatacenter.org \
+python3 ops/terminology/cedar_ontology_usage.py --server https://resource.metadatacenter.org \
     --emit-constraints raw.jsonl                                        # harvest real constraints
-python3 ops/cedar_usage_matrix.py --in raw.jsonl --out matrix.jsonl --tsv matrix.tsv
+python3 ops/terminology/cedar_usage_matrix.py --in raw.jsonl --out matrix.jsonl --tsv matrix.tsv
 ```
 
 `cedar_usage_matrix.py` reduces the raw per-field harvest to the **atomic-target usage matrix**: one
@@ -8892,11 +8892,11 @@ record-then-replay:
 
 ```bash
 # 1) record BioPortal goldens (the slow, standalone run) from a BioPortal-backed instance
-python3 ops/cedar_termdiff.py record --matrix matrix.jsonl --goldens goldens \
+python3 ops/terminology/cedar_termdiff.py record --matrix matrix.jsonl --goldens goldens \
     --server https://terminology.metadatacenter.org --ontology DOID GO HP --kinds branch class
 
 # 2) verify a local-store instance (localOntologies set, terminologyStore.localOnly=true) vs the goldens
-python3 ops/cedar_termdiff.py verify --matrix matrix.jsonl --goldens goldens \
+python3 ops/terminology/cedar_termdiff.py verify --matrix matrix.jsonl --goldens goldens \
     --server http://localhost:9004 --ontology DOID GO HP --kinds branch class --report readiness.json
 ```
 
@@ -8912,7 +8912,7 @@ enumeration is not a browse test). `verify` emits a per-ontology readiness repor
 
 ### Running the Gate, and the Current Cutover State
 
-`ops/cedar_term_gate.sh verify` is the one-command gate: it stands up a throwaway local-store instance
+`ops/terminology/cedar_term_gate.sh verify` is the one-command gate: it stands up a throwaway local-store instance
 (all ingested ontologies, strict `localOnly`) on the 19xxx test ports, verifies it against the goldens
 on both gates (integrated-search and `--roots`), prints the ready sets, and tears the instance down.
 If the throwaway instance does not become healthy within the startup window, the command exits 1
@@ -9111,7 +9111,7 @@ regenerate the CA:
 ```bash
 export CEDAR_HOME=$HOME/CEDAR
 cedarcli cert domains workspace designer --force
-bash $CEDAR_HOME/cedar-development/ops/install-local-split-hostnames.sh
+bash $CEDAR_HOME/cedar-development/ops/runtime/install-local-split-hostnames.sh
 ```
 
 The installer verifies each SAN, expiry, and CA signature before copying the leaves and tracked
@@ -9191,8 +9191,8 @@ version, propagate and verify all seven consumer manifests rather than updating 
 frontends:
 
 ```bash
-node $CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs --apply <CEE_VERSION>
-node $CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs --check <CEE_VERSION>
+node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --apply <CEE_VERSION>
+node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --check <CEE_VERSION>
 ```
 
 Then regenerate the native Workspace server payload (or rebuild an optional local preview image) and
@@ -9552,7 +9552,7 @@ from a semantic regex mismatch and is not a new stored-data rule.
 
 ### Offline compatibility replay
 
-`ops/cedar_policy_replay.py` reads retained audit caches; it never contacts or writes a deployment.
+`ops/artifacts/cedar_policy_replay.py` reads retained audit caches; it never contacts or writes a deployment.
 `extract --schema-db <corpus.sqlite> --instances <sources> --output <directory>` collects distinct
 scalar inputs. `sample` takes the same sources and `--output <values.jsonl>` and samples 50 ordinary
 and 50 Unicode/pattern documents per artifact kind, plus a precision/Unicode regression document.

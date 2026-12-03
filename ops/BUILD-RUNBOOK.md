@@ -95,7 +95,7 @@ host's lock, custom elements absent from locked bundles, or component pins unexp
 history. Merely lagging a published component is advisory.
 
 CI environment drift is also advisory: `cedarcli check ci-env` compares Java workflows with
-`ops/ci-env-block.yml`; `--apply` repairs copies for review and a separate commit in each repository.
+`ops/checks/ci-env-block.yml`; `--apply` repairs copies for review and a separate commit in each repository.
 
 Run `cedarcli check ci` after a release and before the next train. It lists captured `develop`
 heads without passing CI, links their runs and prints `gh run rerun --failed` for failed jobs.
@@ -636,7 +636,7 @@ Review the resulting dependency graphs, then refresh the CEE baselines and commi
 
 ```bash
 cedarcli publish baselines --refresh --repository cedar-embeddable-editor
-git -C $CEDAR_HOME/cedar-development commit -m "Refresh the CEE npm audit baselines" ops/frontend-train.json
+git -C $CEDAR_HOME/cedar-development commit -m "Refresh the CEE npm audit baselines" ops/build/frontend-train.json
 ```
 
 `cedarcli publish train --dry-run` must pass the local

@@ -64,45 +64,45 @@ Choose the guide by task:
 - **Production deployment:** `cedar-development/ops/PROD-DEPLOY-RUNBOOK.md`
 - **The embeddable template designer:** `cedar-development/ops/FRONTEND-RUNBOOK.md#ced`
 
-Helper scripts are in `cedar-development/ops/`. `cedar-services.sh` is the implementation behind
+Helper scripts are grouped by workflow under `cedar-development/ops/`; the [tooling index](ops/README.md) identifies their callers. `runtime/cedar-services.sh` is the implementation behind
 `cedarcli native start|stop|status|watch|restart|logs` — call the CLI, not the script. The analysis tools
 below have no CLI front end yet, so call them directly:
-- `cedar_ontology_usage.py` — inventory ontologies referenced by templates/elements. With
+- `terminology/cedar_ontology_usage.py` — inventory ontologies referenced by templates/elements. With
   `--emit-constraints` it also harvests each field's `_valueConstraints` as integrated-search-ready
   JSONL, the raw corpus for terminology differential testing.
-- `cedar_usage_matrix.py` — reduce that harvest to the atomic-target usage matrix: one row per
+- `terminology/cedar_usage_matrix.py` — reduce that harvest to the atomic-target usage matrix: one row per
   distinct `(kind, acronym, target)` terminology lookup production performs, for comparing two
   terminology-server implementations (current vs SQLite-backed).
-- `cedar_artifact_patch.py` — find and repair the defects stored artifacts carry rather than code: an
+- `artifacts/cedar_artifact_patch.py` — find and repair the defects stored artifacts carry rather than code: an
   empty `pav:derivedFrom` or `@id`, a forbidden `_ui.pages`, an unnamed attribute, a temporal field
   with no `temporalType`, an orphan `@context` term, a legacy constraint shape, a static field the
   schema demands of every instance, a translation key stored as a description. Reads a tree of
   artifact files or a Mongo store, reports by default, writes only under `--apply`.
-- `cedar_artifact_rest_audit.py` — GET-only, permission-scoped production inventory for the hardened
+- `artifacts/cedar_artifact_rest_audit.py` — GET-only, permission-scoped production inventory for the hardened
   identifier and attribute-name rules. Defaults to the template/element schema-safety pass and can
   enumerate all four artifact kinds through `/search-deep` with `--types all`; it streams JSONL
   findings and checkpoints `processed/total` every 300 artifacts. It never writes an artifact and
   never stores or prints the API key.
-- `cedar_artifact_validation_audit.py` — the same GET-only walk, with the verdict of
+- `artifacts/cedar_artifact_validation_audit.py` — the same GET-only walk, with the verdict of
   `cedar-model-validation-library` on every template, element, field and instance, each instance
-  validated against the template it names. One JVM, `cedar_validation_bridge.java`, stays up for the
+  validated against the template it names. One JVM, `artifacts/bridges/cedar_validation_bridge.java`, stays up for the
   whole pass. It also counts the legacy shapes the backend roadmap's production-data item lists and
   splits each count by verdict, since a valid artifact may still carry one. Each template, element and
   field is also read with `cedar-artifact-library`'s reader, which the artifact server applies on
   write; a valid artifact the reader refuses is counted as stored and openable by nothing. Streams one
   record per artifact, reports progress every 200 artifacts, resumes. `--recheck` re-validates
   exactly the artifacts a repair run reports having written, which is how a repair is proved.
-- `cedar_yaml_conversion_audit.py` — the same GET-only walk over the schema artifacts alone,
+- `artifacts/cedar_yaml_conversion_audit.py` — the same GET-only walk over the schema artifacts alone,
   requesting each one as YAML through the resource server's Accept negotiation and converting it
   back to JSON Schema twice: once with `cedar-artifact-library`, once with
   `cedar-model-typescript-library`. Both renderings are validated by
   `cedar-model-validation-library`, so a lane that fails on its own is the converter's doing and
   not the validator's. Two co-processes stay up for the whole pass,
-  `cedar_yaml_convert_bridge.java` and `cedar_yaml_convert_bridge.cjs`. It also says how often the
+  `artifacts/bridges/cedar_yaml_convert_bridge.java` and `artifacts/bridges/cedar_yaml_convert_bridge.cjs`. It also says how often the
   two converters render the same document identically. Streams one record per artifact, reports
   progress every 200, resumes, and writes the identifiers of everything that failed to a file of
   their own.
-- `cedar_instance_roundtrip_audit.py` — the instance counterpart of the conversion audit: a GET-only
+- `artifacts/cedar_instance_roundtrip_audit.py` — the instance counterpart of the conversion audit: a GET-only
   walk over every template instance, asking whether the library reads the YAML the deployment serves
   and reproduces it, whether the instance survives JSON to the model, out as YAML, back, and out as
   JSON again, and whether a YAML write of it would be stored. The last is the one that matters, and
@@ -110,16 +110,16 @@ below have no CLI front end yet, so call them directly:
   element-instance identifiers the repository mints, then validate — because a template-free trip
   reports as damaged an instance the server would write back perfectly. Whether the deployment holds
   the stored document as valid is settled first, so a refusal is attributed either to the data or to
-  this path. One JVM, `cedar_instance_roundtrip_bridge.java`, stays up for the pass. It re-reads
+  this path. One JVM, `artifacts/bridges/cedar_instance_roundtrip_bridge.java`, stays up for the pass. It re-reads
   every failed read at the end, because a share of reads fail as a socket timeout rather than an
   answer and asking again settles them. Streams one record per instance, resumes, never writes.
-- `cedar_snapshot.py` — the same GET-only walk over all four artifact types, keeping every body
+- `artifacts/cedar_snapshot.py` — the same GET-only walk over all four artifact types, keeping every body
   exactly as the deployment served it in one zstd-compressed tar archive under
   `$CEDAR_HOME/.cedar/snapshots/<deployment>/`, with `latest.tar.zst` linking to the newest. A test
   that needs production data reads the archive offline, as a stream, through the module's `Snapshot`
   class rather than fetching a cache of its own. Resumes an interrupted download, and verifies the
   archive against the index it carries before keeping it.
-- `cedar_snapshot_read_audit.py` — read every artifact in a snapshot with `cedar-artifact-library`
+- `artifacts/cedar_snapshot_read_audit.py` — read every artifact in a snapshot with `cedar-artifact-library`
   and with `cedar-model-typescript-library`, and validate each with `cedar-model-validation-library`,
   instances against their templates. A refusal of an artifact the validator accepts is a reader
   defect; a refusal of one the validator rejects is the data's. It also compares the two libraries'
@@ -129,9 +129,9 @@ below have no CLI front end yet, so call them directly:
   write checks would refuse and what they cost. Each library writes every artifact it reads as YAML,
   full and compact, and both libraries' YAML readers read each rendering back, so a key one writes
   and the other refuses fails the run under `--fail-on-disagreement` too. Several bridges of each kind,
-  `cedar_snapshot_read_bridge.java` and `cedar_snapshot_read_bridge.cjs`, take a production snapshot
+  `artifacts/bridges/cedar_snapshot_read_bridge.java` and `artifacts/bridges/cedar_snapshot_read_bridge.cjs`, take a production snapshot
   in minutes. Contacts no deployment.
-- `cedar_corpus_instance_verdicts.py` — record the Java validator's verdict on every shared-corpus
+- `artifacts/cedar_corpus_instance_verdicts.py` — record the Java validator's verdict on every shared-corpus
   instance that has its template beside it, as the server would store it, into the TypeScript
   library's `itest/resources/concordance/`, where `InstanceVerdictConcordance.spec.ts` holds the
   TypeScript save decision to it in CI. It also records probes: corpus instances with one field's
@@ -139,7 +139,7 @@ below have no CLI front end yet, so call them directly:
   For each case an editor can save, it also records the document the editor's save writes, produced
   by the TypeScript library's `itest/scripts/write-editor-instances.ts`, and the verdict on that
   document, since the editor judges an instance as the document it writes.
-- `cedar_content_constraint_survey.py` — what production holds in the fields the meta-schema
+- `artifacts/cedar_content_constraint_survey.py` — what production holds in the fields the meta-schema
   constrains only as strings. Roughly half the string-typed properties it describes carry no
   pattern, format or enumeration, so a rule only one component enforces produces stored data
   nothing rejects until something downstream refuses to read it. Walks a deployment and reports,
@@ -157,7 +157,7 @@ below have no CLI front end yet, so call them directly:
   confirm, and `plan_from_snapshot.py` runs a chain of instance repairs over a snapshot and lists the
   instances it would finish, with the files an `--apply` run takes.
 
-- `cedar_term_bench.py` — times the terminology server's lookup paths against whatever it is
+- `terminology/cedar_term_bench.py` — times the terminology server's lookup paths against whatever it is
   serving, drawing query strings from the served index so every lookup matches something. Reports
   the latency distribution by ontology size, by query breadth and by page size. Give it a warm
   server and an otherwise idle stack: a benchmark competing with the e2e smoke makes each look like
@@ -382,7 +382,7 @@ a variation to record, and it is fixed in whichever library is wrong rather than
 data to suit one of them.
 
 Two gates hold this. The TypeScript library's CI compares both libraries' reading, writing and
-instance verdicts over the shared corpus, and `ops/cedar_snapshot_read_audit.py --fail-on-disagreement`
+instance verdicts over the shared corpus, and `ops/artifacts/cedar_snapshot_read_audit.py --fail-on-disagreement`
 compares the instance verdicts over a production snapshot. A change to either library's validation
 passes both before it lands.
 

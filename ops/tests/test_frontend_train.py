@@ -1,11 +1,13 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import argparse
 import base64
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
-import sys
 import tarfile
 import tempfile
 import threading
@@ -66,7 +68,7 @@ def write(path: Path, value: dict) -> None:
 
 
 def verification_fixture(root):
-    config = json.loads((Path(__file__).resolve().parents[1] / 'frontend-train.json').read_text())
+    config = json.loads((Path(__file__).resolve().parents[1] / 'build/frontend-train.json').read_text())
     model = next(r for r in config['surfaces'] if r['repository'] == 'cedar-model-typescript-library')
     model.update(repository='model', reactorName='model')
     path = root / 'verification.json'
@@ -160,7 +162,7 @@ class RegistryReadRetryTest(unittest.TestCase):
 
 class FrontendTrainTest(unittest.TestCase):
     def test_workspace_configures_without_a_workstation_profile_and_preserves_server_overrides(self):
-        config = json.loads((Path(__file__).resolve().parents[1] / 'frontend-train.json').read_text())
+        config = json.loads((Path(__file__).resolve().parents[1] / 'build/frontend-train.json').read_text())
         configure = Path(__file__).resolve().parents[3] / 'cedar-workspace' / 'tools' / 'workspace.mjs'
         self.assertTrue(configure.is_file(), 'check out cedar-workspace/tools for the configuration contract')
         cases = [({}, True, 'metadatacenter.orgx'), ({
@@ -337,7 +339,7 @@ class FrontendTrainTest(unittest.TestCase):
                     frontend_train.verification_environment(config, plan, 'designer', Path(directory))
 
     def test_shared_tokens_follow_every_ui_consumer(self):
-        config = json.loads((Path(__file__).resolve().parents[1] / "frontend-train.json").read_text())
+        config = json.loads((Path(__file__).resolve().parents[1] / "build/frontend-train.json").read_text())
         tokens = next(c for c in config['components'] if c['id'] == 'tokens')
         consumers = {c['repository']: c for c in tokens['consumers']}
         self.assertEqual(set(consumers), {
@@ -1113,7 +1115,7 @@ class FrontendTrainTest(unittest.TestCase):
 
     def test_workflow_exposes_model_cee_and_frontends_as_top_level_stages(self):
         workflow = (
-            Path(frontend_train.__file__).parent.parent
+            Path(frontend_train.__file__).parents[2]
             / ".github" / "workflows" / "build-train.yml"
         ).read_text(encoding="utf-8")
         self.assertIn("  publish-model:", workflow)

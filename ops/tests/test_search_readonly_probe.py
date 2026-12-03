@@ -1,8 +1,11 @@
-import importlib.util
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
+import importlib.util
 import unittest
 
-spec = importlib.util.spec_from_file_location('probe', Path(__file__).parents[1] / 'cedar_search_readonly_probe.py')
+spec = importlib.util.spec_from_file_location('probe', Path(__file__).parents[1] / 'artifacts/cedar_search_readonly_probe.py')
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 

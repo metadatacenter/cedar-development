@@ -1,12 +1,15 @@
 """The unittest reporter keeps outcomes, subtests and the runner's failing exit code."""
-import json
-from pathlib import Path
-import subprocess
+
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'testing'))
+
+import json
+import subprocess
 import tempfile
 import unittest
 
-RUNNER = Path(__file__).resolve().parents[1] / 'run_unittest.py'
+RUNNER = Path(__file__).resolve().parents[1] / 'testing/run_unittest.py'
 
 
 class ReporterTest(unittest.TestCase):
@@ -38,7 +41,7 @@ class BrokenSetup(unittest.TestCase):
             self.assertTrue(any('setup failed' in c['message'] for c in cases))
 
     def test_vendored_reporters_match_when_sibling_checkout_is_present(self):
-        home = RUNNER.parents[2]
+        home = RUNNER.parents[3]
         for relative in ('cedar-component-demo/scripts/run_unittest.py','cedar-design-tokens/tools/run_unittest.py','cedar-docker-build/tests/run_unittest.py'):
             p = home/relative
             if p.is_file(): self.assertEqual(RUNNER.read_bytes(),p.read_bytes(),relative)

@@ -295,7 +295,7 @@ not assume that a local tag means the image was published.
 `cedarcli docker build` is the only supported builder: it builds required CEDAR base images
 first and supplies the locked versions from `cedar-docker-build/bin/cedar-images-base.sh`.
 Compose has no `build:` entries. Infrastructure Dockerfiles intentionally have no version defaults;
-`ops/check_version_pairing.py` checks server/client compatibility.
+`ops/checks/check_version_pairing.py` checks server/client compatibility.
 
 For one server, build it before staging its image:
 

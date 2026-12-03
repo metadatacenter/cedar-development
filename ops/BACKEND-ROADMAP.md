@@ -21,7 +21,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Every reader of CEDAR configuration ignores an entry it does not bind, so a misspelt or retired
   entry configures nothing and nothing reports it. The config library's tests already read
   `cedar-main.yml` and `cedar-search.json` with unknown properties refused, and
-  `ops/check_docker_env.py` fails on a variable a container receives that nothing in it reads. Three
+  `ops/checks/check_docker_env.py` fails on a variable a container receives that nothing in it reads. Three
   gaps remain.
 
   The services still read their configuration leniently. Dropwizard applies every `-Dcedar.*`
@@ -1272,7 +1272,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     YAML instance against its template before a write.
 
   **Build the impact check into authoring.** Every policy needs to know which instances an edit
-  affects. `ops/cedar_template_impact.py` makes that comparison GET-only, under the exact body a
+  affects. `ops/artifacts/cedar_template_impact.py` makes that comparison GET-only, under the exact body a
   save would store, including save-time normalization. Choose warning versus blocking, and define
   what to do for unreadable dependencies, a template changed during the check, large populations and
   instances the caller cannot see. A permission-scoped result cannot certify the whole dependent

@@ -1,9 +1,13 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import hashlib
 import io
 import importlib.util
 import json
 import os
-from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -11,10 +15,9 @@ import urllib.error
 from unittest.mock import patch
 
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "build_train.py"
+MODULE_PATH = Path(__file__).resolve().parents[1] / "build/build_train.py"
 SPEC = importlib.util.spec_from_file_location("build_train", MODULE_PATH)
 build_train = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(build_train)
@@ -385,7 +388,8 @@ class BuildTrainTest(unittest.TestCase):
         if registry is not None:
             ops = workspace / "cedar-development" / "ops"
             ops.mkdir(parents=True)
-            (ops / "local-ci.json").write_text(json.dumps(registry), encoding="utf-8")
+            (ops / "checks/local-ci.json").parent.mkdir(parents=True, exist_ok=True)
+            (ops / "checks/local-ci.json").write_text(json.dumps(registry), encoding="utf-8")
         policy = FakeCIPolicy([{
             "name": "CI", "status": "completed", "conclusion": "failure",
             "path": ".github/workflows/ci.yml",
@@ -542,7 +546,7 @@ class BuildTrainTest(unittest.TestCase):
             / ".github" / "workflows" / "publication-preflight-canary.yml"
         ).read_text(encoding="utf-8")
         self.assertIn("schedule:", workflow)
-        self.assertIn("python3 ops/build_train.py probe-publication", workflow)
+        self.assertIn("python3 ops/build/build_train.py probe-publication", workflow)
         self.assertNotIn("docker login", workflow)
         self.assertNotIn("docker logout", workflow)
         self.assertNotIn("npm publish", workflow)

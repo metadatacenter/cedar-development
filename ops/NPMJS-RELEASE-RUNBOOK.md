@@ -227,7 +227,7 @@ printf '%s-dev.%s.%s\n' \
 Once every package is released, one closing stage runs for the whole run:
 
 15. **baselines** refreshes the reviewed lock baselines of the released repositories, as
-    `cedarcli publish baselines --refresh` does, and commits `ops/frontend-train.json` alone in
+    `cedarcli publish baselines --refresh` does, and commits `ops/build/frontend-train.json` alone in
     `cedar-development`, leaving any other edit in that checkout untouched. While a platform release
     is active, the commit would move a repository its train captured, so the stage waits until that
     release concludes. `--defer-baselines` leaves the refresh to the operator instead. Leave it
@@ -303,8 +303,8 @@ Publishing CEE does not update a frontend or an environment. Pin the exact stabl
 declared consumer manifests and lockfiles with the maintained inventory helper:
 
 ```bash
-node "$CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs" --apply <CEE_VERSION>
-node "$CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs" --check <CEE_VERSION>
+node "$CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs" --apply <CEE_VERSION>
+node "$CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs" --check <CEE_VERSION>
 ```
 
 Review and commit each owning repository separately. Rebuild every deployed CEE host and verify the
@@ -319,7 +319,7 @@ train's dispatch preflight reads go stale at once and the next `cedarcli publish
 
 ```bash
 cedarcli publish baselines --refresh
-git -C $CEDAR_HOME/cedar-development commit -m "Refresh the npm audit baselines the CEE pin moved" ops/frontend-train.json
+git -C $CEDAR_HOME/cedar-development commit -m "Refresh the npm audit baselines the CEE pin moved" ops/build/frontend-train.json
 git -C $CEDAR_HOME/cedar-development push origin develop
 ```
 

@@ -836,7 +836,7 @@ and against nothing else: a benchmark and the e2e smoke sharing one deployment t
 smoke into a 78-second one, which reads as a regression until you notice what else was running.
 
 ```bash
-python3 $CEDAR_HOME/cedar-development/ops/cedar_term_bench.py 30
+python3 $CEDAR_HOME/cedar-development/ops/terminology/cedar_term_bench.py 30
 ```
 
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from

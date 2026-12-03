@@ -6,18 +6,21 @@ tested here is which occurrences it counts and which it judges — not the HTTP 
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
+
 import contextlib
 import importlib.util
 import io
 import json
-import sys
 import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 
-SCRIPT = Path(__file__).parents[1] / "cedar_content_constraint_survey.py"
+SCRIPT = Path(__file__).parents[1] / "artifacts/cedar_content_constraint_survey.py"
 SPEC = importlib.util.spec_from_file_location("cedar_content_constraint_survey", SCRIPT)
 survey = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None

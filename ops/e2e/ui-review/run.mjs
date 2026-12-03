@@ -103,7 +103,7 @@ async function collect(directory,app,profile='chromium') {
     if(session.engine!==browserProfile(profile).engine)throw new Error(`Capture ran ${session.engine}, not the ${profile} profile's ${browserProfile(profile).engine}`);
     served=await session.servedEvidence();
     execFileSync(process.env.CEDAR_HOME+'/cedar-cli/.venv/bin/python',
-      [process.env.CEDAR_HOME+'/cedar-development/ops/frontend_reactor_runtime.py','verify',process.env.CEDAR_HOME,
+      [process.env.CEDAR_HOME+'/cedar-development/ops/runtime/frontend_reactor_runtime.py','verify',process.env.CEDAR_HOME,
        join(process.env.CEDAR_HOME,FRONTEND_DIRECTORIES[app])],{stdio:'pipe'});
     servedVerified=true;
     await (await collectorFor(app))(session,record);

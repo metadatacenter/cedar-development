@@ -1,11 +1,14 @@
-import importlib.util
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
+import importlib.util
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('push_train_state', Path(__file__).resolve().parents[1] / 'push_train_state.py')
+spec = importlib.util.spec_from_file_location('push_train_state', Path(__file__).resolve().parents[1] / 'build/push_train_state.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

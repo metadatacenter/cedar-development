@@ -1,7 +1,11 @@
 """Keep byte/order agreement and validation regressions distinct in the instance matrix."""
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
 import json
 import pathlib
-import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))

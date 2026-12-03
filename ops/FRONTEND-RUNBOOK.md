@@ -131,8 +131,8 @@ is reported with its path, and the next build tries again. `--no-ui-review` skip
 capture is evidence, not a review, so it neither accepts nor rejects the interface.
 
 The frontend build guard checks the frontend source repositories and CLI tooling. Within
-`cedar-development`, it checks `bin/`, `ops/frontend-train.json`, `ops/cedar-services.sh`
-and `ops/frontend_reactor_runtime.py`:
+`cedar-development`, it checks `bin/`, `ops/build/frontend-train.json`, `ops/runtime/cedar-services.sh`
+and `ops/runtime/frontend_reactor_runtime.py`:
 profiles and frontend build/runtime configuration. Concurrent edits or commits to backend audits,
 repairs and documentation do not invalidate a frontend build. A guard failure means tracked inputs
 changed during the run; it does not establish that the build itself changed them.
@@ -524,7 +524,7 @@ selection or installed bytes. Old directory entries from the earlier store forma
 ignored; rebuilding the producers populates the tarball store. Keep immutable artifacts while
 builds are active; removing the whole `.reactor` cache is safe when no build is using it.
 
-`ops/frontend-train.json` owns the shared `surfaces` inventory: source directories,
+`ops/build/frontend-train.json` owns the shared `surfaces` inventory: source directories,
 reactor identities, setup and verification commands, release build commands, and
 integration bundle inputs. The reactor, npm train and release preparation read those
 recipes. Every declared producer and consumer must have verification commands or an
@@ -619,7 +619,7 @@ cedarcli publish components --component ced
 cedarcli publish components --apply --push --settle   # after a release: every pass, committed
 ```
 
-Each component is declared in `cedar-development/ops/frontend-train.json` under `components`. A
+Each component is declared in `cedar-development/ops/build/frontend-train.json` under `components`. A
 declaration names the repository, the published package, the package it stages, the command that
 builds it, and every consumer whose pin follows it. The design tokens publish from their checkout
 root and declare `"."`; the term picker and the designer stage under `dist-npm/`. A published
@@ -982,7 +982,7 @@ Designer, the real term picker pins OBOREL's "independent continuant" branch to 
 and the saved template must record that release. Editor must then offer the branch as 2025-03-05
 holds it, with "container" and without "processed material entity", the reverse of the newest
 release, 2025-12-17, and every search it sends must name the pin. OBOREL is small enough that a
-fresh Docker stack's store can be given both releases, which `ops/terminology_fixture.py` builds. The chosen term saves, the server verifies it against the pinned
+fresh Docker stack's store can be given both releases, which `ops/terminology/terminology_fixture.py` builds. The chosen term saves, the server verifies it against the pinned
 release, and the record reopens with it. Publishing keeps the author's release, and a record of the
 published template reads the branch at that release too. The journey first asks the terminology
 server whether the local store still tells the two releases apart, and fails with a message about
@@ -1205,7 +1205,7 @@ are not evidence of browser downloads.
 `cedarcli check frontend-sizes` checks the built Workspace, OpenView, Bridging and Monitoring
 payloads. Use `--surface openview --root /path/to/cedar-openview-src --report /tmp/payload.json`
 for an isolated build. The same gate runs after each host's build and browser verification in
-both the frontend reactor and immutable trains. Limits live in `ops/frontend-train.json`.
+both the frontend reactor and immutable trains. Limits live in `ops/build/frontend-train.json`.
 
 The initial count follows script/stylesheet tags and static imports in `browser-stats.json`;
 dynamic imports and copied component scripts also count toward the total emitted JavaScript/CSS.
@@ -1979,7 +1979,7 @@ E2E tooling, `body-parser` 2.4.0 in the Ember demo, and a patched Zod 4.6.x in t
 demo. Review fresh audit details, including advisory identifiers and affected paths; a
 matching severity count does not prove that the same advisories were reviewed. After
 changing locks, run `cedarcli publish baselines --refresh` and review the resulting
-`ops/frontend-train.json` diff. This updates train evidence; it does not publish packages.
+`ops/build/frontend-train.json` diff. This updates train evidence; it does not publish packages.
 
 The reactor, the in-place server-payload builds and the CEE demo gate install with
 `NPM_CONFIG_STRICT_ALLOW_SCRIPTS=true`, as the train and every frontend CI workflow do. npm
@@ -2465,14 +2465,14 @@ point at a `template-schema.json` that is generated rather than committed.
 at an arbitrary file matters more than the test suite passing. You do not need to
 add a fixture to the Java suite to do that: the library already ships runnable
 entry points under `org.metadatacenter.model.validation.exec`, and
-`ops/cedar_validate.sh` wraps them.
+`ops/artifacts/cedar_validate.sh` wraps them.
 
 ```bash
-ops/cedar_validate.sh instance path/to/template.json path/to/instance.jsonld
+ops/artifacts/cedar_validate.sh instance path/to/template.json path/to/instance.jsonld
 ```
 
 ```bash
-ops/cedar_validate.sh template path/to/template.json
+ops/artifacts/cedar_validate.sh template path/to/template.json
 ```
 
 `element` and `field` take one file the same way. The first run resolves and caches
@@ -2545,7 +2545,7 @@ or `multipleChoice: true` list field not declared as an array.
 
 The harness does not mirror the Java library's fixtures or maintain an ajv/Java
 agreement suite. When the two TypeScript-side checks leave a model question in
-doubt, run the canonical library through `ops/cedar_validate.sh` and record the
+doubt, run the canonical library through `ops/artifacts/cedar_validate.sh` and record the
 measured verdict in the focused regression whose behavior depends on it. The
 comments and paired cases in `harness/test/cardinality.spec.ts` are the current
 examples: they name the artifact mutation, the Java command and the distinct
@@ -2564,11 +2564,11 @@ run both conformance specs above, which the domain and unified gates run anyway.
 
 Upgrade the model library, take a new CEDAR release, or find yourself arguing
 with the harness about what the model requires → run Maven. Use
-`ops/cedar_validate.sh` for the disputed artifact and write the Java verdict into
+`ops/artifacts/cedar_validate.sh` for the disputed artifact and write the Java verdict into
 the focused regression it settles.
 
 About to put an artifact into production, or holding one artifact whose verdict you
-actually need → `ops/cedar_validate.sh`. This is the gate itself rather than an
+actually need → `ops/artifacts/cedar_validate.sh`. This is the gate itself rather than an
 approximation of it, so when the question is "will this be accepted", it is the
 only answer that counts. Reach for it in preference to reasoning from the schema:
 a draft-04 validator agreeing with it is evidence, not proof, and the two have
@@ -3792,9 +3792,9 @@ GitHub test jobs upload structured results on success and failure, with 90-day a
 The local board reads local CI evidence; it does not fetch remote GitHub artifacts automatically.
 The framework-consumer gate also copies each command’s reports before deleting its disposable
 Angular, React or Ember workspace, retaining them beside its run logs.
-The canonical Vitest reporter is `ops/test-reporters/vitest.mjs`, vendored as
+The canonical Vitest reporter is `ops/testing/reporters/vitest.mjs`, vendored as
 `scripts/test-monitor-vitest.mjs` beside each consumer. The canonical unittest runner is
-`ops/run_unittest.py`, vendored into standalone repositories that run Python tests; invoke it with
+`ops/testing/run_unittest.py`, vendored into standalone repositories that run Python tests; invoke it with
 the usual unittest arguments. Keep vendored copies identical when changing either implementation.
 
 The monitor also reads existing immutable REST and search check reports under
@@ -4386,7 +4386,7 @@ unrelated difference among them is easy to miss by eye. After re-recording, and 
 run the review tool from the repository root:
 
 ```bash
-node $CEDAR_HOME/cedar-development/ops/review-visual-baselines.mjs --crops /tmp/baseline-crops .
+node $CEDAR_HOME/cedar-development/ops/testing/review-visual-baselines.mjs --crops /tmp/baseline-crops .
 ```
 
 It works the same way in CEE, CED, CETP and Workspace. The tool compares every changed PNG in the
@@ -7129,7 +7129,7 @@ the same exceptions retain the fixed isolated CEE control's exact model and desi
 dependencies. The isolated CED and Designer controls already resolve their internal dependencies
 from the retained npm registry.
 Downloads alone do not extend ordinary artifact retention. The reviewed policy changes and
-server-side preview evidence are in [frontend-performance-retention.json](frontend-performance-retention.json).
+server-side preview evidence are in [frontend-performance-retention.json](testing/frontend-performance-retention.json).
 That record names the former three-day policies. Their replacements, `cedar_docker_7day_prerelease_purge`,
 `cedar_maven_7day_snapshot_purge` and `cedar_npm_7day_prerelease_purge`, carry the same exemption
 patterns.
@@ -8784,7 +8784,7 @@ lightweight `cedar-model-typescript-library/policy` entry. The legacy template e
 `gulp copy:model`. It exposes them as the AMD modules `CedarValidationPolicy` and
 `CedarModelTypescriptLibrary`, and loads the full bundle only when an author opens or copies a
 YAML representation. The reactor inventories all of these model consumers in
-`ops/frontend-train.json`.
+`ops/build/frontend-train.json`.
 
 The position-specific rules and corpus update procedure are in the backend runbook's
 “Shared text and identifier contract”. Keep display grapheme counts separate from JSON Schema
@@ -8813,7 +8813,7 @@ at their artifact HTTP boundaries. Workspace and the designer host also use it f
 uncertain-save comparisons; an exact numeric atom is a scalar during comparison.
 OpenView preserves it when cloning artifact previews. The designer host stages the pinned ESM policy
 with a separate version/hash manifest in `app/components`; the legacy editor stages the UMD policy.
-All direct consumers are recorded in `ops/frontend-train.json`, so the reactor supplies current model
+All direct consumers are recorded in `ops/build/frontend-train.json`, so the reactor supplies current model
 sources and retained artifacts to them together. No registry publication is required for this loop.
 
 CEE/CEF preserve exact input text for numeric values and CED preserves raw bound/default input until

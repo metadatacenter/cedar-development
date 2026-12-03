@@ -109,7 +109,7 @@ identifies the maintained suites for deterministic concurrency checks.
 
 The reactor supplies current local packages to every consumer. The individual component gates
 remain useful for diagnosis and package-specific work. Its executable source of truth is the
-`surfaces` array in [frontend-train.json](frontend-train.json): setup, optional package production,
+`surfaces` array in [frontend-train.json](build/frontend-train.json): setup, optional package production,
 verification, explicit exemptions and final payload budgets. Prebuilt gate variants consume the
 preceding producer's output; they are not a substitute for building changed sources.
 
@@ -121,7 +121,7 @@ preceding producer's output; they are not a substitute for building changed sour
 | CED/CEFD | `npm run test:ci` includes Java authoring conformance, units, lint/types, boundaries, packaging, distribution, container pixels and then functional browsers. [Gate implementation](../../cedar-embeddable-designer/scripts/test-gate.mjs), [detailed checks](FRONTEND-RUNBOOK.md#ced-testing). |
 | Term picker | `npm run test:ci`: lint/types, units/i18n, Unicode/packaging, builds, size, browser and staging checks. Run `npm run test:visual` afterward for the separate pixel gate, as both reactor and CI do. [Picker procedure](VERSIONING-RUNBOOK.md#building-and-testing-the-picker). |
 | Modern host applications | Their registered reactor checks and production-browser suites; [three-engine policy](FRONTEND-RUNBOOK.md#default-three-engine-coverage). |
-| Legacy Template Editor | Karma/ChromeHeadless units after URL/version/model preparation, plus `test/*.test.cjs` controller/service regressions; both appear in the [reactor inventory](frontend-train.json) and [CI](../../cedar-template-editor/.github/workflows/ci.yml). |
+| Legacy Template Editor | Karma/ChromeHeadless units after URL/version/model preparation, plus `test/*.test.cjs` controller/service regressions; both appear in the [reactor inventory](build/frontend-train.json) and [CI](../../cedar-template-editor/.github/workflows/ci.yml). |
 | Static Content application | Build/package delivery checks; the reactor records an explicit exemption because there is no unit-test script. Deployed page/module checks provide additional delivery evidence. |
 | Angular, React and Ember consumers | `cedarcli test cee-demos` always runs, using the demos' checked-out pins by default. `--cee-package <directory-or-tarball>` selects a candidate; the reactor supplies its just-built CEE automatically. [Consumer procedure](FRONTEND-RUNBOOK.md#bounded-parallel-builds-and-test-gates). |
 
@@ -181,7 +181,7 @@ requires Java 17 and Maven dependency resolution; it needs no running CEDAR serv
 actual authoring outputs in addition to the shared model corpus.
 
 Validation changes must pass both the corpus gate and
-`ops/cedar_snapshot_read_audit.py --fail-on-disagreement` against a production snapshot.
+`ops/artifacts/cedar_snapshot_read_audit.py --fail-on-disagreement` against a production snapshot.
 The [snapshot read audit](BACKEND-RUNBOOK.md#reading-every-artifact-with-both-libraries) checks
 reader acceptance, schema/instance verdicts, and both libraries' full/compact YAML round trips.
 It contacts no deployment. Read the shared compressed [snapshot](BACKEND-RUNBOOK.md#keeping-a-snapshot-of-production)
@@ -246,7 +246,7 @@ boundary is described under [CI and release evidence](#ci-trains-and-release-evi
 ## Screens, Accessibility and Independent Review
 
 Pixel regressions compare against an approved rendering. Run them in their prescribed container,
-inspect changed PNGs, and accept only intended differences. `ops/review-visual-baselines.mjs`
+inspect changed PNGs, and accept only intended differences. `ops/testing/review-visual-baselines.mjs`
 helps classify/crop changes; it cannot approve a design. See [visual execution](FRONTEND-RUNBOOK.md#cee-running-the-visual-baseline)
 and [baseline inspection](FRONTEND-RUNBOOK.md#pixel-baseline-checks).
 
@@ -357,7 +357,7 @@ deployment acceptance record have different requirements.
 performance harnesses, repairs, build/train/release controllers, and policy enforcement. Its
 [Release tooling CI workflow](../.github/workflows/release-tooling-ci.yml) is the executable inventory.
 The [E2E package scripts](e2e/package.json) expose focused Node/browser harness suites; Python
-suites use `ops/run_unittest.py` for retained individual results. Some harness cases need browser
+suites use `ops/testing/run_unittest.py` for retained individual results. Some harness cases need browser
 binaries or Java artifacts, even when they need no live stack.
 
 `cedar-cli` has its own [pytest and platform checks](../../cedar-cli/.github/workflows/ci.yml).
@@ -461,7 +461,7 @@ services or a missing tier cannot be waived into acceptance.
 
 The hosted train then boots its verified images from empty volumes and requires complete fresh-stack
 page/component acceptance. Its additional Docker smoke step currently has `continue-on-error: true`;
-[docker_acceptance.py](docker_acceptance.py) records `wholeStackSmoke.blocking: false` and can retain
+[docker_acceptance.py](build/docker_acceptance.py) records `wholeStackSmoke.blocking: false` and can retain
 `advisory-failed` while the train completes. Therefore a completed train does **not** establish that
 its Docker smoke passed. This does not relax dispatch/release's qualifying source-smoke gate, and
 the standalone nightly Docker-smoke workflow fails when its smoke fails. The existing

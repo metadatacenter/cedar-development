@@ -200,7 +200,7 @@ jobs:
       # trees and stubbed requests; no npm packages, running stack or sibling servers are needed.
       - name: Run the Node ops and performance harness suites
         working-directory: cedar-development
-        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ops/test-*.mjs ops/e2e/rest-perf/test/*.test.mjs ops/e2e/frontend-cache-policy.test.mjs ops/e2e/ui-review/*.test.mjs
+        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ops/build/test-*.mjs ops/release/test-*.mjs ops/testing/test-*.mjs ops/e2e/rest-perf/test/*.test.mjs ops/e2e/frontend-cache-policy.test.mjs ops/e2e/ui-review/*.test.mjs
 
       # The UI review evidence tests check card crops in all three engines, so they need Firefox
       # and WebKit as well as the Chromium the performance harness drives.
@@ -216,7 +216,7 @@ jobs:
         working-directory: cedar-development/ops/e2e
         run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ui-review/*.browser-test.mjs
 
-      # Python suites under ops/, ops/tests and ops/repairs. They mock publication and service
+      # Python suites live with artifact/provenance/check tooling, in ops/tests and in ops/repairs. They mock publication and service
       # operations, stand in for the deployment and the library bridges, and never start a CEDAR
       # service or write external state. Each directory is its own start directory, because the
       # modules load their siblings by path rather than as a package. Each suite is a step of its
@@ -228,10 +228,20 @@ jobs:
         working-directory: cedar-development
         run: python -m pip install -r ../cedar-cli/requirements.txt
 
-      - name: Run the ops suite
+      - name: Run the artifacts suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development
-        run: python ops/run_unittest.py discover -v -s ops -t ops -p 'test_*.py'
+        run: python ops/testing/run_unittest.py discover -v -s ops/artifacts -t ops/artifacts -p 'test_*.py'
+
+      - name: Run the provenance suite
+        if: ${{ !cancelled() }}
+        working-directory: cedar-development
+        run: python ops/testing/run_unittest.py discover -v -s ops/provenance -t ops/provenance -p 'test_*.py'
+
+      - name: Run the checks suite
+        if: ${{ !cancelled() }}
+        working-directory: cedar-development
+        run: python ops/testing/run_unittest.py discover -v -s ops/checks -t ops/checks -p 'test_*.py'
 
       # The YAML conversion audit's suite needs the toolchain the conversion-audit job builds, and
       # runs there. Here it could only skip.
@@ -240,18 +250,18 @@ jobs:
         working-directory: cedar-development
         run: |
           conversion_suite=test_cedar_yaml_conversion_audit.py
-          PYTHONPATH=ops/tests python ops/run_unittest.py -v $(cd ops/tests && for suite in test_*.py; do
+          PYTHONPATH=ops/tests python ops/testing/run_unittest.py -v $(cd ops/tests && for suite in test_*.py; do
             [ "$suite" = "$conversion_suite" ] || echo "${suite%.py}"; done)
 
       - name: Run the repair tool's suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development
-        run: python ops/run_unittest.py discover -v -s ops/repairs -t ops/repairs -p 'test_*.py'
+        run: python ops/testing/run_unittest.py discover -v -s ops/repairs -t ops/repairs -p 'test_*.py'
 
       - name: Run the frontend performance suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development
-        run: python ops/run_unittest.py discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
+        run: python ops/testing/run_unittest.py discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
 
       - name: Retain individual test results
         if: always()
@@ -360,7 +370,7 @@ jobs:
 
       - name: Run the YAML conversion audit end to end
         working-directory: cedar-development
-        run: python ops/run_unittest.py discover -v -s ops/tests -t ops/tests -p 'test_cedar_yaml_conversion_audit.py'
+        run: python ops/testing/run_unittest.py discover -v -s ops/tests -t ops/tests -p 'test_cedar_yaml_conversion_audit.py'
 
       - name: Retain individual test results
         if: always()

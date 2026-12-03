@@ -452,7 +452,7 @@ acronyms). Structure and identity were untouched throughout, and the live server
 | + ~25 more (zh, nl, ar, el, da, …) | | | `oboInOwl:hasSynonym` | 13,495 |
 
 Synonyms — never stored before this work — account for ~5.2 M of the rows. Method: aggregate every
-snapshot's `label`/`meta` tables ([label-coverage.py](label-coverage.py)).
+snapshot's `label`/`meta` tables ([label-coverage.py](terminology/label-coverage.py)).
 
 #### Serving the Languages
 
@@ -759,13 +759,13 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    reason* orders it rather than its preferred label's edit distance. Give the result a deterministic
    total order. Do not invent a structural prior — it is worse than none on the head of the list. If a
    prior is wanted it has to be a *demand* signal, the local analogue of page visits: per-ontology usage
-   counts harvested from production templates with `ops/cedar_ontology_usage.py`, or per-term pick counts
+   counts harvested from production templates with `ops/terminology/cedar_ontology_usage.py`, or per-term pick counts
    recorded at fill time. Two facts BioPortal's own prior uses are cheap to capture at ingest and worth
    storing either way: UMLS-group membership and the source's submission count.
 - **9. Backfill releases for the ontologies templates actually constrain to.** *2026-08-15, three
    runs, 2,486 submissions ingested:* four recent releases apiece for the twelve mainstays
-   (`ops/backfill-releases.sh`), then the next tier and the value-set collections, then every
-   ontology under 50k classes (`ops/backfill-tail.sh`, 1,048 of them, 2,369 ok, 131 failed, 55 with
+   (`ops/terminology/backfill-releases.sh`), then the next tier and the value-set collections, then every
+   ontology under 50k classes (`ops/terminology/backfill-tail.sh`, 1,048 of them, 2,369 ok, 131 failed, 55 with
    no history to fetch). The store went from 1,343 snapshots to 2,460, and from 1,149 ontologies
    holding one release to **573**.
 
@@ -810,7 +810,7 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    [Ingesting from other repositories](#ingesting-from-other-repositories). A constraint that names one of these sources
    already resolves correctly (serve locally or report unavailable). *Version currency (done):* the served
    prod catalog's OBO ontologies were refreshed to their current OBO Foundry release via
-   `ops/harvest-obo-ingest.sh` (155/158, 49 genuinely-newer refreshes — logged in the tracker), and GAZ
+   `ops/terminology/harvest-obo-ingest.sh` (155/158, 49 genuinely-newer refreshes — logged in the tracker), and GAZ
    ingested once its download timeout was raised to 90 min (commit `f66b1bb`), with NCBITaxon following on
    2026-08-06 (82 min at 40g, server stopped — a 3.7× expansion, see the tracker). *Remaining:*
    bulk-harvest OLS `fileLocation`s, and OGG, whose PURL still 404s upstream (the 2026-07-29 snapshot
@@ -1847,7 +1847,7 @@ matching terms in 164 and 97 of them. A name-only tab is empty for most of what 
 answers.
 
 Ranking by CEDAR's own use of an ontology — how many templates already reference it, which
-`ops/cedar_ontology_usage.py` can harvest — remains dropped, and the count is not shown. It would
+`ops/terminology/cedar_ontology_usage.py` can harvest — remains dropped, and the count is not shown. It would
 have entrenched what authors already chose, and it would have made the tab depend on a number
 somebody has to keep current.
 
@@ -2085,7 +2085,7 @@ ontology, distinct content hashes): GO-basic (2024-01-17 vs 2025-06-01), PATO (2
 - 2026-08-01 — served-store proof: EMI (backend=url) ingested into the live dev catalog + allowlist; the
   running server serves it locally, unpinned and pinned (frozen read), verified over REST.
 - 2026-08-03 — OBO **currency** pass over the **served prod catalog** (distinct from the expansion store
-  above): `ops/harvest-obo-ingest.sh` pulled the current release of every active OBO Foundry ontology from
+  above): `ops/terminology/harvest-obo-ingest.sh` pulled the current release of every active OBO Foundry ontology from
   its canonical PURL, mapping each id to the acronym prod already uses and skipping ones already current.
   190 active → 32 already current, 158 due → **155 ingested** (prod 1284→1333 snapshots, 1262→1310
   hashes = **49 genuinely-newer refreshes**: GO, UBERON, MP, OBI, ECO, PO, FOODON, RO, RXNO, EMAPA, …; the
@@ -2166,10 +2166,10 @@ ontology, distinct content hashes): GO-basic (2024-01-17 vs 2025-06-01), PATO (2
   under item 26, with the finding worth keeping: the two ICTV snapshots are the evidence, and the same
   bytes now extract to one identity.
 
-**Next iterations** are one command — `ops/harvest-ols-ingest.sh` (source expansion) and
-`ops/harvest-obo-ingest.sh` (OBO release currency), both `<catalog> <snapshotDir> [--max N]`, idempotent,
+**Next iterations** are one command — `ops/terminology/harvest-ols-ingest.sh` (source expansion) and
+`ops/terminology/harvest-obo-ingest.sh` (OBO release currency), both `<catalog> <snapshotDir> [--max N]`, idempotent,
 skipping already-current acronyms and logging/skipping failures. Release history from GitHub is a
-third — `ops/harvest-github-releases.sh`, taking a plan of `acronym repo asset-pattern` and bounded by
+third — `ops/terminology/harvest-github-releases.sh`, taking a plan of `acronym repo asset-pattern` and bounded by
 `--max-releases` / `--since`. Which sources can be followed rather than merely re-read is set out under
 [Keeping Up With Sources That Move](#keeping-up-with-sources-that-move).
 
@@ -2184,7 +2184,7 @@ after every refresh rather than class count alone (this is what caught FLOPO).
    the "re-ingest timed out; unresolved" note in reconciliation issue 12 — it is in neither allowlist. If
    the snapshot really is healthy this is a free promotion; the work is a browse/search check, not an
    ingest.
-3. **Bulk-harvest the remaining OLS `fileLocation`s** (`ops/harvest-ols-ingest.sh --max N`). Open-ended, so
+3. **Bulk-harvest the remaining OLS `fileLocation`s** (`ops/terminology/harvest-ols-ingest.sh --max N`). Open-ended, so
    bound it. Note these arrive unserved: a BioPortal-carried ontology still needs the differential gate,
    and one BioPortal lacks cannot be gated at all and is admitted on local verification (GEMET above).
 4. **Add another OntoPortal instance** (EcoPortal, IndustryPortal — each needs its own API key).

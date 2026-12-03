@@ -10,14 +10,14 @@ on:
       - develop
     paths:
       - ".github/workflows/angular-build-isolation-canary.yml"
-      - "ops/angular_build_isolation_canary.py"
+      - "ops/build/angular_build_isolation_canary.py"
       - "ops/tests/test_angular_build_isolation_canary.py"
   pull_request:
     branches:
       - develop
     paths:
       - ".github/workflows/angular-build-isolation-canary.yml"
-      - "ops/angular_build_isolation_canary.py"
+      - "ops/build/angular_build_isolation_canary.py"
       - "ops/tests/test_angular_build_isolation_canary.py"
   schedule:
     - cron: "17 9 * * 1"
@@ -93,7 +93,7 @@ jobs:
 
       - name: Run live cache/build collision canary
         run: |
-          python CEDAR/cedar-development/ops/angular_build_isolation_canary.py \
+          python CEDAR/cedar-development/ops/build/angular_build_isolation_canary.py \
             --workspace "$GITHUB_WORKSPACE/CEDAR" \
             --evidence-dir "$RUNNER_TEMP/angular-build-isolation"
 

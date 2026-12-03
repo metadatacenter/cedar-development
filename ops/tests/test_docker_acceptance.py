@@ -1,9 +1,11 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import copy
 import json
 import os
 import re
-from pathlib import Path
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -77,11 +79,11 @@ class AcceptanceTest(unittest.TestCase):
             with patch.object(acceptance.full_stack_ci, 'guard', return_value='2.9.38-dev.20261124.1851'), \
                  patch.object(acceptance.docker_train, 'source_manifest', return_value=({'repositories': {}}, None)), \
                  patch.object(acceptance.docker_train, 'run', side_effect=lambda command, **options: commands.append((command, options))):
-                acceptance.smoke_sources(home, Path(directory)/'state', Path('controller/ops/maven-train-settings.xml'))
+                acceptance.smoke_sources(home, Path(directory)/'state', Path('controller/ops/build/maven-train-settings.xml'))
             [(maven, options)] = [entry for entry in commands if entry[0][0] == 'mvn']
             settings = Path(maven[maven.index('-s')+1])
             self.assertTrue(settings.is_absolute())
-            self.assertEqual(settings, Path('controller/ops/maven-train-settings.xml').resolve())
+            self.assertEqual(settings, Path('controller/ops/build/maven-train-settings.xml').resolve())
             self.assertEqual(options['cwd'], home/'mcp'/'cedar-artifact-rest-mcp')
 
     def test_train_cannot_publish_before_acceptance(self):

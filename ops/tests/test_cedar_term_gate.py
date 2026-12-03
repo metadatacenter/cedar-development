@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "cedar_term_gate.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "terminology/cedar_term_gate.sh"
 
 
 class CedarTermGateTest(unittest.TestCase):

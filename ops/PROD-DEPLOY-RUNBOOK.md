@@ -422,7 +422,7 @@ hosts while they coexist:
 
 ```bash
 export CEDAR_CEE_VERSION=<CEE_VERSION>
-node $CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs --check "$CEDAR_CEE_VERSION"
+node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --check "$CEDAR_CEE_VERSION"
 
 cd $CEDAR_HOME/cedar-template-editor
 npm ci

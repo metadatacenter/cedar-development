@@ -3,7 +3,7 @@
 
 The workstation's graph holds a few hundred artifacts, so a REST performance profile run against it
 cannot show a cost that grows with the data. Production holds about 150,000 schema artifacts and as
-many instances, and ``ops/cedar_snapshot.py`` keeps a verified archive of them. This tool loads such
+many instances, and ``ops/artifacts/cedar_snapshot.py`` keeps a verified archive of them. This tool loads such
 an archive into Mongo, Neo4j and OpenSearch containers whose volumes belong to it alone (see
 ``compose.yml`` beside it), so the native stores and their data are never written.
 

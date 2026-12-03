@@ -40,7 +40,7 @@ jobs:
           python-version: '3.12'
 
       - name: Verify review and notification semantics
-        run: python ops/run_unittest.py discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
+        run: python ops/testing/run_unittest.py discover -v -s ops/e2e/frontend-perf -p 'test_*.py'
 
       - name: Collect history, review comparable daily controls and notify milestones
         env:

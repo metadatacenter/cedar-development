@@ -3,6 +3,11 @@
 Callers must validate complete schema candidates and all dependent instances before writes.
 No instance data, schema-owned context, or container-level additionalProperties is changed.
 """
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "artifacts"))
+
 import copy
 import cedar_artifact_repair as repair
 import cedar_artifact_rest_audit as rest

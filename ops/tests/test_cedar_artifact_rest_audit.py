@@ -1,21 +1,24 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
+
 import contextlib
 import importlib.util
 import io
 import json
 import os
-import sys
 import tempfile
 import threading
 import unittest
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from unittest import mock
 
 
-SCRIPT = Path(__file__).parents[1] / "cedar_artifact_rest_audit.py"
+SCRIPT = Path(__file__).parents[1] / "artifacts/cedar_artifact_rest_audit.py"
 SPEC = importlib.util.spec_from_file_location("cedar_artifact_rest_audit", SCRIPT)
 audit = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None

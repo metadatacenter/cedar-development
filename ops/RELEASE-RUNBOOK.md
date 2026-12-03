@@ -487,7 +487,7 @@ microservices started against the old Keycloak are unhealthy once it restarts. O
 restart the microservices and run the frontend reactor, whose whole-stack smoke records the run the next train needs. It stops at the
 first step that fails and names the `--from <step>` that resumes after the repair. `--dry-run`
 lists the steps. It refuses to commit the baselines when someone else holds uncommitted changes to
-`ops/frontend-train.json`, or when an advisory count moved, which needs a dependency review. After
+`ops/build/frontend-train.json`, or when an advisory count moved, which needs a dependency review. After
 release 2.9.35 these steps took about an hour by hand.
 
 After successful acceptance, the controller retains the current `release/pre-<version>` and
@@ -649,7 +649,7 @@ their owning repositories. Require this gate before building a staging or produc
 payload:
 
 ```bash
-node $CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs --check <CEE_VERSION>
+node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --check <CEE_VERSION>
 ```
 
 Workspace, Template Designer, and the TypeScript model library demo are ordinary platform release

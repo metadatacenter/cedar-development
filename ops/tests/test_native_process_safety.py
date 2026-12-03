@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "cedar-services.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "runtime/cedar-services.sh"
 DEVELOPMENT = Path(__file__).resolve().parents[2]
 
 

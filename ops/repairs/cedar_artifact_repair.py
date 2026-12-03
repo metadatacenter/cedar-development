@@ -25,20 +25,21 @@ the audit already knows which artifacts carry the condition. ``--condition`` nar
 when a chain's conditions between them name more artifacts than the job needs.
 
     export CEDAR_API_KEY=...
-    python3 ops/cedar_artifact_repair.py --from-records production-validation.jsonl   # dry run
-    python3 ops/cedar_artifact_repair.py --from-records production-validation.jsonl --limit 5 --apply
-    python3 ops/cedar_artifact_repair.py --from-records production-validation.jsonl --apply
-    python3 ops/cedar_artifact_repair.py --from-records production-validation.jsonl \
+    python3 ops/repairs/cedar_artifact_repair.py --from-records production-validation.jsonl   # dry run
+    python3 ops/repairs/cedar_artifact_repair.py --from-records production-validation.jsonl --limit 5 --apply
+    python3 ops/repairs/cedar_artifact_repair.py --from-records production-validation.jsonl --apply
+    python3 ops/repairs/cedar_artifact_repair.py --from-records production-validation.jsonl \
       --repair mint-child-ids,empty-derived-from --condition child-id-unusable --apply
 
 Dry run is the default and issues no writes. ``--apply`` needs the WRITE_ARTIFACT_VERBATIM
 permission, which the ``artifactPrivilegedAdministrator`` role carries. Every artifact's stored body
 is saved before it is written, so any write can be undone from the pre-image.
 
-Requires JDK 17 and a built cedar-model-validation-library; ops/cedar_validate.sh resolves both.
+Requires JDK 17 and a built cedar-model-validation-library; ops/artifacts/cedar_validate.sh resolves both.
 """
 
 from __future__ import annotations
+
 
 import argparse
 import collections
@@ -60,9 +61,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
-# The audit and its REST client live one level up, in ops/, and this tool is their consumer.
+# The audit and its REST client live in the sibling artifacts directory.
 OPS = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(OPS))
+sys.path.insert(0, str(OPS / "artifacts"))
 import cedar_artifact_rest_audit as rest  # noqa: E402
 import cedar_artifact_validation_audit as audit  # noqa: E402
 

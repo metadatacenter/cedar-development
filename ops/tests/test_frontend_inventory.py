@@ -1,8 +1,10 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import copy
 import json
-from pathlib import Path
 import unittest
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import frontend_inventory
@@ -10,7 +12,7 @@ import frontend_inventory
 
 class FrontendInventoryTest(unittest.TestCase):
     def setUp(self):
-        self.config = json.loads((Path(__file__).resolve().parents[1] / 'frontend-train.json').read_text())
+        self.config = json.loads((Path(__file__).resolve().parents[1] / 'build/frontend-train.json').read_text())
 
     def test_current_graph_is_completely_covered(self):
         self.assertEqual(15, len(frontend_inventory.validate(self.config)))

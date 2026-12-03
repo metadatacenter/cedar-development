@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Plan/apply schema-checked instance value repairs with backups, ETags and readback."""
+
 import argparse
 import json
 import pathlib
 import sys
 import collections
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "artifacts"))
 import cedar_stored_json_matrix_audit as matrix
 from cedar_artifact_repair import RepairClient
 from instance_values import repair
@@ -24,8 +25,8 @@ def main():
     if args.apply:
         ids = {r['id'] for r in json.loads((root/'plan.json').read_text())['artifacts'] if r['status']=='ready'}
     client=RepairClient('https://resource.metadatacenter.org',(pathlib.Path.home()/'.cedar-admin-key').read_text().strip(),timeout=60,retries=3)
-    bridge=matrix.Bridge('validator',[args.java,'-cp',args.classpath.read_text().strip(),str(matrix.OPS/'cedar_validation_bridge.java')])
-    reader=matrix.Bridge('java',[args.java,'-cp',args.classpath.read_text().strip(),str(matrix.OPS/'cedar_yaml_convert_bridge.java')])
+    bridge=matrix.Bridge('validator',[args.java,'-cp',args.classpath.read_text().strip(),str(matrix.OPS/'bridges/cedar_validation_bridge.java')])
+    reader=matrix.Bridge('java',[args.java,'-cp',args.classpath.read_text().strip(),str(matrix.OPS/'bridges/cedar_yaml_convert_bridge.java')])
     reports=[]
     try:
         for i,identifier in enumerate(sorted(ids),1):
