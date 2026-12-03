@@ -216,7 +216,7 @@ jobs:
         working-directory: cedar-development/ops/e2e
         run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ui-review/*.browser-test.mjs
 
-      # Python suites live with artifact/provenance/check tooling, in ops/tests and in ops/repairs. They mock publication and service
+      # Python suites live with artifact/check tooling, in ops/tests and in ops/repairs. They mock publication and service
       # operations, stand in for the deployment and the library bridges, and never start a CEDAR
       # service or write external state. Each directory is its own start directory, because the
       # modules load their siblings by path rather than as a package. Each suite is a step of its
@@ -232,11 +232,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: cedar-development
         run: python ops/testing/run_unittest.py discover -v -s ops/artifacts -t ops/artifacts -p 'test_*.py'
-
-      - name: Run the provenance suite
-        if: ${{ !cancelled() }}
-        working-directory: cedar-development
-        run: python ops/testing/run_unittest.py discover -v -s ops/provenance -t ops/provenance -p 'test_*.py'
 
       - name: Run the checks suite
         if: ${{ !cancelled() }}

@@ -15,7 +15,6 @@ roadmaps stay here; executable files and their inputs live with the workflow the
 | [e2e](e2e/) | REST, browser, search, performance and UI-review harnesses, fixtures and evidence handling. Called by `cedarcli test` and CI. |
 | [artifacts](artifacts/) | Stored-artifact inventories, snapshots, validation, conversion and source-preservation audits. Corpus verdict generation is called by the CLI concordance check; the other audits are operator-invoked. |
 | [artifacts/bridges](artifacts/bridges/) | Java and Node subprocess adapters used by the Python audits. These are implementation files, not separate operator commands. |
-| [provenance](provenance/) | Incident-specific provenance census, planning, restoration and verification tools. These are manual recovery tools; their presence does not establish that a repair is running or complete. |
 | [repairs](repairs/) | Guarded artifact repair transforms, planners and their safety tests. Manually invoked after an audit identifies the target population. |
 | [terminology](terminology/) | Ingest/harvest drivers, label coverage, differential testing and benchmarking. Most are manual tools; `terminology_fixture.py` supplies the train and whole-stack CI fixture. |
 | [logging](logging/) | Manually run log-database profiling queries. |

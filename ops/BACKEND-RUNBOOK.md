@@ -8442,242 +8442,26 @@ Apply requires `WRITE_ARTIFACT_VERBATIM`. Review the target set and dry-run repo
 JDK 17 and the validation-library classpath are resolved by `cedar_validate.sh`; use `--classpath`
 with a previously resolved classpath if a cold Maven cache fails or for repeated campaign runs.
 
-### Modification-provenance incident and read-only audit
-
-**2026-10-08 direct-store follow-up: 86,204 restorations fully verified; another 66,271 awaiting search.**
-The prevention patch built successfully and is deployed. The first repair pass committed and
-verified 4,414 graph restorations and skipped one changed document. Its next 100-record batch
-included a previously parked deletion job, so the guarded transaction refused the entire batch.
-Every graph preimage in that refused batch was independently checked afterward: all 100 remained
-unchanged. The executor now filters pending lifecycle jobs before constructing a batch, while
-retaining the transactional guard; a regression test covers repairing an unrelated candidate while
-skipping a parked deletion.
-
-The original transient systemd launcher's default `KillMode=control-group` killed the native
-microservices it had restarted when the failed task exited. The operator restarted them outside
-that unit; resource, artifact and worker health checks passed. The corrected continuation uses
-`KillMode=process` and checks that setting before stopping services, so the CLI's persistent
-service descendants survive task exit. Its sealed plan under the same repair evidence directory's
-`continuation-1/` contains 81,790 remaining candidates, excludes the completed records, changed
-document and parked deletion, and retains a separate verified-only journal for the first pass.
-It took a fresh backup, committed and verified all 81,790 candidates with no skips, and restarted
-the microservices. Together with the first pass, all 86,204 restorations passed final
-Mongo/graph/search verification at 12:32 Pacific. Independent resource, artifact and worker
-health checks passed after the operator unit exited.
-
-Search verification needs hours: `VersionProjectionService` consumes at most 25 jobs per
-five-second fixed delay, plus processing time. The verifier's deadline is now 24 hours rather
-than the initial two hours. Independently confirm application health after the operator task
-exits, in addition to checking the two passes' final verification reports.
-
-Read-only Mongo/Neo4j inspection compared all 302,412 documents with matching graph nodes across
-the four artifact collections. There are 302,422 artifact graph nodes, 467 Mongo-only documents,
-and 10 graph nodes without a Mongo document (one template, one element, four fields and four
-instances). These are live inventories, not an atomic snapshot; a template and user home were
-created between the earlier REST census and this one. The direct Mongo conversion was checked
-against REST hashes/revisions, first on the earlier 15-resource pilot and then on a balanced
-15-resource sample including instances.
-
-Modification metadata differs on 4,831 templates, 4,594 elements, 139,713 fields and 18,836
-instances. A complete independent search scroll enumerated 304,795 unique records, exactly matching
-the artifact and regular-folder graph census: every indexed provenance value agreed with the
-graph. This confirms the search display reflects the damaged graph metadata; no separate index
-drift was found. Home/system folders are intentionally excluded from the search comparison.
-
-Retained repair evidence proves 86,294 unchanged candidates. Of these, 88 have original modifier
-identities under a legacy user URI that no production User node resolves; they are held for review.
-The staged automatic plan therefore contains **86,206**: 4,511 templates, 1,710 elements, 78,629
-fields and 1,356 instances. Another 66,414 artifacts correlate with repairs but lack the original
-policy's unchanged-revision proof; the separate metadata-evidence preparation below addresses
-these. The orphan records and all other unproven differences remain outside this restoration.
-Evidence is retained under
-`$CEDAR_HOME/.cedar/repairs/2026-10-08-provenance-restoration/`, including the complete census,
-classification, independent index census and held identities.
-
-**Additional metadata-only plan:** `metadata-evidence-plan/preflight/`
-contains 66,271 ready candidates (220 templates, 2,140 elements, 60,683 fields and 3,228 instances)
-and 143 held records (140 elements and three instances whose original modifier IDs do not resolve
-to production users). The read-only preflight checked all 66,414 candidates against live stores.
-`ops/provenance/cedar_provenance_metadata.py propose` checks each retained verified repair event and saved
-preimage; `preflight` captures current document hashes/revisions and graph preimages. Its policy
-requires the current graph modifier to be the explicitly specified CEDAR Admin account, the graph
-date to fall within that artifact's logged repair window (120 seconds), and the document's original
-date/author to agree with the saved preimage. It does not require the whole current document to
-equal a reconstructed historical postimage. Non-Admin modifiers, pending lifecycle jobs, changing
-graph reads and unresolved original users are excluded.
-
-The executor accepts this policy only with both `--allow-repair-metadata` and `--repair-user URI`.
-The default policy remains strict. Current document hashes/revisions, graph revision and metadata
-guards still reject intervening edits, and the same guarded transaction and durable journals apply.
-No Mongo body is written. Before executing this additional plan, coordinate with the running search
-verifier before any maintenance outage, pause application writers and take a fresh backup. The
-prepared plan and helper files are sealed in `metadata-evidence-plan/SHA256SUMS`.
-Its first launcher stopped before any outage or data changes because the preflight directory
-had the staging user's private group. The corrected execution under `metadata-evidence-run-2/`
-preserves that failed attempt and checks every sealed input as `cedar` before launch. It took
-a fresh backup, committed and batch-verified all 66,271 with zero skips, and restored all 15
-microservices to health after about five minutes. Search projection and final verification are
-still running; the currently running stage must not be modified.
-
-**Legacy user references, prepared but not applied:** the 88 original held records and 143
-metadata-policy holds are 231 artifacts (85 templates, 143 elements and three instances) with
-57 distinct `https://repo.metadatacenter.net/users/<UUID>` modifiers. A live check found exactly
-one current `https://metadatacenter.org/users/<same UUID>` User for every UUID. These are old URI
-references, not missing users. `ops/provenance/cedar_provenance_user_alias.py` prepares their plan using the
-existing content/revision and repair-evidence guards. The executor requires the explicit
-`--allow-legacy-user-aliases` option and rechecks unique live identity resolution. It restores
-only graph modification provenance, preserving Mongo bodies, ownership, creation metadata and
-user accounts. All 231 passed live preflight; 53 provenance tests passed locally and the 23
-apply/metadata/alias tests passed with the production Python runtime. The sealed launcher in
-`legacy-user-alias-plan/` refuses to run until `metadata-evidence-run-2` has fully verified.
-
-**Legacy graph modifiers, candidates prepared but not sealed:** a verbatim write sets the graph's
-modification provenance from the document. A repair of a document that records its modifier in the
-legacy form therefore copies that form into the graph, and no User node carries it. The repairs of
-2026-10-21 left 15 templates and 14 elements in this state, and those of 2026-10-23 left six
-instances. Together they record 15 distinct users. On each of the 35, the graph and the document
-record the same legacy modifier, and their dates agree. The planner classifies them as
-`eligible-legacy-graph-modifier`. That classification requires the graph's modifier and both of its
-dates to agree with the document's, and exactly one live User to carry the same UUID in the current
-form. The restoration sets only the graph's `oslc:modifiedBy` to the current form. It keeps
-`pav:lastUpdatedOn` and `lastUpdatedOnTS`, writes no Mongo document and needs no repair evidence,
-because it restores no date. The executor admits the class only under
-`--allow-legacy-user-aliases`, and the alias preflight checks its graph against the document rather
-than against the repair account. The GET-only observations, the candidates and a summary are in
-`$CEDAR_HOME/.cedar/audits/2026-10-23-legacy-graph-modifiers/`. The 29 templates and elements are
-already in the sealed 231-artifact plan, whose rows for them still expect the CEDAR Admin modifier
-and an earlier document revision. Its executor would skip them as changed. Prepare and seal the
-production plan package again before the alias job runs, with these 35 candidates in place of those
-29 rows. Its operator script checks for 231 ready candidates, so that count changes with the
-package.
-
-**Remaining Admin-modified artifacts, read-only follow-up:** all 7,419 unresolved records were
-re-read with unchanged original provenance. They include 6,802 filled instances, 552 elements,
-50 fields and 15 templates. The largest instance families are Genetic Construct (3,172), Mouse
-Image-based Expression (970), csv2caDSR export templates (880 across six templates), and
-VODAN-COVID-Migrants-Tunisia (368). The 880 caDSR-related entries are filled records whose stored
-original modifiers are non-Admin; their template names alone do not establish Admin-imported
-CDE definitions. Across all 7,419, 7,406 stored documents name a non-Admin modifier and 13 name
-Admin. All 2,643 with retained repair history still match the saved original date/author, but
-their graph dates are more than ten minutes later than the available repair event. The other
-4,776 lack usable retained repair evidence. Do not infer damage or authorize restoration from
-Admin attribution alone. Retained resource-server warnings and exact successful verbatim PUT
-access entries subsequently established matching actor, modifier and graph timestamps for 7,406;
-one has a potentially conflicting later request and remains held. Five more have matching warnings
-but only disconnected-client access results, and eight have Admin dates predating this incident.
-`ops/provenance/cedar_provenance_log_plan.py` preserves the selected raw log lines and fingerprints, checks
-artifact-ID hash collisions, and performs a fresh read-only preflight. All **7,405** selected
-artifacts passed (15 templates, 552 elements, 44 fields, 6,794 instances), including nine legacy
-modifier URIs resolving uniquely to six current users. The 14 held artifacts are excluded.
-
-The sealed `log-evidence-plan/` package is **prepared, not applied**, with no overlap with the
-metadata or 231-artifact alias plans. Its manual `launch-repair.sh` checks current-run final
-verification and other active repair units before an outage, validates every input as `cedar`,
-takes a fresh offline backup, and uses `KillMode=process`. The executor requires explicit
-`--allow-log-evidence` and `--allow-legacy-user-aliases` options, rechecks raw log proof and current
-content/revision/user guards, and skips changed candidates. The log policy supplies evidence for
-the write; original date/author come from the preserved document, never from an inferred date.
-The 64 local provenance tests and 36 staged production-runtime tests passed; the launcher gate
-was checked to refuse execution while the current run is still verifying. Evidence is retained
-in `admin-investigation/` and the sealed package on production. Downloaded production evidence
-is kept in private temporary storage outside versioned repositories.
-
-The task-specific launcher checks a sealed manifest and exact released source baselines, preserves
-the old resource jar/source, builds the tested minimal prevention patches through `cedarcli`,
-pauses microservices, takes an offline Neo4j dump, and executes the tested restoration query in
-explicit transactions. `ops/provenance/cedar_provenance_apply.py` refuses changed candidates, unresolved
-modifiers and active application listeners. It durably journals graph preimages and guarded
-rollback parameters before each transaction, requires every requested row back, and checks whole
-graph postimages plus unchanged Mongo hashes/revisions after each batch. It never writes Mongo.
-An ambiguous commit stops the workflow for journal inspection; it is never retried automatically.
-After restart, `ops/provenance/cedar_provenance_verify.py` waits for projection jobs to drain and checks every
-restored candidate against Mongo, Neo4j and search. Its explicitly enabled log-queue option clears
-only the pending `CEDAR-QUEUE-app-log` list above 100,000 messages, leaving other work queues alone.
-The launcher requires the operator's interactive sudo authentication for the backup/service steps.
-Before the first launch, production source trees were clean and no repair had been applied;
-the first-pass and continuation state above supersedes that staging checkpoint.
+### Modification-provenance incident
 
 The September 2026 verbatim-write path preserved Mongo documents but stamped Neo4j modification
-metadata with the repair caller and current time. Details/listings and search could therefore show
-CEDAR Admin and a repair date while JSON retained the original author/date. Document readbacks
-alone did not detect this. The deployed prevention fix projects the returned document's modification
-provenance on verbatim writes; ordinary edits still stamp the caller/time. Verify that behavior on
-any other deployment before repairing it. Creation metadata, ownership, version and publication
-state are outside this modification-provenance repair.
+metadata with the repair caller and current time. The prevention fix projects the returned
+document's modification provenance on verbatim writes; ordinary edits still stamp the caller/time.
+Repair verification must compare document, graph and search provenance, as described below.
 
-The initial October 7 REST census and unapplied candidate counts are superseded by the direct-store
-follow-up above. Its evidence remains under `.cedar/audits/2026-10-08-provenance/`. An Admin stamp
-alone is not evidence of damage, and a net difference between Mongo and graph counts is not an
-identifier-level orphan inventory. Reconcile identities and unchanged content before proposing a
-restoration or deletion.
+The incident-specific census, planning and direct-store restoration tools are retired. Their source
+is recoverable from `cedar-development` commit `9f0943b2`, under `ops/provenance/`. The associated
+operator Cypher query is in `cedar-microservice-libraries` history. Private preimages and execution
+journals remain outside Git.
 
-That REST census outpaced the production log consumer. Do not blindly resume a high-volume walk:
-use a read-only store export/snapshot and an agreed load budget. The audit and fresh-preflight tools
-check Monitor's logging lag and queue depth, fail closed when unavailable, and stop by default at
-100,000 queued messages or 600 seconds of lag. See [log-queue triage](LOG-QUEUE-RUNBOOK.md) for
-consumer diagnosis; changing production logging configuration is a separate operation.
-
-`ops/provenance/cedar_provenance_audit.py` makes only GET requests. It enumerates all versions and publication
-states of templates, elements, fields, instances and folders, then compares each artifact's JSON
-with its graph details and listing metadata. Folders have no corresponding artifact JSON. Separate
-`--index-only` enumeration uses the tautology `A OR (NOT A)` to force the indexed search path:
-`q=*` and unfiltered listings use Neo4j and cannot verify the independent search projection.
-Inventories retain counts, duplicates and pagination mode. A deployment without graph continuation
-support uses bounded parallel offset pages; this is a live census, not an atomic database snapshot.
-The final report must disclose unreadable objects, inventory changes and the permission scope; it
-cannot claim to discover database-only orphans through public APIs.
-Standard production automatically uses its Monitor endpoint for the load guard, checked at most
-every 15 seconds across workers. For another deployment, supply `--monitor-server <HTTPS origin>`.
-`--max-log-queue` and `--max-log-lag` are explicit load limits, not permission to overwhelm a
-consumer; establish capacity before raising them. A stopped run records
-`STOPPED_PRODUCTION_LOG_BACKPRESSURE` and retains its observations.
-
-```bash
-python3 ops/provenance/cedar_provenance_audit.py --api-key-file /private/path/to/key \
-  --out "$CEDAR_HOME/.cedar/audits/provenance-run" --workers 16
-# Interrupted runs reuse completed inventories and retry incomplete observations:
-python3 ops/provenance/cedar_provenance_audit.py --api-key-file /private/path/to/key \
-  --out "$CEDAR_HOME/.cedar/audits/provenance-run" --workers 16 --resume
-python3 ops/provenance/cedar_provenance_audit.py --api-key-file /private/path/to/key \
-  --out "$CEDAR_HOME/.cedar/audits/provenance-run" --index-only
-```
-
-`ops/provenance/cedar_provenance_plan.py` is an offline classifier. Supply the audit directory, `.cedar/repairs`,
-`--legacy-root "$CEDAR_HOME"` for historical root-level campaign logs, and the observed repair
-account identifier through `--repair-user`. Strong restoration candidates require matching
-preimage provenance, the repair's timestamp window, a matching complete post-repair document and
-its unchanged content revision. The annotation backfill retained full postimages. Historical
-`derive-title`, `pad-artifact-version` and `align-instance-context-iris` writes can reconstruct their
-recorded scalar assignments from the preimage, checking every prior value and the resulting whole
-document hash; they do not rerun the current transform. Array/removal transformations remain review
-items. A `-resource-record` ETag suffix distinguishes the PUT
-response representation while retaining the underlying artifact revision. Every ambiguous or
-changed state stays in `review.jsonl`. Creation-provenance differences are reported separately and
-must not be silently folded into this modification-only repair.
-
-After both censuses finish, `ops/provenance/cedar_provenance_report.py --audit <directory> --repair-user <IRI>`
-reconciles identifiers and provenance across the graph listing, graph details, artifact document
-and independent index. It also checks that numeric sort timestamps agree with the displayed dates.
-The private `reconciliation.jsonl` retains every discrepancy, including unreadable resources;
-`reconciliation-summary.json` separates complete enumeration from successful body/details reads.
-For an interrupted census, `--allow-partial` explicitly reports uncompleted index enumerations and
-document reads rather than classifying unread objects as absent or consistent.
-
-`ops/provenance/cedar_provenance_restore_plan.py` repeats fresh GET-only checks and prepares batches of at
-most 100 graph parameters, guarded rollback parameters and the tested Cypher query. It has no
-apply option. The query changes only modification author/date/sort timestamp and the graph revision,
-and queues search reprojection in the same transaction. It uses the existing lifecycle lock,
-refuses pending projection/restore/deletion jobs, and rejects a whole batch when any candidate is
-missing, duplicated or changed. The prepared query requires the current lock and projection relay;
-do not apply it blindly to an older deployment. Before an explicitly approved application, deploy
-the prevention fix, pause writes, repeat the fresh preflight, take a database backup, and require
-one returned row per candidate in each transaction. Afterwards verify unchanged JSON hashes and
-content ETags, correct details/listings, and the completed search projection before resuming writes.
-
-The restoration basis is the preserved **document** modification provenance. The old repair tools
-did not save pre-repair graph metadata, so this must not be described as an exact rollback of every
-historical graph-only action. Do not roll back repaired artifact content or overwrite later edits.
-The incident evidence is retained under `$CEDAR_HOME/.cedar/audits/2026-10-08-provenance/`.
+The original October 8 journals were recorded under
+`$CEDAR_HOME/.cedar/repairs/2026-10-08-provenance-restoration/` on the production host and are absent
+from this workstation. Completion of the remaining metadata-, alias- and log-evidence plans is
+unverified here. The later local evidence confirms 46 modifier-form repairs and 441 user-IRI repairs
+on October 24, plus 280 graph-provenance repairs on November 17, each with zero unverified writes;
+those populations do not establish completion of every October 8 plan. Their reports remain under
+`.cedar/repairs/2026-10-24-modifier-forms/`, `.cedar/repairs/2026-10-24-user-iris/` and
+`.cedar/repairs/2026-11-17-graph-provenance/`.
 
 ### Repair Safety
 
