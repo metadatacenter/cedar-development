@@ -1394,3 +1394,15 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Jetty's 30-second idle-close boundary. After activation, verify health and run the REST smoke;
   retain the isolated proxy reproduction and passing regression evidence under
   `.cedar/audits/remaining-fixes/`.
+
+- **28. Coordinate native lifecycle commands with smoke and UI capture.** The reactor, smoke and
+  capture use the shared local-stack lock, but `NativeWorker.execute` invokes native start, stop
+  and restart without it. A native microservice restart interrupted an active UI capture on
+  2026-12-03, producing unavailable-service errors and incomplete states. Fixture deletion and
+  preference restoration were verified afterward; the affected packet is not acceptance evidence.
+
+  Extend the native mutation boundary to participate in the same coordination, with a regression
+  proving another process cannot restart services while capture or smoke holds the lock. Preserve
+  reentrant reactor calls and nonblocking read-only status/health operations. Until then, finish
+  capture and smoke before invoking native lifecycle commands. Evidence is retained under
+  `.cedar/audits/remaining-fixes/native-capture-coordination.json`.

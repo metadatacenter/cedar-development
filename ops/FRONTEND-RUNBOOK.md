@@ -2652,8 +2652,10 @@ cedarcli test ui-review --app all --output /absolute/path/to/new-run
 ```
 
 Capture holds the shared local-stack lock from the provenance check through collector cleanup.
-It waits for deployments, whole-stack smoke and load tests that use that lock, and prevents a
-deployment from replacing the interface midway through capture. Planning, sealing, validation
+It waits for reactor deployments, whole-stack smoke and load tests that use that lock, and prevents
+a coordinated deployment from replacing the interface midway through capture. Native lifecycle
+commands currently bypass this lock: finish capture and smoke before invoking `cedarcli native
+start`, `stop` or `restart`. The backend roadmap tracks this coordination gap. Planning, sealing, validation
 and coordinated review of existing evidence remain offline and do not take the stack lock.
 
 `all` collects the five applications in turn, keeping each application's evidence in its own
