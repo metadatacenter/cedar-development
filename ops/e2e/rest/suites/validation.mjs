@@ -521,20 +521,19 @@ export async function run({ user1, folderId }) {
 
 async function instanceWrapperParity(auth, folderId) {
   suite('validate: ordinary instance and schema fields preserve both request forms');
-  for (const fields of [['instance'], ['schema'], ['instance', 'schema']]) {
-    const label = fields.join('+');
-    // A declared child named schema is blocked by the existing meta-schema. The attribute-value
-    // form is legal and supplies that ordinary top-level property without changing the model.
-    const children = fields.map(key => key === 'schema'
+  for (const mode of ['declared', 'attribute']) for (const fields of [['instance'], ['schema'], ['instance', 'schema']]) {
+    const label = fields.join('+') + '-' + mode;
+    const attributes = mode === 'attribute' && fields.includes('schema');
+    const children = fields.map(key => attributes && key === 'schema'
       ? '  - key: Extra\n    type: attribute-value-field\n    name: Extra\n'
-      : '  - key: instance\n    type: text-field\n    name: instance\n').join('');
+      : `  - key: ${key}\n    type: text-field\n    name: ${key}\n`).join('');
     const template = `type: template\nname: Wrapper fields ${label} ${RUN}\nchildren:\n${children}`;
     const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, template, {contentType:'application/yaml'});
     if (!checkStatus(created, 201, `${label}: create the template used by both validation forms`)) continue;
     cleanup('template', '/templates/' + enc(created.body['@id']), `Wrapper fields ${label} ${RUN}`);
     const yaml = `type: instance\nname: Wrapper answers ${label} ${RUN}\nisBasedOn: ${created.body['@id']}\n`
-      + (fields.includes('instance') ? 'children:\n  instance:\n    value: answer\n' : '')
-      + (fields.includes('schema') ? 'Extra:\n  schema:\n    value: answer\n    propertyIri: http://schema.org/\n' : '');
+      + (fields.some(key => !(attributes && key === 'schema')) ? 'children:\n' + fields.filter(key => !(attributes && key === 'schema')).map(key => `  ${key}:\n    value: answer\n`).join('') : '')
+      + (attributes ? 'Extra:\n  schema:\n    value: answer\n    propertyIri: http://schema.org/\n' : '');
     const saved = await call(auth, 'POST', `/template-instances?folder_id=${enc(folderId)}`, yaml, {contentType:'application/yaml'});
     if (!checkStatus(saved, 201, `${label}: store a valid instance with ordinary wrapper-named values`)) continue;
     cleanup('instance', '/template-instances/' + enc(saved.body['@id']), `Wrapper answers ${label} ${RUN}`);

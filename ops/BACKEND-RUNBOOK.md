@@ -2038,15 +2038,24 @@ has to be asked for on both sides: the ordinary reader refuses it over the absen
 a reader for it is a separate constructor, `YamlArtifactReader(true)` in Java and
 `getStrictForCompact()` in TypeScript.
 
+Declared child names are matched against exact metadata keys, not namespace prefixes. Names such
+as `schema`, `schemaValue`, `pavilion` and `schema:custom` are legal; `schema:name` remains metadata.
+Readers and JSON/YAML writers preserve the child's property IRI. A template child named for a
+fixed instance-context prefix (`schema`, `rdfs`, `xsd`, `pav`, `oslc` or `skos`) uses that existing
+namespace binding; a conflicting property IRI is rejected rather than rebinding metadata. Elements
+retain their independent context scope and existing local property mappings. The Java and
+TypeScript round-trip suites, meta-schema fixtures and stored-instance validation tests cover
+these names, including raw and composite validation through the resource-server relay.
+
 Both libraries expose `ReservedNames` for schema children and user-entered attribute names.
 JSON-LD names beginning `@`, CEDAR instance metadata keys and `__proto__`, `constructor`,
-`prototype` are forbidden. Instance readers and model mutation paths enforce the same rule;
+`prototype` are forbidden. The validator checks declared child names and attribute names against
+this policy. Instance readers and model mutation paths enforce the same rule;
 TypeScript dictionaries also have null prototypes so an exposed-map write cannot silently lose
 `__proto__`. Writers reject forbidden entries introduced through those exposed maps.
 
-The meta-schema cannot express this rule, so `cedar-model-validation-library` accepts a template
-whose child is keyed `@foo` or `__proto__`, or whose attribute-value group is keyed `name`. It also
-accepts an attribute-value field whose `minItems` is above zero, although no template can require
+The meta-schema alone cannot express every model constraint. For example, an attribute-value
+field can pass schema validation with `minItems` above zero, although no template can require
 attributes that whoever fills in an instance names. The artifact server therefore also reads every
 template, element, field and instance it is asked to store with the artifact library's reader, and
 renders the model as JSON and in the full YAML form, the forms it serves. It refuses an artifact the

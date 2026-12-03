@@ -1388,20 +1388,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   documents and passing concurrent-write coverage, with the source, payload sizes and configuration
   retained so the comparison can be repeated.
 
-- **27. Reconcile declared child-name rules with the reserved-name policy.** Creating a template
-  with a declared child named `schema` returns 400 because `templatePropertiesFieldContent` excludes
-  names beginning with `schema`, while `ReservedNames.isReservedName` permits that name. An
-  attribute-value field can carry the same ordinary top-level instance key legally. This makes
-  authoring support depend on the field form and prevents a declared-field fixture from exercising
-  the same validation request contract.
-
-  Decide the intended namespace-prefix boundary, then align the Java meta-schemas, model readers
-  and TypeScript validation. Cover names equal to and beginning with namespace prefixes, distinct
-  from actual reserved properties such as `schema:name`; preserve JSON-LD context meanings and
-  existing stored artifacts. Verify shared-corpus and production-snapshot parity before changing
-  model acceptance. The REST request-wrapper fix must not reserve ordinary names to hide ambiguity.
-
-- **28. Activate the native proxy idle-cache policy.** The workstation's installed backend upstreams
+- **27. Activate the native proxy idle-cache policy.** The workstation's installed backend upstreams
   now carry the 15-second cache lifetime, but the root-owned nginx process still needs
   `sudo nginx -t && sudo nginx -s reload`. Without that reload, it can reuse connections near
   Jetty's 30-second idle-close boundary. After activation, verify health and run the REST smoke;
