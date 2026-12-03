@@ -80,13 +80,38 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install the captured CLI and browser harness
+      - name: Install the captured CLI
+        timeout-minutes: 10
         run: |
           python -m venv "$CEDAR_HOME/cedar-cli/.venv"
           "$CEDAR_HOME/cedar-cli/.venv/bin/pip" install -r "$CEDAR_HOME/cedar-cli/requirements.txt"
-          cd "$CEDAR_HOME/cedar-development/ops/e2e"
-          npm ci
-          npx playwright install --with-deps chromium firefox webkit
+      - name: Install the captured harness dependencies
+        timeout-minutes: 10
+        working-directory: ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e
+        run: npm ci --no-audit --no-fund
+      - name: Install all browser system dependencies
+        timeout-minutes: 15
+        working-directory: ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e
+        run: |
+          # The Azure mirror served this runner at about 90 KB/s. Use Ubuntu's primary
+          # archive for the same signed packages; retain every dependency and trust check.
+          sudo python3 - <<'PYTHON'
+          from pathlib import Path
+          paths = [Path('/etc/apt/sources.list'), *Path('/etc/apt/sources.list.d').glob('*.sources'),
+                   *Path('/etc/apt/sources.list.d').glob('*.list')]
+          for path in paths:
+              if path.is_file():
+                  original = path.read_text()
+                  updated = original.replace('http://azure.archive.ubuntu.com/ubuntu', 'https://archive.ubuntu.com/ubuntu')
+                  if updated != original:
+                      path.write_text(updated)
+                      print('Selected the primary Ubuntu archive in', path)
+          PYTHON
+          npx playwright install-deps chromium firefox webkit
+      - name: Download all three browsers
+        timeout-minutes: 15
+        working-directory: ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e
+        run: npx playwright install chromium firefox webkit
 
       - name: Initialize an empty installation without compatibility mounts
         run: |
