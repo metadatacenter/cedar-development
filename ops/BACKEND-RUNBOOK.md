@@ -1928,11 +1928,21 @@ out, and the matrix checks that a template storing one is written as one stating
 holds one base template per kind and container and each case's bounds, and every case asserts that
 its base with its bounds applied is exactly what Java writes.
 
+A fourth records whether the server would store an instance, for 51 shapes the shared corpus holds
+no example of. Among them are an `@context` that is not an object, an `@id` or a
+`schema:isBasedOn` of the wrong type, and a provenance or field value of the wrong shape. Each case
+changes one stored instance of one template and records the verdict `cedar-model-validation-library`
+gives it, with the places it reports errors. The Java test states the verdict it expects of each
+case and asserts that the validator gives it. TypeScript must reach the same save decision on each
+case, judged as a verbatim write, and where both refuse, one of its blocking findings must lie at, above
+or below a place Java reports.
+
 ```bash
 # In cedar-artifact-library, using the runbook's Java 17 environment:
 ./mvnw -Dtest=FieldConcordanceMatrixTest -DupdateFieldConcordance=true test
 ./mvnw -Dtest=InstanceValueConcordanceMatrixTest -DupdateInstanceValueConcordance=true test
 ./mvnw -Dtest=MultiplicityConcordanceMatrixTest -DupdateMultiplicityConcordance=true test
+./mvnw -Dtest=InstanceShapeConcordanceMatrixTest -DupdateInstanceShapeConcordance=true test
 # Review and commit the Java implementation, generators and generated fixtures first.
 # In cedar-model-typescript-library, alongside that committed Java checkout:
 npm run sync:concordance
