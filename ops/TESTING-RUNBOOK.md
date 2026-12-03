@@ -102,8 +102,8 @@ separate `-Popensearch-it` lane, run by CI against a disposable engine.
 Use the [default test environment](BACKEND-RUNBOOK.md#default-test-environment) for fixtures,
 isolation, tags and OpenSearch setup, the [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix)
 for per-service coverage, and [anonymous contracts](BACKEND-RUNBOOK.md#anonymous-service-contracts)
-for unauthenticated behavior. The [sequence audit records](BACKEND-RUNBOOK.md#backend-sequence-audit-reproducers)
-explain deterministic concurrency regressions; their historical results do not certify current code.
+for unauthenticated behavior. The [sequence regression inventory](BACKEND-RUNBOOK.md#backend-sequence-audit-reproducers)
+identifies the maintained suites for deterministic concurrency checks.
 
 ## Frontend Verification
 

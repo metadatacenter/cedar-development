@@ -2,8 +2,8 @@
 
 Cut a CEDAR release from a completed [build train](BUILD-RUNBOOK.md). For deployment use
 [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md); for local operation use
-[BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md). The optional
-[release monitor](cedar-release-monitor.html) opens directly in a browser.
+[BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md). Follow recorded release progress with
+`cedarcli release status --watch`; see [watching and finishing](#watching-and-finishing).
 
 For an ordinary development frontend build, use `cedarcli build frontends` under the
 [SNAPSHOT completion contract](FRONTEND-RUNBOOK.md#the-reactor). The preparation and publication

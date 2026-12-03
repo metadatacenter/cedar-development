@@ -451,6 +451,14 @@ cache without asking Nexus.
 
 ### 7 · Database Migrations
 
+Inspect the target schema and the release's migration set before restarting services. Hibernate
+schema update runs before Jetty binds: a table-copy alteration or index build on the log database
+can keep both monitor and worker unavailable. Pre-create costly changes explicitly, with their
+algorithm, locking behavior, disk headroom and duration established on a production-sized copy.
+On staging, first check whether the log schema shares a MySQL instance with app, messaging or
+Keycloak; migration and backfill load then competes with those services. Leave aggregation,
+backfill and pruning disabled until their separate rollout checks pass.
+
 When upgrading a worker that predates `log_event_receipt`, follow the
 [application-log ledger rollout](BACKEND-RUNBOOK.md#application-log-persistence-and-rollout):
 create and verify the additive table before startup, and fully stop old consumers before the new

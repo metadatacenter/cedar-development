@@ -664,8 +664,8 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    change the release's identity rather than repair it — so the repair is a re-ingest, which mints
    a new version id.
 
-   *Repaired 2026-08-14* by re-ingesting the 161 candidate ontologies (`ops/reingest-blank-label.sh`;
-   160 succeeded, EMI skipped for want of a recorded source URL) and rebuilding their slice of the
+   *Repaired 2026-08-14* by re-ingesting the 161 candidate ontologies (160 succeeded, EMI skipped
+   for want of a recorded source URL) and rebuilding their slice of the
    search index in 65 seconds. **The repair recovered 157 concepts across 23 ontologies**, measured
    by diffing each ontology's previous snapshot against its new one: ABD 32, ACGT-MO 24, NEMO 21,
    G-PROV 16, AERO 14, and a tail of one to seven apiece.
@@ -749,68 +749,10 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    `ncbo_cron/lib/ncbo_cron/ontology_rank.rb`). Neither the `/search` API documentation nor the 2025
    NAR BioPortal paper mentions any of it.
 
-   **Measured 2026-08-08** — `ops/bp_search_ordering.py` over 8 common terms ("melanoma", "diabetes
-   mellitus", "kidney", "blood pressure", "aspirin", "water", "temperature", "cell membrane"). Each term
-   is scored against BioPortal's *own* 200-hit result set, so recall is fixed and only the ordering
-   function varies: 1,600 hits, 221 ontologies, 209 of them in the served catalog. The script also
-   reconstructs the real `ontologyRank` from `/analytics` plus UMLS group membership, which makes
-   BioPortal's own prior a measurable reference rather than a guess. Re-run with:
-
-   ```bash
-   source $CEDAR_HOME/set-env-external.sh
-   python3 $CEDAR_HOME/cedar-development/ops/bp_search_ordering.py
-   ```
-
-   Agreement with BioPortal's ordering, mean over the 8 terms. Ties break on the concept IRI, never on
-   BioPortal's own position, or a tie-preserving sort would silently score the input order as skill:
-
-   | ordering | rho over the pool | of BP's top 10 | order within BP's top 10 |
-   |---|---|---|---|
-   | field boosts only | 0.616 | 3.8 | all tied |
-   | × real `ontologyRank` (BioPortal's own) | **0.727** | **9.1** | **0.877** |
-   | × size (classes) | 0.462 | 5.4 | 0.251 |
-   | × depth (median ancestors) | 0.499 | 2.6 | -0.312 |
-   | × uploads (submissions) | 0.512 | 4.1 | 0.436 |
-   | × recency of upload | 0.484 | 4.2 | 0.217 |
-   | × all four, equal weights | 0.487 | 4.2 | -0.001 |
-   | today's contains + Levenshtein | 0.549 | 3.9 | all tied |
-
-   *The field half decides the shape of the list, not its head.* Replicating the boosts from
-   `prefLabel`/`synonym`/`matchType` reaches rho 0.616 over the whole pool but recovers only 3.8 of
-   BioPortal's top ten, because a common term has far more exact preferred-label matches than a page can
-   hold — 56 for "melanoma", 100 for "kidney", 115 for "water", within the 200-hit pool alone — and the
-   field score cannot tell them apart. *The prior is what picks and orders the visible ten, and it is
-   pure usage.* The cleanest cut is a single query's exact-preferred-label group: same string, different
-   ontologies, so the field boosts are equal by construction and only the prior can be ordering them.
-   Correlation of BioPortal's rank against each signal over those groups (-1.000 would predict the order
-   exactly; the UMLS flag is constant, so undefined, where every member is a UMLS ontology):
-
-   | signal | mean | melanoma | diabetes mellitus | kidney | blood pressure |
-   |---|---|---|---|---|---|
-   | real `ontologyRank` | **-0.680** | -0.756 | -0.998 | -0.671 | -0.988 |
-   | 12-month visits alone | -0.651 | -0.666 | -0.998 | -0.668 | -0.988 |
-   | UMLS-group flag alone | -0.608 | -0.606 | — | -0.496 | — |
-   | size | -0.255 | -0.409 | -0.405 | -0.497 | -0.180 |
-   | uploads | -0.175 | -0.048 | -0.789 | -0.099 | -0.517 |
-   | recency | -0.155 | 0.098 | -0.774 | -0.052 | -0.276 |
-   | depth | **+0.212** | 0.223 | -0.066 | 0.111 | 0.190 |
-
-   *Structural metadata does not substitute for it.* Depth is inverted, and a grid search over all four
-   weights peaks at rho 0.520 recovering 4.2 of the top ten, with *zero* weight on size and depth (best:
-   uploads 0.75, recency 0.25). Today's contains-plus-Levenshtein ordering leaves BioPortal's entire top
-   ten tied — every one of those hits is distance 0 — so which ten CEDAR shows, and in what order, is
-   effectively arbitrary.
-
-   **Why the proxies fail, concretely.** Size looks strong corpus-wide (rho 0.809 against real
-   `ontologyRank` across the 1,204 catalog acronyms BioPortal also knows) but that is a range artifact
-   of the many small, unvisited ontologies; among the ontologies that actually compete for a common
-   term it carries almost nothing. Depth is inverted because the most-used ontologies are the flattest:
-   MESH (9.6M visits, rank 1.000) holds 355,402 classes with 42,643 edges — 0.12 per class, median
-   ancestor count 0 — while low-traffic OBO ontologies are deep (UPHENO 1.66 edges per class, UBERON
-   1.83). Uploads misfire the same way: NCIT has 150 submissions and sits between 5th and 9th, RCD has
-   one and sits 7th. And the ontologies BioPortal ranks highest are disproportionately the UMLS-licensed
-   ones the local store cannot hold at all — SNOMEDCT, MEDDRA, RCD and ICPC2P are absent from the
-   catalog — so a local ranking cannot mirror BioPortal's head of list even with a perfect prior.
+   Choose a demand signal before adding an ontology-level prior. The earlier ordering experiment
+   found that ontology size, hierarchy depth, submission count and recency do not recover BioPortal's
+   ordering among exact-label matches. Usage and UMLS membership influence that order, and licensed
+   ontologies absent from the local store prevent exact reproduction even with the same prior.
 
    **What to do.** Implement the field half properly and make it synonym-aware: exact preferred label,
    then preferred label, then exact synonym, then synonym, each with a length norm, so a hit's *match
@@ -835,9 +777,8 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    submissions of NCIT alone. The store held four, all from 2026, so the release list had nothing
    interesting to show. Ingesting **19 NCIT releases, one per year from 2007 to 2026** (submissions
    146, 142, 140, 124, 112, 100, 86, 71, 58, 46, 42, 37, 23, 11, 9, 7, 5, 3, 1) gives the first
-   history long enough for a term to visibly move between two pins. Run behind the band above by
-   `ops/run-after.sh`, which waits on the first driver by process id: each ingest is a full parse
-   holding the ontology in memory, and BioPortal is one API, so two at once halves neither's time.
+   history long enough for a term to visibly move between two pins. Run bulk drivers sequentially:
+   each ingest holds an ontology in memory and shares the same BioPortal API quota.
 
    **The first four of those releases were ingested before the whitespace fix and the rest after**,
    because the ingest classpath was rebuilt under a running driver. NCIT holds 12 padded labels, so
@@ -2299,7 +2240,7 @@ defining ontology was not loaded, so they arrive **unlabeled and parentless** an
   `TerminologyServerApplication.buildTerminologyService` gated browse on the *search* provider's
   allowlist, silently requiring roots ⊆ search; fixed by resolving the provider over the union of
   the search and browse sets and gating each endpoint on its own allowlist. (2) The browse allowlist
-  was **re-derived from the pruned snapshots** (`ops/rederive_browse.py`): browse-ready = misses no
+  was **re-derived from the pruned snapshots**: browse-ready = misses no
   genuine own-namespace labeled BioPortal root and has a non-empty tree; label form/language
   differences (issue #7) do NOT exclude. Result: **1,145 browse-served** (from 806), including the
   import-heavy set. Verified live: CL 77, UBERON 7, GO 3, MONDO 4, ABD 338 all served local with
@@ -2372,9 +2313,9 @@ NIFDYS was flagged a fourth time but was a **false positive** of the own-namespa
 fixed. NIF-Dysfunction is 34% imported GO / 31% PATO / 18% UBERON, its own `uri.neuinfo.org/nif/nifstd/`
 only 4%, so the old dominant-namespace fallback wrongly called `obo/GO_` "own" and its 3 "absent" GO
 roots looked like own-content gaps — and it wrongly *excluded* NIFDYS from browse (and mis-pruned its
-snapshot). **Fixed (2026-07-29):** `own_spaces` (in `rederive_browse.py`) and `SnapshotStore.ownIdspaces`
-(Java) now fall back to the dominant namespace **among non-imports** (a curated upper/reference-ontology
-denylist), so imported content is never mistaken for own. The 22 ontologies whose own-namespace changed
+snapshot). **Fixed (2026-07-29):** `SnapshotStore.ownIdspaces` now falls back to the dominant namespace
+**among non-imports** (a curated upper/reference-ontology denylist), so imported content is never
+mistaken for own. The 22 ontologies whose own-namespace changed
 were re-backfilled (re-materialize + re-prune) to correct their snapshots. NIFDYS now serves its own
 nifstd tree locally (10 roots). Genuine gaps stand at **3** (BTO-EMMO, NDDO, OCRE); **browse-served
 1,187**.

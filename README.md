@@ -41,7 +41,6 @@ development workflow.
 | Ingest and serve terminology; build and test the term picker | [Terminology versioning](ops/VERSIONING-RUNBOOK.md) |
 | Build, configure or upgrade the MCP servers | [MCP servers](ops/MCP-RUNBOOK.md) |
 | Diagnose an application-log backlog or dead letters | [Log queue](ops/LOG-QUEUE-RUNBOOK.md) |
-| Rehearse the log-aggregation migration | [Staging log aggregation](ops/STAGING-LOG-AGGREGATION-RUNBOOK.md) — release-specific historical plan; verify applicability first |
 | Write, preview and publish a website post | [WordPress](ops/WORDPRESS-RUNBOOK.md) |
 
 ### Command Conventions

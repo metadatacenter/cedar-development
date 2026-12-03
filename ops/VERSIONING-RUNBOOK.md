@@ -527,12 +527,11 @@ its snapshot bytes and version pin were verified unchanged before and after a re
 
 ### Bulk ingest drivers
 
-Six drivers wrap it for bulk work, each writing a `results.tsv` and carrying on past a failure. Three
+Five drivers wrap it for bulk work, each writing a `results.tsv` and carrying on past a failure. Two
 draw from BioPortal:
 
 | script | what it does |
 |---|---|
-| `reingest-blank-label.sh` | re-ingests a plan of `acronym\|backend`, for repairing a defect |
 | `backfill-releases.sh` | ingests named submission ids a line, for a short list worked out in advance |
 | `backfill-tail.sh` | plans each ontology as it reaches it, for lists of hundreds |
 

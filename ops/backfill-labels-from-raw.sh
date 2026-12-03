@@ -85,8 +85,8 @@ if [ "$STOP" = 1 ]; then
 fi
 
 echo "=== $(stamp)  BACKFILL LABELS FROM RAW ${ACRS:+(${#ACRS[@]} acronyms)}${ACRS:-(all ontologies)} ==="
-# ${ACRS[@]+...}: bash 3.2 under `set -u` calls an empty array unbound, exactly as in
-# backfill-releases.sh and reingest-blank-label.sh; the guarded form expands to nothing.
+# ${ACRS[@]+...}: bash 3.2 under `set -u` calls an empty array unbound;
+# the guarded form expands to nothing.
 run_to "$TIMEOUT" java -Xmx"$HEAP" -cp "$CP" org.metadatacenter.terms.ingest.IngestJob \
     "$CATALOG" "$SNAP" --backfill-labels-from-raw ${ACRS[@]+"${ACRS[@]}"}
 INGEST_RC=$?
