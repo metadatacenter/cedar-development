@@ -65,15 +65,20 @@ with use_context(InvocationContext()):
         if tier == 'browser':
             env['CEDAR_BROWSER_SMOKE_REPORTS'] = str(browser_reports)
         log = output/f'{tier}.log'
+        tier_started = dt.datetime.now(dt.timezone.utc)
+        budget = smoke_gate.REST_BUDGET_SECONDS if tier == 'rest' else 7200
         print(f'Running {tier}: {commands[tier]}', flush=True)
         try:
             with log.open('w') as stream:
                 result = subprocess.run(commands[tier], cwd=e2e, env=env, stdout=stream,
-                                        stderr=subprocess.STDOUT, timeout=7200, check=False)
+                                        stderr=subprocess.STDOUT, timeout=budget, check=False)
             code = result.returncode
         except subprocess.TimeoutExpired:
             code = 124
-        details = {'exitCode':code,'command':commands[tier]}
+        tier_finished = dt.datetime.now(dt.timezone.utc)
+        details = {'exitCode':code,'command':commands[tier], 'budgetSeconds':budget,
+                   'startedAt':tier_started.isoformat(), 'finishedAt':tier_finished.isoformat(),
+                   'durationSeconds':(tier_finished-tier_started).total_seconds()}
         if tier == 'rest':
             details.update(smoke_gate._rest_details(rest_report,e2e/'rest/expected-checks.json',allow_dirty_mcp=False))
         elif tier == 'browser':
