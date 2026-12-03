@@ -63,6 +63,14 @@ offset and fills only the remaining requested capacity. `totalCount` covers all 
 terms appearing in multiple sources remain repeated; pagination does not deduplicate overlaps.
 The HTTP offset adapter accepts unaligned offsets and returns the requested offset/limit metadata.
 
+For a branch with positive `maxDepth`, integrated retrieval walks child levels to identify
+eligible descendants, then retains their upstream descendant order before counting or paging.
+Depth 1 includes direct children; depth 2 also includes grandchildren. Omitted or zero depth
+retains unlimited traversal. The branch root remains excluded. The same filtered population
+supplies counts and result windows, including when mixed with other sources. Child and parent
+lookups encode the full IRI, so fragment-bearing identifiers also work in membership verification.
+This retrieval contract does not change the separate integrated-search candidate behavior above.
+
 ## Local Class Lookup Responses
 
 `GET /bioportal/ontologies/{acronym}/classes/{id}` returns the class object for an existing
