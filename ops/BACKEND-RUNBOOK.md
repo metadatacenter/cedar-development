@@ -928,6 +928,30 @@ Whether the limit would have ended the wait seen during the 2026-11-10 soak is n
 That transaction was in the wait loop that checks the limit. Terminating it did not end it, and the
 same loop checks for termination.
 
+### Proxy Upstream Idle Connections
+
+The managed Dropwizard connectors close idle HTTP connections after 30 seconds. Each backend
+upstream in the native macOS nginx mirror and Docker nginx configuration keeps up to 32 connections,
+but expires an idle cached connection after 15 seconds (`keepalive_timeout 15s`). This is the
+upstream cache timeout, not the client keepalive timeout or the 180-second response-read timeout.
+Active long-running requests keep their existing response deadline.
+
+NGINX 1.29.7 and later enable upstream connection caching by default. Leaving its 60-second idle
+cache lifetime above Jetty's 30 seconds can race a backend close: nginx sends a POST on the old
+connection and receives EOF before response headers, producing 502 without resource dispatch.
+Do not retry a potentially mutating POST to conceal that race. The shorter cache lifetime preserves
+reuse during active traffic and retires the connection before the backend's close boundary.
+See the [NGINX upstream documentation](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#keepalive_timeout).
+
+Existing native installations must add the two directives from the matching
+`os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/domains/server-*.inc.conf` upstream blocks
+to their installed backend blocks, then run `sudo nginx -t` and `sudo nginx -s reload`.
+No CLI command currently installs or reloads these files. Preserve local hostnames, TLS paths and
+other settings. Run `python3 -m unittest discover -s ops/tests -p test_nginx_upstream_idle.py`
+for the isolated real-nginx regression: active requests share a backend connection; a request after
+16 idle seconds must open a fresh one while the original backend's 30-second timer has not expired.
+The fixture binds loopback ephemeral ports and changes no running nginx configuration.
+
 ### Graph Transaction Time Limits
 
 Every graph transaction a backend service opens carries a time limit, which Neo4j enforces. The

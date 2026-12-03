@@ -1401,13 +1401,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   existing stored artifacts. Verify shared-corpus and production-snapshot parity before changing
   model acceptance. The REST request-wrapper fix must not reserve ordinary names to hide ambiguity.
 
-- **28. Diagnose intermittent local proxy upstream disconnects.** One complete REST smoke attempt
-  received an NGINX 502 for a malformed `POST /bioportal/validate-term` request that normally returns
-  400. NGINX logged an upstream connection closing before response headers; direct and proxied
-  reprobes returned 400, and the unchanged full rerun passed. This can make local acceptance flaky.
-  Correlate proxy connection reuse, service logs and request timing before changing timeout or
-  keepalive settings. Preserve the failed attempt under
-  `.cedar/audits/rest-followups/scoped-browse-first-attempt.json`; do not classify a retry as a fix.
+- **28. Activate the native proxy idle-cache policy.** The workstation's installed backend upstreams
+  now carry the 15-second cache lifetime, but the root-owned nginx process still needs
+  `sudo nginx -t && sudo nginx -s reload`. Without that reload, it can reuse connections near
+  Jetty's 30-second idle-close boundary. After activation, verify health and run the REST smoke;
+  retain the isolated proxy reproduction and passing regression evidence under
+  `.cedar/audits/remaining-fixes/`.
 
 - **29. Preserve literal percent escapes in encoded identifier paths.** The terminology class GET
   route returns HTTP 400 before resource dispatch for raw `http://raw/CD3%2B`, correctly transported
