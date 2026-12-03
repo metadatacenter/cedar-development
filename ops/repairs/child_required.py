@@ -3,6 +3,11 @@
 No network or writes. Callers must validate whole candidates and check every dependent
 instance before tightening a template. Existing values and declarations are immutable.
 """
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "artifacts"))
+
 import copy
 import cedar_artifact_repair as repair
 import cedar_artifact_rest_audit as rest

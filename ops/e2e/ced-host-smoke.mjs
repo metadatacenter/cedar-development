@@ -159,7 +159,7 @@ try {
     await descriptionInput().fill('Saved but acknowledgement lost');
     loseNextWrite = true;
     await save();
-    await page.waitForFunction(() => document.getElementById('message').textContent.includes('could not confirm whether'));
+    await page.waitForFunction(() => document.getElementById('message').textContent.includes('cannot tell whether it was stored'));
     assert.equal(await page.locator('#save').isDisabled(), true);
     assert.equal(await descriptionInput().inputValue(), 'Saved but acknowledgement lost');
     const confirmed = await call(user1.auth, 'GET', `/${collection}/${enc(id)}`);
@@ -169,7 +169,7 @@ try {
     // the dispatched click runs it at once. A refused click therefore leaves the page as it was.
     await page.locator('#save').dispatchEvent('click');
     assert.notEqual(await page.locator('#state').textContent(), 'Saving…');
-    assert.match(await page.locator('#message').textContent(), /could not confirm whether/);
+    assert.match(await page.locator('#message').textContent(), /cannot tell whether it was stored/);
     assert.equal(writeCount, countAfterLoss);
     console.log(`PASS: ${kind} committed update with lost response keeps input and blocks another write`);
     // Concurrent backend edit must prevent the stale host from writing over it.

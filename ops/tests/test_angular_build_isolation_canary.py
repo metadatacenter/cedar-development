@@ -1,10 +1,13 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import json
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
 
-from ops.angular_build_isolation_canary import (
+from ops.build.angular_build_isolation_canary import (
     forced_persistent_angular_cache,
     normalized_output,
     stop_process_group,
@@ -90,13 +93,13 @@ class AngularBuildIsolationCanaryTest(unittest.TestCase):
             self.assertIn("macos-latest", workflow)
         self.assertIn("schedule:", canary_ci)
         self.assertIn("workflow_dispatch:", canary_ci)
-        self.assertIn("ops/angular_build_isolation_canary.py", canary_ci)
+        self.assertIn("ops/build/angular_build_isolation_canary.py", canary_ci)
 
     def test_canary_uses_the_public_cli_and_always_uploads_evidence(self):
         workflow = (
             DEVELOPMENT / ".github/workflows/angular-build-isolation-canary.yml"
         ).read_text()
-        script = (DEVELOPMENT / "ops/angular_build_isolation_canary.py").read_text()
+        script = (DEVELOPMENT / "ops/build/angular_build_isolation_canary.py").read_text()
 
         self.assertIn('["bash", str(cli), "build", "this"]', script)
         self.assertIn("Active frontend runtime(s)", script)

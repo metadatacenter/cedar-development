@@ -1,6 +1,10 @@
 """Pin the full-corpus comparison contract; no array or YAML normalization is allowed."""
-import pathlib
+
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
+import pathlib
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))

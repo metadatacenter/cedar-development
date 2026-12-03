@@ -1,12 +1,15 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'terminology'))
+
 import importlib.util
 import io
 import json
-from pathlib import Path
 import unittest
 from unittest import mock
 import urllib.error
 
-OPS = Path(__file__).parents[1]
+OPS = Path(__file__).parents[1] / "terminology"
 
 
 def load(name, file):

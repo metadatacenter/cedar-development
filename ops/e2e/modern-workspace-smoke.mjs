@@ -509,9 +509,10 @@ try {
       const stored = await call(user1.auth, "GET", "/template-instances/" + enc(committed["@id"]));
       assert.equal(stored.body.Notes["@value"], value);
       await page.locator("#button-save-metadata").dispatchEvent("click");
-      // A save the page started would show Saving… once rendered, and a refused one changes nothing.
+      // A save the page started would show Saving… once rendered. A refused one leaves the status
+      // that says saving is blocked until Check save status settles it.
       await rendered(page);
-      assert.doesNotMatch(await page.locator(".metadata-toolbar [role=status]").innerText(), /^Saving/);
+      assert.equal((await page.locator(".metadata-toolbar [role=status]").innerText()).trim(), "Saving blocked");
       assert.equal(writes, 1);
     } finally {
       await page.unroute(matcher, loseResponse);

@@ -5,6 +5,7 @@ import { contentMatrix, accessMatrix, accessConfigurations, accessStates, paging
 import { exactResults, assertNoDisclosure, assertSearchLinks, converge, searchPath, walkSearch, resultMetadata, resultAuthority } from './assertions.mjs';
 import { drainPool, workerCount } from '../scheduler.mjs';
 import { timedPhase } from './execution.mjs';
+import { transitionChecks } from './transitions.mjs';
 
 export function recorder(report, checkpoint = () => {}) {
   const seen = new Set();
@@ -94,8 +95,8 @@ export async function runRest({ fixtures, request, report, scope, check, workers
           await fixtures.permissions(target, grant ? { [kind]: config.role } : {});
           if (!grant) {
             // Security assertion is immediate; eventual index cleanup must not hide a disclosure.
-            for (const endpoint of ['search', 'search-deep'])
-              assertNoDisclosure(await request('reader', 'GET', searchPath(testFor('value'), scope, { endpoint })), [id]);
+            for (const endpoint of ['search', 'search-deep']) for (const actor of ['reader', 'observer'])
+              assertNoDisclosure(await request(actor, 'GET', searchPath(testFor('value'), scope, { endpoint })), [id]);
           }
           await converge(async () => exactResults(await request('reader', 'GET', searchPath(testFor('name'), scope)), grant ? [id] : []),
             { describe: `${config.source}/${config.role}/${state} projection` });
@@ -189,6 +190,7 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
   const first = await request('reader', 'GET', searchPath(pitTest, scope, { endpoint: 'search-deep', limit: 1, continuation: 'start' }));
   assert.equal(first.status, 200);
   assert.equal(first.body.resources.length, 1);
+  assert.equal(first.body.totalCount, pitIds.length, 'Continuation starts with the complete permitted snapshot count');
   assert.ok(first.body.continuation, 'Three hits at limit one must produce a continuation');
   await record('continuation-cross-user-refused', async () => {
     const reply = await request('owner', 'GET', searchPath(pitTest, scope,
@@ -210,10 +212,11 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
       const response = await request('reader', 'GET', searchPath(pitTest, scope, { endpoint: 'search-deep', limit: 1, continuation: token }));
       assertNoDisclosure(response, pitIds);
       assert.equal(response.body.resources.length, 0);
+      assert.equal(response.body.totalCount, first.body.totalCount, 'Revocation must not rewrite the continuation snapshot count');
       token = response.body.continuation;
     }
     assert.ok(!token, 'Revoked continuation did not terminate');
   });
 }
 
-export const restCheckIds = [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).concat(lifecycleChecks);
+export const restCheckIds = [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).concat(lifecycleChecks, transitionChecks);

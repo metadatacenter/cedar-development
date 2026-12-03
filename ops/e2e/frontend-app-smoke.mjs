@@ -10,7 +10,7 @@
 // components can produce, then fails on the console errors that mean a broken
 // application rather than a noisy one.
 //
-//   ../cedar-services.sh status        # the stack has to be up
+//   ../runtime/cedar-services.sh status        # the stack has to be up
 //   npm run smoke:frontend-app
 //
 // Both applications use Keycloak's check-sso, so the session is established on

@@ -1,6 +1,7 @@
 import { tabKey } from "./journey-fixtures.mjs";
 import assert from "node:assert/strict";
-import { artifactBody, call, enc } from "./rest/lib.mjs";
+import { artifactBody, call, enc, RESOURCE } from "./rest/lib.mjs";
+import { settledDashboard } from "./ui-review/dashboard-readiness.mjs";
 import { metadataFixture, numericField, comparable, editorStatus } from "./metadata-journey-fixtures.mjs";
 import { focused, listingIdle, keepingListingPreferences } from "./journey-fixtures.mjs";
 import { listed, row, editorSave, assertOnlyContentChanges } from "./workspace-journey-fixtures.mjs";
@@ -170,8 +171,10 @@ export async function metadataNavigationJourney(args) {
   assert.equal(await input(page, "Notes").inputValue(), "Unsaved answer to keep");
   assert.deepEqual((await fixture.read()).body, before);
   await saved(args);
-  await back.click();
-  await page.getByRole("button", { name: "New", exact: true }).waitFor();
+  // Reopening is test setup after returning to Workspace. Its New button can render
+  // while template reports are still arriving; settle those reads before page.goto
+  // tears down the document, rather than manufacturing WebKit unload/CORS errors.
+  await settledDashboard(page, RESOURCE, () => back.click());
   await opened(page, fixture);
   await ordinary(page);
   assert.equal(await input(page, "Notes").inputValue(), "Unsaved answer to keep");
@@ -179,8 +182,8 @@ export async function metadataNavigationJourney(args) {
   const savedBody = (await fixture.read()).body;
   await input(page, "Notes").fill("Deliberately discarded");
   await back.click();
-  await confirmation.getByRole("button", { name: "Yes", exact: true }).click();
-  await page.getByRole("button", { name: "New", exact: true }).waitFor();
+  await settledDashboard(page, RESOURCE, () =>
+    confirmation.getByRole("button", { name: "Yes", exact: true }).click());
   await opened(page, fixture);
   await ordinary(page);
   assert.equal(await input(page, "Notes").inputValue(), "Unsaved answer to keep");

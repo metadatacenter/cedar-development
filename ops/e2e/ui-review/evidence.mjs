@@ -3,6 +3,10 @@ import {join} from 'node:path';
 import {automaticChecks, settleAnimations} from './automatic-checks.mjs';
 export async function captureState({page,directory,states,actions,flush,regions,pendingCrops=[],fullPage=true,scenario}, id, note = '') {
     if (!/^[a-z0-9-]+$/.test(id) || states.some(s => s.id === id)) throw new Error('Invalid or duplicate state ID');
+    // Authentication checkpoints must never persist a credential in metrics or accessibility
+    // evidence, including a failed checkpoint's diagnostic screenshot. Check before any file write.
+    if(await page.locator('input[type="password"],input[autocomplete="current-password"],input[autocomplete="new-password"],input#password')
+      .evaluateAll(inputs=>inputs.some(input=>input.value)))throw new Error('Refusing capture with a nonempty password control');
     // Preserve hover/focus: moving the pointer for a screenshot can hide the very action
     // under review and make a subsequent click appear broken.
     await settleAnimations(page);

@@ -266,3 +266,9 @@ test("engine reuse avoids launches without stranding other work or bypassing sha
   const seeded = createQueue(units.map((entry, shuffleRank) => ({ ...entry, shuffleRank })));
   assert.equal(seeded.next('firefox').name, 'long', 'a seeded independence run keeps its requested order');
 });
+
+
+test("reusable draft recovery remains in every browser's regular smoke selection", () => {
+  const units = plan({ lanes: 2, durations }).units.filter(unit => unit.journeyKey === "reusable-changed-draft");
+  assert.deepEqual(units.map(unit => unit.browser).sort(), ["chromium", "firefox", "webkit"]);
+});

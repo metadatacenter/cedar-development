@@ -5,12 +5,9 @@ designer (CED/CEFD), and TypeScript model library. Commands in each component se
 that repository unless stated otherwise. See the
 [runbook index and command conventions](../README.md#find-a-runbook) for shared setup.
 
-For a development frontend build, run `cedarcli build frontends`. It has Maven-like SNAPSHOT
-semantics: build current local sources, including uncommitted edits, supply their packages to every
-consumer, verify, redeploy and smoke. Use `cedarcli test frontends` for the source build and checks
-without deployment. Neither requires registry publication or tracked pin changes. The
-[reactor contract](#the-reactor) defines completion and recovery; releases and build trains use
-their separate captured-source workflows.
+Start with the [testing decision table](TESTING-RUNBOOK.md#choose-checks-for-the-change) to select
+checks. The [reactor contract](#the-reactor) defines development build completion and recovery;
+the component sections below own their detailed verification procedures.
 
 Use [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components
 and the main browser applications. Shared design values belong in
@@ -20,6 +17,7 @@ and the main browser applications. Shared design values belong in
 
 | Area | Start here |
 | --- | --- |
+| Testing layers, evidence and review | [Testing runbook](TESTING-RUNBOOK.md) |
 | Development SNAPSHOT build | [The reactor](#the-reactor); `cedarcli build frontends` |
 | CEE/CEF setup and development | [Node](#cee-node-versions--read-this-first), [running](#cee-running-the-app), [build](#cee-building-the-web-component) |
 | CEE/CEF tests | [Complete gate](#cee-running-the-complete-test-gate), [domain harness](#cee-running-the-domain-test-harness), [visual baselines](#cee-running-the-visual-baseline) |
@@ -133,8 +131,8 @@ is reported with its path, and the next build tries again. `--no-ui-review` skip
 capture is evidence, not a review, so it neither accepts nor rejects the interface.
 
 The frontend build guard checks the frontend source repositories and CLI tooling. Within
-`cedar-development`, it checks `bin/`, `ops/frontend-train.json`, `ops/cedar-services.sh`
-and `ops/frontend_reactor_runtime.py`:
+`cedar-development`, it checks `bin/`, `ops/build/frontend-train.json`, `ops/runtime/cedar-services.sh`
+and `ops/runtime/frontend_reactor_runtime.py`:
 profiles and frontend build/runtime configuration. Concurrent edits or commits to backend audits,
 repairs and documentation do not invalidate a frontend build. A guard failure means tracked inputs
 changed during the run; it does not establish that the build itself changed them.
@@ -526,7 +524,7 @@ selection or installed bytes. Old directory entries from the earlier store forma
 ignored; rebuilding the producers populates the tarball store. Keep immutable artifacts while
 builds are active; removing the whole `.reactor` cache is safe when no build is using it.
 
-`ops/frontend-train.json` owns the shared `surfaces` inventory: source directories,
+`ops/build/frontend-train.json` owns the shared `surfaces` inventory: source directories,
 reactor identities, setup and verification commands, release build commands, and
 integration bundle inputs. The reactor, npm train and release preparation read those
 recipes. Every declared producer and consumer must have verification commands or an
@@ -621,7 +619,7 @@ cedarcli publish components --component ced
 cedarcli publish components --apply --push --settle   # after a release: every pass, committed
 ```
 
-Each component is declared in `cedar-development/ops/frontend-train.json` under `components`. A
+Each component is declared in `cedar-development/ops/build/frontend-train.json` under `components`. A
 declaration names the repository, the published package, the package it stages, the command that
 builds it, and every consumer whose pin follows it. The design tokens publish from their checkout
 root and declare `"."`; the term picker and the designer stage under `dist-npm/`. A published
@@ -984,7 +982,7 @@ Designer, the real term picker pins OBOREL's "independent continuant" branch to 
 and the saved template must record that release. Editor must then offer the branch as 2025-03-05
 holds it, with "container" and without "processed material entity", the reverse of the newest
 release, 2025-12-17, and every search it sends must name the pin. OBOREL is small enough that a
-fresh Docker stack's store can be given both releases, which `ops/terminology_fixture.py` builds. The chosen term saves, the server verifies it against the pinned
+fresh Docker stack's store can be given both releases, which `ops/terminology/terminology_fixture.py` builds. The chosen term saves, the server verifies it against the pinned
 release, and the record reopens with it. Publishing keeps the author's release, and a record of the
 published template reads the branch at that release too. The journey first asks the terminology
 server whether the local store still tells the two releases apart, and fails with a message about
@@ -1035,7 +1033,7 @@ is reopened after a reload and takes up the retained identity and values. `uncer
 loses the reply to Designer's Create new draft, committed or not, and settles it after a reload.
 Every case ends with exactly one result: one artifact, folder, copy, successor or publication.
 Where Designer or the metadata editor created the artifact, a conditional edit follows, and the
-reopened page offers neither Restore draft nor Check save status. Run
+reopened page offers no control to restore retained changes or to check a save. Run
 `npm run smoke:journey -- uncertain-create uncertain-workspace-create uncertain-version`. All three
 also run in the modern Workspace smoke, and none signs in as another user.
 The partial-version journeys check that Designer's Create new draft stores nothing when the server
@@ -1207,7 +1205,7 @@ are not evidence of browser downloads.
 `cedarcli check frontend-sizes` checks the built Workspace, OpenView, Bridging and Monitoring
 payloads. Use `--surface openview --root /path/to/cedar-openview-src --report /tmp/payload.json`
 for an isolated build. The same gate runs after each host's build and browser verification in
-both the frontend reactor and immutable trains. Limits live in `ops/frontend-train.json`.
+both the frontend reactor and immutable trains. Limits live in `ops/build/frontend-train.json`.
 
 The initial count follows script/stylesheet tags and static imports in `browser-stats.json`;
 dynamic imports and copied component scripts also count toward the total emitted JavaScript/CSS.
@@ -1259,10 +1257,9 @@ executable at Node 24.22.1, even though the shell's unversioned Node was 26.
 
 ## Seeded history tests
 
-The ordinary test gates include bounded, repeatable generated histories in CED,
-CEE, Workspace, the term picker and the TypeScript model library. These complement example and matrix tests:
-they explore combinations and operation order, while explicit regressions retain
-the small cases discovered by a failing history.
+See the [generated-history overview](TESTING-RUNBOOK.md#generated-histories-and-fuzzing) for its
+role in ordinary gates. The table and commands below identify each implementation and how to
+extend or replay its exploration.
 
 | Repository | Generated histories and their independent checks |
 |---|---|
@@ -1320,6 +1317,93 @@ histories; extended counts apply to each mode independently.
 
 The preview-answer carry tests have their own existing `CARRY_FUZZ_RUNS` and
 `CARRY_FUZZ_RUN` controls; they do not use the history-test variables above.
+
+## Mutation Testing
+
+Use Stryker for TypeScript under the shared [mutation-testing policy](TESTING-RUNBOOK.md#mutation-testing).
+The procedure below owns scratch setup, runner settings and reports; Stryker is outside ordinary
+gates. Java uses the backend runbook's [PIT procedure](BACKEND-RUNBOOK.md#mutation-testing).
+
+### Running Stryker in a Scratch Copy
+
+Stryker runs in a scratch copy of a repository, never in the checkout, and no repository declares
+it as a dependency. `git archive` makes the copy from a commit, so the run has a known source and
+the working tree stays untouched. Install the repository's own dependencies in the copy, then
+Stryker 10.1.1 and the runner that matches the repository's test framework, with `--no-save` so
+that the copy's manifest and lock file stay as committed:
+
+```bash
+SCRATCH=$(mktemp -d)
+git -C "$CEDAR_HOME/cedar-model-typescript-library" archive HEAD | tar -x -C "$SCRATCH"
+cd "$SCRATCH"
+npm ci
+npm install --no-save @stryker-mutator/core@10.1.1 @stryker-mutator/jest-runner@10.1.1
+```
+
+The model library tests with Jest. CEE's domain harness and CED test with Vitest, and take
+`@stryker-mutator/vitest-runner@10.1.1` in place of the Jest runner.
+
+A `stryker.config.json` in the copy names the files to mutate and the settings that govern the
+run. A run is most useful when `mutate` names the files under study rather than the whole source
+tree:
+
+```json
+{
+  "testRunner": "jest",
+  "jest": { "projectType": "custom", "configFile": "jest.stryker.config.js" },
+  "mutate": ["src/org/metadatacenter/model/cedar/template-instance/InstanceValidator.ts"],
+  "coverageAnalysis": "perTest",
+  "ignoreStatic": true,
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "concurrency": 14,
+  "timeoutMS": 30000,
+  "reporters": ["json", "html", "clear-text", "progress-append-only"]
+}
+```
+
+Run it from the copy, with its output redirected to a file:
+
+```bash
+npx stryker run > stryker.log 2>&1
+```
+
+The report is written to `reports/mutation/`. `mutation.html` shows each file's source with its
+surviving mutants marked, and `mutation.json` records every mutant with its status.
+
+### Stryker Settings That Matter
+
+Four settings account for most of what a run costs.
+
+- **`coverageAnalysis: "perTest"`** makes Stryker record, during its initial run, which tests cover
+  each mutant, and then run only those tests for that mutant. Without it each mutant runs the whole
+  suite. The model library's suite holds about 12,600 tests, and its validator mutants were each
+  covered by about 600 of them.
+- **`ignoreStatic: true`** leaves out static mutants, those in code that runs once when a module
+  loads, such as a top-level constant. No test can be credited with covering one, so Stryker would
+  otherwise run the whole suite for each of them. Ignored mutants do not count toward the score.
+- **`incremental: true`** keeps each mutant's result in `incrementalFile`. A later run in the same
+  copy tests again only the mutants whose code or covering tests changed, which makes the run after
+  a round of new tests far cheaper than the first. `npx stryker run --force` tests every mutant
+  again.
+- **`concurrency`** sets the number of test-runner processes. Each runner is a test process of its
+  own, so the repository's own worker count must drop to one, or the runners compete for the same
+  cores. On the 16-core workstation 14 runners leave room for Stryker itself.
+
+The repository's test configuration needs one further change in the copy. The model library's Jest
+configuration adds `scripts/test-monitor-reporter.cjs`, which writes a record of every test result
+to `test-reports/`. Under Stryker it would write one file per runner for every mutant. A
+configuration of the copy's own, which the Jest runner reads through `jest.configFile`, removes the
+reporter and sets the worker count to one:
+
+```js
+// jest.stryker.config.js
+const base = require('./jest.config.js');
+module.exports = { ...base, reporters: ['default'], maxWorkers: 1 };
+```
+
+On 2026-11-30 a full Stryker run over the model library's 15 validator and policy files, 4,662
+mutants, took 118 minutes on 14 runners. Its initial run of 12,651 tests took 75 seconds.
 
 <a id="cee"></a>
 
@@ -1553,6 +1637,22 @@ esbuild instead.
 
 ### Running the Complete Test Gate
 
+CEE's tooling override pins `minimatch@>=7 <11.0.10` to `11.0.10`. Version 11.0.7 fixes
+GHSA-cf2h-pxjq-68xw but remains affected by two newer advisories, so it is not the safe floor.
+The December 1 update (`6e072377`) passed clean installs, production builds, lint, type checking,
+1,325 unit tests, 7,180 domain tests and 116 coordinator tests. The audit has no remaining
+`minimatch` advisory and no production vulnerability. Evidence is retained under
+`.cedar/reports/cee-minimatch-20261201/`. Browser suites were not rerun for this tooling-only patch.
+
+The subsequent `cross-spawn` lockfile update to 7.1.2 (`f1997991`) stays within ESLint's
+existing compatible dependency range and fixes GHSA-ghv9-86vm-4v8m. Clean installation,
+production builds and the same nonvisual gate passed on macOS (1,325 unit, 7,180 domain and
+116 coordinator tests, plus lint and type checking). The full npm audit reports zero vulnerabilities,
+including development dependencies. Evidence is under `.cedar/reports/cee-cross-spawn-20261201/`.
+The Windows-specific security repair is supplied by the upstream package; Windows execution and
+browser suites were not rerun for this lockfile-only update.
+
+
 The canonical, non-interactive verification command is run from the CEE
 repository root:
 
@@ -1561,21 +1661,15 @@ export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm run test:ci
 ```
 
-It runs these stages in order and stops at the first failure:
+`scripts/test-gate.mjs` schedules independent stages within a bounded worker budget. The full
+gate runs production build, lint, the three TypeScript programs, Vitest units with coverage and
+the domain coverage harness. The real-template Angular/TestBed coordinator tier waits for the
+build because they share Angular's cache. After all those stages pass, `test:visual:prebuilt`
+runs the container browser/pixel suite against the built output, then `package:npm:prebuilt`
+stages and verifies those same bytes. A failed stage fails the gate and stops scheduling further
+work; stages already running may finish.
 
-1. Lint and all three TypeScript programs — source, domain harness and visual suite
-   (`lint`, `typecheck`).
-2. Fast Vitest unit specs under `src/`, in jsdom (`test:unit:ci`).
-3. Angular's native Vitest/TestBed coordinator tier, compiling the real wrapper,
-   editor and renderer templates with coverage thresholds (`test:coordinator`).
-4. The Vitest domain harness with V8 coverage (`test:domain:coverage`).
-5. A production build of the web component, fixture preparation and the Playwright
-   browser suite at desktop and narrow viewport sizes (`test:visual`).
-6. The npm package, staged from the bundle stage 5 just built and then verified
-   byte-for-byte against the source each file came from
-   (`package:npm:prebuilt`).
-
-Stage 6 leaves `dist-npm/` present and current. That directory is what a consumer
+The final package stage leaves `dist-npm/` present and current. That directory is what a consumer
 can be pointed at to try an unpublished build, by symlinking its
 `node_modules/cedar-embeddable-editor` at it — described under "Getting a Local
 Build Into the Frontends". A fresh clone has no `dist-npm/` until something stages
@@ -1885,7 +1979,7 @@ E2E tooling, `body-parser` 2.4.0 in the Ember demo, and a patched Zod 4.6.x in t
 demo. Review fresh audit details, including advisory identifiers and affected paths; a
 matching severity count does not prove that the same advisories were reviewed. After
 changing locks, run `cedarcli publish baselines --refresh` and review the resulting
-`ops/frontend-train.json` diff. This updates train evidence; it does not publish packages.
+`ops/build/frontend-train.json` diff. This updates train evidence; it does not publish packages.
 
 The reactor, the in-place server-payload builds and the CEE demo gate install with
 `NPM_CONFIG_STRICT_ALLOW_SCRIPTS=true`, as the train and every frontend CI workflow do. npm
@@ -2371,14 +2465,14 @@ point at a `template-schema.json` that is generated rather than committed.
 at an arbitrary file matters more than the test suite passing. You do not need to
 add a fixture to the Java suite to do that: the library already ships runnable
 entry points under `org.metadatacenter.model.validation.exec`, and
-`ops/cedar_validate.sh` wraps them.
+`ops/artifacts/cedar_validate.sh` wraps them.
 
 ```bash
-ops/cedar_validate.sh instance path/to/template.json path/to/instance.jsonld
+ops/artifacts/cedar_validate.sh instance path/to/template.json path/to/instance.jsonld
 ```
 
 ```bash
-ops/cedar_validate.sh template path/to/template.json
+ops/artifacts/cedar_validate.sh template path/to/template.json
 ```
 
 `element` and `field` take one file the same way. The first run resolves and caches
@@ -2451,7 +2545,7 @@ or `multipleChoice: true` list field not declared as an array.
 
 The harness does not mirror the Java library's fixtures or maintain an ajv/Java
 agreement suite. When the two TypeScript-side checks leave a model question in
-doubt, run the canonical library through `ops/cedar_validate.sh` and record the
+doubt, run the canonical library through `ops/artifacts/cedar_validate.sh` and record the
 measured verdict in the focused regression whose behavior depends on it. The
 comments and paired cases in `harness/test/cardinality.spec.ts` are the current
 examples: they name the artifact mutation, the Java command and the distinct
@@ -2470,11 +2564,11 @@ run both conformance specs above, which the domain and unified gates run anyway.
 
 Upgrade the model library, take a new CEDAR release, or find yourself arguing
 with the harness about what the model requires → run Maven. Use
-`ops/cedar_validate.sh` for the disputed artifact and write the Java verdict into
+`ops/artifacts/cedar_validate.sh` for the disputed artifact and write the Java verdict into
 the focused regression it settles.
 
 About to put an artifact into production, or holding one artifact whose verdict you
-actually need → `ops/cedar_validate.sh`. This is the gate itself rather than an
+actually need → `ops/artifacts/cedar_validate.sh`. This is the gate itself rather than an
 approximation of it, so when the question is "will this be accepted", it is the
 only answer that counts. Reach for it in preference to reasoning from the schema:
 a draft-04 validator agreeing with it is evidence, not proof, and the two have
@@ -2558,8 +2652,10 @@ cedarcli test ui-review --app all --output /absolute/path/to/new-run
 ```
 
 Capture holds the shared local-stack lock from the provenance check through collector cleanup.
-It waits for deployments, whole-stack smoke and load tests that use that lock, and prevents a
-deployment from replacing the interface midway through capture. Planning, sealing, validation
+It waits for reactor deployments, whole-stack smoke and load tests that use that lock, and prevents
+a coordinated deployment from replacing the interface midway through capture. Native lifecycle
+commands currently bypass this lock: finish capture and smoke before invoking `cedarcli native
+start`, `stop` or `restart`. The backend roadmap tracks this coordination gap. Planning, sealing, validation
 and coordinated review of existing evidence remain offline and do not take the stack lock.
 
 `all` collects the five applications in turn, keeping each application's evidence in its own
@@ -2606,6 +2702,323 @@ attempts. Allow additional time for those steps; building and independent review
 | Workspace | 177 | 150 |
 | Metadata Editor | 295 | 235 |
 | OpenView | 80 | 61 |
+
+###### Known-state inventory
+
+`cedarcli test ui-review-inventory --output /tmp/state-inventory.json` reports known visual
+conditions separately from browser/width variants. Add repeated `--capture PATH` arguments to
+measure available evidence. It reads local source anchors and frozen files only; it does not build,
+start browsers, contact services or publish anything. A condition is `captured` only when every
+catalogued variant has complete, current-at-capture source/served evidence, unchanged evidence
+hashes and calibration images. Failed packets stay `blocked`; absent evidence stays `not-captured`
+or `partially-captured`. This is not a current-deployment attestation or independent review.
+
+`ops/e2e/ui-review/state-inventory.mjs` combines catalogued conditions with explicit source-backed
+missing conditions and existing journey references. Width suffixes are collapsed only when they
+match the catalog's declared width; field types and other content differences remain distinct.
+The latest validated inventory (November 30) has **573 captured conditions**, **2,091 required
+browser/width variants**, and **zero unimplemented conditions in the known inventory**. The review
+board displays **1,052 Chromium and 1,041 WebKit touch images**: 2,093 in total, including one
+supplemental Workspace image per profile. Width/browser variants are not independent workflows,
+and these counts do not enumerate every possible application state.
+
+| Application | Known conditions | Chromium required | WebKit touch required |
+| --- | ---: | ---: | ---: |
+| Designer | 207 | 302 | 300 |
+| Field Designer | 83 | 141 | 139 |
+| Workspace | 94 | 222 | 219 |
+| Metadata Editor | 151 | 299 | 297 |
+| OpenView | 38 | 87 | 85 |
+| Total | 573 | 1,051 | 1,040 |
+
+The recovery/access expansion adds 99 conditions to the earlier 474: 50 in Designer, 16 in Field
+Designer, and 33 in Metadata Editor. Shared behavioral journeys capture outages, lost save replies,
+expired SSO and real credential entry/refusal, retained-draft restoration, permission loss/regrant,
+denied create destinations, and real same-tab account switching. Both widths (1440 and 375) and
+both profiles exercise the new checkpoints. Each checkpoint retains behavioral assertions and links
+to the other states in its flow. Fixture writes pass through the capture ledger and browser mutation
+guard; permission changes use the real backend. Capture rejects a nonempty password control before
+writing any evidence, including a failed checkpoint's diagnostic screenshot.
+
+The latest refresh captures all ten application/profile packets against runtime graph
+`7287f88d748b56f6b9a38a2e549b8d1ea2cf3a8a625f27c85822afc1e5224932` under
+`.cedar/reports/ui-review/editor-layout-20261130/{chromium,webkit-touch}/APP`.
+The current selection and complete validation are in
+`.cedar/reports/editor-layout-20261130/{selected,validated-packets,final-inventory}.json`.
+Every selected packet has zero incomplete states, unexpected runtime errors and cleanup errors,
+with verified source/served identity, frozen-file hashes and calibration. This is current-at-capture
+evidence, not an ongoing deployment attestation.
+
+These packets await independent review. Automatic check groups (Chromium/touch) are:
+Designer 0/0, Field Designer 0/0, Metadata Editor 11/12, Workspace 0/0, OpenView 0/0.
+Repeated groups across profiles are not separate underlying defects. The refreshed Designer
+packets verify the current header alignment, equal control heights and centred single-line textareas.
+The Metadata groups remain raw scroll-edge findings: controls partly obscured by the sticky bars,
+not blanket exceptions to the target-size check. Revealing each probed control clears its size/spacing
+warning and gives it an unobscured pointer/touch target. The host also reveals an obscured focused
+control, including focus moves within CEE's shadow root that do not reach a document listener.
+It leaves visible fields, modal controls and the ordinary layout unchanged.
+
+Run the focused regression from the native profile with
+`npm --prefix "$CEDAR_HOME/cedar-development/ops/e2e" run smoke:metadata-targets -- --output=/absolute/new-directory`.
+It refuses to overwrite evidence and retains raw findings. The latest run passes 32 states and 32
+target rechecks across both browser profiles at 1440 and 375 pixels, including number-input and DOI scroll-edge
+reproductions. The latest proof is
+`.cedar/reports/editor-layout-20261130/final-all-targets/results.json`; the earlier failing probes
+remain beside it. Normal desktop Metadata screenshots are byte-identical in both profiles before
+and after the focus correction (`normal-screen-comparison.json`). Full frontend build, deployment
+and whole-stack smoke passed for the same runtime graph (`smoke-shadow-final.json`): 2,781 REST
+checks, 29 core browser steps, 360 split smoke checks and 1,730 search cases, with the search
+suite's declared gaps retained. The earlier interrupted probe's exact temporary fixtures were
+removed and recorded in `interrupted-probe-cleanup.json`.
+
+Reusable-draft recovery is also required in the regular Chromium, Firefox and WebKit smoke selection.
+Its waits use `waitForState` to poll synchronous page state from Node: WebKit can return the page's
+Zone-patched Promise from `waitForFunction` before the condition settles, causing assertions and
+teardown to overtake an in-flight route. The pending-create case checks its actual 201 response,
+and reopening no longer waits for the visible Version-tab lookup to finish. Designer cancels
+page-owned GET requests during an unguarded `beforeunload`, with `pagehide` as a fallback; waiting
+until `pagehide` alone was too late for WebKit's network teardown. A cancelled unsaved-work
+navigation keeps reads available, and dispatched writes retain their existing outcome handling.
+Actual network failures remain errors. Host lifecycle tests cover these cases in Chromium, Firefox
+and WebKit, with unit coverage for response-body cancellation and reads waiting for token refresh.
+
+The earlier full build/deployment/smoke proof is
+`.cedar/reports/webkit-reusable-20261130/full-smoke.json` (374 split checks, with all other tiers passing).
+That directory retains the 20-scenario focused proof, the original failure and verified cleanup
+of the interrupted diagnostic runs. The history-departure investigation is retained under
+`.cedar/reports/designer-history-20261201/`: `reproduction-summary.json` records the original
+failure, the insufficient pagehide-only candidate and five passing repetitions with cancellation
+at the earlier departure boundary. Those candidate trials injected the staged host bundle. The
+separate `deployed-all-engines.json` verifies all seven scenarios against the deployed host in
+Chromium, Firefox and WebKit, without a bundle override or settling the history lookup before
+reopening; `deployed-webkit-2.json` and `deployed-webkit-3.json` retain two further passing WebKit
+repetitions. The host's 656 unit and 2,286 browser checks pass. Build graph
+`71d3aa86a63b881059dda481595d14efc1e82408f0ad37d60031cdd10b646926` was deployed and its served
+bundles verified. `full-smoke-source-changed.json` retains passing test tiers (2,781 REST checks,
+29 core browser steps, 374 split checks and 1,766 search cases with declared gaps); its overall
+record is failed because concurrent development and term-picker edits changed sources during the
+run. Passing tiers do not override that source-stability failure. The subsequent coordinated run
+is retained as `full-smoke.json`: all four tiers pass with the same counts and no source changes
+during the run, against deployed graph
+`cc63654e55b519eb276738b40bba0555fc4a640f3e8130a22573ea7eae6fe033`.
+That run includes the same Designer cancellation sources and the concurrent term-picker fix;
+its passing record is shared by both investigations.
+
+The shared sign-in language, form-link contrast and horizontal-overflow findings remain absent in
+all six editor packets. Its focused check covers initial and invalid-password states at five widths
+in both profiles (20 states), plus real sign-in, keyboard order and link hover/focus contrast; see
+`.cedar/reports/signin-theme-20261130/final-confirmed/results.json`.
+The [Keycloak theme deployment procedure](BACKEND-RUNBOOK.md) covers the versioned stylesheet
+URL and persistent compressed CSS cache.
+
+The capture expansion exposed and verified a Metadata/CEE integration correction: CEE configuration
+is assigned once. A fresh editable element restores the live retained draft when permission returns;
+ordinary save-outcome checks keep the existing form. The focused Metadata recheck captured all 66
+new Chromium variants without runtime or cleanup errors after the correction. Normal and restored
+screens retain their existing design, with recovery controls absent when no recovery is needed.
+
+Verification passed 115 review-harness tests, 88 journey-harness tests, 2,356 Workspace unit tests,
+103 Workspace tooling tests and 2,653 Workspace browser tests. The final whole-stack smoke passed
+2,781 REST checks, 29 core browser steps, all 118 split units and all 1,248 implemented search cases
+(the search suite retains its declared coverage gaps). Its retained report is
+`cedar-development/ops/e2e/reports/smoke-gate/23ee331e44b0a88a.json`. The initial smoke failure from
+an obsolete reusable-child wording assertion was corrected against the current interface before
+the full passing rerun; it did not require a product design change.
+
+The preceding post-release refresh remains under
+`.cedar/reports/ui-review/current-release-refresh-20261130/`, with its selected-packet record in
+`.cedar/reports/current-release-refresh-20261130/`. Its failed touch Metadata retries are retained:
+four dashboard-departure access-control errors and one separate NetworkError coincident with
+cancelled YouTube startup resources. Capture setup observes completion of the template reports for
+every displayed dashboard row before departure. A generic network-idle lifecycle wait is insufficient
+after an SPA transition. Delayed report batches and HTTP refusal are tested in Chromium and WebKit;
+refusals still fail readiness. Static-media collection also waits for the static document's initial
+network-idle checkpoint. Errors remain unsuppressed; setup readiness does not establish that the
+application handles arbitrary departure while background requests remain pending.
+
+The departure paths now have explicit request lifetimes, without changing the rendered interface.
+Workspace retires its background report batch at `beforeunload`, before WebKit can tear down its
+network context; `pagehide` remains the fallback and a persisted `pageshow` reloads enrichment
+without losing selection. The new early-boundary unit regression fails on the former pagehide-only
+implementation. Six browser cases use a real HTTP fixture in Chromium, Firefox and WebKit to
+verify cancellation before pagehide, ordinary full-page navigation and Back restoration. The
+Workspace unit/tooling suites pass 2,363 and 103 tests respectively.
+
+CEE unsubscribes pending controlled-term HTTP requests and debounce timers on departure rather
+than turning their transport cancellation into a lookup error. A cancelled navigation leaves the
+query stream usable; pagehide suspends it and a bfcache return reads the current query again.
+Real failures still use the existing failure notice and permit a subsequent retry. Four lifecycle
+regressions fail before the change; the complete CEE unit suite passes 1,325 tests, and nine real
+HTTP browser cases pass across the three engines. These cover real page departure, explicitly
+dispatched cancelled-navigation and persisted-page lifecycle events, and a genuine service failure
+followed by a successful retry. The persisted-page tests prove the lifecycle handlers, not that a
+browser chose to admit the page to bfcache. No status-zero
+error filter or browser-error suppression is used. Evidence, including failing-before results and
+fixture setup diagnostics, is retained in `.cedar/reports/navigation-cancellation-20261201/`;
+`focused-verification.json` summarizes the checks. The earlier incomplete capture packets remain
+historical evidence rather than being relabelled as passing.
+
+The combined frontend reactor then passed in 1,978.9 seconds, including consumer demos, local
+deployment, served-bundle verification and whole-stack smoke. The immutable build is
+`461316a84b6428f6eb7ca230be41de3f6b1c6c14a00abdfbe98ee046721cd43f`; it includes Workspace
+`683aa899` and CEE `05dbcb90` (the latter includes the cancellation fix `ab4a9ede`). Smoke source
+digest `2d7341c9d7ed2146` covers 41 clean, unchanged source heads: 2,781 REST checks, 29 core
+browser steps, 374 split-journey checks and 1,766 search checks passed. Search retains its declared
+maintenance/isolated-stack coverage gaps. `full-smoke.json`, `reactor-timings.json` and `reactor.log`
+in the same evidence directory retain the result. The broad browser suites also passed: Workspace
+2,656, CEE 4,782, CED 3,546, Template Designer 2,286, OpenView 1,137 and Bridging 693. The separate
+UI-review capture was explicitly skipped; this verification does not claim a new capture packet.
+
+The preceding nine-condition expansion packets are under
+`.cedar/reports/ui-review/nine-missing-20261130/{chromium,webkit-touch}/{workspace,designer}`.
+Workspace took 194/158 seconds and Designer 350/283 seconds for Chromium/touch respectively.
+All four have complete states, successful calibration, verified frozen evidence, and no runtime
+or cleanup errors. The full review harness passed 105 tests. Focused runs also exercised each
+new condition at both widths and in both profiles, with screenshot inspection of narrow layouts.
+
+`.cedar/reports/nine-missing-20261130/final-inventory.json` validates all ten selected packets;
+`selected.json` records their identities. Field Designer, Metadata Editor and OpenView reuse their
+previous complete evidence. This is current-at-capture evidence, not a fresh runtime attestation
+for those three applications or an independent LLM review.
+
+The group-member captures exposed axe's critical `aria-required-children` finding on
+`.groups-member-list`. The November 30 correction supplies the list role and accessible label
+only when members exist; restricted, loading and empty rosters retain their original text and
+layout without claiming an empty ARIA list. Populated rosters retain their labelled list/items.
+The rendered component regression covers populated, restricted, empty and restored member states.
+Workspace passed 2,356 unit tests, 103 tooling tests and 2,653 browser tests.
+
+Fresh Workspace packets are under
+`.cedar/reports/ui-review/group-list-fix-20261130/{chromium,webkit-touch}/workspace`:
+222/222 Chromium and 219/219 touch required states, in 193/159 seconds, with zero automatic
+findings, incomplete states, runtime errors or cleanup errors. Both have successful calibration
+and verified source/served evidence. Eight same-page comparisons (administrator/restricted,
+wide/narrow, both profiles) produced identical screenshot bytes with the fixed attributes and
+with the former role/label restored temporarily, after rendering settled. This isolates the
+attributes' visual effect; it is not a comparison to a separately deployed old build. Evidence:
+`.cedar/reports/group-list-fix-20261130/visual-proof.json`. That directory's `final-inventory.json`
+and `selected.json` validate all ten selected packets: coverage remains 474 captured conditions
+and 1,695 variants. The other eight packets retain their previous evidence; independent review
+is still separate.
+
+The frontend reactor built and deployed graph
+`a52805ff864ea0c69e5ac1db7c66ce5ac481d7cd1bf3131c4aae70ff658e5caf`, with Workspace source hash
+`88b2dbbd3d52d095b1d4cb52e53454c4f79096ebdd0e932e5e0e34665658ce81` (uncommitted at capture).
+Build checks, deployment and served verification passed, but whole-stack smoke failed on an
+unrelated `designer-order` timeout waiting for `.cdk-drag-preview`. The focused rerun passed both
+root and nested ordering; it does not supersede the failed full run. Retained reports:
+`.cedar/build-reports/frontend-runs/20261130T164304Z-d761b307.json`,
+`ops/e2e/reports/smoke-gate/d2b45955e6c7ef6d.json`, and
+`ops/e2e/reports/evidence-Ky2a6q/journeys.json`.
+
+The retained failed trace identifies a backwards wall-clock step during nested reordering:
+monotonic trace time advanced from 139155.824 to 139207.873 ms while browser wall time fell
+from 1796056769174 to 1796056769137 ms. CDK compares `Date.now()` with its drag-start timestamp,
+so this cancels a drag even with the default zero start delay. The smoke helper in
+`ops/e2e/designer-drag.mjs` records the clock at pointer events and retries once only if it
+observes a backwards step, no preview appears and the complete artifact is unchanged after
+releasing the pointer. Normal preview failures do not retry; repeated clock cancellation or any
+artifact change fails. It always releases the pointer and removes its observation listeners.
+This changes test gesture handling only; application behavior, appearance and time remain unchanged.
+
+The journey harness passes 88 tests, including four browser regressions for clock recovery,
+ordinary missing previews, changed artifacts and repeated clock rollback. A diagnostic browser-only
+clock rollback also exercised real CDK root and nested reordering, saving, reopening and metadata
+binding. Three subsequent runs across Chromium, Firefox and WebKit passed all 18 scenarios without
+clock recovery. Retained logs, the diagnostic injection and the 52-repository post-release source
+inventory are in `.cedar/reports/designer-drag-fix-20261130/`. The diagnostic injection is not part
+of ordinary smoke and never changes the machine clock.
+
+Post-release verification pulled all 52 local repositories to their upstream heads, rebuilt Java
+successfully (`.cedar/build-reports/20261130T170215Z-82c9e4fb.json`), redeployed all 11 microservices
+and the Keycloak listener, and rebuilt/deployed frontend graph
+`eb028ed1c89aad4c413513540c582889c2c4af51e828d8ed0a41ca4bc99e8a6f`.
+The first frontend attempt exposed a separate Firefox delete-element surface setup race. That
+appearance test now waits for its child field and uses the established `clickCentred` handler helper;
+real pointer deletion remains covered by the element and focus-return journeys. Its 60 repeated
+checks (both widths, three engines) and the full Designer suite (3,537 browser checks) passed.
+
+The first smoke on that deployment exposed a separate legacy-sharing setup race: the visible
+modal still had users/groups/permissions reads pending, so entering a name queried an empty roster.
+The smoke now waits for Angular's outstanding requests to settle before entering the name, then
+waits for a real selected principal or an available autocomplete option instead of ignoring a
+one-second option timeout. A complete browser smoke with eight deliberately delayed roster reads
+passed. Neither correction changes product code, styles or interaction behavior.
+
+The final `cedarcli test e2e --rest-workers 4` passed in 445.4 seconds: 2,781 REST checks, both browser
+smoke scripts, 84 split journeys (including both Designer reorder scenarios), and all 1,248 implemented
+search checks. Every tier's evidence is valid and `changedDuringRun` is empty. The source edits were
+uncommitted during verification and are recorded as such; this is development evidence, not a release
+certificate. Report: `ops/e2e/reports/smoke-gate/54e80d31cbc5cc5e.json`. The retained directory
+`.cedar/reports/designer-drag-fix-20261130/` holds a copy of this final report, the earlier failed
+sharing run, the delayed-read diagnostic and the verification logs.
+
+
+The initial November 29 inventory has 461 catalogued conditions (1,643 browser/width variants)
+and 11 additional known missing conditions. Four areas still need discovery: authentication,
+Monitoring, Bridging and supported legacy paths. No application-wide coverage percentage is claimed.
+API-key creation is explicitly excluded from confirmation coverage because it has no confirmation;
+regeneration and deletion do. A purported import-preview failure remains a discovery question:
+the import dialog implements search and selected-artifact loading, with no separate preview.
+
+The baseline report is `.cedar/reports/state-inventory-20261129/before.json`. References are
+checked by the harness suite, so a missing source anchor or journey cannot quietly remain in the
+inventory. When adding a condition to the catalog, use its inventory identifier: the missing entry
+then merges with the implemented variants rather than becoming a duplicate coverage claim.
+
+The publication capture adapter reuses `publicationJourney` rather than reproducing its navigation.
+Its optional `checkpoint` callback runs after behavioral assertions; `createFixture` routes setup
+through the review ledger, and `activate` preserves mouse versus touch input. The ordinary journey
+runner exercises the same refusal and recovery path without taking screenshots. Two temporary
+ownership transfers provoke real owner-only refusals, verify the version inputs and unchanged stored
+artifact, then restore the original permissions before confirming the same form. New draft identities
+remain subject to the review browser's pre-write registration guard. Recovery checkpoints scroll
+the exact resulting artifact's version/status into view and assert that its complete cell fits
+the viewport; an offscreen result cannot pass merely because the listing loaded.
+
+The catalog adds publication refusal/recovery and draft refusal/recovery at 1440 and 375 pixels:
+eight states per profile, bringing Workspace to 208 Chromium and 205 WebKit-touch states. Across the
+five applications this is 835 and 824 variants, representing 465 implemented conditions plus nine
+known missing conditions (474 known in total). These counts describe the catalog; the inventory's
+evidence statuses establish whether the corresponding captures are available and valid.
+
+The November 29 shared-workflow expansion is verified in
+`.cedar/reports/ui-review/workflow-coverage-framed-20261129/{chromium,webkit-touch}/workspace`.
+The complete runs captured 208/208 and 205/205 required states in 177 and 144 seconds, respectively,
+with no automatic findings, incomplete states, runtime errors or cleanup errors. Calibration and
+frozen evidence hashes passed. The focused checks also captured all eight new checkpoints in each
+profile; the review harness passed 104 checks and the journey harness passed 84. This is capture
+and behavioral evidence, not an independent LLM review.
+
+`.cedar/reports/state-inventory-20261129/after.json` validates all ten selected packets, with
+`selected.json` naming them. It reports 465 captured conditions and nine known unimplemented
+conditions, across 1,659 required variants. Workspace is freshly recaptured; the other applications
+use their existing complete packets, including older touch evidence. The board selects these
+packets automatically and shows 836 Chromium and 825 touch images: each profile includes one
+supplemental Workspace pagination image beyond its required catalog. Current-at-capture evidence
+must not be described as a fresh verification of every application in today's deployment.
+
+Group captures include a real refused roster mutation after administrator rights are revoked,
+followed by the non-administrator member view. The private roster's expected 403 is asserted;
+unexpected browser errors remain failures, and the original administrator roster is restored.
+API-key confirmation captures create uniquely named temporary keys, keep their values masked,
+and cancel both dialogs. `keyFixtures` journals descriptions before creation and identities after;
+cleanup reconciles lost replies by the unique description and never records key values or removes
+pre-existing keys. The focused account runs exercise both widths and browser profiles.
+
+Ownership-result captures transfer a temporary template through Workspace, verify the acknowledged
+new owner, and reopen permissions as the former owner with a direct viewer grant. Parent-folder
+permissions may still supply management access, but ownership transfer controls must be disabled.
+The original ownership and grants are restored in `finally`. Recursive-delete refusal uses a real
+instance outside the target folder: the inventory must refuse deletion and the existing dialog
+must display the outside-reference reason with Delete disabled. No deletion is submitted.
+
+Designer captures the default-term chooser from the Constraints tab of a corpus-backed controlled
+term field, with the configured ontology visible and no selection saved. The import-load failure
+selects a real review-owned field, refuses connectivity only for the subsequent fetch, and asserts
+that the dialog retains its selection/error without importing a child. Both checkpoints run at
+1440 and 375 pixels in Chromium and WebKit touch; no product UI or baselines are changed.
 
 ###### What the Catalog Covers
 
@@ -2932,8 +3345,9 @@ are journalled before creation; cleanup reconciles a lost creation reply by that
 conditionally deletes and verifies absence. Browser group mutations are restricted to those
 owned identities. New drafts must originate from an owned artifact, target an owned folder, and
 supply a local identity verified absent and journalled before the command is released. Ownership
-confirmation is cancelled, so cleanup never depends on recovering an artifact transferred to
-another account.
+confirmation in the sharing gallery is cancelled. The shared publication refusal journey temporarily
+transfers its own template to the second test user through REST, verifies a real owner-only refusal,
+and restores ownership and the original grants in `finally` before fixture cleanup.
 
 Ctrl-C allows up to 60 seconds for cleanup. A force-killed or otherwise interrupted process may
 leave the lock and its persisted fixture ledger behind. Confirm that the owner PID in the lock's
@@ -2976,7 +3390,7 @@ automation timeout alone does not establish a product defect, and capture is not
 ###### Automatic Checks
 
 Some defects need no judgment to find. After recording each state, capture checks the page with axe
-and with four layout checks, and writes the results beside the state as `<state>.checks.json`. axe
+and with layout checks, and writes the results beside the state as `<state>.checks.json`. axe
 applies every rule it tags for WCAG 2.0, 2.1 and 2.2 at levels A and AA, as the application suites
 do, so colour contrast and the 24-pixel target size are included. The layout checks cover what axe
 does not test:
@@ -2985,6 +3399,17 @@ does not test:
 - text its own box cuts off without an ellipsis or a line clamp
 - a control the viewport cuts off, unless the region holding it scrolls sideways
 - text drawn over other text, unless something opaque covers the lower text
+
+Three more measure only the Designer, inside its shadow root, because they read the Designer's own
+markup. A model reviewing a reduced screenshot misses each by a few pixels:
+
+- a one-row text area holding one line whose line sits more than a pixel from its box's centre
+- one-line boxes of differing heights in one settings tab
+- a header's type off the line of the Name and Version labels, or of the field's name, beside it
+
+A click on a tab moves the pointer away once the tab has opened, so the tab's hover state does not
+read as a second open tab in the next capture. Every other pointer action leaves the pointer where
+it was, because the hover it produces may be the state under review.
 
 The checks run once the screenshot, accessibility snapshot and geometry are written, and move
 neither pointer, focus nor scroll position. Before the screenshot, capture lets finite animations
@@ -3138,10 +3563,20 @@ one uncaptioned is refused. One state per partition is reviewed
 independently a second time, and reported candidates receive independent verification. Each of these
 reviewers' assessments is sealed before that same session sees the concealed calibration cases.
 Its calibration answer must answer each case exactly once, and the answer schema names every case.
-Every answer schema lists a verdict after the observation or reason behind it. A reviewer writes
-properties in schema order, and a verdict written first cannot be revised by the reasoning that
-follows: on 25 November, Workspace's touch review missed a planted defect four times with reasons
-such as "the issue flag should be true". Each calibration fixture also proves its premise by a
+A verdict must follow the observation or reason behind it, because a verdict written first cannot be
+revised by the reasoning that follows. On 25 November, Workspace's touch review missed a planted
+defect four times with reasons such as "the issue flag should be true". Listing the verdict last
+within each object does not secure that order. Within a small object a reviewer writes the short
+verdict first: in the review of 30 November it wrote an aspect's status before its observation in
+5,016 of 5,148 assessments, and a calibration flag before its reason in 2,959 of 3,373. It keeps the
+order of an object's larger members, so the reviewer answers with its reasoning in one member and
+its verdicts in a later one, named so that they also sort in that order: `observations` then
+`verdicts` for an assessment's aspects and for calibration, and `assessments` then `verdicts` for
+verification. The reviewer names a calibration verdict with the word `concern` or `acceptable`
+rather than a bare flag. Read apart from its reason, `true` can mean "correct", and on 1 December two
+reviewers that described a case as correct answered its issue flag true. The coordinator joins the two by identifier into the shape it stores, validates and
+scores, so a verdict that is missing, repeated or names no case still fails validation. Codex's
+answer as written is kept in `answer.json`; Claude's is in `events.jsonl`. Each calibration fixture also proves its premise by a
 clear margin, since a layout that holds by a few pixels is one a careful reviewer can measure the
 other way.
 An answer that skips or repeats one has not been scored, so the same session is asked once more;
@@ -3219,6 +3654,162 @@ board listens on port 47831 of the loopback interface only. `--port` chooses ano
 lets the system choose one. `--reports` names another report root. The page lists its keyboard
 shortcuts in its header.
 
+The **Tests** area reads retained journey history, local CI artifacts and job logs, frontend
+failure bundles, and build command summaries. Latest suite runs shows category totals and each
+suite's latest recorded outcome. Known tests means distinct named configurations ever observed,
+not a current source-code inventory. Category counts use each known test’s latest observation,
+so a later targeted run does not erase the other tests. Suite rows show their latest execution,
+which may be a subset. Unavailable counts and reused summaries are shown separately.
+Recent failures keeps current failures and recurring failures visible even after a later pass.
+All tests supports repository/name/category filtering and pages of 100 tests, with numbering
+across the filtered result. Run history exposes source identity and
+retained diagnostics. Refresh records reads newly completed runs.
+
+The board keeps a searchable test index separate from complete per-test evidence. Selecting a test
+loads its full history against the same snapshot as its row and moves focus and the viewport to
+the existing detail heading. Each row shows the latest recorded result and its date. Imported
+failure-bundle results are labeled **Historical failure**, and a latest pass is labeled
+**Passing — latest recorded**, including when repeated earlier failures keep it in Recent failures.
+The attention summary separates these cases from other latest recorded failures. These are
+recorded executions, not verification of today's source. The first-attempt counts, last-ten
+outcomes, and forty-row detail view remain unchanged. No observations or retries
+are discarded. The original full-inventory API remains available. Index and detail responses are
+compressed when the browser supports it; an unchanged refresh transfers only synchronization status.
+
+The board keeps a disposable SQLite index under `$CEDAR_HOME/.cedar/cache/test-history/`,
+scoped to the home, report and local-CI roots. A new process validates the files actually read,
+report-discovery directories, machine identity, archive bundle identities and parser implementation
+before reusing it. Edits (including restored modification times), additions, deletions, atomic
+replacements and changed log targets invalidate the affected snapshot. Synchronization status
+changes alone do not rebuild the index. Parsed local runs also survive restart, so a new remote
+bundle does not require reparsing unchanged local logs.
+
+Each generation prepares all known machine indexes using the same run observations. Complete
+per-test histories are stored once and decoded only when selected; a machine selection filters
+that complete history using the same verdict/recovery rules as the original inventory. Cache rows
+have checksums, cache files have private permissions, and publication uses atomic replacement.
+Missing, obsolete or damaged caches rebuild from retained evidence; a cache write failure leaves
+the in-memory view available. The cache is local derived data, never synchronized or authoritative.
+Deleting it with the board stopped is safe and causes a rebuild on the next request; do not delete
+the retained reports or shared history bundles.
+
+The board retains four recent row/detail snapshots, including open SQLite readers across a cache
+replacement, and reloads an expired or damaged selection automatically. Open source disclosures
+and run evidence survive automatic refresh, and pending loads are not overlapped by minute ticks.
+Automatic Nexus exchange runs in the same separate process used after CLI commands, with the
+board's resolved profile passed to it; parsing old reports cannot hold the HTTP server's Python
+interpreter lock. Stopping the board stops scheduling exchanges; an exchange already launched
+can finish and retains its normal offline outbox/retry behavior.
+
+On BMIR-GY0CVQ2Q96 on 30 November 2026, the persistent-cache comparison covered 6,261 runs,
+94,285 configurations and 1,856,652 observations without evidence differences, including every
+complete test history and both machine views. A newly started board with a valid derived cache
+became visible in Chromium in 0.85 seconds (previously about 26 seconds). First machine selections
+took 0.16 and 0.24 seconds (previously up to 5.6 seconds). Manual refresh took 93 ms and an unchanged
+automatic refresh 33 ms / 211 bytes. Complete selected evidence still loaded in about 2 ms.
+
+Creating the cache from scratch took about 40 seconds and 223 MiB on that archive, including all
+machine indexes and durable evidence. A missing/invalid cache or genuinely changed source snapshot
+can therefore still require a rebuild; restart timings are not empty-cache rebuild timings. These
+measurements are not latency guarantees. Evidence and the full comparison are under
+`.cedar/reports/history-cold-performance/` on that machine; earlier transfer/refresh measurements
+are under `.cedar/reports/history-performance/`.
+
+Test history is shared through the Nexus raw repository
+`https://nexus.bmir.stanford.edu/repository/cedar-test-history/`. Both reads and uploads require
+Nexus authentication. The CLI uses
+`BMIR_NEXUS_USERNAME` / `BMIR_NEXUS_PASSWORD`, falling back to the `bmir-nexus-releases` server
+in `~/.m2/settings.xml`. Each machine needs its own existing credentials; no credential file is
+shared. The anonymous user’s `cedar-public-repository-read` role grants reads to the 20 existing
+public repositories explicitly, excluding test history; new public repositories need a read
+privilege added to that role. The legacy wildcard role is no longer assigned to the anonymous user.
+Authenticated users still need appropriate repository permissions. Uploaded records include test
+names, outcomes, timestamps, source identities, machine labels and failure diagnostics. Credential-shaped diagnostic values are redacted. Raw HTTP
+reports, stored artifacts, workspaces and screenshots are not uploaded.
+
+After `cedarcli build ...`, `cedarcli ci run ...`, `cedarcli test frontends`, `cedarcli test e2e`
+and `cedarcli test cee-demos`, a background process uploads new observations and downloads other
+machines' observations, including when the command fails. While the review board is running it
+exchanges test and review history on startup and every 15 minutes, listing the repository once for
+both. Each exchange costs requests in proportion to the history it lists, and Nexus Community
+Edition allows 100,000 requests a day, so a shorter interval would approach that limit as history
+grows. The visible Tests area rereads local records every minute, which costs no Nexus requests.
+Its **Refresh records** button exchanges with Nexus first, waits for the exchange, about 30
+seconds, and then rereads.
+Offline failures never change a build/test verdict. Retained local results and downloaded history
+remain available, and pending uploads retry on the next command or board synchronization.
+The machine filter applies to counts and repeated-failure history; **All machines** combines them.
+Suite rows, run rows and per-test history show the originating machine. Category totals count a
+test configuration once across machines, while each machine's executions contribute to its history.
+
+On another machine, update `cedar-cli` and the reporter-bearing repositories, then run:
+
+```bash
+cedarcli test history --machine-label "Laptop" --sync
+cedarcli test ui-review-board
+```
+
+`cedarcli test history` shows local synchronization status without contacting Nexus. `--sync`
+performs an immediate exchange and reports an error if it cannot finish. `--machine-label` changes
+the friendly name without changing the machine's identity. The default label is its hostname.
+The board shows the last successful synchronization and exposes failures under Evidence limitations.
+
+The local `.cedar/reports/test-monitor/` directory holds `machine.json` (a generated stable UUID),
+`runs/` (original observations), `outbox/` (durable pending uploads), `shared/` (verified downloaded
+bundles), `published.json` (queued revisions), and `sync.json` (exchange status). Keep `machine.json`
+local: do not copy it onto another computer. Historical records without origin metadata are labeled
+as collected on the importing machine, rather than asserting where the original test executed.
+Nexus stores compressed, immutable bundles under `v1/<machine UUID>/<SHA-256>.json.gz`, with
+redeployment disabled. Each bundle is checksum-verified before use. A new version of an observation
+replaces that observation in the view; retries of an upload and local/downloaded copies do not
+increase the test count. There is no shared index to overwrite.
+
+Nexus deletes test history after 30 days. The cleanup policy `cedar_raw_30day_test_history_purge`
+on `cedar-test-history` removes `v1/` bundles published more than 30 days ago, and the daily
+Cleanup service task applies it. The policy's asset-name rule, `^/?v1/.*`, leaves review history
+under `review-v1/` untouched. Without it, the repository would gain about 200 files a day without
+limit, and every exchange lists the whole repository. Each machine keeps its local and downloaded
+copies, and never uploads an expired bundle again.
+A lost upload acknowledgement is recovered by verifying the stored bytes. A damaged local bundle
+is downloaded again. Do not delete the local identity or cache as a way to retry synchronization.
+
+CLI shell test commands retain fresh individual results in
+`.cedar/reports/test-monitor/runs/` before isolated workspaces are removed, on both success and
+failure. Maven's sibling reactor modules are collected under their own repositories. The supported
+formats are JUnit XML (Java, Node's test runner, pytest and Ember/Testem), Playwright JSON, and
+incremental JSONL (Vitest, Jest, Karma and Python unittest). These reporters supplement the normal
+console output without changing test verdicts. Playwright and Vitest retain individual retries;
+Jest retains each invocation, with retry diagnostics where Jest supplies them. The board exposes
+attempt details and recovery counts while counting each named configuration once per execution.
+Repeated attempts preserve a failure even if a later repeat passes.
+
+New reports live under each runner's `test-reports/`, separate from Playwright's disposable
+`test-results/`. Local CI copies fresh reports after **every shell step**, including failed steps,
+before later steps can overwrite them or the container disappears. It also keeps a run-scoped
+`test-monitor-record.json`, so another execution of the same commit does not overwrite its history.
+Job configurations remain separate; a second artifact copy is not a second observation.
+GitHub test jobs upload structured results on success and failure, with 90-day artifact retention.
+The local board reads local CI evidence; it does not fetch remote GitHub artifacts automatically.
+The framework-consumer gate also copies each command’s reports before deleting its disposable
+Angular, React or Ember workspace, retaining them beside its run logs.
+The canonical Vitest reporter is `ops/testing/reporters/vitest.mjs`, vendored as
+`scripts/test-monitor-vitest.mjs` beside each consumer. The canonical unittest runner is
+`ops/testing/run_unittest.py`, vendored into standalone repositories that run Python tests; invoke it with
+the usual unittest arguments. Keep vendored copies identical when changing either implementation.
+
+The monitor also reads existing immutable REST and search check reports under
+`ops/e2e/reports/smoke-gate/`, as well as journey history. REST checks, search checks and whole-stack
+journeys have distinct suite names. Search's declared coverage gaps remain attached to run evidence.
+Fixtures, stored artifacts and HTTP request bodies are not imported into test history.
+
+These observations do not alter gate verdicts or permit retries. Direct commands outside cedarcli
+produce the runner's report files; persistent monitor history is captured by cedarcli or local CI.
+Old aggregate-only summaries remain visible with unavailable individual counts: individual results
+cannot be reconstructed from those summaries. Historical failure-only bundles cannot establish
+unbiased failure rates. Failure counts use up to twenty recorded first attempts; linked retries
+remain visible without increasing that denominator. Different sources are shown explicitly, so
+mixed results do not by themselves establish a flaky test.
+
 All screens prefers the newest complete, verified-at-capture packet for each application and
 profile. If none exists, it shows the newest available packet with its limitations. The capture
 selector also exposes partial and older packets. Completeness is relative to the catalog recorded
@@ -3278,6 +3869,73 @@ checks:
 
 A decision that departs from this form is marked "Not ready to decide" on the board with what it
 lacks, and `cedarcli test ui-review-board --plan` lists it and exits 1.
+
+On page load, design-decision screenshots automatically follow the newest complete,
+verified-at-capture packet for the original application's browser profile. Matching uses the
+capture's state ID, including its viewport variant, rather than a filename guess. The original
+step path stays in `decisions.json`; neither capture packets nor answers are rewritten or copied.
+Historical review findings continue to show the exact evidence their reviewers assessed.
+Set `followLatest: false` on a decision step to keep that step explicitly pinned.
+
+An identical image keeps its reviewed caption. A changed image uses its new capture's note or
+description, with the capture date and profile, and the existing "Not ready to decide" message
+asks for the question and background to be checked again. A recorded answer remains the person's
+answer to that design question; it is not acceptance of a newer screenshot. After inspecting the
+new evidence, update the step path and caption to establish a new reviewed reference. If the newest
+complete packet no longer contains the state, or its image checksum is missing or invalid, the
+board labels the original image as historical and explains the limitation. A newer partial or
+unverified packet never replaces complete evidence. Legacy images without state metadata remain
+pinned. Selection happens when the page loads, so an open image or note is not replaced mid-review.
+
+This selection adds no screenshot copies, periodic capture jobs or model calls. Existing screenshots
+account for most retained storage; decision text and answers are small JSON files. Retention and
+capture cleanup remain separate from selecting which image a decision displays.
+
+#### Sharing review decisions and answers across machines
+
+Review metadata sharing is separate from test-history sharing and is opt-in on each machine:
+
+```bash
+cedarcli test review-history --enable --sync
+cedarcli test review-history                 # local status, including conflicts and pending uploads
+cedarcli test review-history --sync          # exchange now
+cedarcli test ui-review-board               # exchange at startup and every 15 minutes while open
+```
+
+Use each computer's own existing test-history machine identity and Nexus credentials. Do not copy
+`machine.json`. Metadata uses immutable `review-v1/<machine>/<checksum>.json.gz` revisions in the
+existing private `cedar-test-history` Nexus repository. Only `decisions.json` and `answers.json`
+are exchanged. Screenshot bodies, capture packets, screen-inspection notes, raw reports and
+credentials stay local. The original metadata files are backed up once under
+`ui-review-board/sharing/original/`; immutable revisions retain subsequent values and deletions.
+The journal and pending outbox are under `ui-review-board/sharing/`. Repeating an unchanged
+synchronization adds no revision. Offline edits remain available and queued for retry.
+
+Shared decision steps carry application, browser profile, state ID and reference-image checksum.
+Each machine resolves those identifiers against its own verified captures. If it has no matching
+capture, the existing evidence-limitation message explains the absence; sharing metadata does not
+claim that another machine's screen was inspected locally. Reload the page after synchronization
+to see received metadata, without replacing an image or note during an ongoing review.
+
+Decision slugs and their answers are shared identifiers. Answers and links for machine-specific
+review findings carry a machine namespace, so two local `designer-0001` issues cannot overwrite
+one another. Received issues appear in the existing answer list and can be linked to local
+findings; original findings remain tied to their local evidence.
+
+Revisions name the prior revisions the edit was based on. Concurrent differing values are retained
+and reported as conflicts; every machine selects the same provisional value using revision order,
+with an explicit conflict note in the existing decision/evidence area. This is not automatic
+approval. Inspect the competing revisions named by `cedarcli test review-history`. Recording the
+intended answer again resolves an answer conflict against all received revisions. For a decision
+definition, edit the local definition as needed and confirm its reported key:
+
+```bash
+cedarcli test review-history --resolve decision/<slug> --sync
+```
+
+Never resolve an unseen revision by copying one computer's entire metadata directory over another.
+Setup and verification on one computer do not establish that any other physical computer has
+enabled sharing or synchronized.
 
 A review produced outside the coordinator appears on the board once it is stored in the
 coordinator's format. `designer-claude-mouse-20261124` holds a Claude review of the final November
@@ -3728,7 +4386,7 @@ unrelated difference among them is easy to miss by eye. After re-recording, and 
 run the review tool from the repository root:
 
 ```bash
-node $CEDAR_HOME/cedar-development/ops/review-visual-baselines.mjs --crops /tmp/baseline-crops .
+node $CEDAR_HOME/cedar-development/ops/testing/review-visual-baselines.mjs --crops /tmp/baseline-crops .
 ```
 
 It works the same way in CEE, CED, CETP and Workspace. The tool compares every changed PNG in the
@@ -3954,51 +4612,42 @@ Those assert what CEE *does*, deliberately. [FRONTEND-ROADMAP.md](./FRONTEND-ROA
 
 ### Building the Model Library
 
-CEE consumes `@org.metadatacenter/cedar-model-typescript-library` as a published
-package, so this is only needed when working on the library itself.
-
-The library builds on **Node 24.22.1**, the same version CEE uses: `.nvmrc` names
-it, `engines` declares `^24.15.0`, and CI pins it. It sat on Node 20 until
-2026-08-16 — declared `>=20.19.0`, CI pinned 20.20.2, and the runbook called the
-split deliberate on the grounds that the library is a separate build with its own
-toolchain. That reasoning outlived its subject: Node 20 left maintenance in April
-2026, so snapshots were being published from a runtime no longer receiving
-security patches, and the whole gate turned out to pass on 24 unchanged — 86
-suites, 932 tests, and the packed-consumer smoke test that imports the real
-tarball. Nothing needs a sibling checkout: the test corpus is vendored under
-`cedar-test-artifacts/`, along with the reference templates it compares against.
+The development [reactor](#the-reactor) builds the model from local sources and supplies its exact
+package to consumers. For focused library work, run its complete gate from
+`cedar-model-typescript-library` using the Node version pinned by `.nvmrc` and CI.
+The corpus and reference templates are vendored under `cedar-test-artifacts/`; Java-default
+verification also reads the Java source checkout selected by the gate/CI configuration.
 
 ```bash
 npm ci
-npm run lint          # eslint over src, the eslint config and the smoke test
-npm run typecheck     # tsc --noEmit
-npm run test:coverage # jest with coverage thresholds enforced
-npm run test:package  # build the tarball and install it as a consumer would
+npm run test:ci
 ```
 
-`test:package` is the one worth knowing about. It builds the real tarball,
-installs it into a throwaway project outside the repository, and imports it
-through CommonJS, through ESM, and against the shipped declarations. Unit tests
-import from `src/` and so cannot catch a broken `dist/` — a missing export map
-entry, a declaration that does not resolve, a dependency that was only ever a
-devDependency.
+The gate prepares fixtures, then runs coverage, lint, types, JSON/YAML parity, Java-default
+verification and the real package-consumer check. Browser-policy checks run against the package
+output. The executable stage graph is `scripts/test-gate.mjs`; use the individual package scripts
+for focused diagnosis. Browser checks require the Playwright engines and system dependencies that
+the repository configuration selects.
 
-`npm run build` synchronizes the version into `package-dist.json` before webpack
-runs. That file is also where the published *name* comes from, and the name
-selects the channel — scoped for a dev snapshot on Nexus, unscoped for a release
-on npmjs. The repository itself is always `cedar-model-typescript-library`; see
-the channel table below.
+`test:package` builds the real tarball, installs it into a throwaway project outside the repository,
+and imports it through CommonJS, through ESM, and against the shipped declarations. Unit tests
+import from `src/` and cannot catch a missing export map entry, a declaration that does not resolve,
+or a dependency that was only ever a devDependency.
 
-`.github/workflows/test.yml` runs exactly that sequence on `ubuntu-latest` with
-a fifteen-minute ceiling, on every push and pull request to `develop`. Nothing
-renders or screenshots, so it needs no macOS runner and no browser install,
-unlike the CEE gate.
+`npm run build` synchronizes the version into `package-dist.json` before webpack runs. That file
+also supplies the published name: scoped for a development package on Nexus, unscoped for a release
+on npmjs. The repository itself is always `cedar-model-typescript-library`; see the channel table
+below.
 
-The model repository's ordinary test workflow publishes nothing. An immutable CEDAR build train is
-the deliberate exception: it reruns this complete gate against the captured commit, stamps a
-train-owned version and publishes the scoped package before building CEE. CEE resolves that exact
-artifact from the BMIR Nexus npm registry
-(`https://nexus.bmir.stanford.edu/repository/npm-cedar/`) through its own `.npmrc`.
+`.github/workflows/test.yml` verifies pushes and pull requests to `develop` and `main`.
+Its separate browser job restores the gated distributable and checks regex conformance and
+bounded browser execution in the pinned Playwright container. Both jobs must pass before a
+`develop` push can publish a scoped development package to Nexus; public-name release-preparation
+commits do not publish through that job. Local `npm run test:ci` publishes nothing.
+
+An immutable build train runs its captured-source gates, stamps a train-owned version and
+publishes the scoped package before building CEE. See [build trains](BUILD-RUNBOOK.md) and
+[public package releases](NPMJS-RELEASE-RUNBOOK.md) for those separate workflows.
 
 <a id="cee-the-two-channels-and-the-name-that-selects-them"></a>
 
@@ -4373,12 +5022,13 @@ legacy provenance and remaining lifecycle work are in the
 | `npm test` | unit tests, through the Angular CLI's Vitest builder |
 | `npm run test:boundaries` | properties of the source no type can express: its import rules, and `autocomplete="off"` on every text box |
 | `npm run test:packaging` | the publish-channel rule, under `node --test` |
+| `npm run test:conformance` | authored artifacts and negative controls against the real Java validator/reader and TypeScript validators/readers; requires Java 17 and Maven |
 | `npm run test:browser` | builds the distribution, then drives it in a real browser |
 | `npm run test:browser:prebuilt` | the browser suite, refusing a bundle that is not the code |
 | `npm run test:browser:flake-hunt` | that suite twenty times over, or `RUNS=n` |
 | `npm run test:visual` | the screenshot baselines, in the container they are taken in |
 | `npm run check:readme` | the README's examples, against the package that ships |
-| `npm run test:ci` | the gate, cheapest check first |
+| `npm run test:ci` | bounded unit/static/conformance checks, distribution, container pixels and then functional browsers; includes `test:visual` |
 | `npm run audit:prod` | advisories against what an embedder downloads |
 
 The browser suite is the one that matters most, and it is the only one that can
@@ -4719,7 +5369,10 @@ as described below. A lost response, server error, timeout or acknowledgement wi
 that saving could not be confirmed. An uncertain create or publish/create-draft operation
 also hides Reload, so it cannot repeat the write. Its outcome is settled by the identity the
 write carried, as [settling a create or version write](#create-outcome-recovery) explains.
-An unconfirmed existing-identity update offers **Check save status** separately from Reload.
+An unconfirmed existing-identity update offers a save check separately from Reload: Designer's
+**Check whether it saved** and the metadata editor's **Check save status**. Designer's Reload reads
+**Discard changes and reopen** while the Designer holds unsaved changes, and **Reload designer**
+otherwise.
 The host reads the artifact and its permission report without calling `loadArtifact`. Matching
 the opened content and revision permits a conditional retry; matching the submitted content
 at a new revision advances the saved baseline and ETag while keeping newer edits. The
@@ -4728,7 +5381,7 @@ annotations, order and unknown content still count. Server normalization that ca
 reconciled exactly leaves Save blocked. Failed reads and denied access preserve the draft and
 allow another check; they do not claim the artifact was deleted. A late first commit after an
 unchanged read makes the retry stale, so the server refuses it rather than overwriting it.
-A successful existing-identity update whose reply omits its ETag also offers Check save status.
+A successful existing-identity update whose reply omits its ETag also offers the save check.
 The retained opened revision and exact submitted body allow a matching newer stored snapshot
 to restore saving without replacing CED or CEFD, losing newer input or repeating the write.
 Because the update is known to have succeeded, an old opened revision cannot release this
@@ -4741,7 +5394,8 @@ Both hosts retain unfinished work in the tab's `sessionStorage`, scoped to the d
 signed-in account, artifact kind and identity, or the destination folder for a new artifact.
 The component APIs `captureDraft()` and `restoreDraft()` preserve unfinished control input,
 validation gates and accepted content separately from a server-saveable artifact. Reload offers
-**Restore draft** after fresh artifact, template and permission reads. It never silently replaces
+the retained changes after fresh artifact, template and permission reads, through Designer's
+**Restore changes** and the metadata editor's **Restore draft**. It never silently replaces
 the latest document or grants the retained draft's former permissions. Neither host displays
 recovery-file download or import controls. Server errors and
 warnings retain their submitted-content key in that envelope: restoring the same rejected content
@@ -4782,7 +5436,7 @@ query parameter, and its journal also keeps the submitted definition, the source
 opened ETag. A create attempt answered 412 or 428 means only that the identity is occupied. The
 outcome stays unresolved until a check settles it, and is reported as neither success nor failure.
 
-After an uncertain create or version write, the alert names **Check save status**, and that
+After an uncertain create or version write, the alert names the save check, and that
 control appears in this state as well as for existing-identity updates. The check reads the
 identity and settles the outcome as one of three:
 
@@ -4796,7 +5450,7 @@ identity and settles the outcome as one of three:
   for the session offers **Sign in again**.
 
 Discard stays refused until the outcome is settled. A journal written before hosts recorded an
-identity carries none, so its uncertain create stays blocked without Check save status.
+identity carries none, so its uncertain create stays blocked without a save check.
 
 Workspace's resource dialogs settle their writes the same way. New folder creates by
 `PUT /folders/<identity>`. Copy sends the copy's identity as `copyId`, and Create Draft sends the
@@ -4823,6 +5477,14 @@ metadata conflict that retains the draft through reload and restoration, keeps s
 and opens the newer record only after confirmed discard. It also verifies that normal, edited and
 conflicted metadata screens have no comparison controls. The regular Workspace stack smoke includes
 these journeys too. Fixtures are removed when the run ends.
+
+CEE configuration is assigned once per mounted element. Ordinary Metadata save-outcome and access
+checks retain the existing element. If a restored draft opened read-only and a fresh permission
+check grants editing, the host captures the live draft, configures a fresh editable element once,
+and restores that draft before replacing the old form. A failed restoration leaves the old form
+intact and saving blocked. The draft API carries unfinished input as well as accepted values;
+changing permissions must not serialize through only the accepted metadata or assign configuration
+a second time. The Metadata recovery test double enforces this one-assignment contract.
 
 Additional focused checks, also included in the regular modern smoke:
 
@@ -4860,7 +5522,7 @@ Additional focused checks, also included in the regular modern smoke:
   with 503/disconnected listing and inventory reads; retain confirmed counts, prevent automatic
   retries, and delete only remaining resources using refreshed revisions after recovery.
 - `uncertain-create`: lose the reply to Designer and metadata creates that committed, did not
-  commit, or committed late, across reload, sign-in and the open tab. Check save status adopts the
+  commit, or committed late, across reload, sign-in and the open tab. The save check adopts the
   artifact or re-enables Save under the same identity, and each create series leaves exactly one
   artifact.
 - `uncertain-workspace-create`: lose the reply to New folder, Copy, Create Draft and Publish.
@@ -5300,6 +5962,18 @@ commands that chain them.
 `@layer`, `oklch()` and `@property`, none of which jsdom's parser knows.
 `src/test-setup.ts` filters that one message so it cannot bury a real failure;
 anything else jsdom says still reaches the console.
+
+**jsdom also lacks layout observation and modal dialog methods.** The shared
+`src/test-setup.ts` supplies an inert `ResizeObserver` and dialog open/close state
+for unit tests. Responsive unit tests install their own observer callbacks and
+restore the shared fallback afterwards. Browser suites remain responsible for
+real layout, focus and top-layer behavior; these substitutes do not ship in CED.
+
+**Coverage mode gives test files virtual locations.** Corpus imports use a
+workspace-root `import.meta.glob('/src/...')` path, as the other corpus suites do.
+A relative glob can silently load no fixtures in coverage mode even when an ordinary
+unit run loads them. Keep the explicit 38-template inventory assertion in the
+container-codec suite so this cannot turn into a passing run with missing cases.
 
 **A template's top-level `required` is JSON Schema's**, naming every property an
 instance must carry, including the provenance keys. The author's required flag is
@@ -6365,9 +7039,11 @@ establish a false-positive rate or automatically approve timing thresholds.
 
 ## Reporting-only performance suite
 
-`cedarcli test frontend-performance` runs a separate local performance laboratory. It is not
-part of the frontend reactor, whole-stack smoke, train or release gates. No performance budget
-fails a run. A broken page, failed/pending asset request, duplicate script request, unexpected external
+`cedarcli test frontend-performance` runs a separate performance laboratory, outside the local
+frontend reactor and whole-stack smoke. The hosted train also invokes it with verified deployment
+inputs and one normal-profile repetition for blocking fresh-stack page/loading acceptance; see
+[train acceptance](BUILD-RUNBOOK.md#create-a-train). No timing budget fails either use.
+A broken page, failed/pending asset request, duplicate script request, unexpected external
 origin, unavailable account or failed fixture cleanup does produce a nonzero exit and an explicitly
 incomplete report; failed measurements never enter medians.
 Browser operations have a 90-second availability timeout, and sign-in setup has 60 seconds.
@@ -6448,12 +7124,15 @@ separate cohorts; their timings are not a before/after comparison.
 The fixed baseline's executable inputs are retained in place under narrow Nexus cleanup
 exceptions: all 27 images of this exact train, its three standalone CEE/CED/term-picker packages,
 and its matching admin-tool component. Their URLs and bytes remain unchanged, preserving the
-existing calibration cohort. Both the three-day and thirty-day policies exclude these inputs;
+existing calibration cohort. Both the seven-day and thirty-day policies exclude these inputs;
 the same exceptions retain the fixed isolated CEE control's exact model and design-token
 dependencies. The isolated CED and Designer controls already resolve their internal dependencies
 from the retained npm registry.
 Downloads alone do not extend ordinary artifact retention. The reviewed policy changes and
-server-side preview evidence are in [frontend-performance-retention.json](frontend-performance-retention.json).
+server-side preview evidence are in [frontend-performance-retention.json](testing/frontend-performance-retention.json).
+That record names the former three-day policies. Their replacements, `cedar_docker_7day_prerelease_purge`,
+`cedar_maven_7day_snapshot_purge` and `cedar_npm_7day_prerelease_purge`, carry the same exemption
+patterns.
 The previews simulated all artifact ages and proved that every other cleanup selection remained
 unchanged. Retire these exceptions explicitly when this baseline is no longer needed; do not
 remove them merely because individual reports have been archived. A future baseline requires
@@ -7740,6 +8419,11 @@ screen reader speaks, which the
 The table gives each component's status for every criterion. Reassess a criterion after a change
 that touches it, and update the assessment date and commits with it.
 
+CED's 3.3.2 stays Partial. Since 2026-11-30 a field card's name box carries no caption, by the
+user's decision: the box is the card's title, its placeholder labels it while it is empty, and its
+accessible name stays "Enter field name" once it holds text. The option boxes and the library
+search keep their visible labels, and `persistent-labels.spec.ts` holds all three.
+
 | Criterion | Level | CED | CEE | Term picker | Workspace |
 | --- | --- | --- | --- | --- | --- |
 | 1.1.1 Non-text Content | A | Met | Met | Met | Met |
@@ -8100,7 +8784,7 @@ lightweight `cedar-model-typescript-library/policy` entry. The legacy template e
 `gulp copy:model`. It exposes them as the AMD modules `CedarValidationPolicy` and
 `CedarModelTypescriptLibrary`, and loads the full bundle only when an author opens or copies a
 YAML representation. The reactor inventories all of these model consumers in
-`ops/frontend-train.json`.
+`ops/build/frontend-train.json`.
 
 The position-specific rules and corpus update procedure are in the backend runbook's
 “Shared text and identifier contract”. Keep display grapheme counts separate from JSON Schema
@@ -8129,7 +8813,7 @@ at their artifact HTTP boundaries. Workspace and the designer host also use it f
 uncertain-save comparisons; an exact numeric atom is a scalar during comparison.
 OpenView preserves it when cloning artifact previews. The designer host stages the pinned ESM policy
 with a separate version/hash manifest in `app/components`; the legacy editor stages the UMD policy.
-All direct consumers are recorded in `ops/frontend-train.json`, so the reactor supplies current model
+All direct consumers are recorded in `ops/build/frontend-train.json`, so the reactor supplies current model
 sources and retained artifacts to them together. No registry publication is required for this loop.
 
 CEE/CEF preserve exact input text for numeric values and CED preserves raw bound/default input until

@@ -1,9 +1,11 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import copy
 import json
 import os
 import re
-from pathlib import Path
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -31,10 +33,14 @@ class AcceptanceTest(unittest.TestCase):
                        'tiers':{tier:{'verdict':'PASS'} for tier in ('rest','browser','split','search')}}
                 smoke_path=root/'smoke.json';smoke_path.write_text(json.dumps(smoke))
                 judged=[]
+                smoke_defects={f'smoke-{tier}':f'the {tier} smoke was FAIL'
+                               for tier in ('rest','browser','split','search')}
+                smoke_defects.update({'smoke-incomplete':'the search smoke is missing',
+                                      'smoke-identity':'the smoke run tested different verified images'})
                 def judge(report,judged_state,version):
                     judged.append((report,judged_state,version))
-                    return ['the browser smoke was FAIL'] if defect=='smoke' else []
-                for defect in ('missing','failed','duplicate','lab','overlay','patched','different-images','smoke',None):
+                    return [smoke_defects[defect]] if defect in smoke_defects else []
+                for defect in ('missing','failed','duplicate','lab','overlay','patched','different-images',*smoke_defects,None):
                     with self.subTest(defect=defect):
                         candidate=copy.deepcopy(report)
                         if defect=='missing':candidate['samples'].pop()
@@ -46,15 +52,11 @@ class AcceptanceTest(unittest.TestCase):
                         if defect=='different-images':candidate['metadata']['deployment']['images']=[]
                         target.write_text(json.dumps(completion));before=target.read_bytes()
                         report_path=root/'report.json';report_path.write_text(json.dumps(candidate))
-                        if defect=='smoke':
-                            # The Docker smoke is advisory: a failed tier is recorded, not raised.
-                            acceptance.record(root/'CEDAR',state,report_path,smoke_path,judge)
-                            smoke_proof=json.loads(target.read_text())['wholeStackSmoke']
-                            self.assertEqual(smoke_proof['status'],'advisory-failed')
-                            self.assertEqual(smoke_proof['findings'],['the browser smoke was FAIL'])
-                            self.assertIs(smoke_proof['blocking'],False)
-                        elif defect:
-                            with self.assertRaises(ValueError):acceptance.record(root/'CEDAR',state,report_path,smoke_path,judge)
+                        if defect:
+                            with self.assertRaises(ValueError) as raised:
+                                acceptance.record(root/'CEDAR',state,report_path,smoke_path,judge)
+                            if defect in smoke_defects:
+                                self.assertIn(smoke_defects[defect],str(raised.exception))
                             self.assertEqual(target.read_bytes(),before)
                         else:
                             acceptance.record(root/'CEDAR',state,report_path,smoke_path,judge)
@@ -64,6 +66,8 @@ class AcceptanceTest(unittest.TestCase):
                             self.assertEqual(proof['status'],'passed')
                             smoke_proof=written['wholeStackSmoke']
                             self.assertEqual(smoke_proof['status'],'passed')
+                            self.assertIs(smoke_proof['blocking'],True)
+                            self.assertEqual(smoke_proof['findings'],[])
                             self.assertEqual(smoke_proof['tiers'],{tier:'PASS' for tier in ('rest','browser','split','search')})
                             self.assertEqual(judged[-1][1:],(state,train))
 
@@ -77,11 +81,11 @@ class AcceptanceTest(unittest.TestCase):
             with patch.object(acceptance.full_stack_ci, 'guard', return_value='2.9.38-dev.20261124.1851'), \
                  patch.object(acceptance.docker_train, 'source_manifest', return_value=({'repositories': {}}, None)), \
                  patch.object(acceptance.docker_train, 'run', side_effect=lambda command, **options: commands.append((command, options))):
-                acceptance.smoke_sources(home, Path(directory)/'state', Path('controller/ops/maven-train-settings.xml'))
+                acceptance.smoke_sources(home, Path(directory)/'state', Path('controller/ops/build/maven-train-settings.xml'))
             [(maven, options)] = [entry for entry in commands if entry[0][0] == 'mvn']
             settings = Path(maven[maven.index('-s')+1])
             self.assertTrue(settings.is_absolute())
-            self.assertEqual(settings, Path('controller/ops/maven-train-settings.xml').resolve())
+            self.assertEqual(settings, Path('controller/ops/build/maven-train-settings.xml').resolve())
             self.assertEqual(options['cwd'], home/'mcp'/'cedar-artifact-rest-mcp')
 
     def test_train_cannot_publish_before_acceptance(self):
@@ -96,10 +100,5 @@ class AcceptanceTest(unittest.TestCase):
                  'Record required fresh-stack acceptance','Advance the completed Docker-train pointer']
         positions=[names.index(name) for name in ordered]
         self.assertEqual(positions,sorted(positions))
-        advisory=names.index('Run every whole-stack smoke tier against the candidate')
         for position in positions:
-            if position==advisory:
-                self.assertRegex(steps[position],r'(?m)^        continue-on-error: true$')
-                self.assertNotRegex(steps[position],r'(?m)^        if:')
-                continue
             self.assertNotRegex(steps[position],r'(?m)^        (?:if|continue-on-error):')

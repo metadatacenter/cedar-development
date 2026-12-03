@@ -1,14 +1,18 @@
 """Tests for the parts of the instance round-trip audit that do not need a deployment."""
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
 import importlib.util
 import json
 import pathlib
-import sys
 import tempfile
 import unittest
 
 OPS = pathlib.Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("cedar_instance_roundtrip_audit",
-                                               OPS / "cedar_instance_roundtrip_audit.py")
+                                               OPS / "artifacts/cedar_instance_roundtrip_audit.py")
 audit = importlib.util.module_from_spec(_spec)
 sys.modules["cedar_instance_roundtrip_audit"] = audit
 _spec.loader.exec_module(audit)

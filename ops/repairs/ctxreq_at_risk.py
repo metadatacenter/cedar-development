@@ -5,12 +5,13 @@ The legacy --records input is accepted for command compatibility but never used 
 infer a complete dependent population. Unreadable or unvalidated dependencies can
 never enter the -safe.json output. All outcomes concern only API-key-visible data.
 """
+
 import argparse
 import json
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "artifacts"))
 import cedar_artifact_validation_audit as audit
 import cedar_template_impact as impact
 import cedar_artifact_repair as repair

@@ -1,8 +1,10 @@
+import {recoveryConditions} from './recovery-definitions.mjs';
 import {createHash} from 'node:crypto';
 import {richScenarios} from './rich-definitions.mjs';
 import {describeScenario} from './state-descriptions.mjs';
 
 export const DESIGNER_STATES = [
+  ...[1440,375].flatMap(width=>['default-term-chooser','import-load-failed'].map(state=>`${state}-${width}`)),
   'empty', 'empty-panel-a', 'empty-panel-b', 'single', 'single-panel-a', 'single-panel-b',
   'single-preview-a', 'single-preview-b', 'configuration', 'presentation', 'constraints',
   'annotations', 'metadata', 'version', 'collapsed', 'expanded', 'multiple', 'long-name',
@@ -92,9 +94,12 @@ const paired = rows => PAIRED_WIDTHS.flatMap(width => rows.map(([scenario, categ
 // Conditions the harness causes in the review browser alone: slow loading, a backend the browser
 // cannot reach and a save someone else's has overtaken. Workspace adds a write whose reply is lost.
 const WORKSPACE_PAIRED = [
+  ...['ownership-transferred','ownership-former-owner','recursive-delete-refused'].map(state=>[state,'sharing']),
+  ...['api-key-regenerate-confirmation','api-key-delete-confirmation','group-member-view','group-membership-refused'].map(state=>[state,'account']),
   ...['selected','description-saved','member-search','member-added','administrator-confirmation','administrator-added','remove-confirmation','member-removed','delete-confirmation'].map(state=>['group-'+state,'group-administration']),
   ['ownership-confirmation','sharing'],
   ...['publication-version','published','published-version','draft-version','draft-created','draft-version-chain'].map(state=>[state,'publication']),
+  ...['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'].map(state=>[state,'publication']),
   ['listing-loading', 'failures'], ['backend-unreachable', 'failures'], ['rename-conflict', 'failures'],
   ['description-editing', 'editing'], ['description-saved', 'editing'], ['selection-delete-dialog', 'dialogs'],
   ['share-search', 'sharing'], ['shared', 'sharing'], ['discard-confirmation', 'dialogs'],
@@ -144,7 +149,7 @@ const metadata = [
 ];
 export function scenarios(app, profileName = 'chromium') {
   if (!APPS.includes(app)) throw new Error('Unknown UI review application: '+app);
-  return baseScenarios(app, profileName).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
+  return baseScenarios(app, profileName).concat(paired(recoveryConditions(app).map(id=>[id,'authentication-and-recovery']))).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
     .map(scenario => ({...describeScenario(app, scenario), ...scenario}));
 }
 function baseScenarios(app, profileName) {
@@ -191,7 +196,7 @@ export const REGIONS = {
   'field-designer': ['cedar-embeddable-field-designer', '.field-editor', 'app-field-card',
     '.field-header', 'app-field-settings', 'app-field-type-picker', '.validation-summary', '#save'],
   designer: ['.overview-panel', '.preview-panel', '.field-header', '.field-heading', '.field-header-details',
-    '.field-type-icon', '.field-name-caption', '.field-type-label', '.occurrence-range', '.required-mark',
+    '.field-type-icon', '.field-type-label', '.occurrence-range', '.required-mark',
     '.field-actions', '.container-type-label', '.template-field-label', '.version-group', 'app-field-card',
     'app-field-summary'],
   workspace: ['.explorer-toolbar', '.table-toolbar', '.breadcrumbs', '.paging', '#workspace-information', ...CEE_REGIONS],

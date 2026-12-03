@@ -6,19 +6,21 @@ import { plan } from './matrix.mjs';
 import { workerCount } from '../scheduler.mjs';
 
 export function parseOptions(args) {
-  const options = { live: false, check: false, validate: false, isolated: false, tier: 'rest', workers: 4 };
+  const options = { live: false, check: false, validate: false, isolated: false, maintenance: false, tier: 'rest', workers: 4 };
   for (const arg of args) {
     if (arg === '--live') options.live = true;
     else if (arg === '--plan') options.explicitPlan = true;
     else if (arg === '--check') options.check = true;
     else if (arg === '--validate') options.validate = true;
     else if (arg === '--isolated') options.isolated = true;
+    else if (arg === '--maintenance') options.maintenance = true;
     else if (arg.startsWith('--tier=')) options.tier = arg.slice(7);
     else if (arg.startsWith('--report=')) options.reportPath = resolve(arg.slice(9));
     else if (arg.startsWith('--workers=')) options.workers = workerCount(arg.slice(10));
     else throw new Error(`Unknown search harness option: ${arg}`);
   }
   assert.ok(['rest', 'journey', 'all'].includes(options.tier), 'tier must be rest, journey or all');
+  assert.ok(!options.maintenance || (!options.check && !options.validate && options.tier !== 'journey'), 'Maintenance requires a REST/all live run or plan');
   assert.ok([options.live, options.explicitPlan, options.check, options.validate].filter(Boolean).length <= 1, 'Choose exactly one execution mode');
   assert.ok(!(options.live && (options.explicitPlan || options.check || options.validate)), 'Offline and live modes cannot be combined');
   assert.ok(!options.live || options.reportPath, '--live requires --report=<path> for its ledger');

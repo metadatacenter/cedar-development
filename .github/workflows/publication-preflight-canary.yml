@@ -37,7 +37,7 @@ jobs:
         id: probe
         run: |
           set +e
-          python3 ops/build_train.py probe-publication > report.txt 2>&1
+          python3 ops/build/build_train.py probe-publication > report.txt 2>&1
           echo "status=$?" >> "$GITHUB_OUTPUT"
           cat report.txt
           {

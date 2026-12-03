@@ -1,7 +1,10 @@
-import os
-from pathlib import Path
-import subprocess
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'checks'))
+
+import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch

@@ -3,7 +3,7 @@
 
 A repair run against a deployment reads every target before it can say what it would do, and says it
 one artifact at a time. This planner runs the same transforms, with the same invariants, over the
-bodies and templates in a snapshot made by ``ops/cedar_snapshot.py``. Each candidate is validated
+bodies and templates in a snapshot made by ``ops/artifacts/cedar_snapshot.py``. Each candidate is validated
 with ``cedar-model-validation-library`` against its template, and read with ``cedar-artifact-library``
 and with ``cedar-model-typescript-library``, strict and FEBRUARY_2024, so an instance counts as
 finished only when all of them accept it. Every candidate must also carry exactly the provenance its
@@ -21,6 +21,7 @@ Nothing contacts a deployment. ``finished-ids.json`` is the ``--only-ids`` list 
 
 from __future__ import annotations
 
+
 import argparse
 import collections
 import json
@@ -31,7 +32,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent / "artifacts"))
 import cedar_artifact_repair as repair  # noqa: E402
 from cedar_snapshot import Snapshot  # noqa: E402
 

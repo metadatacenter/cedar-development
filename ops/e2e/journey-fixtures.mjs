@@ -4,7 +4,8 @@ import {noteFixture, noteRestore, noteRestored} from "./split-steps.mjs";
 import {listingPreferencesRestore, restore} from "./user-state.mjs";
 
 // Listing and drag/drop scenarios must not depend on how many fixtures earlier journeys kept.
-export async function journeyFolder({user, folderId, name, created}, suffix) {
+export async function journeyFolder({user, folderId, name, created, createFixture}, suffix) {
+  if (createFixture) return createFixture("folders", {folderId, name: name + " " + suffix, description: "Isolated temporary journey fixtures"});
   const result = await call(user.auth, "POST", "/folders", {
     folderId, name: name + " " + suffix, description: "Isolated temporary journey fixtures",
   });

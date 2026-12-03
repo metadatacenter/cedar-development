@@ -1,0 +1,7 @@
+      CEDAR_HOME: /tmp/cedar
+      # Tests configure CEDAR from cedar-test-support-library's baseline, which ignores the process
+      # environment. These three entries are all CI still reads from it. cedar-cadsr-tools'
+      # logback.xml writes its log files under CEDAR_HOME, and the OpenSearch suites that
+      # -Popensearch-it runs take the cluster's address from the two entries below.
+      CEDAR_OPENSEARCH_HOST: 127.0.0.1
+      CEDAR_OPENSEARCH_REST_PORT: "9200"

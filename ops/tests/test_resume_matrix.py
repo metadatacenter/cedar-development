@@ -14,13 +14,17 @@ bookkeeping around them.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
+
 import contextlib
 import io
 import json
 import os
 import re
 import shutil
-import sys
 import tempfile
 import threading
 import time
@@ -29,7 +33,6 @@ import urllib.parse
 import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, Optional
 from unittest import mock
 

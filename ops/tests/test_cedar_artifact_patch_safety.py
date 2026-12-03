@@ -1,17 +1,19 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
 import contextlib
 import copy
 import importlib.util
 import io
 import json
-from pathlib import Path
-import sys
 import tempfile
 import types
 import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).parents[1] / "cedar_artifact_patch.py"
+SCRIPT = Path(__file__).parents[1] / "artifacts/cedar_artifact_patch.py"
 SPEC = importlib.util.spec_from_file_location("cedar_artifact_patch_safety", SCRIPT)
 PATCHER = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None

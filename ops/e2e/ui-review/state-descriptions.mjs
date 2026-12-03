@@ -1,3 +1,4 @@
+import {recoveryDescription} from './recovery-definitions.mjs';
 // Descriptions explain the collector's intended setup, never whether the product rendered it
 // correctly. Reviewers must compare that setup with the image, accessibility and action evidence.
 const names = {designer:'Template Designer','field-designer':'Field Designer',workspace:'Workspace','metadata-editor':'Metadata Editor',openview:'OpenView'};
@@ -14,7 +15,7 @@ const standalone = {
   'save-unconfirmed': 'The harness deliberately interrupted a temporary-field save; inspect the host’s existing uncertain-save recovery state.',
   'save-status-checked': 'The author checked the interrupted save against the backend; the unsaved edit remains available.',
   'draft-offered': 'Reloading after an unsaved field edit shows the host’s retained-draft offer.',
-  'draft-restored': 'Restore draft brings the edited standalone field name back into the editor.',
+  'draft-restored': 'Restore changes brings the edited standalone field name back into the editor.',
   'long-name': 'A standalone field has the long name Participant preferred contact information and follow-up availability.',
 };
 const label = value => value.replace(/-/g,' ').replace(/\b(iri|doi|orcid|ror|rrid|pfas|nih)\b/gi,s=>s.toUpperCase()).replace(/^./,s=>s.toUpperCase());
@@ -66,7 +67,7 @@ const added = {
 const settings = new Set(['configuration','presentation','constraints','annotations','metadata','version']);
 export function describeScenario(app, scenario) {
   const id = scenario.id.replace(/-(1440|1100|1024|900|768|375)$/,'');
-  let title=label(id), description;
+  let title=label(id), description=recoveryDescription(id);
   if (added[id]) description=added[id];
   else if (app==='metadata-editor' && id==='draft-offered') description='Reloading an unsaved record shows its stored value and the retained-draft offer.';
   else if (app==='metadata-editor' && id==='draft-restored') description='Restore draft recovers the edited Subject value without saving it.';

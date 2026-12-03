@@ -95,7 +95,7 @@ host's lock, custom elements absent from locked bundles, or component pins unexp
 history. Merely lagging a published component is advisory.
 
 CI environment drift is also advisory: `cedarcli check ci-env` compares Java workflows with
-`ops/ci-env-block.yml`; `--apply` repairs copies for review and a separate commit in each repository.
+`ops/checks/ci-env-block.yml`; `--apply` repairs copies for review and a separate commit in each repository.
 
 Run `cedarcli check ci` after a release and before the next train. It lists captured `develop`
 heads without passing CI, links their runs and prints `gh run rerun --failed` for failed jobs.
@@ -109,14 +109,11 @@ it cannot fix. `cedarcli check ci` therefore also requires the newest run of eac
 dispatch preflight refuses otherwise. `cedarcli check ci --dispatch-stale-contracts` starts a run
 of each contract no run covers yet; dispatch the train once they pass.
 
-`cedarcli test e2e` runs the native REST, monolith-browser and split-application tiers and records
-every train repository's `develop` head in `ops/e2e/reports/smoke-gate/`. Dispatch requires a passing
-record for exactly the captured heads, the complete committed REST check inventory, and clean
-sources during the run. Records do not expire, but any later commit, including a runbook edit,
-requires another run. Unhealthy or stale managed services block smoke. No option skips this gate.
-Live BioPortal availability is not part of that gate: terminology health does not fetch its catalogue,
-and release smoke excludes legacy BioPortal pagination and live term-selection journeys. Offline
-terminology route and SQLite integration tests remain required in their normal Java CI suites.
+Dispatch requires the [qualifying smoke evidence](TESTING-RUNBOOK.md#ci-trains-and-release-evidence)
+for exactly the captured heads and committed inventories. `cedarcli test e2e` records all four
+tiers, including search, under `ops/e2e/reports/smoke-gate/`. The testing runbook owns the
+[runtime prerequisites and live-provider boundary](TESTING-RUNBOOK.md#runtime-acceptance).
+No option skips this gate.
 
 The exact-SHA CI probe retries only a short GitHub indexing absence and transient network or
 502/503/504 failures. It names the repository, SHA, attempt, and delay. Pending or red CI,
@@ -350,8 +347,8 @@ advance. A train therefore owns
 the complete model → CEE → frontend chain; it never silently substitutes whichever dev packages
 happened to have been published before the train began.
 
-Nexus cleanup runs daily at 08:00 UTC: `npm-cedar` removes prereleases after three days and releases
-after thirty. Completion therefore copies the train's tokens, picker, designer and model tarballs,
+Nexus cleanup runs daily at 01:00 Pacific time (09:00 UTC in winter, 08:00 in summer): `npm-cedar`
+removes prereleases after seven days and releases after thirty. Completion therefore copies the train's tokens, picker, designer and model tarballs,
 unchanged, to `npm-cedar-releases`, which has no cleanup policy and disables redeploy. Releases use
 these retained packages for shared-component and non-CEE model pins. The completion record lists
 them under `retainedPackages`; a release refuses a train without that evidence.
@@ -406,13 +403,25 @@ dependencies and builds the REST MCP jar from the MCP repositories' `main`, sinc
 of these beside the stack. A train run records the captured commits rather than working trees, and
 refuses to start, or fails, when any container runs an image other than the digest the train
 verified. The record step judges that run with the same `smoke_gate` code the dispatch preflight
-uses. That verdict is advisory for now: the tiers do not yet run cleanly on this stack, so the
-record keeps their findings with the status `advisory-failed` and the train still completes when the
-fresh stack and its page acceptance pass. The backend roadmap tracks making the verdict blocking
-again. The completion record carries `freshStackAcceptance` and `wholeStackSmoke`, each
+uses. All four tiers must pass: the smoke command is blocking, and the record step independently
+refuses failed, missing or mismatched evidence without modifying the completion file. Neither
+`docker/completed/<TRAIN_ID>.json` nor the current pointer is published until page acceptance and
+smoke both pass. Successful records carry `wholeStackSmoke.status: passed` and `blocking: true`.
+Older records with `blocking: false` or `advisory-failed` retain their historical meaning and do not
+prove smoke passed. The completion record carries `freshStackAcceptance` and `wholeStackSmoke`, each
 with the workflow URL and report hash; the `docker-fresh-stack-acceptance` artifact retains
 screenshots, the smoke reports and the performance reports for 30 days. Sanitized diagnostics remain for 14 days. The runner stops its stack on
 success or failure and never uses a workstation.
+
+The [fresh-stack smoke proof on 2026-12-03](https://github.com/metadatacenter/cedar-development/actions/runs/47046389203)
+passed all four captured inventories against train `2.9.39-dev.20261130.1042`: 2,781 REST checks
+with no skips, both browser scripts, 84 split journeys with 358 checks, and 1,248 search checks.
+It started from empty volumes without compatibility mounts and verified the running image digests
+before and after the tiers. Its harness was the captured `2714f567` plus only the class-scoped
+term-search correction from `bcd06261`; diagnostic revision `cc974345` and the exact harness patch
+are recorded in the `docker-smoke-proof` artifact. This proves the correction on the existing
+train, not today's source heads: the diagnostic report does not qualify a train or release, and
+the immutable train's original advisory completion remains unchanged.
 
 `whole-stack-smoke.yml` repeats the smoke every night, and on dispatch, against the current
 completed Docker train or a named one, so a failure that depends on time, an external service or the
@@ -431,8 +440,8 @@ At deployment time, `cedarcli docker start` reads that completion record again. 
 selected pull policy, requires every selected local image tag to carry the recorded repository
 digest, and then starts Compose with pulling disabled. A tag that is absent, locally rebuilt, or
 now resolves to different registry content is rejected before any service starts. Every image tag
-carries the train ID, and Nexus removes a `-dev.` tag from both Docker repositories three days after
-upload, so a machine can pull a train's images only within three days of the train.
+carries the train ID, and Nexus removes a `-dev.` tag from both Docker repositories seven days after
+upload, so a machine can pull a train's images only within seven days of the train.
 The fixed hosted performance baseline is explicitly exempted from cleanup; its exact retained
 inputs and retirement procedure are recorded in the
 [frontend runbook](FRONTEND-RUNBOOK.md#hosted-full-stack-measurements). This exception does not
@@ -639,7 +648,7 @@ Review the resulting dependency graphs, then refresh the CEE baselines and commi
 
 ```bash
 cedarcli publish baselines --refresh --repository cedar-embeddable-editor
-git -C $CEDAR_HOME/cedar-development commit -m "Refresh the CEE npm audit baselines" ops/frontend-train.json
+git -C $CEDAR_HOME/cedar-development commit -m "Refresh the CEE npm audit baselines" ops/build/frontend-train.json
 ```
 
 `cedarcli publish train --dry-run` must pass the local

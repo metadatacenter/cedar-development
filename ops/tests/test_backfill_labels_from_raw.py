@@ -18,7 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 OPS_DIR = Path(__file__).resolve().parent.parent
-SCRIPT = OPS_DIR / "backfill-labels-from-raw.sh"
+SCRIPT = OPS_DIR / "terminology/backfill-labels-from-raw.sh"
 
 
 class BackfillLabelsFromRawTest(unittest.TestCase):
@@ -28,12 +28,13 @@ class BackfillLabelsFromRawTest(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
 
-        # The script resolves cedar-services.sh beside itself, so copying it here makes the
-        # sandbox's fake the one it stops and starts.
-        self.script = self.tmp / "backfill-labels-from-raw.sh"
+        # Preserve the terminology/runtime directory layout around the fake controller.
+        (self.tmp / "terminology").mkdir()
+        (self.tmp / "runtime").mkdir()
+        self.script = self.tmp / "terminology" / "backfill-labels-from-raw.sh"
         shutil.copy(SCRIPT, self.script)
         self.svc_log = self.tmp / "svc.log"
-        self._write_executable(self.tmp / "cedar-services.sh",
+        self._write_executable(self.tmp / "runtime" / "cedar-services.sh",
                                "#!/bin/bash\n"
                                f"echo \"svc:$*\" >> '{self.svc_log}'\n")
 

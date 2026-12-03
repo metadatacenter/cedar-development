@@ -13,11 +13,328 @@ Term-picker and terminology-versioning work remains in
 Item numbers are contiguous across the document and change as work leaves it.
 Refer to the concrete change by name in commits.
 
-## Browser Automation
+## Features
+
+<a id="pull-version-management"></a>
+
+### 1. Complete Pull-Based Reusable Artifact Version Management
+
+- **Richer compatibility proofs and impact.** Recognize safe schema widenings beyond
+  validation-shape equality. Assess the actual invalidated record count when schemas
+  differ, including records the author cannot read, without exposing their content.
+  Keep universal compatibility, stored-instance impact and semantic changes distinct.
+  Extend final-write protection to permit proven safe widenings without weakening its
+  concurrency fence. The existing `check-update-template` delta is not a universal proof.
+- **Continuing reusable drafts and recovery across tabs.** Make continuing work on a
+  saved reusable draft possible without silently turning the embedded copy into a mutable
+  link. Define retrieval of confirmed but unattached results after the original tab closes,
+  and deliberate cleanup of reusable artifacts whose parent edits were discarded. Once a
+  reusable creation is unconfirmed, editing the child refuses every further Save as reusable
+  draft, although the message asks the author to retry. A retry should settle the identity
+  first sent.
+- **Source revisions and descendant identity.** Record which revision of a mutable draft
+  was copied, with a retrievable baseline if future comparison requires it. Resolve the
+  identity scope of editable inline descendants before changing detachment: retaining
+  their identifiers can leave different definitions under the same identifier. Preserve
+  published descendant references and parent property IRIs. Do not rewrite stored
+  published artifacts or infer provenance for legacy copies.
+- **Version families and candidate choice.** Resolve a stable version family across
+  releases and deletion so duplicate uses at different versions can be recognized. The
+  resource server's version history lists every release to anyone who can read the version
+  asked about, so the Version tab names a newer release the author cannot read and offers no
+  readable release between the two. List only readable releases, and offer the latest of
+  them. Agree what Upgrade does with a release deleted after its assessment. Today it attaches
+  the assessed content, and Save stores a link to the deleted artifact. Agree the
+  interaction for selecting an older or latest compatible release, and for reviewing
+  meaningful changes and local divergence, before adding controls.
+- **Existing reuse and retirement of bubbling.** Inventory older embedded drafts with
+  shared stored identifiers and missing derivation. Agree an honest unknown-origin state
+  and a deliberate association workflow. Add a read-permission-filtered usage endpoint.
+  Retire bubbling's REST mutation and preview endpoints once the replacement workflow and its
+  existing-data path are usable.
+- **Further journey gates.** Add a journey for cross-tab outcome retrieval once retrieval of
+  confirmed but unattached results is defined. Once version histories list only readable
+  releases, extend `version-source-access` to a readable release between the author's and an
+  unreadable newest one, which the tab should then offer. Verify untouched screens separately
+  from failure paths and keep exceptional controls absent without their triggering condition.
+
+<a id="doi-minting-recovery"></a>
+
+### 2. Make DOI Minting Recovery-Safe
+
+The backend runbook's [DOI Records](BACKEND-RUNBOOK.md#doi-records) describes the bridge's
+recovery behavior, which the work below verifies and completes.
+
+Keep the DataCite wizard out of Workspace resource menus until its user-facing flow has been
+reviewed against that recovery behavior. Before reintroducing an entry point, verify the behavior
+end to end on a deployed stack, against DataCite's test API with the deployment's credentials.
+
+Establish how historical document/graph DOI disagreements arose; do not assume they prove a
+minting timeout. Find the DOIs published at DataCite before the bridge kept records that no artifact
+carries, and attach or report each, since nothing reconciles them automatically. Extend the resource
+server's offline regression coverage to an ordinary unchanged-DOI update after reconciliation, and to
+continued rejection of DOI replacement or deletion through ordinary updates after it. The admin
+tool's schema rebuild drops the bridge's uniqueness constraint on DOI records without recreating it,
+so teach it the constraint or restart the bridge after every rebuild. The verified recovery
+procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
+
+<a id="cee"></a>
+
+### 3. Whole-Component Runtime Theme Overrides
+
+Define host-facing CSS properties for brand, surface, text, muted and border roles beyond the
+compact-control API in `STYLING.md`. Wire them through the M3 adapter to every affected control
+and overlay, keeping Material internals private. Specify how related tints respond to a host's
+brand override and which semantic status colors must remain invariant. Add browser tests that
+set custom role values and check rendered foregrounds, backgrounds and focus states before
+documenting the properties as supported.
+
+### 4. Authoring Feedback for Unsupported Markup
+
+Expose CEE's rendering policy to authors in CED's markup input. Configure the input to produce
+supported markup and warn when CEE's
+sanitization would remove content. Verify the authoring-to-CEE round trip for both supported
+formatting and rejected markup.
+
+Decide whether authoring tools obtain the policy from a public embedding API, built from CEE's
+internal `TEMPLATE_MARKUP_POLICY`, or from a supported description kept in sync with editor
+configuration and tests. Either form must carry every rule the sanitizer enforces, including
+those beyond the tag and attribute allowlists, such as forbidden event handlers and non-raster
+data images.
+
+<a id="ced"></a>
+
+### 5. Add Host Restrictions to the CED Embedding Contract
+
+Keep CED responsible for editing, rendering, local validation and host-facing UI
+contracts. The embedding host owns storage, authentication, permissions, server
+validation requests, publishing, version allocation and provenance.
+
+A host cannot bound the field types an author may add. Only the author's own preference filters
+the field types on offer, and the author can lift that filter.
+
+Add an allowed-field-types input to the designer and field designer elements. The type picker, the
+field library sidebar and the field designer's type chooser should then offer only the allowed
+types that the author's preference also shows. Profile and preference settings can narrow the
+host's bound but must not broaden it. Preserve supplied artifact content of a type the host does
+not allow.
+
+Agree these before implementing:
+
+- whether an existing field of a disallowed type stays editable, becomes read-only or appears in
+  the validation report
+- how the Preferences dialog presents a disallowed type
+- whether CED keeps reporting the author's own preference once a bound applies, or reports the
+  state the bound leaves
+
+Add conformance and browser tests for the new input. Cover the bounded pickers and content
+preserved under a bound. CED must never allocate identities or versions when the host replaces the
+artifact or supplies an editable draft. Add a test for the move from read-only published content
+to a host-supplied editable document that asserts this.
+
+### 6. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
+
+Evaluate a fallback for a document CED considers saveable but the server rejects for a
+structural problem the author cannot repair through Designer controls. Treat this as a possible
+generation or validation defect: CED must produce valid artifacts, and server validation must
+remain strict. An injected server finding tests the fallback; it does not establish that ordinary
+editing produces invalid documents. Keep already-invalid imported artifacts a separate case.
+
+Consider preserving the working state through the hosts' existing [draft
+retention](FRONTEND-RUNBOOK.md#ced-in-the-split-designer-host) and offering a user-reviewed
+diagnostic download or bug report. Include the submitted document, server validation response,
+component/build versions and reproduction steps where available. Exclude credentials and let the
+user review artifact content before sharing it. Explain that the failure needs investigation without
+asking the author to repair internal JSON Schema structures or implying that a recovery draft has
+been saved as a valid artifact.
+
+Use a real reproducible case to decide whether this facility is needed and how much to build.
+Agree its interaction before implementation; this proposal does not authorize a permanent
+diagnostic or recovery button, banner or file picker on ordinary editing screens.
+Any confirmed defect should lead to a generation or validation fix and a regression test; verify
+that the fallback preserves work while the rejected write remains blocked.
+
+## Testing
+
+<a id="modern-frontend-performance-gates"></a>
+
+### 7. Calibrate Browser Performance Gates
+
+- Find why CED is slower than its fixed reference (`7fe0c264`, 2026-11-08) on warm loads of the
+  100-field document. On most pushes since, readiness and blocking time have exceeded their
+  reference limits by up to about 25%, so its reference comparison stays advisory. Fix the
+  slowdown, or advance the reference through a reviewed change if it is an accepted cost, then
+  make CED's reference comparison blocking in `ops/e2e/frontend-perf/budgets.mjs`.
+- Decide whether Designer blocking time and CLS become budgets, as the
+  [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
+  Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown
+  for noise confined to one runner type. Review reference changes and budget increases against retained evidence. Keep
+  machine-dependent timings outside the local reactor.
+- Characterize backend and authentication variability in the hosted CI 17-scenario
+  full-stack sweep before considering timing enforcement. Exclude legacy applications.
+
+### 8. Resolve the Remaining Intermittent Browser Timing Failures
+
+- Capture correlated browser responsiveness, server request/event-loop timings, and host/container
+  CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
+  The historical traces do not establish which layer delayed execution; do not attribute them to
+  competing Java builds from coincidence alone.
+- Diagnose the Workspace Firefox grid-card double-click timeout retained in
+  `$CEDAR_HOME/.cedar/build-reports/failures/20261129T114026Z-f429fb19/`. Its trace and browser log
+  include a script terminated in `stopTemplateActions`/`cancel`; establish the causal sequence
+  before changing the application or test. Also reproduce the WebKit tooltip's 700 ms appearance
+  failure in `20261129T105125Z-a8e33e54` under the same failures directory. These failures prevent
+  the full frontend reactor from reaching redeployment and whole-stack smoke; finish that gate
+  after resolving them.
+- Investigate CED's read-only settings-tab inspection separately from startup. Its failure occurs
+  after the application is interactive and outline navigation has selected a field. Retain the
+  complete trace and click/scroll/settings-state sequence on recurrence. Distinguish a stalled
+  interaction from accessibility scans exhausting a shared test deadline, as the runbook's
+  November 29 diagnostic records.
+- Reproduce CED's five 5-second browser-unit timeouts under the standard concurrent reactor,
+  retained in `20261129T140957Z-6d3519c0` under the failures directory. The element-isolation,
+  corpus, ownership, superseded-shape and numeric-settings cases timed out while 17,098 passed.
+  Capture their scheduling and responsiveness before changing any deadline or assigning a cause.
+- Before attributing a stall of about 900 seconds, read `pmset -g log`. Idle maintenance sleep
+  freezes every process for 900 seconds at a time while the workstation is unattended.
+
+Preserve the existing deadlines, zero-retry policy and assertions. Controlled resource-starvation
+experiments can validate diagnostic signals but cannot establish the cause of an earlier failure.
+The frontend runbook links the retained evidence and the instrumented reproduction fixtures.
+
+<a id="accessibility"></a>
+
+### 9. Complete Accessibility Verification
+
+Close the remaining Fails, Partial and Unverified ratings in the
+[conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
+criteria for CED, CEE, the term picker, Workspace, OpenView, Bridging, Monitoring and the Template
+Designer host. Keep legacy Template Editor and legacy code outside this work. Verify complete
+host/component journeys: a component's Host rating assigns responsibility to its embedding page,
+and does not exempt that page. Keep justified N/A ratings distinct from missing evidence.
+
+- Run the [screen-reader protocol](FRONTEND-RUNBOOK.md#ced-screen-reader-protocol) and
+  [Monitoring protocol](FRONTEND-RUNBOOK.md#monitoring-screen-reader-protocol) with VoiceOver/Safari
+  and NVDA/Firefox, and fix what they find. Cover editing, validation, saving, dialogs, query results
+  and failures, row/cell names, trace entry and focus return, and quiet unchanged polling. Verify
+  actual speech, order and interruption; DOM semantics and separate green component suites do not
+  establish the integrated experience.
+- Add an explicit CEE author/host declaration of personal input purpose, with scoped autocomplete
+  tokens for covered current-user fields. Preserve the existing default for generic metadata and
+  fields about other people; verify repeated/nested instances and browser autofill before enabling
+  it. Verify the fix in CEE and its three affected hosts; these ratings share one underlying defect.
+- Complete the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom)
+  across all eight frontends and supported browsers: intermediate levels through 200%, text-only
+  zoom where supported, and 400% page zoom for reflow. Check ordinary editing, long values, nested
+  content, menus and errors. Reduced viewports and one checked screen do not settle whole workflows.
+- Verify each host's real sign-in, password-manager/paste use, session expiry and work-preserving
+  recovery. Identity-provider fixtures and functional smoke do not settle accessible authentication
+  or timing; record the real journey and its accessibility outcome.
+- Review actual template-authored media, including caption accuracy, transcripts or alternatives,
+  audio description, live captions and player keyboard operation. Record the video, language,
+  alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media
+  criteria. Include the wider content surface when a host permits trusted rich text.
+- Close the remaining Partial ratings with criterion-level evidence across components and hosts:
+  complete keyboard paths, integrated focus order, visible and unobscured focus, programmatic names
+  and states, color-independent cues, headings, instructions and error suggestions. Review error
+  prevention for DOI creation, Designer saves and Workspace destructive actions, and finish
+  Workspace timing, moving-content and drag-alternative verification.
+- Have a competent Hungarian reviewer assess translated labels, instructions, errors and spoken
+  announcements in real journeys. Layout coverage does not establish translation quality or speech.
+
+For each closure, record the affected criterion and surface, source/build identity, browser and
+assistive-technology versions where relevant, journey/state, expected and observed outcome, and
+retained evidence in the runbook. Add reproducible regressions to the appropriate existing browser
+projects, preserving measured thresholds and the guard against new unreviewed exceptions. Leave a
+rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
+justify a complete conformance claim. Remove finished sub-parts from this item as they close.
+
+### 10. Resolve Metadata Editor Target-Size Findings
+
+Investigate and resolve the 11 grouped axe `target-size` findings (16 occurrences) in the
+Metadata Editor capture at
+`$CEDAR_HOME/.cedar/reports/ui-review/automatic/20261201T213026Z-cc63654e/metadata-editor/capture.json`.
+The findings are identical to the preceding `20261201T005426Z-25241592` capture. Most report
+partially obscured targets, so establish whether each reflects host/component clipping, scroll
+position, insufficient hit area or a capture-measurement problem before choosing a fix.
+
+Cover these affected controls and retained states:
+
+- The logo in `rich-populated-phone-1440`; Expand All, Collapse All and the menu trigger in
+  `rich-populated-radio-1440`.
+- The choice-clear button in `rich-populated-orcid-1440` and `rich-populated-multi-select-list-375`.
+- The RRID page link and Clear button in `rich-populated-date-1440`.
+- The PubMed page link and Clear button in `rich-populated-controlled-term-1440`,
+  `rich-term-suggestions-1440` and `rich-term-selected-1440`.
+- The input and Clear button in `rich-term-cleared-375`; identify their stable accessible names
+  before adding regression assertions rather than relying on generated Angular selectors.
+
+Reproduce each finding in the deployed Metadata Editor at the recorded viewport and scroll
+position, then verify pointer reachability, keyboard focus and the applicable WCAG 2.2 target-size
+or spacing requirement. Preserve the existing layout and information; obtain agreement before any
+additional visible design change. Correct measurement problems only with evidence of the actual
+rendered target, without lowering thresholds or silently adding exceptions. Add focused browser
+regressions, rerun the affected captures and inspect the ordinary editing screens. Close this item
+only when every group has a verified fix or a documented, justified measurement disposition and
+the conformance evidence is updated. Retain the original screenshots, checks and review answers.
+
+### 11. Agree the Remaining Presentation Choices
+
+The independent reviews left these product choices open. They are not permission to add controls,
+hide information or rearrange the interface. Any approved change needs rendered review, relevant
+regression checks and current-source acceptance.
+
+**Workspace.**
+
+- Develop and agree a more legible tablet arrangement for very long ancestor paths with both panels
+  explicitly open. The center column is about 238 pixels and requires extra scrolling. Preserve
+  full ancestor names and explicit panel control; do not automatically hide information or panels.
+
+The sealed review evidence and this proposal are linked from the frontend runbook.
+
+**Designer.**
+
+- Agree whether expandable term rows need a visible disclosure cue and whether release-count labels
+  should explicitly name releases instead of saying “of 2”.
+- Decide whether ontology names should remain visible while their release histories scroll, through
+  a retained or repeated heading. Preserve the current scrolling behavior until agreed.
+- Agree whether missing Image and YouTube notices should include each complete authored field name.
+
+The frontend runbook links the complete calibrated Designer review and focused follow-up evidence.
+
+**OpenView.**
+
+- The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
+  given to the findings of its coordinated reviews, and record it there.
+
+### 12. Extend Meaningful State Coverage and Reviewer Calibration
+
+- Extend publication/version failure coverage beyond owner-only refusal. Establish whether
+  an import-preview failure is reachable before treating it as a missing capture.
+  Hold each addition to the implemented screens and surface inventories, rather than component counts.
+- Inventory remaining account-wide authentication routes, password reset, registration and cross-tab
+  isolation, plus Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog
+  and component census are not denominators for the whole frontend estate.
+- Extend state-specific visibility checks to remaining captures where an image could omit its intended
+  subject. Verify the actual named target and retain diagnostic evidence when it is
+  absent; screenshot existence alone does not establish the intended state was reached.
+- Identify Chromium's underlying compositor failure if `Page.captureScreenshot: Unable to capture
+  screenshot` recurs. Correlate the retained first-error/recovery timestamps and browser version
+  with host resource pressure; a recovered screenshot does not establish the native cause.
+  Preserve the original `state-coverage-touch-20261127/workspace` evidence and any new operator
+  diagnostics outside reviewer packets.
+- Add semantic change selection for review prioritization. Raw image-byte changes include dynamic
+  fixture text and do not establish meaningful layout changes. Any assessment reuse must identify
+  the exact evidence, reviewer/model and prompt version, and keep unreviewed states explicit.
+- Maintain a held-out reviewer benchmark with acceptable controls and known defects, track misses
+  and false positives across reviewer/model versions, and periodically review an unchanged sample.
+  Improved model scores must not silently turn historical or partial evidence into acceptance.
+
+## Maintenance
 
 <a id="chrome-automation-authentication"></a>
 
-### 1. Restore Automated Staging Sign-In in Chrome
+### 13. Restore Automated Staging Sign-In in Chrome
 
 Resolve the **unfixed** staging sign-in failure when Browser Use controls Chrome navigation from
 the start. Workspace reports “Sign-in failed. Please reload.” Normal Chrome navigation followed
@@ -82,126 +399,7 @@ Local evidence and the unsent escalation package are under
 bundles or credential entry. Keep cookies, tokens and unrelated session data out of any additional
 capture. Stop the probe's temporary server and close diagnostic tabs afterward.
 
-## Modern Frontend Performance Gates
-
-### 2. Calibrate Browser Performance Gates
-
-- Find why CED is slower than its fixed reference (`7fe0c264`, 2026-11-08) on warm loads of the
-  100-field document. On most pushes since, readiness and blocking time have exceeded their
-  reference limits by up to about 25%, so its reference comparison stays advisory. Fix the
-  slowdown, or advance the reference through a reviewed change if it is an accepted cost, then
-  make CED's reference comparison blocking in `ops/e2e/frontend-perf/budgets.mjs`.
-- Decide whether Designer blocking time and CLS become budgets, as the
-  [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
-  Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown
-  for noise confined to one runner type. Review reference changes and budget increases against retained evidence. Keep
-  machine-dependent timings outside the local reactor.
-- Characterize backend and authentication variability in the hosted CI 17-scenario
-  full-stack sweep before considering timing enforcement. Exclude legacy applications.
-
-## Browser Test Reliability
-
-### 3. Resolve the Remaining Intermittent Browser Timing Failures
-
-- Capture correlated browser responsiveness, server request/event-loop timings, and host/container
-  CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
-  The historical traces do not establish which layer delayed execution; do not attribute them to
-  competing Java builds from coincidence alone.
-- Diagnose the Workspace Firefox grid-card double-click timeout retained in
-  `$CEDAR_HOME/.cedar/build-reports/failures/20261129T114026Z-f429fb19/`. Its trace and browser log
-  include a script terminated in `stopTemplateActions`/`cancel`; establish the causal sequence
-  before changing the application or test. Also reproduce the WebKit tooltip's 700 ms appearance
-  failure in `20261129T105125Z-a8e33e54` under the same failures directory. These failures prevent
-  the full frontend reactor from reaching redeployment and whole-stack smoke; finish that gate
-  after resolving them.
-- Investigate CED's read-only settings-tab inspection separately from startup. Its failure occurs
-  after the application is interactive and outline navigation has selected a field. Retain the
-  complete trace and click/scroll/settings-state sequence on recurrence. Distinguish a stalled
-  interaction from accessibility scans exhausting a shared test deadline, as the runbook's
-  November 29 diagnostic records.
-- Reproduce CED's five 5-second browser-unit timeouts under the standard concurrent reactor,
-  retained in `20261129T140957Z-6d3519c0` under the failures directory. The element-isolation,
-  corpus, ownership, superseded-shape and numeric-settings cases timed out while 17,098 passed.
-  Capture their scheduling and responsiveness before changing any deadline or assigning a cause.
-- Before attributing a stall of about 900 seconds, read `pmset -g log`. Idle maintenance sleep
-  freezes every process for 900 seconds at a time while the workstation is unattended.
-
-Preserve the existing deadlines, zero-retry policy and assertions. Controlled resource-starvation
-experiments can validate diagnostic signals but cannot establish the cause of an earlier failure.
-The frontend runbook links the retained evidence and the instrumented reproduction fixtures.
-
-## CED Validation Failures
-
-### 4. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
-
-Evaluate a fallback for a document CED considers saveable but the server rejects for a
-structural problem the author cannot repair through Designer controls. Treat this as a possible
-generation or validation defect: CED must produce valid artifacts, and server validation must
-remain strict. An injected server finding tests the fallback; it does not establish that ordinary
-editing produces invalid documents. Keep already-invalid imported artifacts a separate case.
-
-Consider preserving the working state through the hosts' existing [draft
-retention](FRONTEND-RUNBOOK.md#ced-in-the-split-designer-host) and offering a user-reviewed
-diagnostic download or bug report. Include the submitted document, server validation response,
-component/build versions and reproduction steps where available. Exclude credentials and let the
-user review artifact content before sharing it. Explain that the failure needs investigation without
-asking the author to repair internal JSON Schema structures or implying that a recovery draft has
-been saved as a valid artifact.
-
-Use a real reproducible case to decide whether this facility is needed and how much to build.
-Agree its interaction before implementation; this proposal does not authorize a permanent
-diagnostic or recovery button, banner or file picker on ordinary editing screens.
-Any confirmed defect should lead to a generation or validation fix and a regression test; verify
-that the fallback preserves work while the rejected write remains blocked.
-
-## Reusable Artifact Versions
-
-<a id="pull-version-management"></a>
-
-### 5. Complete Pull-Based Reusable Artifact Version Management
-
-- **Richer compatibility proofs and impact.** Recognize safe schema widenings beyond
-  validation-shape equality. Assess the actual invalidated record count when schemas
-  differ, including records the author cannot read, without exposing their content.
-  Keep universal compatibility, stored-instance impact and semantic changes distinct.
-  Extend final-write protection to permit proven safe widenings without weakening its
-  concurrency fence. The existing `check-update-template` delta is not a universal proof.
-- **Continuing reusable drafts and recovery across tabs.** Make continuing work on a
-  saved reusable draft possible without silently turning the embedded copy into a mutable
-  link. Define retrieval of confirmed but unattached results after the original tab closes,
-  and deliberate cleanup of reusable artifacts whose parent edits were discarded. Once a
-  reusable creation is unconfirmed, editing the child refuses every further Save as reusable
-  draft, although the message asks the author to retry. A retry should settle the identity
-  first sent.
-- **Source revisions and descendant identity.** Record which revision of a mutable draft
-  was copied, with a retrievable baseline if future comparison requires it. Resolve the
-  identity scope of editable inline descendants before changing detachment: retaining
-  their identifiers can leave different definitions under the same identifier. Preserve
-  published descendant references and parent property IRIs. Do not rewrite stored
-  published artifacts or infer provenance for legacy copies.
-- **Version families and candidate choice.** Resolve a stable version family across
-  releases and deletion so duplicate uses at different versions can be recognized. The
-  resource server's version history lists every release to anyone who can read the version
-  asked about, so the Version tab names a newer release the author cannot read and offers no
-  readable release between the two. List only readable releases, and offer the latest of
-  them. Agree what Upgrade does with a release deleted after its assessment. Today it attaches
-  the assessed content, and Save stores a link to the deleted artifact. Agree the
-  interaction for selecting an older or latest compatible release, and for reviewing
-  meaningful changes and local divergence, before adding controls.
-- **Existing reuse and retirement of bubbling.** Inventory older embedded drafts with
-  shared stored identifiers and missing derivation. Agree an honest unknown-origin state
-  and a deliberate association workflow. Add a read-permission-filtered usage endpoint.
-  Retire bubbling's REST mutation and preview endpoints once the replacement workflow and its
-  existing-data path are usable.
-- **Further journey gates.** Add a journey for cross-tab outcome retrieval once retrieval of
-  confirmed but unattached results is defined. Once version histories list only readable
-  releases, extend `version-source-access` to a readable release between the author's and an
-  unreadable newest one, which the tab should then offer. Verify untouched screens separately
-  from failure paths and keep exceptional controls absent without their triggering condition.
-
-## Static Frontend Delivery
-
-### 6. Finish Frontend Cache Delivery
+### 14. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -287,57 +485,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-## Workspace and Browser Workflows
-
-<a id="doi-minting-recovery"></a>
-
-### 7. Make DOI Minting Recovery-Safe
-
-The backend runbook's [DOI Records](BACKEND-RUNBOOK.md#doi-records) describes the bridge's
-recovery behavior, which the work below verifies and completes.
-
-Keep the DataCite wizard out of Workspace resource menus until its user-facing flow has been
-reviewed against that recovery behavior. Before reintroducing an entry point, verify the behavior
-end to end on a deployed stack, against DataCite's test API with the deployment's credentials.
-
-Establish how historical document/graph DOI disagreements arose; do not assume they prove a
-minting timeout. Find the DOIs published at DataCite before the bridge kept records that no artifact
-carries, and attach or report each, since nothing reconciles them automatically. Extend the resource
-server's offline regression coverage to an ordinary unchanged-DOI update after reconciliation, and to
-continued rejection of DOI replacement or deletion through ordinary updates after it. The admin
-tool's schema rebuild drops the bridge's uniqueness constraint on DOI records without recreating it,
-so teach it the constraint or restart the bridge after every rebuild. The verified recovery
-procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
-
-<a id="cee"></a>
-
-## Embeddable Editor and Model Library
-
-### 8. Whole-Component Runtime Theme Overrides
-
-Define host-facing CSS properties for brand, surface, text, muted and border roles beyond the
-compact-control API in `STYLING.md`. Wire them through the M3 adapter to every affected control
-and overlay, keeping Material internals private. Specify how related tints respond to a host's
-brand override and which semantic status colors must remain invariant. Add browser tests that
-set custom role values and check rendered foregrounds, backgrounds and focus states before
-documenting the properties as supported.
-
-### 9. Authoring Feedback for Unsupported Markup
-
-Expose CEE's rendering policy to authors in CED's markup input. Configure the input to produce
-supported markup and warn when CEE's
-sanitization would remove content. Verify the authoring-to-CEE round trip for both supported
-formatting and rejected markup.
-
-Decide whether authoring tools obtain the policy from a public embedding API, built from CEE's
-internal `TEMPLATE_MARKUP_POLICY`, or from a supported description kept in sync with editor
-configuration and tests. Either form must carry every rule the sanitizer enforces, including
-those beyond the tag and attribute allowlists, such as forbidden event handlers and non-raster
-data images.
-
-## Frontend Dependencies
-
-### 10. Take the Held Frontend Dependency Upgrades
+### 15. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream
@@ -420,155 +568,3 @@ trial. The figures were measured on 2026-11-25.
   sign-in, login, logout and refresh in Chromium, Firefox and WebKit. The issuer-response exclusion
   is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Coordinate its removal
   with the server rollout in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
-
-<a id="accessibility"></a>
-
-## Accessibility
-
-### 11. Complete Accessibility Verification
-
-Close the remaining Fails, Partial and Unverified ratings in the
-[conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
-criteria for CED, CEE, the term picker, Workspace, OpenView, Bridging, Monitoring and the Template
-Designer host. Keep legacy Template Editor and legacy code outside this work. Verify complete
-host/component journeys: a component's Host rating assigns responsibility to its embedding page,
-and does not exempt that page. Keep justified N/A ratings distinct from missing evidence.
-
-- Run the [screen-reader protocol](FRONTEND-RUNBOOK.md#ced-screen-reader-protocol) and
-  [Monitoring protocol](FRONTEND-RUNBOOK.md#monitoring-screen-reader-protocol) with VoiceOver/Safari
-  and NVDA/Firefox, and fix what they find. Cover editing, validation, saving, dialogs, query results
-  and failures, row/cell names, trace entry and focus return, and quiet unchanged polling. Verify
-  actual speech, order and interruption; DOM semantics and separate green component suites do not
-  establish the integrated experience.
-- Add an explicit CEE author/host declaration of personal input purpose, with scoped autocomplete
-  tokens for covered current-user fields. Preserve the existing default for generic metadata and
-  fields about other people; verify repeated/nested instances and browser autofill before enabling
-  it. Verify the fix in CEE and its three affected hosts; these ratings share one underlying defect.
-- Complete the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom)
-  across all eight frontends and supported browsers: intermediate levels through 200%, text-only
-  zoom where supported, and 400% page zoom for reflow. Check ordinary editing, long values, nested
-  content, menus and errors. Reduced viewports and one checked screen do not settle whole workflows.
-- Verify each host's real sign-in, password-manager/paste use, session expiry and work-preserving
-  recovery. Identity-provider fixtures and functional smoke do not settle accessible authentication
-  or timing; record the real journey and its accessibility outcome.
-- Review actual template-authored media, including caption accuracy, transcripts or alternatives,
-  audio description, live captions and player keyboard operation. Record the video, language,
-  alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media
-  criteria. Include the wider content surface when a host permits trusted rich text.
-- Close the remaining Partial ratings with criterion-level evidence across components and hosts:
-  complete keyboard paths, integrated focus order, visible and unobscured focus, programmatic names
-  and states, color-independent cues, headings, instructions and error suggestions. Review error
-  prevention for DOI creation, Designer saves and Workspace destructive actions, and finish
-  Workspace timing, moving-content and drag-alternative verification.
-- Have a competent Hungarian reviewer assess translated labels, instructions, errors and spoken
-  announcements in real journeys. Layout coverage does not establish translation quality or speech.
-
-For each closure, record the affected criterion and surface, source/build identity, browser and
-assistive-technology versions where relevant, journey/state, expected and observed outcome, and
-retained evidence in the runbook. Add reproducible regressions to the appropriate existing browser
-projects, preserving measured thresholds and the guard against new unreviewed exceptions. Leave a
-rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
-justify a complete conformance claim. Remove finished sub-parts from this item as they close.
-
-
-<a id="ced"></a>
-
-## CED
-
-Keep CED responsible for editing, rendering, local validation and host-facing UI
-contracts. The embedding host owns storage, authentication, permissions, server
-validation requests, publishing, version allocation and provenance.
-
-### 12. Add Host Restrictions to the CED Embedding Contract
-
-A host cannot bound the field types an author may add. Only the author's own preference filters
-the field types on offer, and the author can lift that filter.
-
-Add an allowed-field-types input to the designer and field designer elements. The type picker, the
-field library sidebar and the field designer's type chooser should then offer only the allowed
-types that the author's preference also shows. Profile and preference settings can narrow the
-host's bound but must not broaden it. Preserve supplied artifact content of a type the host does
-not allow.
-
-Agree these before implementing:
-
-- whether an existing field of a disallowed type stays editable, becomes read-only or appears in
-  the validation report
-- how the Preferences dialog presents a disallowed type
-- whether CED keeps reporting the author's own preference once a bound applies, or reports the
-  state the bound leaves
-
-Add conformance and browser tests for the new input. Cover the bounded pickers and content
-preserved under a bound. CED must never allocate identities or versions when the host replaces the
-artifact or supplies an editable draft. Add a test for the move from read-only published content
-to a host-supplied editable document that asserts this.
-
-## Independent UI Review
-
-### 13. Agree the Remaining Presentation Choices
-
-The independent reviews left these product choices open. They are not permission to add controls,
-hide information or rearrange the interface. Any approved change needs rendered review, relevant
-regression checks and current-source acceptance.
-
-**Workspace.**
-
-- Develop and agree a more legible tablet arrangement for very long ancestor paths with both panels
-  explicitly open. The center column is about 238 pixels and requires extra scrolling. Preserve
-  full ancestor names and explicit panel control; do not automatically hide information or panels.
-
-The sealed review evidence and this proposal are linked from the frontend runbook.
-
-**Designer.**
-
-- Agree whether expandable term rows need a visible disclosure cue and whether release-count labels
-  should explicitly name releases instead of saying “of 2”.
-- Decide whether ontology names should remain visible while their release histories scroll, through
-  a retained or repeated heading. Preserve the current scrolling behavior until agreed.
-- Decide whether Term details should retain the last inspected term with clearer context or follow
-  the active tab and selection. This changes displayed information or selection behavior.
-- Agree whether missing Image and YouTube notices should include each complete authored field name.
-
-The frontend runbook links the complete calibrated Designer review and focused follow-up evidence.
-
-**OpenView.**
-
-- The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
-  given to the findings of its coordinated reviews, and record it there.
-
-### 14. Extend Meaningful State Coverage and Reviewer Calibration
-
-- Capture the remaining significant account, resource and lifecycle states: non-administrator group
-  views and refused membership changes, completed ownership transfer and the former owner’s view,
-  API-key confirmations, recursive-delete refusal reasons, publication/version failure paths,
-  the default-term chooser, and import-load/preview failure paths.
-  Hold each addition to the implemented screens and surface inventories, rather than component counts.
-- Inventory important states outside the five capture applications, including authentication,
-  Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog and component
-  census are not denominators for the whole frontend estate.
-- Extend state-specific visibility checks to remaining captures where an image could omit its intended
-  subject. Verify the actual named target and retain diagnostic evidence when it is
-  absent; screenshot existence alone does not establish the intended state was reached.
-- Identify Chromium's underlying compositor failure if `Page.captureScreenshot: Unable to capture
-  screenshot` recurs. Correlate the retained first-error/recovery timestamps and browser version
-  with host resource pressure; a recovered screenshot does not establish the native cause.
-  Preserve the original `state-coverage-touch-20261127/workspace` evidence and any new operator
-  diagnostics outside reviewer packets.
-- Diagnose the uncaught WebKit `/templates/.../report due to access control checks` errors in
-  `capture-reliability-touch-20261127/metadata-editor` and its focused
-  `capture-reliability-metadata-touch-20261127` recheck. The recheck places all four on the dashboard
-  5 ms before departure into the next editing journey. Determine why the existing background-
-  enrichment cancellation guard still permits those errors; preserve both incomplete packets and
-  do not suppress them based on a successful earlier capture.
-- Handle navigation-cancelled CEE terminology lookups without spurious failure logging, while
-  retaining real request failures. The focused November 27 Metadata Editor touch recheck records
-  a cancelled `POST /bioportal/integrated-search` followed 1–2 ms later by the `null` lookup error
-  and HTTP status 0 after `rich-term-cleared-375`. Reproduce that teardown boundary and verify
-  cancellation ownership before changing CEE; the six earlier cancellation probes did not
-  reproduce the November 26 failure. Preserve both the original and the new diagnostic evidence.
-- Add semantic change selection for review prioritization. Raw image-byte changes include dynamic
-  fixture text and do not establish meaningful layout changes. Any assessment reuse must identify
-  the exact evidence, reviewer/model and prompt version, and keep unreviewed states explicit.
-- Maintain a held-out reviewer benchmark with acceptable controls and known defects, track misses
-  and false positives across reviewer/model versions, and periodically review an unchanged sample.
-  Improved model scores must not silently turn historical or partial evidence into acceptance.

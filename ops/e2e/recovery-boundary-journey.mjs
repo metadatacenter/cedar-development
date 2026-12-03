@@ -8,12 +8,13 @@ import {journeyFolder} from './journey-fixtures.mjs';
 // test user in to a browser context of its own, so it declares an authentication reason.
 
 // These are the statuses either host shows once it has loaded what it opened, edited or not.
-const LOADED=/^(Unmodified|Modified|Saved|Read only|Reload required|Save status unconfirmed)$/;
+const LOADED=/^(Unmodified|Modified|Saved|Read only|Reload required|Saving blocked|Save status unconfirmed)$/;
 
-export async function recoveryFixture(args,kind,suffix,{pattern=false}={}) {
+export async function recoveryFixture(args,kind,suffix,{pattern=false,open=true}={}) {
   const {page,base,designer,user,name,created}=args;
   const folderId=await journeyFolder(args,suffix+' '+kind);
   async function create(collection,body) {
+    if(args.createFixture)return args.createFixture(collection,body,folderId);
     const r=await call(user.auth,'POST','/'+collection+'?folder_id='+enc(folderId),body);
     assert.equal(r.status,201,r.text);created.push({collection,id:r.body['@id']});return r.body['@id'];
   }
@@ -40,7 +41,7 @@ export async function recoveryFixture(args,kind,suffix,{pattern=false}={}) {
   }
   const save=p=>p.locator(metadata?'#button-save-metadata':'#save');
   const matcher=url=>url.origin===new URL(RESOURCE).origin&&url.pathname.startsWith('/'+collection+'/')&&decodeURIComponent(url.pathname.split('/').at(-1)).split('/').at(-1)===id.split('/').at(-1);
-  await page.goto(url);await ready(page);await assertNoRecoveryFiles(page);
+  if(open){await page.goto(url);await ready(page);await assertNoRecoveryFiles(page);}
   return {id,path,url,input,ready,save,matcher,metadata,collection,folderId,templateId};
 }
 // A restored draft can remount the form, so the input is found afresh on every read. The poll lasts
@@ -82,12 +83,12 @@ export async function startupRecoveryJourney(args) {
       await page.reload();
       await page.locator(f.metadata?'.metadata-toolbar [role=status]':'#state').filter({hasText:'Unable to load'}).waitFor();assert.ok(intercepted>0,'startup failure must be injected');
       await page.getByRole('button',{name:f.metadata?'Retry':'Reload designer',exact:true}).waitFor();
-      await page.getByRole('button',{name:'Restore draft',exact:true}).waitFor();
+      await page.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).waitFor();
       assert.ok(await page.evaluate(value=>Object.values(sessionStorage).some(raw=>raw.includes(value)),value));
       await assertNoRecoveryFiles(page);
     } finally {await page.unroute(match,fail);}
     await page.getByRole('button',{name:f.metadata?'Retry':'Reload designer',exact:true}).click();
-    await page.getByRole('button',{name:'Restore draft',exact:true}).click();await f.ready(page);await settled(f.input(page),value);await assertNoRecoveryFiles(page);
+    await page.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).click();await f.ready(page);await settled(f.input(page),value);await assertNoRecoveryFiles(page);
     assert.deepEqual((await call(user.auth,'GET',f.path)).body,before.body);
     // A retained create is a PUT answered 201 without If-Match; a retained update carries the opened revision.
     await args.write(page,'PUT','/'+f.collection+'/',()=>f.save(page).click(),dependency==='destination'?201:200,dependency!=='destination');
@@ -111,9 +112,9 @@ export async function tabIsolationJourney(args) {
       const retained=await page.evaluate(()=>Object.entries(sessionStorage));
       const fresh=await page.context().newPage();fresh.on('dialog',d=>d.accept());
       try {
-        await fresh.goto(f.url);await f.ready(fresh);assert.equal(await fresh.getByRole('button',{name:'Restore draft',exact:true}).isVisible(),false);
-        await f.input(fresh).fill('Second tab draft');await fresh.reload();await fresh.getByRole('button',{name:'Restore draft',exact:true}).click();await settled(f.input(fresh),'Second tab draft');
-        await page.reload();await page.getByRole('button',{name:'Restore draft',exact:true}).click();await settled(f.input(page),'First tab draft');
+        await fresh.goto(f.url);await f.ready(fresh);assert.equal(await fresh.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).isVisible(),false);
+        await f.input(fresh).fill('Second tab draft');await fresh.reload();await fresh.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).click();await settled(f.input(fresh),'Second tab draft');
+        await page.reload();await page.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).click();await settled(f.input(page),'First tab draft');
         for(const path of [f.path,...(f.templateId?['/templates/'+enc(f.templateId)]:[])]) {
           const grant=await mutate(args.user.auth,'PUT',path+'/permissions',{owner:{'@id':args.user.profile['@id']},userPermissions:[{user:{'@id':user2.profile['@id']},role:'viewer'}],groupPermissions:[]});assert.equal(grant.status,200,grant.text);
         }
@@ -125,7 +126,7 @@ export async function tabIsolationJourney(args) {
         await other.evaluate(entries=>{for(const [key,value] of entries)sessionStorage.setItem(key,value);},retained);
         await other.reload();
         await other.getByRole('button',{name:'Recheck access',exact:true}).waitFor();
-        assert.equal(await other.getByRole('button',{name:'Restore draft',exact:true}).isVisible(),false);
+        assert.equal(await other.getByRole('button',{name:f.metadata?'Restore draft':'Restore changes',exact:true}).isVisible(),false);
         assert.ok(!(await other.locator('body').innerText()).includes('First tab draft'));
         await assertNoRecoveryFiles(other);
         assert.equal(await f.input(page).inputValue(),'First tab draft');assert.equal(await f.input(fresh).inputValue(),'Second tab draft');

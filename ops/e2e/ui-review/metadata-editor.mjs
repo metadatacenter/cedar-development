@@ -1,3 +1,5 @@
+import {settledDashboard} from './dashboard-readiness.mjs';
+import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
 import {captureJourney} from './journeys.mjs';
 import {collectRichMetadata} from './rich-states.mjs';
 import assert from 'node:assert/strict';
@@ -5,7 +7,7 @@ import {metadataFixtures} from './fixtures.mjs';
 import {WIDTHS, PAIRED_WIDTHS, METADATA_TYPES, METADATA_INVALID} from './catalog.mjs';
 import {RESOURCE,USER_SERVER,GROUP_SERVER} from '../rest/lib.mjs';
 import {pointer,keyboard,folderPage,textSizeStates,holdArtifactRead,refuseConnections,staleRevision,waitForPage} from './interactions.mjs';
-export async function collectMetadataEditor(session,record) {
+export async function collectMetadataEditor(session,record,options={}) {
   const {page}=session;await session.login();const f=await metadataFixtures(session);
   const status=text=>page.locator('.metadata-toolbar [role=status]').filter({hasText:text});
   async function ready(){
@@ -130,6 +132,9 @@ export async function collectMetadataEditor(session,record) {
   await record('static-fields-page-2-1440',async()=>{
     await tap(cee.getByRole('option',{name:'2',exact:true}).first());
     await cee.getByRole('option',{name:'2',exact:true,selected:true}).first().waitFor();
+    // Give the static document its initial network-idle checkpoint before leaving this media page.
+    // External player errors are still recorded and make the packet incomplete.
+    await page.waitForLoadState('networkidle');
   });
   // The corpus field's preferred label, which the editor shows in place of its name.
   await record('attribute-value-1440',async()=>{await open(f.corpus.attributeValue,'create');await centre(cee.getByText(/^Attribute Value\b/));});
@@ -227,10 +232,11 @@ export async function collectMetadataEditor(session,record) {
         await status('Modified').waitFor();
         await tap(page.locator('cedar-workspace-return button'));await page.locator('dialog.confirmation-dialog[open]').waitFor();
       },'Going back to Workspace with unsaved edits asks before discarding them.');
-      await tap(page.locator('dialog.confirmation-dialog[open]').getByRole('button',{name:'Yes',exact:true}));
-      await page.locator('.table-scroll[aria-busy="false"]').waitFor();
+      await (options.dashboardTransition??(action=>settledDashboard(page,RESOURCE,action)))(
+        ()=>tap(page.locator('dialog.confirmation-dialog[open]').getByRole('button',{name:'Yes',exact:true})));
     });
     }
+  await collectRecoveryWorkflows(session,record,'metadata-editor',options);
   await captureJourney(session,record,'text-size',async()=>{await textSizeStates(session,record,()=>open(f.records[5]));});
   }finally{page.off('dialog',leaveAnyway);}
 }

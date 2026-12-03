@@ -3,14 +3,18 @@
 What counts as a difference decides everything the audit reports, so the arrays treated as sets
 and the arrays treated as sequences are pinned here rather than left to the reader of the source.
 """
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
+
 import importlib.util
 import pathlib
-import sys
 import unittest
 
 OPS = pathlib.Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("cedar_stored_json_matrix_audit",
-                                               OPS / "cedar_stored_json_matrix_audit.py")
+                                               OPS / "artifacts/cedar_stored_json_matrix_audit.py")
 audit = importlib.util.module_from_spec(_spec)
 sys.modules["cedar_stored_json_matrix_audit"] = audit
 _spec.loader.exec_module(audit)

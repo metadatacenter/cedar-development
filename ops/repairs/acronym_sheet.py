@@ -24,18 +24,19 @@ meant to read it before that runs.
 """
 from __future__ import annotations
 
+
 import argparse
 import json
 import os
 import re
 import sys
+from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "artifacts"))
 
 import cedar_artifact_rest_audit as rest  # noqa: E402
 import cedar_artifact_validation_audit as audit  # noqa: E402

@@ -142,14 +142,17 @@ export async function pointer(session,locator,{scroll=true}={}) {
     // A label activates its control, so a hit on one of the control's labels reaches it too.
     const receivers=[element,...(element.labels??[])];
     let belongs=false;for(let n=hit;n;n=n.parentNode||n.getRootNode()?.host)if(receivers.includes(n))belongs=true;
-    return {x,y,belongs,disabled:!!element.disabled,label:element.getAttribute('aria-label')||element.textContent?.trim(),receiver:hit?.tagName};
+    return {x,y,belongs,disabled:!!element.disabled,tab:element.getAttribute('role')==='tab',label:element.getAttribute('aria-label')||element.textContent?.trim(),receiver:hit?.tagName};
   });
-  const {label,...hit}=target;
+  const {label,tab,...hit}=target;
   session.actions.push({label:'Displayed pointer target',control:label,...hit});await session.flush();
   assert(hit.belongs,`Displayed control is obstructed: ${label}`);
   assert(!hit.disabled,`Displayed control is disabled: ${label}`);
   // A touch profile taps where a pointer profile clicks.
   if(session.touch)await session.page.touchscreen.tap(hit.x,hit.y);else await session.page.mouse.click(hit.x,hit.y);
+  // A tab is clicked to open it, and a pointer left resting on it draws the hover state, which in a
+  // capture reads as a second open tab. The pointer leaves the tab once it has opened.
+  if(tab&&!session.touch)await session.page.mouse.move(0,0);
 }
 // Tab through the page from a starting control. Each stop logs the focused element and, when it lies
 // in the viewport, keeps a crop of it with its focus indicator; the next capture names the crops

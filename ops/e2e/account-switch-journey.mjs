@@ -10,22 +10,21 @@ import { comparable } from "./metadata-journey-fixtures.mjs";
 // it declares an authentication reason. A logout ends that context's single sign-on session, which
 // is why no other journey may share the context.
 export async function accountSwitchJourney(args) {
-  const { base, user, pass } = args,
-    { user2 } = await actors();
-  const context = await args.page
+  const { base, user, pass, activate=target=>target.click(), checkpoint=async()=>{} } = args;
+  const user2=args.otherUser??(await actors()).user2;
+  const context = args.readerPage?null:await args.page
     .context()
     .browser()
     .newContext({
       ignoreHTTPSErrors: true,
       viewport: { width: 1500, height: 1000 },
     });
-  context.setDefaultTimeout(25000);
-  const page = await context.newPage(),
+  context?.setDefaultTimeout(25000);
+  const page = args.readerPage??await context.newPage(),
     errors = [];
-  page.on("dialog", (d) => d.accept());
-  collectPageErrors(page, errors);
+  if(context){page.on("dialog", (d) => d.accept());collectPageErrors(page, errors);}
   async function login(number, logout = true) {
-    return withBrowserAuthentication("account switch", async () => {
+    return (args.dashboardTransition??(action=>action()))(()=>withBrowserAuthentication("account switch", async () => {
       await page.goto(base + (logout ? "/logout" : "/dashboard"));
       await page.locator("#username").waitFor();
       await page
@@ -40,9 +39,9 @@ export async function accountSwitchJourney(args) {
           process.env[`CEDAR_FRONTEND_local_USER${number}_PASSWORD`] ||
             `test${number}`,
         );
-      await page.locator("#kc-login").click();
+      await activate(page.locator("#kc-login"));
       await page.getByRole("button", { name: "New", exact: true }).waitFor();
-    });
+    }));
   }
   async function grant(path, role) {
     const r = await mutate(user.auth, "PUT", path + "/permissions", {
@@ -54,7 +53,7 @@ export async function accountSwitchJourney(args) {
   }
   try {
     await login(1, false);
-    for (const kind of ["template", "metadata"]) {
+    for (const kind of args.kinds??["template", "metadata"]) {
       const f = await recoveryFixture(
         { ...args, page },
         kind,
@@ -78,31 +77,33 @@ export async function accountSwitchJourney(args) {
       page.on("request", count);
       await f.input(page).fill("Owner retained work");
       await modified();
+      await checkpoint(`account-${kind}-owner-edited`,page);
       await login(2);
       await page.goto(f.url);
       await f.ready(page);
       assert.equal(
         await page
-          .getByRole("button", { name: "Restore draft", exact: true })
+          .getByRole("button", {
+            name: f.metadata ? "Restore draft" : "Restore changes",
+            exact: true,
+          })
           .isVisible(),
         false,
       );
       assert.notEqual(await f.input(page).inputValue(), "Owner retained work");
+      await checkpoint(`account-${kind}-other-clean`,page);
       await f.input(page).fill("Collaborator retained work");
       await modified();
       await login(1);
       await page.goto(f.url);
-      await page
-        .getByRole("button", { name: "Restore draft", exact: true })
-        .click();
+      await activate(page.getByRole("button", {name:f.metadata?"Restore draft":"Restore changes",exact:true}));
       await f.ready(page);
       await settled(f.input(page), "Owner retained work");
+      await checkpoint(`account-${kind}-owner-restored`,page);
       await grant(f.path, "viewer");
       await login(2);
       await page.goto(f.url);
-      await page
-        .getByRole("button", { name: "Restore draft", exact: true })
-        .click();
+      await activate(page.getByRole("button", {name:f.metadata?"Restore draft":"Restore changes",exact:true}));
       await waitForState(page,
         ({ selector }) =>
           JSON.stringify(
@@ -124,21 +125,23 @@ export async function accountSwitchJourney(args) {
         name: "Recheck access",
         exact: true,
       });
-      await recheck.click();
+      await activate(recheck);
       await page
         .getByText(/do not currently have permission to update/)
         .waitFor();
       assert.equal(writes, 0);
+      await checkpoint(`account-${kind}-other-read-only`,page);
       await grant(f.path, "editor");
-      await recheck.click();
+      await activate(recheck);
       await recheck.waitFor({ state: "hidden" });
       await f.ready(page);
       await settled(f.input(page), "Collaborator retained work");
+      await checkpoint(`account-${kind}-other-granted`,page);
       await args.write(
         page,
         "PUT",
         "/" + f.collection + "/",
-        () => f.save(page).click(),
+        () => activate(f.save(page)),
         200,
         true,
       );
@@ -157,6 +160,7 @@ export async function accountSwitchJourney(args) {
       await page.reload();
       await f.ready(page);
       await settled(f.input(page), "Collaborator retained work");
+      await checkpoint(`account-${kind}-other-reopened`,page);
       page.off("request", count);
       pass(`accounts-${kind}`,
         `${kind}: real same-tab logout keeps each account's draft separate, refreshes reduced permissions on return and saves only after a new access grant`,
@@ -173,6 +177,6 @@ export async function accountSwitchJourney(args) {
     );
     throw error;
   } finally {
-    await context.close();
+    await context?.close();
   }
 }

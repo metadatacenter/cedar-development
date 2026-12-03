@@ -59,6 +59,7 @@ export async function metadataFixture(args, suffix, fields, values, options = {}
     folderId = await journeyFolder(args, suffix);
   const iris = options.iris ?? {};
   async function create(collection, body) {
+    if (args.createFixture) return args.createFixture(collection, body, folderId);
     const r = await call(
       user.auth,
       "POST",

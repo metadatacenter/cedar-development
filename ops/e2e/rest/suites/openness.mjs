@@ -171,6 +171,9 @@ export async function run({ user1, user2, folderId }) {
             `expected 200, got ${leafListing.status}`)) {
           check(names(leafListing).includes(buried), 'and the listing names the template it holds',
               `listed ${JSON.stringify(names(leafListing))}`);
+          const links = Object.values(leafListing.body?.paging ?? {}).filter(value => typeof value === 'string');
+          check(links.length > 0 && links.every(link => new URL(link).origin === new URL(OPENVIEW).origin),
+              'OpenView folder paging retains the public HTTPS origin', links.join(', '));
         }
 
         const topListing = await listing(top.id);

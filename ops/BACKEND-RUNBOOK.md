@@ -13,7 +13,7 @@ Paths beginning `ops/` are relative to `"$CEDAR_HOME/cedar-development"`. See th
 | Configure or start a native stack | [Environment](#environment-select-the-native-mode-first), [bring-up](#bring-up-sequence) |
 | Restart, inspect health or logs | [Native controller](#the-controller-cedarcli-native), [ports](#port-map), [gotchas](#known-gotchas-and-fixes-the-expensive-ones) |
 | Diagnose authorization or queued work | [Artifact routes](#artifact-route-ownership), [permissions](#artifact-and-folder-permissions), [queues](#the-redis-queues-and-where-failed-permission-events-go), [log backlog](LOG-QUEUE-RUNBOOK.md) |
-| Build and test | [Build](#building-cedar), [test selection](#testing-cedar), [test environment](#default-test-environment), [whole-stack smoke](#end-to-end-smoke-test-opse2e), [CI](#continuous-integration) |
+| Build and test | [Build](#building-cedar), [testing decision table](TESTING-RUNBOOK.md#choose-checks-for-the-change), [test environment](#default-test-environment), [whole-stack smoke](#end-to-end-smoke-test-opse2e), [CI](#continuous-integration) |
 | Audit or repair stored artifacts | [REST inventory](#auditing-production-artifacts-through-rest), [snapshots](#keeping-a-snapshot-of-production), [validation](#validating-every-stored-artifact-with-the-library), [repair](#repairing-a-defect-across-the-stored-population) |
 | Compare Java and TypeScript artifact handling | [Corpus gates](#comparing-the-two-model-libraries), [snapshot audit](#reading-every-artifact-with-both-libraries), [YAML round trip](#round-tripping-every-instance-through-yaml) |
 | Docker or hybrid operation | [Docker runbook](DOCKER-RUNBOOK.md) |
@@ -142,7 +142,7 @@ A microservice is ready when its admin health check passes. A frontend is ready 
 page a browser can load, because every development server opens its port before then. Gulp answers
 while its own tasks are still writing the files the page names, and Vite answers the index while its
 dependency optimizer still holds the modules the page imports. The wait therefore runs
-`ops/frontend_ready.py`, which requests each page and, with it, every same-origin script, module
+`ops/runtime/frontend_ready.py`, which requests each page and, with it, every same-origin script, module
 preload and stylesheet the page names and the modules those scripts import statically. A start or
 restart asks each development server on its own port, because the hybrid topology starts the
 frontends before the Docker nginx in front of them. `cedarcli build frontends` asks through nginx
@@ -194,7 +194,7 @@ controller resolves `JAVA_HOME` to a JDK 17 and refuses to start anything on ano
 `/opt/homebrew/bin` on `PATH` (for `node`/`ng`), and sources the profile itself, so it is safe to run
 standalone.
 
-`cedarcli native` is the interface. `ops/cedar-services.sh` is the controller behind it, and
+`cedarcli native` is the interface. `ops/runtime/cedar-services.sh` is the controller behind it, and
 `NativeWorker` calls that script for every verb below. Reach for the script directly only for the
 one case the CLI does not cover, noted after the table.
 
@@ -209,7 +209,7 @@ stable filenames while their bytes change underneath them. Install the canonical
 policy after changing or recreating the local nginx configuration:
 
 ```bash
-bash $CEDAR_HOME/cedar-development/ops/install-local-frontend-cache-policy.sh
+bash $CEDAR_HOME/cedar-development/ops/runtime/install-local-frontend-cache-policy.sh
 ```
 
 The three AngularJS applications also give each development page load a fresh RequireJS cache key,
@@ -928,6 +928,30 @@ Whether the limit would have ended the wait seen during the 2026-11-10 soak is n
 That transaction was in the wait loop that checks the limit. Terminating it did not end it, and the
 same loop checks for termination.
 
+### Proxy Upstream Idle Connections
+
+The managed Dropwizard connectors close idle HTTP connections after 30 seconds. Each backend
+upstream in the native macOS nginx mirror and Docker nginx configuration keeps up to 32 connections,
+but expires an idle cached connection after 15 seconds (`keepalive_timeout 15s`). This is the
+upstream cache timeout, not the client keepalive timeout or the 180-second response-read timeout.
+Active long-running requests keep their existing response deadline.
+
+NGINX 1.29.7 and later enable upstream connection caching by default. Leaving its 60-second idle
+cache lifetime above Jetty's 30 seconds can race a backend close: nginx sends a POST on the old
+connection and receives EOF before response headers, producing 502 without resource dispatch.
+Do not retry a potentially mutating POST to conceal that race. The shorter cache lifetime preserves
+reuse during active traffic and retires the connection before the backend's close boundary.
+See the [NGINX upstream documentation](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#keepalive_timeout).
+
+Existing native installations must add the two directives from the matching
+`os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/domains/server-*.inc.conf` upstream blocks
+to their installed backend blocks, then run `sudo nginx -t` and `sudo nginx -s reload`.
+No CLI command currently installs or reloads these files. Preserve local hostnames, TLS paths and
+other settings. Run `python3 -m unittest discover -s ops/tests -p test_nginx_upstream_idle.py`
+for the isolated real-nginx regression: active requests share a backend connection; a request after
+16 idle seconds must open a fresh one while the original backend's 30-second timer has not expired.
+The fixture binds loopback ephemeral ports and changes no running nginx configuration.
+
 ### Graph Transaction Time Limits
 
 Every graph transaction a backend service opens carries a time limit, which Neo4j enforces. The
@@ -1499,9 +1523,9 @@ in the canonical form the Java and TypeScript YAML readers compose:
 `<name> template schema`, with `element` or `field` for the other kinds. The description is that
 title followed by an attribution, and the attribution is the one thing a client keeps. Every
 generator signs the document in its description, `generated by the CEDAR Template Editor 2.9.5`
-say, and `ops/cedar_static_required_audit.py` reads that signature to tell which tool wrote a stored
-artifact. A description with no signature takes the artifact library's,
-`generated by the CEDAR Artifact Library`, which is also what an artifact posted as YAML receives.
+say, identifying which tool wrote a stored artifact. A description with no signature takes the
+artifact library's, `generated by the CEDAR Artifact Library`, which is also what an artifact posted
+as YAML receives.
 The Template Designer used to be the only thing that regenerated the pair, and only while the
 artifact was open in it, so a rename from the dashboard rewrote the name and left the pair
 describing the old one. An embedded element or field carries a pair of its own, written by whatever
@@ -1578,7 +1602,7 @@ examining 0 documents in 1 ms. Staging carries them and always did. The embedded
 suites run against creates them too, so a suite runs against the constraint the deployed stores
 enforce.
 
-## Patching Stored Artifacts: `ops/cedar_artifact_patch.py`
+## Patching Stored Artifacts: `ops/artifacts/cedar_artifact_patch.py`
 
 The rules above govern what the server accepts from now on. They say nothing about what a store
 already holds, and several defects are in circulation there: an empty `pav:derivedFrom`, an empty
@@ -1597,7 +1621,7 @@ consumers that correctly choose strict reading.
 One script finds and repairs all ten. It reports by default and writes only under `--apply`:
 
 ```bash
-python3 ops/cedar_artifact_patch.py --tree ../cedar-test-artifacts/artifacts
+python3 ops/artifacts/cedar_artifact_patch.py --tree ../cedar-test-artifacts/artifacts
 ```
 
 Two sources are accepted. `--tree` walks a directory of artifact files, which is how the shared corpus
@@ -1605,7 +1629,7 @@ is read; `--mongo` reads a store, one pass over `templates`, `template-elements`
 `template-instances`:
 
 ```bash
-python3 ops/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar
+python3 ops/artifacts/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar
 ```
 
 The Mongo source needs `pymongo`, and the system Python on this machine is externally managed, so give
@@ -1646,9 +1670,9 @@ The Template Designer deliberately does not perform this repair on load: opening
 silently change what its next save writes. Audit it alone before considering a write:
 
 ```bash
-python3 ops/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar --items 32
+python3 ops/artifacts/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar --items 32
 # only after reviewing the JSON report and taking the ordinary database backup:
-python3 ops/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar \
+python3 ops/artifacts/cedar_artifact_patch.py --mongo mongodb://localhost:27017 --db cedar \
   --items 32 --apply --backup-dir /var/backups/cedar-artifact-patch-<RUN_ID>
 ```
 
@@ -1770,7 +1794,7 @@ cd .. && git status --short src/main/resources/   # must be empty before you sta
 Tightening a rule is subject to the same order as any other: the artifact server validates on write,
 and `?verbatim=true` validates too, so a rule that refuses what production already stores makes
 those artifacts unsaveable — including through the repair that would fix them. Measure the corpus
-with `ops/cedar_artifact_rest_audit.py`, repair, and only then tighten.
+with `ops/artifacts/cedar_artifact_rest_audit.py`, repair, and only then tighten.
 
 ### Comparing the Two Model Libraries
 
@@ -1857,7 +1881,7 @@ template by `schema:isBasedOn`. A CEE suite instance that names none takes the t
 case.
 
 The Java library makes the same comparison over the same corpus. `CorpusYamlTripVerifier` runs in its
-CI after the fixture check, with the families defined in `YamlTripComparison` and the cases that show
+`./mvnw verify`, and so in its CI, after the fixture check, with the families defined in `YamlTripComparison` and the cases that show
 each named in `src/test/resources/concordance/corpus-yaml-trip.json`. It compares 222 cases and
 excludes 7. Each exclusion states its reason and how the message of the refusal that stops the case
 begins, and the verifier fails a case refused with any other message. CEE suite template 004 is
@@ -1928,11 +1952,21 @@ out, and the matrix checks that a template storing one is written as one stating
 holds one base template per kind and container and each case's bounds, and every case asserts that
 its base with its bounds applied is exactly what Java writes.
 
+A fourth records whether the server would store an instance, for 51 shapes the shared corpus holds
+no example of. Among them are an `@context` that is not an object, an `@id` or a
+`schema:isBasedOn` of the wrong type, and a provenance or field value of the wrong shape. Each case
+changes one stored instance of one template and records the verdict `cedar-model-validation-library`
+gives it, with the places it reports errors. The Java test states the verdict it expects of each
+case and asserts that the validator gives it. TypeScript must reach the same save decision on each
+case, judged as a verbatim write, and where both refuse, one of its blocking findings must lie at, above
+or below a place Java reports.
+
 ```bash
 # In cedar-artifact-library, using the runbook's Java 17 environment:
 ./mvnw -Dtest=FieldConcordanceMatrixTest -DupdateFieldConcordance=true test
 ./mvnw -Dtest=InstanceValueConcordanceMatrixTest -DupdateInstanceValueConcordance=true test
 ./mvnw -Dtest=MultiplicityConcordanceMatrixTest -DupdateMultiplicityConcordance=true test
+./mvnw -Dtest=InstanceShapeConcordanceMatrixTest -DupdateInstanceShapeConcordance=true test
 # Review and commit the Java implementation, generators and generated fixtures first.
 # In cedar-model-typescript-library, alongside that committed Java checkout:
 npm run sync:concordance
@@ -1950,7 +1984,10 @@ changed its `src/main` since the lock's commit, as its `develop` head on the rem
 fixture recorded from Java code that has since changed is reported rather than trusted.
 
 The artifact library's separate `CorpusFixtureVerifier` gate checks the shared
-`cedar-test-artifacts` renderings. Three historical definitions have inconsistent defaults;
+`cedar-test-artifacts` renderings. A `corpus-verifiers` profile runs it and the two other corpus
+verifiers in the verify phase whenever `../cedar-test-artifacts/artifacts` exists, each in its own
+JVM, so `./mvnw verify` fails on a stale fixture locally as well as in CI. Without the sibling
+checkout Maven skips the three verifiers, and `-DskipTests` skips them too. Three historical definitions have inconsistent defaults;
 `src/test/resources/concordance/corpus-expected-rejections.json` pins their source SHA-256,
 reader exception and sole blocking finding's code/path. The gate must verify each rejection,
 and fails for changed or missing sources, unexpected acceptance or any unlisted rejection.
@@ -2001,15 +2038,24 @@ has to be asked for on both sides: the ordinary reader refuses it over the absen
 a reader for it is a separate constructor, `YamlArtifactReader(true)` in Java and
 `getStrictForCompact()` in TypeScript.
 
+Declared child names are matched against exact metadata keys, not namespace prefixes. Names such
+as `schema`, `schemaValue`, `pavilion` and `schema:custom` are legal; `schema:name` remains metadata.
+Readers and JSON/YAML writers preserve the child's property IRI. A template child named for a
+fixed instance-context prefix (`schema`, `rdfs`, `xsd`, `pav`, `oslc` or `skos`) uses that existing
+namespace binding; a conflicting property IRI is rejected rather than rebinding metadata. Elements
+retain their independent context scope and existing local property mappings. The Java and
+TypeScript round-trip suites, meta-schema fixtures and stored-instance validation tests cover
+these names, including raw and composite validation through the resource-server relay.
+
 Both libraries expose `ReservedNames` for schema children and user-entered attribute names.
 JSON-LD names beginning `@`, CEDAR instance metadata keys and `__proto__`, `constructor`,
-`prototype` are forbidden. Instance readers and model mutation paths enforce the same rule;
+`prototype` are forbidden. The validator checks declared child names and attribute names against
+this policy. Instance readers and model mutation paths enforce the same rule;
 TypeScript dictionaries also have null prototypes so an exposed-map write cannot silently lose
 `__proto__`. Writers reject forbidden entries introduced through those exposed maps.
 
-The meta-schema cannot express this rule, so `cedar-model-validation-library` accepts a template
-whose child is keyed `@foo` or `__proto__`, or whose attribute-value group is keyed `name`. It also
-accepts an attribute-value field whose `minItems` is above zero, although no template can require
+The meta-schema alone cannot express every model constraint. For example, an attribute-value
+field can pass schema validation with `minItems` above zero, although no template can require
 attributes that whoever fills in an instance names. The artifact server therefore also reads every
 template, element, field and instance it is asked to store with the artifact library's reader, and
 renders the model as JSON and in the full YAML form, the forms it serves. It refuses an artifact the
@@ -2041,7 +2087,7 @@ states the rule and the few keys earlier writers emitted that both readers read 
 The two readers accept the same documents only while they ask for the same keys, and two gates hold
 them to that. `CorpusYamlKeyVerifier` records the keys the Java reader asks for in every mapping of
 every YAML document in the shared corpus, in `src/test/resources/concordance/yaml-key-vocabulary.json`,
-and the artifact library's CI fails when the record is stale. The TypeScript library's
+and the artifact library's `./mvnw verify` fails when the record is stale, locally and in CI. The TypeScript library's
 `YamlKeyVocabularyConcordance` spec reads every corpus document with its own reader and compares the
 keys it asks for with that record, mapping by mapping, once `npm run sync:concordance` has copied it.
 After a change to the Java reader, rewrite the record and commit it before syncing:
@@ -2641,9 +2687,10 @@ The CLI build runs the Java test suites by default: every Java repo is built wit
 `./mvnw clean install`, so a green `cedarcli build` means its unit and embedded integration suites
 passed as well as compiled. `cedarcli build java` and `cedarcli build all` build the libraries and
 the servers in one Maven reactor, through cedar-project's `libraries` profile, which adds
-cedar-libraries to its modules. With tests, they then run the artifact library's three corpus
-verifiers against `$CEDAR_HOME/cedar-test-artifacts`, as its CI does, and
-fail when the corpus is absent. A local build still omits three checks that only CI runs: the
+cedar-libraries to its modules. With tests, the artifact library's `./mvnw verify` runs its three corpus
+verifiers against `$CEDAR_HOME/cedar-test-artifacts`, as its CI does. The build first checks that
+the corpus is present and fails if it is not, because Maven would otherwise skip the verifiers
+silently. A local build still omits three checks that only CI runs: the
 meta-schema regeneration check in `cedar-model-validation-library`, the provided-libraries host
 check in `cedar-keycloak-event-listener`, and the `-Popensearch-it` suites. The default suites are backend-free, so nothing needs to be up. The
 seven build commands that can reach Java — `this`, `parent`, `libraries`, `project`, `clients`,
@@ -2824,7 +2871,9 @@ rename is not additive in this sense, because the [REST Naming Convention](#rest
 deletes the old name in the same change.
 
 The committed `swagger.json` and `swagger.yaml` in each server are the machine-readable side of the
-same contract. Maven regenerates them from the resource annotations and `src/main/swagger/openapi-base.yaml`
+same contract. The shared `NullableEnumSchemaFilter` preserves the enum values and adds JSON null
+when the source declares a nullable enum: OpenAPI 3.0 `nullable` alone does not extend an enum.
+It runs on both generated copies and changes documentation only. Maven regenerates them from the resource annotations and `src/main/swagger/openapi-base.yaml`
 during `process-classes`, writing the same document into `src/main/resources` and onto the classpath,
 so the tests and the jar of a build always carry the document that build produced. A source change
 and its generated documents belong in one commit. Adding an
@@ -2998,6 +3047,15 @@ The legacy editor's `/bioportal/search`, `/bioportal/property-search` and
 `/bioportal/ontologies/{acronym}/properties/*` routes remain until that editor retires.
 
 ### Request-body boundaries
+
+`POST /artifact-validations/instance` accepts a raw JSON-LD instance or a JSON composite
+`{"schema": <template>, "instance": <instance>}`. The raw document's `@context` or
+`schema:isBasedOn` identifies it even when ordinary fields are named `schema` or `instance`.
+Only the surrounding composite object unwraps these keys. An omitted or null composite schema
+uses the enclosed instance's template reference; a non-object schema or instance is a 400 error.
+The resource relay preserves the complete request and validation report. Embedded tests store the
+actual template, and the REST validation journey checks valid and invalid raw/composite documents
+through both services using isolated local fixtures.
 
 `cedarcli check openapi` requires every object request body to state `additionalProperties`
 explicitly. It resolves request-body and schema references and checks composed alternatives and
@@ -3660,29 +3718,16 @@ history and interrupts a running regeneration; resubmit after confirming the old
 
 ## Testing CEDAR
 
-| Need | Command or procedure |
-| --- | --- |
-| Full Java build with unit and embedded integration tests | `cedarcli build java` |
-| Understand fixtures, tags and external-service requirements | [Default test environment](#default-test-environment) |
-| Run the OpenSearch integration suites | [OpenSearch setup and profile](#default-test-environment) |
-| Verify a deployed change across services | [Whole-stack smoke](#end-to-end-smoke-test-opse2e); `cedarcli test e2e` |
-| Reproduce test-order failures | [Class-order reproducer](#reproducing-a-flake-that-depends-on-class-order) |
-| Review coverage and performance evidence | [Test coverage](#test-coverage), [code coverage](#code-coverage), [REST performance](#rest-performance-testing) |
-
-The dated audit records below explain regression coverage at their recorded revisions; their
-counts and timings do not establish the current checkout's test result.
+Use the [testing runbook](TESTING-RUNBOOK.md) for check selection, layer boundaries and evidence
+interpretation. This section owns the backend fixtures, integration setup, coverage configuration,
+mutation and performance procedures, and journey diagnostics.
 
 <a id="backend-sequence-audit-reproducers"></a>
 
 ### Backend sequence audits and regression coverage
 
-`ops/backend-audit/2026-10-01/` records the first audit at its original commits: six failed cases
-across four defects and two passing controls. `ops/backend-audit/2026-10-01-followup/` records three
-failed cases across two further defects and three passing controls. Their `evidence.json` files
-retain the original outcomes. Historical test sources are evidence, not accepted failing behavior
-in the normal build. No production data is included.
-
-The permanent coverage belongs to the affected services:
+Run the maintained regression suites in their owning repositories. The ordinary suites run in
+`cedarcli build java`; OpenSearch integration uses the separate profile described below.
 
 | Suite | Sequence it protects |
 | --- | --- |
@@ -3704,8 +3749,7 @@ The rebuild concurrency regressions also run in the normal search-library Maven 
 bulk-deletion case runs in the existing recreation suite. They need no scheduled fuzz run. Forced
 command-boundary tests assert that their callback ran, so changing Redis commands cannot silently
 turn a race regression into an unexercised passing test. Bounded thread races supplement these
-controlled schedules. Exploratory `*Experiment` classes are excluded by the default Surefire naming
-rules and require explicit `-Dtest=...` selection; they do not add their history loops to ordinary builds.
+controlled schedules.
 
 **API-key cache invalidation matrix (2026-10-12).** A lookup that overlaps a local user mutation
 may return its previously read graph snapshot to that in-flight request, but cannot repopulate the
@@ -3724,29 +3768,10 @@ startup or a long-running fuzz loop. The full Java build and local redeployment 
 smoke passed all 1,471 REST checks and browser tiers on retry after initial navigation/picker
 timeouts (smoke digest `42d6e93f00d61631`).
 
-**Application-log sequence audit (2026-10-11).** The original seventeen deterministic probes used
-the existing monitor database fixture, production logging/aggregation DAOs, and the worker's
-`UnitOfWorkAwareProxyFactory` construction. They produced twelve assertion failures, five passes and
-no test errors against the revisions recorded in the evidence. The cases
-took 1.05 seconds; the suite including database/server startup took 15.09 seconds. This is embedded
-MariaDB 11.4.5 evidence, not a production MySQL 8 run. Sanitized per-case results and source revisions
-are in `ops/backend-audit/2026-10-11-logging/evidence.json`.
-
-| Boundary | Observed result |
-| --- | --- |
-| Commit, lose acknowledgement, replay the same event | Replayed request START violates the unique request key; replayed Cypher inserts a second row and doubles its usage count. The worker retries persistence when acknowledgement fails. |
-| Request START, handler START, END arrival permutations | Only the chronological order preserves all fields. The other five lose duration and/or status; END before handler START does not recompute durations when START arrives. |
-| Completion after a settled-day aggregation | Raw duration becomes three seconds and status 503, but the rollup retains zero duration and zero errors. The marked raw row is eligible for pruning. |
-| Two aggregation transactions read the same row before either flushes | Both request and Cypher rollups count it twice. |
-| Lower auto-increment ID commits after SELECT but before marking | Both log types mark two rows after counting only one. The next batch sees no work; pruning removes both. The range-based marker includes a row the batch never read. |
-| Failure after rollup flush, before marking | Both log types roll back the rollup and marker together; retry counts once. |
-| Ordinary pruning controls | Both log types retain unaggregated rows and rows newer than the cutoff, and delete eligible rows only once. |
-
-The original failing source is archived beside that evidence as `LogHistoryExperiment.java`;
-it requires the recorded pre-fix APIs and is not compiled by the default build. Current coverage is
-`LogPersistenceCases`, inherited by `LogListingPagingTest.Persistence`. It runs in the existing
-monitor database/server fixture, with no additional database startup. Run it from
-`cedar-monitor-server`, with the native develop profile sourced and Java 17 selected:
+**Application-log persistence coverage.** `LogPersistenceCases` is inherited by
+`LogListingPagingTest.Persistence`. It runs in the existing monitor database/server fixture,
+with no additional database startup. Run it from
+`cedar-monitor-server` with Java 17 selected:
 
 ```bash
 ./mvnw -o -pl cedar-monitor-server-application -am test -Dtest=LogListingPagingTest -Dsurefire.failIfNoSpecifiedTests=false
@@ -3757,11 +3782,6 @@ missing-fragment subsets; overlapping aggregators; delayed lower-ID commits; rol
 fragments and replay; legacy query messages; and replay after pruning. Small library tests cover
 wire identity and canonical legacy identities. Worker tests ensure a batch skipped because another
 worker owns its rows uses idle polling instead of spinning.
-The default additions are 48 database cases, three identity cases and two scheduler cases. The
-database cases took 3.23 seconds in the full backend build and share the existing startup.
-The full Java build and subsequent local redeploy/whole-stack smoke passed (1,471 REST checks,
-plus browser and modern Workspace suites); `verification.json` beside the original evidence records
-case outcomes and the working-tree source hashes.
 
 <a id="application-log-persistence-and-rollout"></a>
 
@@ -3802,33 +3822,6 @@ index, removes only that index, and uses embedded Neo4j plus real resource HTTP.
 both a refreshed index with an older continuation and a deliberately delayed stale
 index write after revocation. Ordinary, offset-based deep, and continuation searches recheck the live
 graph before returning indexed hits.
-
-The fixes passed the full backend build and a native redeploy with all fifteen microservice binaries
-current. The subsequent REST smoke passed all 1,063 checks across nineteen suites, without skips,
-leftover fixtures or queued worker work. Sanitized build, regression and smoke results are retained in
-`ops/backend-audit/2026-10-01-followup/verification.json`; the original failing observations remain in
-`evidence.json`.
-
-The subsequent five-workflow pass adds 22 regression cases: nineteen in the ordinary build and
-three in the OpenSearch profile. It covers inherited access during moves, inclusion propagation,
-clone ownership, concurrent drafts and interrupted recursive deletion. The full build reports 5,980
-cases (six skipped, no failures or errors), all fifteen redeployed microservice binaries are current,
-and REST smoke passes 1,063 checks with no skips or leftovers. Its source commits and sanitized
-results are in `ops/backend-audit/2026-10-01-transitions/verification.json`. Both browser smoke tiers
-also pass against these backend changes. The record includes the test-only correction that scopes
-recursive deletion assertions to their own resources when suites share an outbox.
-
-The first audit runner overlays its original eight cases into temporary source copies. The follow-up
-runner runs the current artifact race and OpenSearch suites from temporary copies; its archived
-`*AuditTest` sources describe the pre-fix measurement and are not overlaid. Both source the native
-development profile, use cached Maven dependencies offline, retain their scratch/log directory and
-leave the working checkouts unchanged:
-
-```bash
-export CEDAR_HOME=$HOME/CEDAR
-bash "$CEDAR_HOME/cedar-development/ops/backend-audit/2026-10-01/reproduce.sh"
-bash "$CEDAR_HOME/cedar-development/ops/backend-audit/2026-10-01-followup/reproduce.sh"
-```
 
 Creation cleanup uses the exact ETag returned by the content POST. Once an artifact reaches the graph,
 a later indexing failure must not cause its document to be discarded. Cleanup failure is still logged
@@ -3926,17 +3919,20 @@ Regression coverage runs in the normal backend-free Maven suites:
 
 Tests use explicit expected policies rather than consulting production mapping code.
 These contracts supplement the redeploy and whole-stack smoke gate; they do not replace it.
+`npm run smoke:rest:live-catalogs` additionally validates the three BioPortal catalog responses
+against their schemas. It runs explicitly, outside release smoke, because these routes can require
+live BioPortal. Non-empty catalog fixtures and incorrect-type controls run in the ordinary REST harness.
 
 ### Production search probe, 2026-10-19
 
-`ops/cedar_search_readonly_probe.py` performs 68 sequential GETs against `/search` and
+`ops/artifacts/cedar_search_readonly_probe.py` performs 68 sequential GETs against `/search` and
 `/search-deep`, requesting three sample identifiers per query. It checks case, whitespace,
 analyzed punctuation, Boolean count relationships, malformed-query status and returned pagination
 URLs. It refuses redirects and sends the key only to the selected HTTPS origin. Run it without
 putting the key in the command line:
 
 ```bash
-python3 ops/cedar_search_readonly_probe.py \
+python3 ops/artifacts/cedar_search_readonly_probe.py \
   --api-key-file "$HOME/.cedar-admin-key" \
   --out "$CEDAR_HOME/.cedar/reports/search/production-readonly.json"
 ```
@@ -3955,7 +3951,7 @@ the report contains findings. The 2026-10-19 production run against 2.9.25 confi
 | Invalid syntax | Unclosed quote/group returned HTTP 500 on both endpoints. | HTTP 400 survives service exception wrapping. |
 | Pagination | Spaces became literal plus signs; following a `"Dried blood spot"` link changed the query to `"Dried+blood+spot"` and returned 0. | Form-decode query parameters before building offset and continuation links. |
 | Possible values | `[pv]*` found only three fields; `[pv]Yes` found none despite field CDE 4768151 referencing the two-term Yes No Indicator set. | Load the ontology in each indexing process; rebuild existing projections after checking the deployed file. |
-| Public URL scheme | HTTPS requests returned HTTP pagination links. | Resource honors trusted-proxy forwarding headers; deploy the proxy header rules described in the production runbook. |
+| Public URL scheme | HTTPS requests returned HTTP pagination links. | Resource, Monitor and OpenView honor trusted-proxy forwarding headers on their private application connectors; deploy the proxy header rules described in the production runbook. |
 
 Case variants, Boolean count identities and equivalent existence forms passed the admin probe.
 The possible-value observation establishes missing indexed content, while source inspection identifies
@@ -3966,10 +3962,10 @@ contents or availability of production's ontology file. Evidence is in
 OpenSearch and HTTP regression coverage; the full-stack corpus includes the production quote,
 punctuation, escape and spacing cases, and checks that pagination links retain the expression.
 
-The deeper post-deployment audit uses `ops/cedar_search_matrix_audit.py`:
+The deeper post-deployment audit uses `ops/artifacts/cedar_search_matrix_audit.py`:
 
 ```bash
-python3 ops/cedar_search_matrix_audit.py \
+python3 ops/artifacts/cedar_search_matrix_audit.py \
   --api-key-file "$HOME/.cedar-admin-key" \
   --out "$CEDAR_HOME/.cedar/reports/search/production-search-matrix.json"
 ```
@@ -4017,9 +4013,13 @@ Every server's default test suite runs backend-free: no live Keycloak, Neo4j, Mo
 OpenSearch. The shared `cedar-microservice-libraries/cedar-test-support-library` supplies in-memory authentication
 (`TestAuthUtil` / `InMemoryUserService`, exercising the real API-key path) and embedded backends
 (in-process Neo4j via neo4j-harness, Mongo via Flapdoodle, MariaDB via MariaDB4j standing in for
-MySQL). The suites that exercise the shared libraries against those backends, the workspace and
-permission integration tests, the user-service contract, the credential and route matrices and the
-harness's own tests among them, run in `cedar-microservice-libraries/cedar-library-integration-tests`.
+MySQL). The harness runs the Neo4j release the deployments run. Neo4j 5.26 is built against Lucene
+9.11, while OpenSearch fixes the test classpath's one Lucene at 9.12, which moved a codec class
+Neo4j extends. A module therefore takes the harness through
+`cedar-microservice-libraries/cedar-neo4j-harness-library`, which restores that class at its 9.11
+name, and never declares `neo4j-harness` itself. The suites that exercise the shared libraries
+against those backends, the workspace and permission integration tests, the user-service
+contract, the credential and route matrices and the harness's own tests among them, run in `cedar-microservice-libraries/cedar-library-integration-tests`.
 That leaf module depends on the test-support library, nothing depends on it, and it is not deployed.
 Nor does any suite need an external service. Terminology's BioPortal resource tests run
 against a fake BioPortal that each test class starts. Their CEDAR variables must still be set,
@@ -4051,10 +4051,12 @@ the matching module with the profile; the usual `CEDAR_OPENSEARCH_HOST` and
 run-unique index and delete only that index afterward, so concurrent runs share the engine but not
 index lifecycle or documents.
 
+<a id="search-corpus-tests"></a>
+
 The **artifact search acceptance matrix** lives under `ops/e2e/rest/search/` and is a required
 fourth tier of `cedarcli test e2e`. It runs after the browser and split tiers, while the REST tier
 may still be running beside them. It runs the full REST
-matrix and seven browser scenarios against one shared corpus. The standalone `cedarcli test search`
+matrix and twenty browser scenarios against one shared corpus. The standalone `cedarcli test search`
 command still defaults to an offline inventory. Use the CLI:
 
 ```bash
@@ -4073,17 +4075,23 @@ The corpus contains 13 standalone fields, two reusable elements, four templates 
 Field names, property keys, preferred labels and UI overrides intentionally differ. Contrasts include
 wrong-field values, same-name private twins, absent/null/empty values, literal/linked values, ontology
 labels with different URIs, nested/repeated values, typed values, and readable instances of private
-templates. The 91 hand-authored queries expand across owner/reader and `/search`/`/search-deep` into
-364 exact-result checks. Permissions add 792 cells: direct/group/inherited grants at viewer/editor/
-manager, plus direct/inherited everybody viewer, crossed with private/granted/revoked, two actors,
+templates. The 100 hand-authored queries expand across owner/reader and `/search`/`/search-deep` into
+400 exact-result checks. Permissions add 1,188 cells: direct/group/inherited grants at viewer/editor/
+manager, plus direct/inherited everybody viewer, crossed with private/granted/revoked, three actors,
 name/value queries, both endpoints and all three sharing views. Another 48 cells walk single-row pages
 by offset and continuation, including literal percent/braces and empty-result links. Sixteen protocol
 cells cover malformed queries, conflicting template selectors, identifier offsets and unusable
 continuations; 21 lifecycle
 checks cover rename, value and ontology changes, overlapping grants, membership, moves, deletion
-and continuation revocation, caller binding and sharing-view binding. Seven browser scenarios cover
+and continuation revocation, caller binding and sharing-view binding. Another 73 checks cover
+Everyone Editor/Manager refusals without altering existing Viewer grants, administrator visibility,
+anonymous refusals, publication/version transitions, category/modification-time intersections and
+OpenView transitions. The API permits only Viewer for Everyone; the suite asserts that policy
+without changing it. Twenty browser scenarios cover
 entry, exact rows, reload/Back, type filtering, opening the intended identity and searching within
-both sharing views. The browser module uses the shared search runner; the complete corpus uses
+both sharing views, separately as owner and reader. Each identity also verifies search rows while
+a separate fixture is private, granted Viewer access, and revoked. Those browser-only fixtures
+are removed and their absence checked before the fixed REST content inventory runs. The browser module uses the shared search runner; the complete corpus uses
 its own fixture lifecycle and retains the same stack lock as the main journey registry.
 
 The standard e2e command creates and cleans up the corpus automatically. For focused work,
@@ -4096,9 +4104,18 @@ cedarcli test search --live --tier all
 cedarcli test search --live --tier all --workers 1  # serial diagnosis
 ```
 
-A full run creates the 55 core artifacts plus 15 transition instances, 25 folders and one group,
-using the existing two test accounts. It changes only its own grants/memberships and artifacts.
-It does not rebuild, redeploy, restart services, reset indexes or call external terminology providers.
+A normal full run creates the 55 core artifacts plus 21 transition instances, two versioned
+templates, two categories, 29 folders and one group, plus two short-lived browser permission
+fixtures when browser checks are selected. Maintenance adds one further transition instance. It uses the two existing test accounts, an
+independent ordinary observer, the configured administrator and anonymous requests. Categories are
+created and cleaned up as administrator; artifacts and grants remain confined to this run.
+The observer is a reusable local test identity, provisioned on first use through Keycloak with only
+the `normal` role. Its account and empty home persist between runs, like test1/test2. Credentials
+are retained only in `$CEDAR_HOME/.cedar/test-identities/search-observer.json` with mode 0600,
+never in the evidence. Provisioning refuses remote targets and refuses to alter a pre-existing
+account not owned by its receipt. Local Keycloak administrator credentials and the CEDAR admin key
+are required. Ordinary runs do not rebuild, redeploy, restart services, reset indexes or call
+external terminology providers.
 Run it after other work using the same test accounts has finished. It shares the split-tier lock
 and refuses before authentication if another journey run holds it. Reports and the fixture ledger
 default to `.cedar/reports/search/<uuid>.json`; `--report` chooses another path. Requests omit
@@ -4112,7 +4129,27 @@ Ambiguous POST outcomes remain recorded for investigation; cleanup never sweeps 
 On a shared development stack, expressions are wrapped in `RUN_TOKEN AND (expression)` and fixtures
 carry the token in their descriptions. All returned hits are checked, without filtering the answer
 down to known IDs. `--isolated` removes the wrapper for a dedicated test stack and must not be used
-to claim exact global counts on an occupied stack. Neither mode is a search-engine performance benchmark.
+to claim exact global counts on an occupied stack. Before creating artifacts, isolated mode now
+requires an administrator match-all search to prove that no artifacts already occupy the deployment.
+Neither mode is a search-engine performance benchmark.
+
+For explicit local operational coverage, use:
+
+```bash
+cedarcli test search --live --tier all --maintenance --workers 4
+```
+
+Maintenance is restricted to the native `develop` stack and a loopback resource connection. It adds
+five checks: revocation while the worker is stopped, recovery of queued changes after the worker
+returns, completion of a distinct index-rebuild job, preservation of a write made during that rebuild,
+and preservation of permissions. The worker is stopped and restored through `cedarcli native`; a
+`finally` block attempts restoration even if a stop or assertion fails. The rebuild is started through
+the resource server and polled by its exact job ID; failures and unfinished jobs cannot pass. It
+rebuilds the shared derived index, so run this deliberate maintenance pass while the local stack is
+otherwise idle. Its worker state and rebuild job are retained in the report. It holds the same
+journey lock as normal search runs. The five checks are absent from the ordinary smoke gate, and
+the ordinary inventory still reports that limitation. Unwrapped global-count claims additionally
+need an empty isolated deployment; passing a scoped maintenance run does not establish them.
 
 Search defaults to four concurrent independent reads. `--workers 1..4` controls the standalone
 runner; `cedarcli test e2e --rest-workers N` controls both the ordinary REST suite pool and the
@@ -4128,7 +4165,10 @@ Indexed search applies the sharing view before counting, sorting and pagination.
 includes caller grants through users, groups and shared-folder descendants, excluding caller-owned
 artifacts and anything Everybody may read, whether the public grant is the resource's own or inherited
 from a folder that contains it. `shared-with-everybody` includes direct and inherited public grants.
-The empty-query sharing views still list their shared roots through the graph, and the graph's
+Combining `category_id` with either sharing view uses indexed search even when `q` is absent,
+so the category and sharing intersection determines the rows, count and pages. `q=*` preserves
+that result set; deep-search continuation tokens also bind the category. Without a category,
+the empty-query sharing views still list their shared roots through the graph, and the graph's
 Shared with Me listing leaves out inherited public read as the index does, so typing a term never
 brings back a resource the listing left out. Workspace preserves
 the selected sharing view on search, reload and clearing the expression; continuation tokens bind
@@ -4136,11 +4176,22 @@ the sharing filter as well as the query and caller.
 
 The matrix encodes the user guide's substring, Boolean precedence and public-sharing narrowing
 promises even where source inspection suggests a discrepancy; live failures must not be converted
-into new expected results just to pass. `openContracts` separately records unresolved key/name,
-display-override, repeated-occurrence correlation, literal-URI and post-revocation-count semantics.
-Third-user/admin/anonymous cases, version/publication transitions, category/date-filter combinations,
-OpenView, outages and rebuilds remain outside this initial probe. Every plan and report names these
-gaps. A successful run is labelled `IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS`, never full search
+into new expected results just to pass. `resolvedContracts` records the retained search semantics,
+and the fixed corpus and continuation lifecycle checks hold them:
+
+- Field selectors match `schema:name` and `skos:prefLabel`. A differing JSON property key and a
+  template's `_ui.propertyLabels` display override are not searchable aliases.
+- Boolean AND applies across the document. Different repeated element occurrences can satisfy
+  different clauses; this syntax does not promise same-occurrence correlation.
+- Full HTTP(S) URL syntax targets linked identifiers, including when quoted. A URL stored as literal
+  text is searchable by ordinary text tokens, but does not become a linked identifier.
+- Continuations retain their original snapshot count after revocation. Every returned hit is still
+  checked against current permissions; empty pages can carry a continuation and must be followed.
+
+`openContracts` is empty. The declared limitations concern explicit maintenance coverage and an
+empty isolated deployment for unwrapped/global-count checks, not undecided query semantics.
+Every plan and report names the applicable gaps. A successful run is labelled
+`IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS`, never full search
 certification. A standalone run alone is not release-gate evidence; the whole-stack gate includes
 this matrix, with its declared gaps, alongside the other three required tiers. The source/input
 digests accompany every report.
@@ -4252,7 +4303,10 @@ it embeds, so whatever that copy holds for the other stores reaches the applicat
 
 In a JVM that carries `cedar-test-support-library`, that copy is never the shell's environment. The
 library's launcher-session listener installs `CedarTestBaseline` as the override when the JVM's test
-session opens. The baseline is the process environment with its addresses replaced: every
+session opens. The baseline takes no CEDAR value from the process environment. Every `CEDAR_*`
+variable comes from `CedarTestEnvironment`, which holds a complete set for every server component,
+and variables outside the CEDAR namespace pass through. A suite therefore behaves the same under a
+developer's profile, in a CI job and in a bare shell. The baseline then replaces the addresses: every
 `CEDAR_*_HOST` becomes `127.0.0.1`, every server's HTTP, admin and stop port becomes `0`, and every
 other `CEDAR_*_PORT` becomes `1`. A store a test does not embed is therefore unreachable rather
 than the developer's own, and a server a test boots without choosing its port binds one the OS
@@ -4275,6 +4329,14 @@ socket allocation across the backend repositories and the shared test-support he
 MariaDB port-zero builders must also carry an exact loopback bind argument. Run it from
 `cedar-development` with
 `python -m unittest ops.tests.test_backend_test_port_policy`.
+
+`ops/tests/test_backend_test_environment_policy.py` guards the baseline the same way. It reports a
+test source that reads a CEDAR variable through `System.getenv` or clears the environment override,
+and a module that builds a CEDAR configuration without `cedar-test-support-library` on its test class
+path, since no baseline is installed there. The OpenSearch `*IT.java` suites are exempt, because
+they read the address of the OpenSearch the CI job starts. Run it from `cedar-development` with
+`python -m unittest ops.tests.test_backend_test_environment_policy`. Both guards run in the release
+tooling CI job.
 
 The suites are JUnit 5. Booted-application tests use `io.dropwizard.testing.DropwizardTestSupport`
 started in a static `@BeforeAll` and stopped in `@AfterAll`. Do not use the JUnit 5
@@ -4320,22 +4382,9 @@ a missing file.
 
 ### Test Coverage
 
-The suites fall into layers that answer different questions. Use the current test reports for
-counts; this table describes the coverage each layer provides.
-
-| Layer | What a pass means |
-|---|---|
-| Config load | The server's YAML parses and env substitution resolves |
-| Boot smoke | The application starts |
-| Route surface | Endpoints in the selected inventory answer the expected status, usually 401 for protected routes without credentials |
-| Model validation | Template, element, field and instance schema rules hold |
-| Artifact CRUD | Create, read, update, delete per artifact type, on embedded Mongo |
-| Workspace graph | Permissions, inheritance, moves, categories and revocation, in Neo4j |
-| Matrices | Authorization, permission levels and artifact lifecycle, as tables |
-| Sharing and ownership | The `PUT .../permissions` round trip, including ownership transfer |
-| Content negotiation | YAML and JSON transcode both ways |
-| REST smoke | The real stack, no browser; required checks are in `ops/e2e/rest/expected-checks.json` |
-| End-to-end smoke | The real stack, through a browser |
+The shared [layer map](TESTING-RUNBOOK.md#what-each-layer-proves) defines what each kind of pass
+establishes. The sections below describe the actual browser workflows and their reliability
+contracts; use current reports for execution counts and results.
 
 Browser smoke logs in through Keycloak and verifies request and response headers as part of the
 acceptance contract. Use the report for the tested source to establish whether it passed. In Workspace it conditionally renames and deletes a folder, replaces its
@@ -4507,6 +4556,14 @@ error arriving during cleanup also fails the journey. Passing journeys remove th
 trace; the tier's timeout record, fixture ledger and sweep report still identify it. Evidence contains
 test artifact content and can contain session credentials: keep it local and out of Git. Open a
 retained trace with `npx playwright show-trace <context-N.zip>` from `ops/e2e`.
+
+In WebKit, a journey page's `goto` and `reload` first wait until the page has had no fetch or XHR
+request in flight for 500 ms. A navigation cancels the page's requests, and WebKit reports a
+cancelled cross-origin fetch as "Fetch API cannot load … due to access control checks". The Zone.js
+copy bundled in the embedded editors raises that as an uncaught browser error, which would fail a
+journey whose scenarios had all passed. The quiet period outlasts the Designer's 400 ms pause before
+it looks up a child's versions after an edit. A navigation still waiting after 10 s goes ahead, and the
+lane log names the requests that were in flight. Chromium and Firefox navigate without the wait.
 
 `draft-recovery` includes explicit `restore-template-expired-sso` and
 `restore-metadata-expired-sso` scenarios. They expire the browser's Keycloak SSO cookies without
@@ -4731,11 +4788,12 @@ authority when the stronger grant or group is removed. `sharing` sends a real ar
 ETag acquired before revocation, verifies unchanged stored content and revision after refusal, and
 retries the same request after access is restored.
 
-The success-schema pilot in `rest/response-contract.mjs` validates group reads, folder permissions
-and folder listings against their committed OpenAPI 3.0 response schemas using Ajv and ajv-formats.
+The success-response checks in `rest/response-contract.mjs` validate group reads, folder permissions,
+folder listings, user summaries and profiles, and Monitor boards and request rows against their committed OpenAPI 3.0 response schemas using Ajv and ajv-formats.
 Call sites record fixed checks outside polling loops; there is no environment switch or automatic
 check per HTTP call. Required fields, nested references, formats and types are enforced without
-coercing responses; extra properties follow each schema's own rule. This supplements the existing
+coercing responses; extra properties follow each schema's own rule. The error sweep also validates
+refusals against each service's `CedarError` schema, including null enums and mixed diagnostic values. This supplements the existing
 behavioral assertions and does not replace the model schemas that govern artifact documents.
 
 On the 16-core workstation, run `cedarcli test e2e --rest-workers 4`. The REST runner uses two
@@ -4873,11 +4931,16 @@ tests them and the gate checks none of them. They are the Docker recipes, the ad
 caDSR tools, the component demos, and the POM-only projects cedar-clients, cedar-libraries and
 cedar-project.
 
-The gate then records the `develop` head of every train
-repository, starts `npm run smoke:rest`
+The gate then records the `develop` head of every train repository and clears OpenSearch's query
+cache. It starts `npm run smoke:rest`
 in the background, runs `npm run smoke`, `npm run smoke:workspace:modern:full` and
 `npm run smoke:search` one after another beside it, and writes `reports/smoke-gate/<digest>.json`,
-where the digest names the set of heads, beside a `latest.json` copy. After the last tier it reads
+where the digest names the set of heads, beside a `latest.json` copy. The query cache keeps every
+query it has cached until it evicts that query by count or by estimated size. Lucene estimates a
+compound query at 1 KB, while each wildcard pattern CEDAR's search builds for a `*term*` can hold up
+to 180 KB. Across runs these queries can fill the local OpenSearch heap until its circuit breaker
+refuses every search and all the tiers fail together. A clear that fails is reported, and the tiers
+run anyway. After the last tier it reads
 the heads, the working trees, the controller's processes and the deployed frontend build again. A
 head that moved, a clean tree that gained changes, a service served by another process or gone stale,
 or another frontend build turns the record into a failure that lists each change under
@@ -5077,6 +5140,117 @@ repository's suites. A module tested mainly from a sibling, such as
 `cedar-workspace-operations-library` at 40.2% of its branches, is held by its floor only to what its
 own tests reach, and by the full build's gate to its repository and any-test figures. To raise a floor after adding tests, set the property to the new figure less two points.
 Lowering one is a decision to accept less coverage, and the commit should say why.
+
+### Mutation Testing
+
+Use PIT for Java under the shared [mutation-testing policy](TESTING-RUNBOOK.md#mutation-testing).
+The procedure below covers scratch setup, integration JVMs and cleanup; PIT is outside ordinary
+build/CI gates. On 2026-11-30, PIT took about 2.5 minutes over `cedar-model-validation-library`
+on eight threads.
+
+#### Running PIT in a Scratch Copy
+
+PIT runs in a scratch copy of a repository, never in the checkout. Its plugin is declared only in
+the copy's POM. No real POM names PIT, and no commit adds it, so its pinned versions live in the
+copy rather than in `cedar-parent`. `git archive` makes the copy from a commit, which leaves the
+working tree untouched and gives the run a known source:
+
+```bash
+SCRATCH=$(mktemp -d)
+git -C "$CEDAR_HOME/cedar-model-validation-library" archive HEAD | tar -x -C "$SCRATCH"
+```
+
+Then add the plugin to the copy's `<build><plugins>`. `pitest-maven` 1.30.2 with
+`pitest-junit5-plugin` 1.2.3 runs CEDAR's JUnit 5 suites. `targetClasses` selects the classes to
+mutate, and a run is most useful when it names the classes under study rather than the whole module:
+
+```xml
+<plugin>
+  <groupId>org.pitest</groupId>
+  <artifactId>pitest-maven</artifactId>
+  <version>1.30.2</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.pitest</groupId>
+      <artifactId>pitest-junit5-plugin</artifactId>
+      <version>1.2.3</version>
+    </dependency>
+  </dependencies>
+  <configuration>
+    <targetClasses><param>org.metadatacenter.model.validation.*</param></targetClasses>
+    <targetTests><param>org.metadatacenter.*</param></targetTests>
+    <threads>8</threads>
+    <timestampedReports>false</timestampedReports>
+    <outputFormats><param>XML</param><param>HTML</param></outputFormats>
+  </configuration>
+</plugin>
+```
+
+Run it from the copy. The JaCoCo agent adds nothing to a mutation run, so `-Djacoco.skip=true`
+leaves it out:
+
+```bash
+cd "$SCRATCH"
+./mvnw -B -Djacoco.skip=true test-compile org.pitest:pitest-maven:mutationCoverage > pit.log 2>&1
+```
+
+The report is written to `target/pit-reports/`. `index.html` shows each class's source with its
+surviving mutants marked, and `mutations.xml` lists every mutant with its status and the test that
+killed it, which makes a before-and-after comparison a matter of comparing two files.
+
+#### Server and Integration Suites Under PIT
+
+A suite that starts an application or an embedded store needs three further steps.
+
+First, the suite builds its configuration from the CEDAR variables. Source the develop profile, as
+for any Maven command run outside `cedarcli`, before starting the run:
+
+```bash
+export CEDAR_HOME=$HOME/CEDAR CEDAR_PROFILE=develop
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-native.sh"
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+```
+
+Second, PIT starts test JVMs of its own and reads none of Surefire's configuration. The system
+properties and environment variables that `cedar-parent` gives every Surefire JVM therefore have to
+be repeated in PIT's `jvmArgs` and `environmentVariables`. Without the first property, for example,
+the test-support library's class-isolation extension is never registered, and one class's
+environment override leaks into the next. Compare the list with the Surefire
+`systemPropertyVariables` in `cedar-parent` when either changes:
+
+```xml
+<jvmArgs>
+  <value>-Djunit.jupiter.extensions.autodetection.enabled=true</value>
+  <value>-Dcedar.test.suppressAppLogQueue=true</value>
+  <value>-Dcedar.test.dependencyTimeoutMillis=1000</value>
+  <value>-Djdk.httpclient.enableAllMethodRetry=false</value>
+  <value>-Dcedar.test.embedded.keepAcrossSessions=true</value>
+</jvmArgs>
+<environmentVariables>
+  <CEDAR_REDIS_PERSISTENT_HOST>127.0.0.1</CEDAR_REDIS_PERSISTENT_HOST>
+  <CEDAR_REDIS_PERSISTENT_PORT>1</CEDAR_REDIS_PERSISTENT_PORT>
+</environmentVariables>
+```
+
+Third, the last of those properties keeps the embedded stores alive between test units. The
+test-support library's launcher-session listener stops the shared embedded MongoDB and MariaDB when
+a launcher session closes. Surefire opens one session for a whole JVM. PIT opens one for each test
+unit, so without the property the first unit's close stops the stores and every later integration
+test fails. With `cedar.test.embedded.keepAcrossSessions=true`, closing a session leaves the stores
+running, and a JVM shutdown hook stops them when the JVM exits. The property is off by default, and
+no ordinary build sets it. It requires a `cedar-test-support-library` snapshot built on 2026-12-01
+or later.
+
+#### Orphaned Embedded Stores After a Run
+
+PIT ends the test JVM of a mutant that hangs or exceeds its time limit, and a JVM ended that way may
+not stop its children. A PIT run can therefore leave embedded mongods running after it finishes.
+Every test-bearing Maven command that `cedarcli` runs refuses to start while such an orphan remains.
+Stop the orphans after a run, before the next build:
+
+```bash
+cedarcli test cleanup
+```
 
 ### REST Performance Testing
 
@@ -6025,30 +6199,33 @@ artifacts and little else. Measured on 2026-10-07, resolving `cedar-artifact-ser
 repository asked Nexus 119 times. With Nexus listed first, each of the 1,262 files fetched from
 Central had been preceded by two Nexus misses. The cache step falls back to the newest earlier cache
 when the POMs change, because a release bumps every version twice and an exact-match cache started
-every build from an empty repository. The train's `ops/maven-train-settings.xml` and the Docker
+every build from an empty repository. The train's `ops/build/maven-train-settings.xml` and the Docker
 images' `config/m2/settings.xml` list Central first for the same reason. When an upload to Nexus
 fails with 502 or 403, read the usage figures on the Nexus dashboard before retrying. A retry cannot
 succeed until the 24-hour count falls, and each one adds to it.
 
-Each of those workflows gives its tests the same block of `CEDAR_` environment entries, because a
-suite builds a real `CedarConfig` and a variable a component declares but does not receive stops it
-at the first `getInstance`. The block lives once, in `ops/ci-env-block.yml`, and each `ci.yml`
-carries a copy. `ops/check_ci_env.py` asks `CedarConfigEnvironmentDescriptor` through `jshell` what
-the servers actually declare, checks the block still satisfies it, and compares every copy against
-the block; `--apply` rewrites the copies that have drifted. Run it after adding a variable to the
-descriptor, and after any change to a workflow's environment:
+Each of those workflows carries the same short block of `CEDAR_` environment entries. A suite takes
+its configuration from the test-support library's baseline, which ignores the process environment,
+so the block holds only what a CI step still reads from it. `CEDAR_HOME` places the log files
+`cedar-cadsr-tools` writes, and the OpenSearch suites that `-Popensearch-it` runs read the cluster's
+address from `CEDAR_OPENSEARCH_HOST` and `CEDAR_OPENSEARCH_REST_PORT`. The block lives once, in
+`ops/checks/ci-env-block.yml`, and each `ci.yml` carries a copy. `ops/checks/check_ci_env.py` compares every copy
+against the block, and `--apply` rewrites the copies that have drifted. It also asks
+`CedarConfigEnvironmentDescriptor` through `jshell` which variables the servers declare, and reports
+an entry that names a variable no server declares, as a rename or removal leaves behind. Run it after
+renaming a variable, and after any change to a workflow's environment:
 
 ```bash
-ops/check_ci_env.py            # report
-ops/check_ci_env.py --apply    # rewrite the drifted copies
+cedarcli check ci-env            # report
+cedarcli check ci-env --apply    # rewrite the drifted copies
 ```
 
-It is the same instinct as `check_docker_env.py`, pointed at the other set of copies: ask the code
-rather than reading the declaration by eye. Twenty-two repositories held their own copy and nothing
-compared them, so they had diverged — `cedar-monitor-server` carried 55 of the 118 entries, missing
-`CEDAR_SALT_API_KEY`, `CEDAR_TRUSTED_FOLDERS` and both test-user identifiers among sixty-three
-others. Nothing runs this in CI yet, because a check over every repository has no natural home in
-any one of their workflows; until it does, it is a local step.
+Before the baseline ignored the process environment, the block restated all 98 variables the servers
+declared, because a suite built its configuration from the process environment and stopped at the
+first `getInstance` on a declared variable it did not receive. Twenty-two repositories then held
+their own copy, and nothing compared them, so they had diverged. Nothing runs the check in CI yet,
+because a check over every repository has no natural home in any one of their workflows. Until it
+does, it is a local step.
 
 No workflow runs a service container. Search-library and resource-server CI intentionally start
 OpenSearch to verify permission-filter semantics rather than merely the shape of a mocked request.
@@ -6101,7 +6278,7 @@ repository's independent jobs, as GitHub schedules them. Only the jobs that star
 container run one at a time, because they share its name and port. That exclusion is a file lock
 under `$CEDAR_HOME/.cedar/locks`, so it also holds between concurrent `cedarcli ci run` processes.
 
-`ops/local-ci.json` records only what must differ on this machine, each difference with its reason.
+`ops/checks/local-ci.json` records only what must differ on this machine, each difference with its reason.
 That means the steps local CI skips, such as publication or a Linux-only package install, and the
 steps it substitutes, such as an OpenSearch container moved off the native stack's port. It also
 records extra environment, what a job requires (Docker), which jobs exclude one another, and a
@@ -6268,7 +6445,7 @@ npm exec --yes --package=renovate@latest -- renovate-config-validator renovate.j
 Every Renovate pull request runs the repository's normal suite. For `cedar-parent` that suite shows
 only that the POM resolves, so a version change still needs `cedarcli build java`, a redeploy and
 `cedarcli test e2e` before it merges. In addition,
-`ops/check_version_pairing.py` runs in both `cedar-parent` and `cedar-docker-build` CI, checking the
+`ops/checks/check_version_pairing.py` runs in both `cedar-parent` and `cedar-docker-build` CI, checking the
 client versions from the parent POM against the locked server images in the Docker manifest. That
 check is the invariant Renovate cannot infer: a syntactically valid update is not safe when it moves
 only one half of a client/server pair.
@@ -6444,6 +6621,30 @@ The classic `keycloak` parent theme still ships in 26.8.2. `cedar-03` keeps its 
 its login template tests registration availability directly and an empty social-provider list with
 `?has_content`. Its `register.ftl` preserves the classic field order and controls instead of inheriting
 26's reordered form and added password controls; server-side user-profile validation still applies.
+Theme sources live in both platform mirrors under
+`os-mirror/{development-macos,virtualbox-ubuntu}/CEDAR_HOME/keycloak/themes/cedar-03/login`.
+When deploying a theme edit, stop Keycloak with `cedarcli native stop keycloak`, copy the changed
+theme files into `$CEDAR_HOME/keycloak/themes/cedar-03/login`, remove only the generated
+`$CEDAR_HOME/keycloak/data/tmp/kc-gzip-cache/*/login/cedar-03/css/login.css.gz` entries, then run
+`cedarcli native start keycloak`. Restart alone retains those compressed CSS entries. Bump the
+stylesheet query revision in `theme.properties` when CSS changes so an existing browser cache also
+fetches the new stylesheet; keep both platform styles and query revisions identical.
+
+The shared template uses Keycloak's resolved `${lang}` value. Form text links retain their blue hue
+with sufficient contrast in normal, hover and focus states. The tutorial panel keeps its 500/840px
+desktop limits, fits narrower viewports and scales its existing artwork. No form controls, content,
+field order or desktop dimensions change.
+
+On the local development stack after deployment, with the native profile loaded, run
+`npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/evidence` from
+`cedar-development`. It verifies the actual served CSS
+hash, language, axe checks, horizontal bounds, keyboard order, link interaction contrast and real
+sign-in after an invalid password. It records initial/refused screenshots at 1440, 840, 768, 375 and
+320 pixels in Chromium and WebKit touch. Passwords are cleared before evidence is written. The
+November 30 proof is `.cedar/reports/signin-theme-20261130/final-confirmed/results.json`; all 20 states pass.
+The retained `before` evidence reproduces the three original findings, and desktop control geometry
+and video-panel width match before/after at 1440 pixels in both profiles.
+
 Do not switch it to `keycloak.v2` as part of this upgrade. Both realm seeds restore
 `nonce` and `session_state` for the three browser clients while the legacy JavaScript adapters remain.
 Both seeds also exclude `iss` from authentication responses for those legacy adapters, preventing
@@ -6483,10 +6684,10 @@ resolved Jetty framework module at a different version, including protocol/WebSo
 transitive dependencies and test dependencies.
 The `org.eclipse.jetty.toolchain.setuid:jetty-setuid-jna` helper has its own version line and is
 outside those two module families.
-Neo4j's embedded test harness has its unused Jetty 9 `jetty-webapp` dependency excluded; the harness
-uses `withDisabledServer()` and exercises Bolt without the legacy HTTP stack. Keep that exclusion
-and the guard when updating the harness. Check the complete Java build after changing Jetty,
-followed by a local microservice redeploy and whole-stack smoke. The startup banner's Jetty version
+Neo4j's embedded test harness has its unused Jakarta EE 8 webapp stack, the `org.eclipse.jetty.ee8`
+and `org.eclipse.jetty.ee` modules, excluded. The harness uses `withDisabledServer()` and exercises
+Bolt without the HTTP stack. Keep those exclusions and the guard when updating the harness. Check
+the complete Java build after changing Jetty, followed by a local microservice redeploy and whole-stack smoke. The startup banner's Jetty version
 comes from `jetty-util`, so a banner alone is not proof of dependency alignment.
 
 Jersey follows the same pattern. `cedar-parent` imports `org.glassfish.jersey:jersey-bom` at the
@@ -6597,7 +6798,7 @@ and ProGuard configuration and Log4j's plugin cache are such resources. Jackson'
 Each declaration sits directly after the dependency that already brought the artifact, which moves
 it least.
 
-`ops/cedar_dependency_order_check.py` holds declarations to those conditions. It plans one
+`ops/checks/cedar_dependency_order_check.py` holds declarations to those conditions. It plans one
 declaration per used-undeclared artifact, applies them, compares every module's resolved tree and
 classpath with the state before, and blames each violation on the applied declarations that moved
 either jar. Withdraw what it blames, apply again from clean POMs, and repeat until nothing is
@@ -6646,11 +6847,15 @@ Dropwizard 4 release and remains retired rather than forked: the worker's schedu
 upload, and `cedar-parent` manages no file-upload library.
 
 Two compatibility settings are deliberate. CEDAR artifact identifiers are IRIs encoded into path
-segments and can contain `%2F`; Jetty 12 checks that ambiguity once at the HTTP connector and again
-in the EE10 servlet handler. `CedarMicroserviceApplication` permits only
-`AMBIGUOUS_PATH_SEPARATOR` in `UriCompliance` and enables ambiguous-URI decoding on the servlet
-handler, rather than selecting Jetty's broad unsafe mode. Hibernate 6.6's grouped JDBC metadata can
-otherwise match MariaDB system relations with the same name in another catalog, so the messaging
+segments and can contain `%2F` and `%25`; Jetty 12 checks those ambiguities at the HTTP connector
+and again in the EE10 servlet handler. `CedarMicroserviceApplication` permits
+`AMBIGUOUS_PATH_SEPARATOR` and `AMBIGUOUS_PATH_ENCODING` in `UriCompliance` and enables the servlet
+handler's ambiguous-URI decoding. A servlet guard rejects encoded percent signs outside the REST
+servlet; a request filter admits them only within explicitly `@Encoded` path arguments before
+resource dispatch. Static paths, automatically decoded arguments and the admin connector retain
+strict percent handling. Other connector URI protections remain enabled. Class, children and
+descendant reads preserve literal plus signs and percent escapes after one transport decode.
+Hibernate 6.6's grouped JDBC metadata can otherwise match MariaDB system relations with the same name in another catalog, so the messaging
 and database-logging bundles set `hibernate.default_catalog` to their configured application
 databases. Messaging's physical `user` table is quoted, and its recipient/sender/user
 find-or-create paths use one atomic `INSERT ... ON DUPLICATE KEY UPDATE` followed by the connection's
@@ -6659,7 +6864,7 @@ the new Hibernate line.
 
 ## Auditing Production Artifacts Through REST
 
-`ops/cedar_artifact_rest_audit.py` is the read-only counterpart to the Mongo/tree patch tool. Its
+`ops/artifacts/cedar_artifact_rest_audit.py` is the read-only counterpart to the Mongo/tree patch tool. Its
 default, intentionally short safety pass enumerates every template and element visible to an API key
 through `/search-deep`, fetches the full artifacts through their typed resource-server GET endpoints,
 and checks the stored documents against the hardened minting and compatibility rules. `--types all`
@@ -6670,7 +6875,7 @@ Keep the key out of shell history and the process list:
 
 ```bash
 export CEDAR_API_KEY=…
-python3 ops/cedar_artifact_rest_audit.py \
+python3 ops/artifacts/cedar_artifact_rest_audit.py \
   --server https://resource.metadatacenter.org \
   --out production-schema-findings.jsonl
 ```
@@ -6702,7 +6907,7 @@ and request failures retain partial output. Resume the same audit without re-enu
 findings by repeating the original arguments and adding `--resume`:
 
 ```bash
-python3 ops/cedar_artifact_rest_audit.py \
+python3 ops/artifacts/cedar_artifact_rest_audit.py \
   --server https://resource.metadatacenter.org \
   --out production-schema-findings.jsonl \
   --resume
@@ -6763,15 +6968,15 @@ the walk.
 ## Keeping a Snapshot of Production
 
 Each audit in this runbook reads production over the network, and each used to keep a cache of its
-own shape. `ops/cedar_snapshot.py` keeps one complete copy that any test can read offline: every
+own shape. `ops/artifacts/cedar_snapshot.py` keeps one complete copy that any test can read offline: every
 template, element, field and instance the key can enumerate, each body exactly as the resource server
 served it. A re-encoded copy would lose duplicated keys and the spelling of numbers, which are among
 the defects these audits look for.
 
 ```bash
-python3 ops/cedar_snapshot.py download
-python3 ops/cedar_snapshot.py list
-python3 ops/cedar_snapshot.py verify
+python3 ops/artifacts/cedar_snapshot.py download
+python3 ops/artifacts/cedar_snapshot.py list
+python3 ops/artifacts/cedar_snapshot.py verify
 ```
 
 `download` uses the REST audit's GET-only client and its `/search-deep` enumeration, so a snapshot is
@@ -6810,19 +7015,35 @@ for entry, body in Snapshot.latest("production").artifacts(types={"instance"}):
 
 ### Reading Every Artifact with Both Libraries
 
-`ops/cedar_snapshot_read_audit.py` asks `cedar-artifact-library` and `cedar-model-typescript-library`
+`ops/artifacts/cedar_snapshot_read_audit.py` asks `cedar-artifact-library` and `cedar-model-typescript-library`
 to read every artifact in a snapshot, and asks `cedar-model-validation-library` to judge each one,
 instances against the template they name. A refusal of an artifact the validator rejects is the
 data's defect. A refusal of an artifact the validator accepts is a reader defect, and finding those
 is the purpose of the audit.
 
 ```bash
-python3 ops/cedar_snapshot_read_audit.py \
+python3 ops/artifacts/cedar_snapshot_read_audit.py \
   --java-classpath <cedar-artifact-library>/target/cedar-artifact-library-<version>-jar-with-dependencies.jar \
   --ts-library <cedar-model-typescript-library>/dist/index.js \
   --out "$CEDAR_HOME/.cedar/audits/<date>-snapshot-read" \
   --known <an earlier list of invalid artifacts, as JSONL>
 ```
+
+Build the exact files supplied to this command immediately before auditing. `cedarcli build java`
+refreshes the Java JAR; `npm run build` in `cedar-model-typescript-library` refreshes its root
+`dist/index.js`. The frontend reactor builds isolated producer packages and does not establish that
+this root bundle is current. Supply `--java-identity` and `--ts-identity` with the built commit or
+working-tree identity; the report also hashes each input. A source checkout's HEAD alone cannot
+identify an older compiled bundle beside it.
+
+The 2026-12-02 recheck rebuilt Java `4dd32e90` and TypeScript `6069a77` and read all 302,441
+artifacts in the 2026-11-16 production snapshot. Both readers accepted every validator-valid artifact,
+all instance and schema validation verdicts agreed, and neither reader refused the other's YAML for
+a validator-valid artifact. This includes the twelve templates previously reported as strict-reader
+refusals. Their open contexts or missing-child requirements produce warnings, not refusals; do not
+change stored templates merely to suppress those warnings. Evidence is retained under
+`$CEDAR_HOME/.cedar/audits/remaining-fixes/current-snapshot/`. Whether a canonical rewrite preserves
+every dependent instance remains a separate question.
 
 Four Java bridges (`cedar_snapshot_read_bridge.java`) and four Node bridges
 (`cedar_snapshot_read_bridge.cjs`) receive each body as served. The Java bridge parses it once with
@@ -7461,7 +7682,7 @@ instances CEE could not open now validate and open. Records are under
 
 ## Validating Every Stored Artifact with the Library
 
-`ops/cedar_artifact_validation_audit.py` answers two questions about a deployment in one read-only
+`ops/artifacts/cedar_artifact_validation_audit.py` answers two questions about a deployment in one read-only
 pass. The first is whether each stored template, element, field and instance passes
 `cedar-model-validation-library`, the gate nothing enters production without; an instance is
 validated against the exact template its `schema:isBasedOn` names. The second is how many artifacts
@@ -7470,7 +7691,7 @@ lists. Those are shapes a valid artifact may still have, so every count is split
 walk is the REST audit's: the script imports `cedar_artifact_rest_audit.py` for the GET-only client,
 the `/search-deep` enumeration and its minting rules, so the two audits see the same artifact set.
 
-Validation runs in one JVM. `ops/cedar_validation_bridge.java` is launched in Java's source-file
+Validation runs in one JVM. `ops/artifacts/bridges/cedar_validation_bridge.java` is launched in Java's source-file
 mode on the classpath `cedar_validate.sh classpath` resolves, keeps a bounded cache of templates so
 an instance can be checked against the template it names without the template being sent each time,
 and answers one JSON line per request. It holds no validation logic of its own; every verdict is the
@@ -7481,7 +7702,7 @@ are required; `cedar_validate.sh` finds both.
 
 ```bash
 export CEDAR_API_KEY=…
-python3 ops/cedar_artifact_validation_audit.py \
+python3 ops/artifacts/cedar_artifact_validation_audit.py \
   --server https://resource.metadatacenter.org \
   --out production-validation.jsonl
 ```
@@ -7497,7 +7718,7 @@ to the artifacts a run actually wrote, and the option is repeatable, since a def
 across more than one run:
 
 ```bash
-python3 ops/cedar_artifact_validation_audit.py \
+python3 ops/artifacts/cedar_artifact_validation_audit.py \
   --server https://resource.metadatacenter.org \
   --recheck cedar-artifact-repair.jsonl --recheck mint-chain.jsonl \
   --recheck-outcome repaired --out repair-verify.jsonl
@@ -7571,7 +7792,7 @@ complete for what this key can enumerate and read.
 
 ## Comparing Both Schema Libraries over the Full Stored Corpus
 
-`ops/cedar_schema_matrix_audit.py` caches every enumerated template, element and field, then
+`ops/artifacts/cedar_schema_matrix_audit.py` caches every enumerated template, element and field, then
 checks stored JSON → Java/TypeScript YAML → Java/TypeScript JSON in all four pairings.
 It uses the GET-only REST client and the existing conversion bridges. The cache is a local
 `corpus.sqlite`: compressed sources, per-artifact verdicts, and complete outputs for failures.
@@ -7582,7 +7803,7 @@ bundle. `--classpath` takes a **file**, unlike the older matrix script's inline 
 
 ```bash
 for stage in enumerate fetch convert; do
-  python3 cedar-development/ops/cedar_schema_matrix_audit.py \
+  python3 cedar-development/ops/artifacts/cedar_schema_matrix_audit.py \
     --directory .cedar/audits/schema-matrix-full \
     --classpath /path/to/classpath.txt \
     --ts-library cedar-model-typescript-library/dist/index.js \
@@ -7679,7 +7900,7 @@ YAML byte equality. Plans, preimages, write receipts and the production-verified
 
 ### Stored JSON instance matrix smoke
 
-`ops/cedar_instance_matrix_smoke.py` runs a bounded GET-only instance sample through Java and
+`ops/artifacts/cedar_instance_matrix_smoke.py` runs a bounded GET-only instance sample through Java and
 TypeScript YAML writers and all four JSON reader pairings. Pass `--directory` (a new ignored
 local evidence directory), `--classpath` (a classpath file), `--library` (a built TypeScript
 bundle), `--java` (Java 17), and optionally `--limit` (default 100). Use `--sources` with a
@@ -7718,7 +7939,7 @@ regression; a fresh REST audit is for checking what the deployment currently ser
 
 ### Full production instance matrix
 
-`ops/cedar_instance_matrix_full.py` audits every key-visible production instance through stored
+`ops/artifacts/cedar_instance_matrix_full.py` audits every key-visible production instance through stored
 JSON → Java/TS YAML → Java/TS JSON, with source validation and Java template completion in all
 four lanes. It is GET-only. `--directory`, `--classpath` (a file containing the Java classpath),
 `--library` (the frozen TS bundle), and `--java` identify the run and runtimes; `--resume` reuses
@@ -7827,7 +8048,7 @@ This check does not establish preservation of unrelated source properties.
 
 ## Round-Tripping Every Instance Through YAML
 
-`ops/cedar_instance_roundtrip_audit.py` asks three questions about every template instance a key
+`ops/artifacts/cedar_instance_roundtrip_audit.py` asks three questions about every template instance a key
 can read, and it is the instance counterpart of the schema-artifact conversion audit. Can the
 library read the YAML the deployment serves, and does it write that document back unchanged? Does
 the instance survive a trip through YAML — JSON to the model, out as YAML, back to the model, out
@@ -7840,12 +8061,12 @@ operationally, and it is not the second.
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
-python3 ops/cedar_instance_roundtrip_audit.py \
+python3 ops/artifacts/cedar_instance_roundtrip_audit.py \
   --classpath "$CEDAR_HOME/cedar-artifact-library/target/classes:$(cat classpath.txt)" \
   --records instance-roundtrip.jsonl
 ```
 
-One JVM, `ops/cedar_instance_roundtrip_bridge.java`, stays up for the whole pass, launched in
+One JVM, `ops/artifacts/bridges/cedar_instance_roundtrip_bridge.java`, stays up for the whole pass, launched in
 Java's source-file mode so nothing is compiled ahead of time. Build the artifact library and write
 its dependency classpath first with `mvn -o dependency:build-classpath`. The bridge sustains
 several thousand documents a second, so the pass is bound by reading, not by conversion.
@@ -8171,40 +8392,10 @@ occurrence identifiers and absent property mappings still request normal server 
 This changes inherited malformed submissions, not the rules already applied to newly introduced
 malformed values. Blank unnamed draft rows retain the cleanup described above.
 
-### Compatibility Retirement Evidence
-
-The GET-only run on 2026-09-26 enumerated 302,419 production index entries and analyzed every
-retrievable body using the **pre-retirement** Java `LinkedDataUtil.repairInheritedDefects`
-implementation, frozen from config-library revision `12d1f53138985bedc7f9ef5cb04a5c4d3d1d8cb2`.
-
-| Kind | Bodies analyzed | Index entries returning 404 |
-| --- | ---: | ---: |
-| Template | 4,833 | 1 |
-| Element | 5,306 | 1 |
-| Field | 141,690 | 4 |
-| Instance | 150,580 | 4 |
-| Total | 302,409 | 10 |
-
-Every compatibility category had zero affected artifacts and zero occurrences: unusable
-`pav:derivedFrom`, unusable child property IRIs, missing child `$schema`, unusable occurrence IDs,
-and blank, reserved, colliding or duplicate attribute names. Eight synthetic defects exercised
-all eight categories against the frozen implementation before relying on those zero counts.
-The ten 404s remain uninspected; the summary deliberately keeps `complete: false`. This is an
-API-key-visible inventory, not a transactional store snapshot or proof about hidden artifacts.
-No production artifact was changed by this run.
-
-Evidence, source bodies, dependency hashes, source revisions and reports are retained under
-`$CEDAR_HOME/.cedar/audits/2026-09-26-normalization/`. `ops/cedar_normalization_audit.py` separates
-resumable enumeration, GET fetching and Java analysis. Its `--classpath` argument is a **file**
-containing the frozen pre-retirement classpath; the current library no longer exposes that
-compatibility method. Reusing the current library would not measure the retired behavior.
-Dependency bytes are pinned and a changed runtime refuses a resumed analysis. A new directory
-is required for a fresh inventory; resuming reuses the retained source bodies.
-
 ### Check a Proposed Template Without Writing It
 
 ```bash
-python3 ops/cedar_template_impact.py \
+python3 ops/artifacts/cedar_template_impact.py \
   --api-key-file "$HOME/.cedar-admin-key" \
   --template-id 'https://repo.metadatacenter.org/templates/...' \
   --proposed proposed-template.json --out template-impact.json
@@ -8251,242 +8442,26 @@ Apply requires `WRITE_ARTIFACT_VERBATIM`. Review the target set and dry-run repo
 JDK 17 and the validation-library classpath are resolved by `cedar_validate.sh`; use `--classpath`
 with a previously resolved classpath if a cold Maven cache fails or for repeated campaign runs.
 
-### Modification-provenance incident and read-only audit
-
-**2026-10-08 direct-store follow-up: 86,204 restorations fully verified; another 66,271 awaiting search.**
-The prevention patch built successfully and is deployed. The first repair pass committed and
-verified 4,414 graph restorations and skipped one changed document. Its next 100-record batch
-included a previously parked deletion job, so the guarded transaction refused the entire batch.
-Every graph preimage in that refused batch was independently checked afterward: all 100 remained
-unchanged. The executor now filters pending lifecycle jobs before constructing a batch, while
-retaining the transactional guard; a regression test covers repairing an unrelated candidate while
-skipping a parked deletion.
-
-The original transient systemd launcher's default `KillMode=control-group` killed the native
-microservices it had restarted when the failed task exited. The operator restarted them outside
-that unit; resource, artifact and worker health checks passed. The corrected continuation uses
-`KillMode=process` and checks that setting before stopping services, so the CLI's persistent
-service descendants survive task exit. Its sealed plan under the same repair evidence directory's
-`continuation-1/` contains 81,790 remaining candidates, excludes the completed records, changed
-document and parked deletion, and retains a separate verified-only journal for the first pass.
-It took a fresh backup, committed and verified all 81,790 candidates with no skips, and restarted
-the microservices. Together with the first pass, all 86,204 restorations passed final
-Mongo/graph/search verification at 12:32 Pacific. Independent resource, artifact and worker
-health checks passed after the operator unit exited.
-
-Search verification needs hours: `VersionProjectionService` consumes at most 25 jobs per
-five-second fixed delay, plus processing time. The verifier's deadline is now 24 hours rather
-than the initial two hours. Independently confirm application health after the operator task
-exits, in addition to checking the two passes' final verification reports.
-
-Read-only Mongo/Neo4j inspection compared all 302,412 documents with matching graph nodes across
-the four artifact collections. There are 302,422 artifact graph nodes, 467 Mongo-only documents,
-and 10 graph nodes without a Mongo document (one template, one element, four fields and four
-instances). These are live inventories, not an atomic snapshot; a template and user home were
-created between the earlier REST census and this one. The direct Mongo conversion was checked
-against REST hashes/revisions, first on the earlier 15-resource pilot and then on a balanced
-15-resource sample including instances.
-
-Modification metadata differs on 4,831 templates, 4,594 elements, 139,713 fields and 18,836
-instances. A complete independent search scroll enumerated 304,795 unique records, exactly matching
-the artifact and regular-folder graph census: every indexed provenance value agreed with the
-graph. This confirms the search display reflects the damaged graph metadata; no separate index
-drift was found. Home/system folders are intentionally excluded from the search comparison.
-
-Retained repair evidence proves 86,294 unchanged candidates. Of these, 88 have original modifier
-identities under a legacy user URI that no production User node resolves; they are held for review.
-The staged automatic plan therefore contains **86,206**: 4,511 templates, 1,710 elements, 78,629
-fields and 1,356 instances. Another 66,414 artifacts correlate with repairs but lack the original
-policy's unchanged-revision proof; the separate metadata-evidence preparation below addresses
-these. The orphan records and all other unproven differences remain outside this restoration.
-Evidence is retained under
-`$CEDAR_HOME/.cedar/repairs/2026-10-08-provenance-restoration/`, including the complete census,
-classification, independent index census and held identities.
-
-**Additional metadata-only plan:** `metadata-evidence-plan/preflight/`
-contains 66,271 ready candidates (220 templates, 2,140 elements, 60,683 fields and 3,228 instances)
-and 143 held records (140 elements and three instances whose original modifier IDs do not resolve
-to production users). The read-only preflight checked all 66,414 candidates against live stores.
-`ops/cedar_provenance_metadata.py propose` checks each retained verified repair event and saved
-preimage; `preflight` captures current document hashes/revisions and graph preimages. Its policy
-requires the current graph modifier to be the explicitly specified CEDAR Admin account, the graph
-date to fall within that artifact's logged repair window (120 seconds), and the document's original
-date/author to agree with the saved preimage. It does not require the whole current document to
-equal a reconstructed historical postimage. Non-Admin modifiers, pending lifecycle jobs, changing
-graph reads and unresolved original users are excluded.
-
-The executor accepts this policy only with both `--allow-repair-metadata` and `--repair-user URI`.
-The default policy remains strict. Current document hashes/revisions, graph revision and metadata
-guards still reject intervening edits, and the same guarded transaction and durable journals apply.
-No Mongo body is written. Before executing this additional plan, coordinate with the running search
-verifier before any maintenance outage, pause application writers and take a fresh backup. The
-prepared plan and helper files are sealed in `metadata-evidence-plan/SHA256SUMS`.
-Its first launcher stopped before any outage or data changes because the preflight directory
-had the staging user's private group. The corrected execution under `metadata-evidence-run-2/`
-preserves that failed attempt and checks every sealed input as `cedar` before launch. It took
-a fresh backup, committed and batch-verified all 66,271 with zero skips, and restored all 15
-microservices to health after about five minutes. Search projection and final verification are
-still running; the currently running stage must not be modified.
-
-**Legacy user references, prepared but not applied:** the 88 original held records and 143
-metadata-policy holds are 231 artifacts (85 templates, 143 elements and three instances) with
-57 distinct `https://repo.metadatacenter.net/users/<UUID>` modifiers. A live check found exactly
-one current `https://metadatacenter.org/users/<same UUID>` User for every UUID. These are old URI
-references, not missing users. `ops/cedar_provenance_user_alias.py` prepares their plan using the
-existing content/revision and repair-evidence guards. The executor requires the explicit
-`--allow-legacy-user-aliases` option and rechecks unique live identity resolution. It restores
-only graph modification provenance, preserving Mongo bodies, ownership, creation metadata and
-user accounts. All 231 passed live preflight; 53 provenance tests passed locally and the 23
-apply/metadata/alias tests passed with the production Python runtime. The sealed launcher in
-`legacy-user-alias-plan/` refuses to run until `metadata-evidence-run-2` has fully verified.
-
-**Legacy graph modifiers, candidates prepared but not sealed:** a verbatim write sets the graph's
-modification provenance from the document. A repair of a document that records its modifier in the
-legacy form therefore copies that form into the graph, and no User node carries it. The repairs of
-2026-10-21 left 15 templates and 14 elements in this state, and those of 2026-10-23 left six
-instances. Together they record 15 distinct users. On each of the 35, the graph and the document
-record the same legacy modifier, and their dates agree. The planner classifies them as
-`eligible-legacy-graph-modifier`. That classification requires the graph's modifier and both of its
-dates to agree with the document's, and exactly one live User to carry the same UUID in the current
-form. The restoration sets only the graph's `oslc:modifiedBy` to the current form. It keeps
-`pav:lastUpdatedOn` and `lastUpdatedOnTS`, writes no Mongo document and needs no repair evidence,
-because it restores no date. The executor admits the class only under
-`--allow-legacy-user-aliases`, and the alias preflight checks its graph against the document rather
-than against the repair account. The GET-only observations, the candidates and a summary are in
-`$CEDAR_HOME/.cedar/audits/2026-10-23-legacy-graph-modifiers/`. The 29 templates and elements are
-already in the sealed 231-artifact plan, whose rows for them still expect the CEDAR Admin modifier
-and an earlier document revision. Its executor would skip them as changed. Prepare and seal the
-production plan package again before the alias job runs, with these 35 candidates in place of those
-29 rows. Its operator script checks for 231 ready candidates, so that count changes with the
-package.
-
-**Remaining Admin-modified artifacts, read-only follow-up:** all 7,419 unresolved records were
-re-read with unchanged original provenance. They include 6,802 filled instances, 552 elements,
-50 fields and 15 templates. The largest instance families are Genetic Construct (3,172), Mouse
-Image-based Expression (970), csv2caDSR export templates (880 across six templates), and
-VODAN-COVID-Migrants-Tunisia (368). The 880 caDSR-related entries are filled records whose stored
-original modifiers are non-Admin; their template names alone do not establish Admin-imported
-CDE definitions. Across all 7,419, 7,406 stored documents name a non-Admin modifier and 13 name
-Admin. All 2,643 with retained repair history still match the saved original date/author, but
-their graph dates are more than ten minutes later than the available repair event. The other
-4,776 lack usable retained repair evidence. Do not infer damage or authorize restoration from
-Admin attribution alone. Retained resource-server warnings and exact successful verbatim PUT
-access entries subsequently established matching actor, modifier and graph timestamps for 7,406;
-one has a potentially conflicting later request and remains held. Five more have matching warnings
-but only disconnected-client access results, and eight have Admin dates predating this incident.
-`ops/cedar_provenance_log_plan.py` preserves the selected raw log lines and fingerprints, checks
-artifact-ID hash collisions, and performs a fresh read-only preflight. All **7,405** selected
-artifacts passed (15 templates, 552 elements, 44 fields, 6,794 instances), including nine legacy
-modifier URIs resolving uniquely to six current users. The 14 held artifacts are excluded.
-
-The sealed `log-evidence-plan/` package is **prepared, not applied**, with no overlap with the
-metadata or 231-artifact alias plans. Its manual `launch-repair.sh` checks current-run final
-verification and other active repair units before an outage, validates every input as `cedar`,
-takes a fresh offline backup, and uses `KillMode=process`. The executor requires explicit
-`--allow-log-evidence` and `--allow-legacy-user-aliases` options, rechecks raw log proof and current
-content/revision/user guards, and skips changed candidates. The log policy supplies evidence for
-the write; original date/author come from the preserved document, never from an inferred date.
-The 64 local provenance tests and 36 staged production-runtime tests passed; the launcher gate
-was checked to refuse execution while the current run is still verifying. Evidence is retained
-in `admin-investigation/` and the sealed package on production. Downloaded production evidence
-is kept in private temporary storage outside versioned repositories.
-
-The task-specific launcher checks a sealed manifest and exact released source baselines, preserves
-the old resource jar/source, builds the tested minimal prevention patches through `cedarcli`,
-pauses microservices, takes an offline Neo4j dump, and executes the tested restoration query in
-explicit transactions. `ops/cedar_provenance_apply.py` refuses changed candidates, unresolved
-modifiers and active application listeners. It durably journals graph preimages and guarded
-rollback parameters before each transaction, requires every requested row back, and checks whole
-graph postimages plus unchanged Mongo hashes/revisions after each batch. It never writes Mongo.
-An ambiguous commit stops the workflow for journal inspection; it is never retried automatically.
-After restart, `ops/cedar_provenance_verify.py` waits for projection jobs to drain and checks every
-restored candidate against Mongo, Neo4j and search. Its explicitly enabled log-queue option clears
-only the pending `CEDAR-QUEUE-app-log` list above 100,000 messages, leaving other work queues alone.
-The launcher requires the operator's interactive sudo authentication for the backup/service steps.
-Before the first launch, production source trees were clean and no repair had been applied;
-the first-pass and continuation state above supersedes that staging checkpoint.
+### Modification-provenance incident
 
 The September 2026 verbatim-write path preserved Mongo documents but stamped Neo4j modification
-metadata with the repair caller and current time. Details/listings and search could therefore show
-CEDAR Admin and a repair date while JSON retained the original author/date. Document readbacks
-alone did not detect this. The deployed prevention fix projects the returned document's modification
-provenance on verbatim writes; ordinary edits still stamp the caller/time. Verify that behavior on
-any other deployment before repairing it. Creation metadata, ownership, version and publication
-state are outside this modification-provenance repair.
+metadata with the repair caller and current time. The prevention fix projects the returned
+document's modification provenance on verbatim writes; ordinary edits still stamp the caller/time.
+Repair verification must compare document, graph and search provenance, as described below.
 
-The initial October 7 REST census and unapplied candidate counts are superseded by the direct-store
-follow-up above. Its evidence remains under `.cedar/audits/2026-10-08-provenance/`. An Admin stamp
-alone is not evidence of damage, and a net difference between Mongo and graph counts is not an
-identifier-level orphan inventory. Reconcile identities and unchanged content before proposing a
-restoration or deletion.
+The incident-specific census, planning and direct-store restoration tools are retired. Their source
+is recoverable from `cedar-development` commit `9f0943b2`, under `ops/provenance/`. The associated
+operator Cypher query is in `cedar-microservice-libraries` history. Private preimages and execution
+journals remain outside Git.
 
-That REST census outpaced the production log consumer. Do not blindly resume a high-volume walk:
-use a read-only store export/snapshot and an agreed load budget. The audit and fresh-preflight tools
-check Monitor's logging lag and queue depth, fail closed when unavailable, and stop by default at
-100,000 queued messages or 600 seconds of lag. See [log-queue triage](LOG-QUEUE-RUNBOOK.md) for
-consumer diagnosis; changing production logging configuration is a separate operation.
-
-`ops/cedar_provenance_audit.py` makes only GET requests. It enumerates all versions and publication
-states of templates, elements, fields, instances and folders, then compares each artifact's JSON
-with its graph details and listing metadata. Folders have no corresponding artifact JSON. Separate
-`--index-only` enumeration uses the tautology `A OR (NOT A)` to force the indexed search path:
-`q=*` and unfiltered listings use Neo4j and cannot verify the independent search projection.
-Inventories retain counts, duplicates and pagination mode. A deployment without graph continuation
-support uses bounded parallel offset pages; this is a live census, not an atomic database snapshot.
-The final report must disclose unreadable objects, inventory changes and the permission scope; it
-cannot claim to discover database-only orphans through public APIs.
-Standard production automatically uses its Monitor endpoint for the load guard, checked at most
-every 15 seconds across workers. For another deployment, supply `--monitor-server <HTTPS origin>`.
-`--max-log-queue` and `--max-log-lag` are explicit load limits, not permission to overwhelm a
-consumer; establish capacity before raising them. A stopped run records
-`STOPPED_PRODUCTION_LOG_BACKPRESSURE` and retains its observations.
-
-```bash
-python3 ops/cedar_provenance_audit.py --api-key-file /private/path/to/key \
-  --out "$CEDAR_HOME/.cedar/audits/provenance-run" --workers 16
-# Interrupted runs reuse completed inventories and retry incomplete observations:
-python3 ops/cedar_provenance_audit.py --api-key-file /private/path/to/key \
-  --out "$CEDAR_HOME/.cedar/audits/provenance-run" --workers 16 --resume
-python3 ops/cedar_provenance_audit.py --api-key-file /private/path/to/key \
-  --out "$CEDAR_HOME/.cedar/audits/provenance-run" --index-only
-```
-
-`ops/cedar_provenance_plan.py` is an offline classifier. Supply the audit directory, `.cedar/repairs`,
-`--legacy-root "$CEDAR_HOME"` for historical root-level campaign logs, and the observed repair
-account identifier through `--repair-user`. Strong restoration candidates require matching
-preimage provenance, the repair's timestamp window, a matching complete post-repair document and
-its unchanged content revision. The annotation backfill retained full postimages. Historical
-`derive-title`, `pad-artifact-version` and `align-instance-context-iris` writes can reconstruct their
-recorded scalar assignments from the preimage, checking every prior value and the resulting whole
-document hash; they do not rerun the current transform. Array/removal transformations remain review
-items. A `-resource-record` ETag suffix distinguishes the PUT
-response representation while retaining the underlying artifact revision. Every ambiguous or
-changed state stays in `review.jsonl`. Creation-provenance differences are reported separately and
-must not be silently folded into this modification-only repair.
-
-After both censuses finish, `ops/cedar_provenance_report.py --audit <directory> --repair-user <IRI>`
-reconciles identifiers and provenance across the graph listing, graph details, artifact document
-and independent index. It also checks that numeric sort timestamps agree with the displayed dates.
-The private `reconciliation.jsonl` retains every discrepancy, including unreadable resources;
-`reconciliation-summary.json` separates complete enumeration from successful body/details reads.
-For an interrupted census, `--allow-partial` explicitly reports uncompleted index enumerations and
-document reads rather than classifying unread objects as absent or consistent.
-
-`ops/cedar_provenance_restore_plan.py` repeats fresh GET-only checks and prepares batches of at
-most 100 graph parameters, guarded rollback parameters and the tested Cypher query. It has no
-apply option. The query changes only modification author/date/sort timestamp and the graph revision,
-and queues search reprojection in the same transaction. It uses the existing lifecycle lock,
-refuses pending projection/restore/deletion jobs, and rejects a whole batch when any candidate is
-missing, duplicated or changed. The prepared query requires the current lock and projection relay;
-do not apply it blindly to an older deployment. Before an explicitly approved application, deploy
-the prevention fix, pause writes, repeat the fresh preflight, take a database backup, and require
-one returned row per candidate in each transaction. Afterwards verify unchanged JSON hashes and
-content ETags, correct details/listings, and the completed search projection before resuming writes.
-
-The restoration basis is the preserved **document** modification provenance. The old repair tools
-did not save pre-repair graph metadata, so this must not be described as an exact rollback of every
-historical graph-only action. Do not roll back repaired artifact content or overwrite later edits.
-The incident evidence is retained under `$CEDAR_HOME/.cedar/audits/2026-10-08-provenance/`.
+The original October 8 journals were recorded under
+`$CEDAR_HOME/.cedar/repairs/2026-10-08-provenance-restoration/` on the production host and are absent
+from this workstation. Completion of the remaining metadata-, alias- and log-evidence plans is
+unverified here. The later local evidence confirms 46 modifier-form repairs and 441 user-IRI repairs
+on October 24, plus 280 graph-provenance repairs on November 17, each with zero unverified writes;
+those populations do not establish completion of every October 8 plan. Their reports remain under
+`.cedar/repairs/2026-10-24-modifier-forms/`, `.cedar/repairs/2026-10-24-user-iris/` and
+`.cedar/repairs/2026-11-17-graph-provenance/`.
 
 ### Repair Safety
 
@@ -8653,7 +8628,7 @@ The review restored populated historical values in instances that already valida
 validity and preservation of meaning as separate checks. For a proposed semantic migration, consult
 the saved source assertions, template history and owner decisions in those evidence directories.
 
-## `ops/cedar_ontology_usage.py`
+## `ops/terminology/cedar_ontology_usage.py`
 
 Inventories which ontologies CEDAR templates + elements reference, by walking their
 `_valueConstraints` (ontologies / branches / class sources / value-set collections) via the resource
@@ -8662,8 +8637,8 @@ aggregate even on Ctrl-C):
 
 ```bash
 export CEDAR_API_KEY=…                                  # read-scoped key is enough
-python3 ops/cedar_ontology_usage.py --out usage.csv     # templates + elements
-python3 ops/cedar_ontology_usage.py --limit 50          # quick sample
+python3 ops/terminology/cedar_ontology_usage.py --out usage.csv     # templates + elements
+python3 ops/terminology/cedar_ontology_usage.py --limit 50          # quick sample
 ```
 
 Caveat: `/search` is permission-scoped, so it inventories what the key can see. For a complete,
@@ -8679,9 +8654,9 @@ corpus for comparing two terminology servers (e.g. the current one against a SQL
 
 ```bash
 export CEDAR_API_KEY=…                                                  # production key, read-only
-python3 ops/cedar_ontology_usage.py --server https://resource.metadatacenter.org \
+python3 ops/terminology/cedar_ontology_usage.py --server https://resource.metadatacenter.org \
     --emit-constraints raw.jsonl                                        # harvest real constraints
-python3 ops/cedar_usage_matrix.py --in raw.jsonl --out matrix.jsonl --tsv matrix.tsv
+python3 ops/terminology/cedar_usage_matrix.py --in raw.jsonl --out matrix.jsonl --tsv matrix.tsv
 ```
 
 `cedar_usage_matrix.py` reduces the raw per-field harvest to the **atomic-target usage matrix**: one
@@ -8701,11 +8676,11 @@ record-then-replay:
 
 ```bash
 # 1) record BioPortal goldens (the slow, standalone run) from a BioPortal-backed instance
-python3 ops/cedar_termdiff.py record --matrix matrix.jsonl --goldens goldens \
+python3 ops/terminology/cedar_termdiff.py record --matrix matrix.jsonl --goldens goldens \
     --server https://terminology.metadatacenter.org --ontology DOID GO HP --kinds branch class
 
 # 2) verify a local-store instance (localOntologies set, terminologyStore.localOnly=true) vs the goldens
-python3 ops/cedar_termdiff.py verify --matrix matrix.jsonl --goldens goldens \
+python3 ops/terminology/cedar_termdiff.py verify --matrix matrix.jsonl --goldens goldens \
     --server http://localhost:9004 --ontology DOID GO HP --kinds branch class --report readiness.json
 ```
 
@@ -8721,7 +8696,7 @@ enumeration is not a browse test). `verify` emits a per-ontology readiness repor
 
 ### Running the Gate, and the Current Cutover State
 
-`ops/cedar_term_gate.sh verify` is the one-command gate: it stands up a throwaway local-store instance
+`ops/terminology/cedar_term_gate.sh verify` is the one-command gate: it stands up a throwaway local-store instance
 (all ingested ontologies, strict `localOnly`) on the 19xxx test ports, verifies it against the goldens
 on both gates (integrated-search and `--roots`), prints the ready sets, and tears the instance down.
 If the throwaway instance does not become healthy within the startup window, the command exits 1
@@ -8796,16 +8771,10 @@ Do not delete snapshot rows or files merely because the `latest` tag moved.
 
 ## End-to-End Smoke Test: `ops/e2e`
 
-**Prerequisite for every development E2E run: current-source packages of ALL components,
-verified in every consumer.** Follow [the reactor contract](FRONTEND-RUNBOOK.md#the-reactor):
-`cedarcli build frontends` builds the complete current-source dependency graph, redeploys it,
-verifies the selected components and runs all smoke tiers. After backend changes, also build
-and redeploy the current Java sources. Use `cedarcli test e2e --rest-workers 4` for a complete
-smoke rerun only while that verified build is still current. Neither a passing smoke result nor
-matching displayed CEE versions establishes freshness by itself. Missing, stale or unverified
-components block acceptance; falling back to old pins is forbidden.
-The build request authorizes local SNAPSHOT resolution and deployment without follow-up questions.
-Registry pin maintenance and release preparation are separate workflows.
+Follow [runtime acceptance](TESTING-RUNBOOK.md#runtime-acceptance) for the four-tier gate and its
+current-source prerequisite, and [the reactor contract](FRONTEND-RUNBOOK.md#the-reactor) for frontend
+build/deployment. `cedarcli test e2e --rest-workers 4` reruns the complete gate against that verified
+runtime. The commands below are diagnostic procedures within it.
 
 One command that proves the whole stack works from the outside, the way users would exercise it.
 The Playwright script logs in through the real Keycloak form, uses Workspace and Designer to create
@@ -8926,7 +8895,7 @@ regenerate the CA:
 ```bash
 export CEDAR_HOME=$HOME/CEDAR
 cedarcli cert domains workspace designer --force
-bash $CEDAR_HOME/cedar-development/ops/install-local-split-hostnames.sh
+bash $CEDAR_HOME/cedar-development/ops/runtime/install-local-split-hostnames.sh
 ```
 
 The installer verifies each SAN, expiry, and CA signature before copying the leaves and tracked
@@ -9006,8 +8975,8 @@ version, propagate and verify all seven consumer manifests rather than updating 
 frontends:
 
 ```bash
-node $CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs --apply <CEE_VERSION>
-node $CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs --check <CEE_VERSION>
+node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --apply <CEE_VERSION>
+node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --check <CEE_VERSION>
 ```
 
 Then regenerate the native Workspace server payload (or rebuild an optional local preview image) and
@@ -9367,7 +9336,7 @@ from a semantic regex mismatch and is not a new stored-data rule.
 
 ### Offline compatibility replay
 
-`ops/cedar_policy_replay.py` reads retained audit caches; it never contacts or writes a deployment.
+`ops/artifacts/cedar_policy_replay.py` reads retained audit caches; it never contacts or writes a deployment.
 `extract --schema-db <corpus.sqlite> --instances <sources> --output <directory>` collects distinct
 scalar inputs. `sample` takes the same sources and `--output <values.jsonl>` and samples 50 ordinary
 and 50 Unicode/pattern documents per artifact kind, plus a precision/Unicode regression document.

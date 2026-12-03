@@ -1,3 +1,5 @@
+import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
+import {collectDesignerGaps} from './designer-gaps.mjs';
 import {collectRootElements} from './root-elements.mjs';
 import {collectImportWorkflows} from './import-workflows.mjs';
 import {captureJourney} from './journeys.mjs';
@@ -5,7 +7,7 @@ import assert from 'node:assert/strict';
 import {pointer, setChecked, keyboard, textSizeStates, holdSearchRequests, waitForPage, tabKey} from './interactions.mjs';
 import {DESIGNER_TYPES, PREVIEWLESS_TYPES, TERM_PICKER_WIDTHS} from './catalog.mjs';
 
-export async function collectDesigner(session, record) {
+export async function collectDesigner(session, record, options={}) {
   const {page, action, capture} = session;
   const card = () => page.locator('app-field-card').first();
   let savedUrl;
@@ -220,16 +222,16 @@ export async function collectDesigner(session, record) {
     await record('draft-offered', async () => {
       await waitForPage(page, () => Object.values(sessionStorage).some(raw => raw.includes('Unsaved description')));
       await page.reload();
-      await page.getByRole('button', {name: 'Restore draft', exact: true}).waitFor();
+      await page.getByRole('button', {name: 'Restore changes', exact: true}).waitFor();
     }, 'Reloading with unsaved changes.');
     await record('draft-offered-375', () => page.setViewportSize({width: 375, height: 667}));
     await action('Return to desktop before restoring the retained draft', () => page.setViewportSize({width: 1440, height: 1000}));
     await record('draft-restored', async () => {
       // The draft offer can render before the freshly loaded designer is ready to restore it.
       await waitForPage(page, () => document.getElementById('restore-draft')?.disabled === false);
-      await click(page.getByRole('button', {name: 'Restore draft', exact: true}));
+      await click(page.getByRole('button', {name: 'Restore changes', exact: true}));
       // The host says so only once the Designer has adopted the draft.
-      await page.getByRole('status').filter({hasText: 'Your draft has been restored.'}).waitFor();
+      await page.getByRole('status').filter({hasText: 'Your changes have been restored.'}).waitFor();
       await card().waitFor();
       // The restored values render on the Designer's next coalesced pass, after the host's message.
       const description = page.getByRole('textbox', {name: 'Description', exact: true});
@@ -640,6 +642,8 @@ export async function collectDesigner(session, record) {
     });
     await collectRootElements(session, record);
     await collectImportWorkflows(session, record);
+    await collectDesignerGaps(session, record);
+  await collectRecoveryWorkflows(session,record,'designer',options);
     // A missing saved fixture must remain a blocked state rather than a substituted screen.
     await captureJourney(session, record, 'text-size', async () => {
       await textSizeStates(session, record, async () => {

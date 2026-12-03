@@ -82,7 +82,7 @@ jobs:
           if [ "${{ inputs.resume }}" = "true" ]; then
             args=(--resume "$TRAIN_VERSION")
           fi
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             "${args[@]}" \
             --workspace "$TRAIN_WORKSPACE" \
             --state "$TRAIN_STATE"
@@ -91,7 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 controller/ops/build_train.py preflight \
+          python3 controller/ops/build/build_train.py preflight \
             --version "$TRAIN_VERSION" \
             --workspace "$TRAIN_WORKSPACE" \
             --state "$TRAIN_STATE"
@@ -101,7 +101,7 @@ jobs:
           git -C "$TRAIN_STATE" add "trains/$TRAIN_VERSION.json"
           if ! git -C "$TRAIN_STATE" diff --cached --quiet; then
             git -C "$TRAIN_STATE" commit -m "Record build train $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state "$TRAIN_STATE"
+            python3 controller/ops/build/push_train_state.py --state "$TRAIN_STATE"
           fi
 
 
@@ -155,14 +155,14 @@ jobs:
 
       - name: Restore the captured source manifest
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$TRAIN_WORKSPACE" \
             --state "$TRAIN_STATE"
 
       - name: Identify captured Maven dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind maven --workspace "$TRAIN_WORKSPACE")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind maven --workspace "$TRAIN_WORKSPACE")" >> "$GITHUB_OUTPUT"
 
       - name: Cache third-party Maven downloads
         uses: actions/cache@v6
@@ -174,7 +174,7 @@ jobs:
 
       - name: Seed the isolated Maven repository with third-party downloads
         run: |
-          python3 controller/ops/train_dependency_cache.py copy-maven \
+          python3 controller/ops/build/train_dependency_cache.py copy-maven \
             --source "$RUNNER_TEMP/cedar-maven-dependencies" \
             --destination "$TRAIN_WORKSPACE/.m2/repository"
 
@@ -185,26 +185,26 @@ jobs:
           if [ "${{ inputs.resume }}" = "true" ]; then
             args=(--resume)
           fi
-          python3 controller/ops/build_train.py build \
+          python3 controller/ops/build/build_train.py build \
             --version "$TRAIN_VERSION" \
             --workspace "$TRAIN_WORKSPACE" \
             "${args[@]}"
 
       - name: Retain only third-party Maven downloads for caching
         run: |
-          python3 controller/ops/train_dependency_cache.py copy-maven \
+          python3 controller/ops/build/train_dependency_cache.py copy-maven \
             --source "$TRAIN_WORKSPACE/.m2/repository" \
             --destination "$RUNNER_TEMP/cedar-maven-dependencies"
 
       - name: Verify and advance the completed Maven-train pointer
         if: env.MAVEN_ALREADY_COMPLETE != 'true'
         run: |
-          python3 controller/ops/build_train.py complete \
+          python3 controller/ops/build/build_train.py complete \
             --version "$TRAIN_VERSION" \
             --state "$TRAIN_STATE"
           git -C "$TRAIN_STATE" add .
           git -C "$TRAIN_STATE" commit -m "Complete build train $TRAIN_VERSION"
-          python3 controller/ops/push_train_state.py --state "$TRAIN_STATE"
+          python3 controller/ops/build/push_train_state.py --state "$TRAIN_STATE"
 
       - name: Confirm the existing Maven completion on resume
         if: env.MAVEN_ALREADY_COMPLETE == 'true'
@@ -255,14 +255,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -274,19 +274,19 @@ jobs:
 
       - name: Record the complete npm dependency graph before publication
         run: |
-          python3 controller/ops/frontend_train.py record-plan \
+          python3 controller/ops/build/frontend_train.py record-plan \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
           git -C build-trains add "npm/trains/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Record npm train $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
       - name: Gate, build, publish, and verify the captured TypeScript model
         run: |
-          python3 controller/ops/frontend_train.py publish-model \
+          python3 controller/ops/build/frontend_train.py publish-model \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
@@ -296,7 +296,7 @@ jobs:
           git -C build-trains add "npm/model/completed/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Complete npm model for $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
   prepare-cee:
@@ -349,14 +349,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -368,7 +368,7 @@ jobs:
 
       - name: Build CEE candidate and run non-browser checks
         run: |
-          python3 controller/ops/frontend_train_shards.py prepare-cee \
+          python3 controller/ops/build/frontend_train_shards.py prepare-cee \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -432,14 +432,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -455,7 +455,7 @@ jobs:
           path: ${{ runner.temp }}/candidate
       - name: CEE browser and visual shard ${{ matrix.lane }}
         run: |
-          python3 controller/ops/frontend_train_shards.py check-cee --lane "${{ matrix.lane }}" \
+          python3 controller/ops/build/frontend_train_shards.py check-cee --lane "${{ matrix.lane }}" \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -515,14 +515,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -543,7 +543,7 @@ jobs:
           path: ${{ runner.temp }}/results
       - name: npm 2/3 · verify CEE coverage and publish tested candidate
         run: |
-          python3 controller/ops/frontend_train_shards.py publish-cee \
+          python3 controller/ops/build/frontend_train_shards.py publish-cee \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
 
@@ -552,7 +552,7 @@ jobs:
           git -C build-trains add "npm/cee/completed/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Complete npm CEE for $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
   publish-picker:
@@ -600,14 +600,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -623,7 +623,7 @@ jobs:
           # A trace of each failed browser test is the evidence the next failure needs.
           CEDAR_TEST_TRACE: 'on'
         run: |
-          python3 controller/ops/frontend_train.py publish-picker \
+          python3 controller/ops/build/frontend_train.py publish-picker \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
@@ -642,7 +642,7 @@ jobs:
           git -C build-trains add "npm/picker/completed/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Complete npm picker for $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
   prepare-ced:
@@ -695,14 +695,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -714,7 +714,7 @@ jobs:
 
       - name: Build CED candidate and run non-browser checks
         run: |
-          python3 controller/ops/frontend_train_shards.py prepare-ced \
+          python3 controller/ops/build/frontend_train_shards.py prepare-ced \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -778,14 +778,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -801,7 +801,7 @@ jobs:
           path: ${{ runner.temp }}/candidate
       - name: CED browser shard ${{ matrix.lane }}
         run: |
-          python3 controller/ops/frontend_train_shards.py check-ced --lane "${{ matrix.lane }}" \
+          python3 controller/ops/build/frontend_train_shards.py check-ced --lane "${{ matrix.lane }}" \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -861,14 +861,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -889,7 +889,7 @@ jobs:
           path: ${{ runner.temp }}/results
       - name: Verify CED coverage and publish tested candidate
         run: |
-          python3 controller/ops/frontend_train_shards.py publish-ced \
+          python3 controller/ops/build/frontend_train_shards.py publish-ced \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
 
@@ -943,14 +943,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -962,7 +962,7 @@ jobs:
 
       - name: Verify and build Workspace on its own runner
         run: |
-          python3 controller/ops/frontend_train_shards.py prepare-workspace \
+          python3 controller/ops/build/frontend_train_shards.py prepare-workspace \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -1026,14 +1026,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -1064,7 +1064,7 @@ jobs:
 
       - name: Run every consumer gate and production build
         run: |
-          python3 controller/ops/frontend_train_shards.py prepare-consumer --repository "${{ matrix.repository }}" \
+          python3 controller/ops/build/frontend_train_shards.py prepare-consumer --repository "${{ matrix.repository }}" \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -1124,14 +1124,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -1143,7 +1143,7 @@ jobs:
 
       - name: Prepare Designer host and run non-browser gates
         run: |
-          python3 controller/ops/frontend_train_shards.py prepare-host \
+          python3 controller/ops/build/frontend_train_shards.py prepare-host \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -1213,14 +1213,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -1236,7 +1236,7 @@ jobs:
           path: ${{ runner.temp }}/candidate
       - name: Designer host browser shard ${{ matrix.lane }}
         run: |
-          python3 controller/ops/frontend_train_shards.py check-host --lane "${{ matrix.lane }}" \
+          python3 controller/ops/build/frontend_train_shards.py check-host --lane "${{ matrix.lane }}" \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
             --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
@@ -1296,14 +1296,14 @@ jobs:
 
       - name: Restore the exact train source checkouts
         run: |
-          python3 controller/ops/build_train.py prepare \
+          python3 controller/ops/build/build_train.py prepare \
             --resume "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Identify captured npm dependencies
         id: dependency-key
-        run: echo "value=$(python3 controller/ops/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
 
       - name: Cache downloaded npm packages
         uses: actions/cache@v6
@@ -1335,7 +1335,7 @@ jobs:
 
       - name: Verify and assemble every tested consumer
         run: |
-          python3 controller/ops/frontend_train.py prepare-frontends --verified-workspace "$RUNNER_TEMP/workspace-prepared" \
+          python3 controller/ops/build/frontend_train.py prepare-frontends --verified-workspace "$RUNNER_TEMP/workspace-prepared" \
             --verified-consumers "$RUNNER_TEMP/verified-consumers" \
             --verified-host "$RUNNER_TEMP/host-candidate" --host-results "$RUNNER_TEMP/host-results" \
             --version "$TRAIN_VERSION" \
@@ -1346,7 +1346,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/payload-check-venv"
           "$RUNNER_TEMP/payload-check-venv/bin/python" -m pip install -r "$RUNNER_TEMP/CEDAR/cedar-cli/requirements.txt"
-          "$RUNNER_TEMP/payload-check-venv/bin/python" controller/ops/check_frontend_configuration.py \
+          "$RUNNER_TEMP/payload-check-venv/bin/python" controller/ops/checks/check_frontend_configuration.py \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --report "$RUNNER_TEMP/frontend-configuration.json"
 
@@ -1363,25 +1363,25 @@ jobs:
           git -C build-trains add "npm/trains/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Record npm wiring for $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
       - name: Publish the seven train frontend packages
         run: |
-          python3 controller/ops/frontend_train.py publish-frontends \
+          python3 controller/ops/build/frontend_train.py publish-frontends \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains
 
       - name: Verify npm tarballs, retain the shared components and advance the npm pointer
         run: |
-          python3 controller/ops/frontend_train.py complete \
+          python3 controller/ops/build/frontend_train.py complete \
             --version "$TRAIN_VERSION" \
             --state build-trains
           git -C build-trains add npm
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Complete npm train $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
   record-backend-plan:
@@ -1413,23 +1413,23 @@ jobs:
 
       - name: Record backend images before frontend completion
         run: |
-          python3 controller/ops/docker_train.py record-backend-plan \
+          python3 controller/ops/build/docker_train.py record-backend-plan \
             --version "$TRAIN_VERSION" \
             --state build-trains
           git -C build-trains add "docker/backend-trains/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Record backend Docker train $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
       - name: Export build matrices
         id: matrix
         run: |
-          echo "java_base=$(python3 controller/ops/docker_train.py matrix --group javaBase)" >> "$GITHUB_OUTPUT"
-          echo "microservice_base=$(python3 controller/ops/docker_train.py matrix --group microserviceBase)" >> "$GITHUB_OUTPUT"
-          echo "infrastructure=$(python3 controller/ops/docker_train.py matrix --group infrastructure)" >> "$GITHUB_OUTPUT"
-          echo "microservices=$(python3 controller/ops/docker_train.py matrix --group microservices)" >> "$GITHUB_OUTPUT"
-          echo "frontends=$(python3 controller/ops/docker_train.py matrix --group frontends)" >> "$GITHUB_OUTPUT"
+          echo "java_base=$(python3 controller/ops/build/docker_train.py matrix --group javaBase)" >> "$GITHUB_OUTPUT"
+          echo "microservice_base=$(python3 controller/ops/build/docker_train.py matrix --group microserviceBase)" >> "$GITHUB_OUTPUT"
+          echo "infrastructure=$(python3 controller/ops/build/docker_train.py matrix --group infrastructure)" >> "$GITHUB_OUTPUT"
+          echo "microservices=$(python3 controller/ops/build/docker_train.py matrix --group microservices)" >> "$GITHUB_OUTPUT"
+          echo "frontends=$(python3 controller/ops/build/docker_train.py matrix --group frontends)" >> "$GITHUB_OUTPUT"
 
   record-docker-plan:
     needs: [publish-maven, publish-frontends, record-backend-plan]
@@ -1460,23 +1460,23 @@ jobs:
 
       - name: Record the complete expected image set
         run: |
-          python3 controller/ops/docker_train.py record-plan \
+          python3 controller/ops/build/docker_train.py record-plan \
             --version "$TRAIN_VERSION" \
             --state build-trains
           git -C build-trains add "docker/trains/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
             git -C build-trains commit -m "Record Docker train $TRAIN_VERSION"
-            python3 controller/ops/push_train_state.py --state build-trains
+            python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
       - name: Export build matrices
         id: matrix
         run: |
-          echo "java_base=$(python3 controller/ops/docker_train.py matrix --group javaBase)" >> "$GITHUB_OUTPUT"
-          echo "microservice_base=$(python3 controller/ops/docker_train.py matrix --group microserviceBase)" >> "$GITHUB_OUTPUT"
-          echo "infrastructure=$(python3 controller/ops/docker_train.py matrix --group infrastructure)" >> "$GITHUB_OUTPUT"
-          echo "microservices=$(python3 controller/ops/docker_train.py matrix --group microservices)" >> "$GITHUB_OUTPUT"
-          echo "frontends=$(python3 controller/ops/docker_train.py matrix --group frontends)" >> "$GITHUB_OUTPUT"
+          echo "java_base=$(python3 controller/ops/build/docker_train.py matrix --group javaBase)" >> "$GITHUB_OUTPUT"
+          echo "microservice_base=$(python3 controller/ops/build/docker_train.py matrix --group microserviceBase)" >> "$GITHUB_OUTPUT"
+          echo "infrastructure=$(python3 controller/ops/build/docker_train.py matrix --group infrastructure)" >> "$GITHUB_OUTPUT"
+          echo "microservices=$(python3 controller/ops/build/docker_train.py matrix --group microservices)" >> "$GITHUB_OUTPUT"
+          echo "frontends=$(python3 controller/ops/build/docker_train.py matrix --group frontends)" >> "$GITHUB_OUTPUT"
 
   java-base:
     needs: record-backend-plan
@@ -1494,7 +1494,7 @@ jobs:
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
 
   microservice-base:
     needs: [record-backend-plan, java-base]
@@ -1512,7 +1512,7 @@ jobs:
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
 
   infrastructure:
     needs: record-backend-plan
@@ -1532,7 +1532,7 @@ jobs:
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
 
   microservices:
     needs: [record-backend-plan, microservice-base]
@@ -1572,7 +1572,7 @@ jobs:
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
 
   frontends:
     needs: record-docker-plan
@@ -1592,7 +1592,7 @@ jobs:
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
 
   verify-docker-train:
     needs: [record-docker-plan, java-base, microservice-base, infrastructure, microservices, frontends]
@@ -1632,12 +1632,12 @@ jobs:
 
       - name: Pull and verify all 27 core images
         run: |
-          python3 controller/ops/docker_train.py verify \
+          python3 controller/ops/build/docker_train.py verify \
             --version "$TRAIN_VERSION" \
             --state build-trains
 
       - name: Check out the captured acceptance tooling
-        run: python3 controller/ops/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"
+        run: python3 controller/ops/build/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"
 
       - uses: actions/setup-python@v6
         with:
@@ -1689,7 +1689,7 @@ jobs:
       # The pinned-branch journey pins a terminology release, and an empty store holds none. This
       # store holds the two small OBOREL releases the journey compares, and nothing else.
       - name: Give the fresh stack its versioned terminology fixture
-        run: python3 "$CEDAR_HOME/cedar-development/ops/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
+        run: python3 "$CEDAR_HOME/cedar-development/ops/terminology/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
 
       - name: Start the verified candidate from empty volumes
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
@@ -1704,12 +1704,9 @@ jobs:
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test frontend-performance --samples 1 --profiles normal --deployment-manifest "$RUNNER_TEMP/acceptance-inputs/manifest.json" --output "$RUNNER_TEMP/docker-acceptance"
 
       - name: Check out the sources the smoke tiers read beside the stack
-        run: python controller/ops/docker_acceptance.py smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings controller/ops/maven-train-settings.xml
+        run: python controller/ops/build/docker_acceptance.py smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings controller/ops/build/maven-train-settings.xml
 
-      # Advisory until the smoke tiers run cleanly on this stack; docker_acceptance.py records the
-      # verdict either way.
       - name: Run every whole-stack smoke tier against the candidate
-        continue-on-error: true
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
       # A failed tier writes its detail to a log under the smoke-gate reports. Print each log's
       # tail here, where the runner masks registered secrets, rather than uploading the files.
@@ -1725,7 +1722,7 @@ jobs:
 
       - name: Record required fresh-stack acceptance
         run: |
-          "$CEDAR_HOME/cedar-cli/.venv/bin/python" controller/ops/docker_acceptance.py record \
+          "$CEDAR_HOME/cedar-cli/.venv/bin/python" controller/ops/build/docker_acceptance.py record \
             --state "$GITHUB_WORKSPACE/build-trains" \
             --report "$RUNNER_TEMP/docker-acceptance/report.json" \
             --smoke-report "$CEDAR_HOME/cedar-development/ops/e2e/reports/smoke-gate/latest.json"
@@ -1734,7 +1731,7 @@ jobs:
         run: |
           git -C build-trains add docker
           git -C build-trains commit -m "Complete Docker train $TRAIN_VERSION"
-          python3 controller/ops/push_train_state.py --state build-trains
+          python3 controller/ops/build/push_train_state.py --state build-trains
 
       - uses: actions/upload-artifact@v7
         if: always()

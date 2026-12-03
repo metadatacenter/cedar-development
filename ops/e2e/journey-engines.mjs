@@ -8,7 +8,7 @@ export const CROSS_BROWSER_JOURNEYS = Object.freeze([
   "account-switch", "tab-isolation", "signin-permissions", "draft-recovery",
   "metadata-navigation", "designer-navigation", "keyboard-metadata",
   "keyboard-repeated-metadata", "designer-keyboard", "workspace-keyboard-folders",
-  "workspace-keyboard-selection", "metadata-return-context",
+  "workspace-keyboard-selection", "metadata-return-context", "reusable-changed-draft",
 ]);
 
 export function execution(name, defaultEngine = "chromium") {

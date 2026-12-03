@@ -70,6 +70,12 @@ export const queries = [
   add('value-apostrophe', 'title:"O\'Brien cohort"', ['punctuation'], 'escaping'),
   add('schema-name', '"Publisher Name":"Named Institute"', ['named'], 'names'),
   add('alternate-preferred-label', '"Publishing organisation":"Named Institute"', ['named'], 'names'),
+  add('json-key-is-not-a-name', 'publisherCode:"Named Institute"', [], 'names'),
+  add('display-override-is-not-a-name', '"Public facing label":"Named Institute"', [], 'names'),
+  add('literal-url-is-not-linked-uri', 'Notes:http://edamontology.org/topic_2269', [], 'url'),
+  add('quoted-literal-url-is-not-linked-uri', 'Notes:"http://edamontology.org/topic_2269"', [], 'url'),
+  add('literal-url-text-token', 'Notes:topic_2269', ['literal-uri'], 'url'),
+  add('any-field-linked-uri', '*:http://edamontology.org/topic_2269', ['ny-stats', 'private-twin', 'term-other-label'], 'url'),
   add('unicode-field-and-value', 'Étude:café', ['unicode'], 'names'),
   add('unicode-phrase', '"Publisher Name":"Université de Montréal"', ['unicode'], 'names'),
   add('nested-disease', 'Disease:CRC', ['nested-match', 'nested-cross'], 'nested'),
@@ -78,6 +84,7 @@ export const queries = [
   add('nested-contact', 'publisher:"Nested Institute"', ['nested-match'], 'nested'),
   add('nested-cross-field-nonmatch', 'publisher:"nested@example.org"', [], 'nested'),
   add('nested-repeated-value', 'Disease:asthma', ['nested-cross'], 'nested'),
+  add('repeated-elements-document-conjunction', 'Disease:CRC AND Tissue:colon', ['nested-match', 'nested-cross'], 'nested'),
   add('metadata-title-or-description', 'Astronomy', ['title-only', 'description-only'], 'metadata'),
   add('metadata-phrase', '"Astronomy register"', ['title-only', 'description-only'], 'metadata'),
   add('metadata-substring', 'stronom', ['title-only', 'description-only'], 'metadata'),
@@ -99,7 +106,9 @@ export const queries = [
   add('schema-contact-exists', '"Contact Email":', ['contact-field', 'catalog-template', 'contact-element', 'nested-template'], 'schema', { types: ['template', 'element', 'field'] }),
   add('schema-topic-wildcard', 'to?ic:', ['topic-field', 'catalog-template'], 'schema', { types: ['template', 'element', 'field'] }),
   add('schema-has-no-instance-value', 'publisher:"City of New York"', [], 'schema', { types: ['template', 'element', 'field'] }),
-  add('schema-nested-field', 'Disease:', ['disease-field', 'visit-element', 'nested-template'], 'schema', { types: ['template', 'element', 'field'] })
+  add('schema-nested-field', 'Disease:', ['disease-field', 'visit-element', 'nested-template'], 'schema', { types: ['template', 'element', 'field'] }),
+  add('schema-json-key-is-not-a-name', 'publisherCode:', [], 'schema', { types: ['template', 'element', 'field'] }),
+  add('schema-display-override-is-not-a-name', '"Public facing label":', [], 'schema', { types: ['template', 'element', 'field'] })
 ];
 
 // Independent access expectation. Schemas are shared except private-template; two instances remain
@@ -108,15 +117,16 @@ export const hiddenFromReader = new Set(['private-twin', 'private-public-schema'
 export const expectedAliases = (test, actor) => (test.matchesByActor?.[actor] ?? test.matches)
   .filter(alias => actor !== 'reader' || !hiddenFromReader.has(alias));
 
-// These contracts need a product decision or a wider corpus. They remain visible in every plan and
-// report, never silently skipped or recorded as passing checks. No generated baseline blesses them.
-export const openContracts = [
-  { id: 'field-key-versus-name', query: 'publisherCode:"Named Institute"', question: 'Does internal field name mean the JSON property key or schema:name when they differ?' },
-  { id: 'display-override', query: '"Public facing label":"Named Institute"', question: 'Should a template UI override be a searchable alias?' },
-  { id: 'same-repeat-correlation', query: 'Disease:CRC AND Tissue:colon', question: 'May separate repeated Visits satisfy the two clauses, or must one Visit satisfy both?' },
-  { id: 'literal-uri-value', query: 'Notes:http://edamontology.org/topic_2269', question: 'Must a URL stored as a literal match this syntax as well as a linked term URI?' },
-  { id: 'post-revoke-count', question: 'Are continuation totals historical snapshot counts or current readable counts after revocation?' },
+// Explicitly retained product semantics, backed by fixed positive/negative corpus contrasts and
+// the continuation lifecycle check. This is a contract, not an oracle generated from live results.
+export const resolvedContracts = [
+  { id: 'field-key-versus-name', behavior: 'Search schema:name and skos:prefLabel, not a differing JSON property key.' },
+  { id: 'display-override', behavior: 'Template UI property-label overrides are not searchable aliases.' },
+  { id: 'same-repeat-correlation', behavior: 'AND combines matches across the document, including different repeated element occurrences.' },
+  { id: 'literal-uri-value', behavior: 'Full HTTP(S) URL syntax targets linked identifiers, even when quoted; literal URL text remains searchable by ordinary text tokens.' },
+  { id: 'post-revoke-count', behavior: 'Continuation totals retain the original snapshot count; returned hits must still satisfy current permissions.' },
 ];
+export const openContracts = [];
 
 export const journeyScenarios = [
   { id: 'quoted-value', case: 'field-phrase', promise: 'Quoted field values reach search unchanged and render exactly the permitted instances' },
@@ -125,5 +135,11 @@ export const journeyScenarios = [
   { id: 'type-filter', promise: 'Selecting Instance retains the expression and sends the selected resource type' },
   { id: 'open-identity', promise: 'Opening a matching row loads that exact instance, despite an identically named private instance' },
   { id: 'public-sharing', case: 'public-view-with-term', promise: 'Search and reload retain Shared with Everyone and render only public matches' },
-  { id: 'personal-sharing', case: 'shared-view-with-term', promise: 'Search retains Shared with Me, including shared-folder descendants and excluding public matches' }
+  { id: 'personal-sharing', case: 'shared-view-with-term', promise: 'Search retains Shared with Me, including shared-folder descendants and excluding public matches' },
+  { id: 'permissions-private', promise: 'Search renders a private fixture only for its owner' },
+  { id: 'permissions-granted', promise: 'Search renders the exact fixture after a Viewer grant converges' },
+  { id: 'permissions-revoked', promise: 'Search removes a revoked fixture from the reader while retaining it for its owner' }
 ];
+
+// Each existing journey runs with its own authenticated owner/reader context.
+export const journeyInventory = journeyScenarios.flatMap(item => [item, { ...item, id: `owner/${item.id}` }]);

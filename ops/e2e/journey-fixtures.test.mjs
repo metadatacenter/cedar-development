@@ -76,3 +76,21 @@ test("an unconditional PUT to an identity is a create attempt, and nothing else 
   assert.equal(createAttempt(request("PUT", `${resource}/templates/${uuid}`, {"if-match": '"3"'})), false);
   assert.equal(createAttempt(request("POST", `${resource}/templates`)), false);
 });
+
+test("shared metadata journeys use the injected fixture ledger for every creation", async t => {
+  const {diseaseRecord} = await import("./metadata-journey-fixtures.mjs");
+  t.mock.method(globalThis, "fetch", async () => {throw new Error("An injected ledger must own all fixture writes");});
+  const writes = [], created = [];
+  const record = await diseaseRecord({user: {}, name: "Review", folderId: "home", base: "https://workspace.example", created,
+    createFixture: async (collection, body, folderId) => {
+      writes.push({collection, body, folderId});
+      return "https://repo.example/" + collection + "/" + writes.length;
+    },
+  }, "publication");
+  assert.deepEqual(writes.map(w => w.collection), ["folders", "templates", "template-instances"]);
+  assert.equal(writes[0].body.folderId, "home");
+  assert.equal(writes[1].folderId, record.folderId);
+  assert.equal(writes[2].folderId, record.folderId);
+  assert.equal(writes[2].body["schema:isBasedOn"], record.templateId);
+  assert.deepEqual(created, [], "the runner must not adopt the ledger's fixtures a second time");
+});

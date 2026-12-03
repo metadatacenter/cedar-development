@@ -1,13 +1,16 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
+
 import hashlib
 import importlib.util
 import io
 import json
-from pathlib import Path
 import tarfile
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location('frontend_reactor_runtime', Path(__file__).resolve().parents[1] / 'frontend_reactor_runtime.py')
+spec = importlib.util.spec_from_file_location('frontend_reactor_runtime', Path(__file__).resolve().parents[1] / 'runtime/frontend_reactor_runtime.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

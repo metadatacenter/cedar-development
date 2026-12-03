@@ -174,7 +174,7 @@ export async function partialVersionDraftJourney(args) {
     await page.locator("#draft-offer").waitFor();
     await designerShows(page, "#draft-offer");
     await page.locator("#restore-draft").click();
-    await page.locator("#message").filter({hasText: "Your draft has been restored. Use Check save status or Recheck access before saving again."}).waitFor();
+    await page.locator("#message").filter({hasText: "Your changes have been restored. Before saving again, use Recheck access or Sign in again."}).waitFor();
     await withoutNotes(page);
     assert.equal(await page.locator("#save").isDisabled(), true);
     await designerShows(page, "#recheck-access", "#sign-in-again", "#reload");

@@ -6,20 +6,26 @@ import { acquire, release, lockPath, holderOf, describeHolder } from '../../spli
 import { withAuthentication } from '../../auth-activity.mjs';
 import { Fixtures } from './fixtures.mjs';
 import { plan } from './matrix.mjs';
-import { journeyScenarios } from './queries.mjs';
+import { journeyInventory as journeyScenarios } from './queries.mjs';
 import { awaitCorpus, recorder, runRest, restCheckIds, completion } from './suite.mjs';
 import { checkpointWriter, timedPhase } from './execution.mjs';
 import { deletedFixturesStayUnsearchable } from './assertions.mjs';
 import { workerCount } from '../scheduler.mjs';
+import { runTransitions } from './transitions.mjs';
+import { observerIdentity } from './observer.mjs';
+import { runMaintenance, maintenanceChecks, requireEmptyDeployment, requireLocalMaintenance } from './maintenance.mjs';
 
-export async function runLive({ isolated = false, tier = 'rest', reportPath, workers = 4 }) {
+export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4 }) {
   assert.ok(reportPath, 'A live run must retain its fixture ledger and results');
   workerCount(workers);
   // Import is deliberately below the runner's explicit --live boundary.
   const api = await import('../lib.mjs');
+  if (maintenance) requireLocalMaintenance(process.env.CEDAR_HOME, api.RESOURCE);
+  const resourceDirect = `http://${process.env.CEDAR_RESOURCE_SERVER_HOST ?? 'localhost'}:${process.env.CEDAR_RESOURCE_HTTP_PORT ?? '9007'}`;
+  if (maintenance) assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(resourceDirect).hostname), 'Maintenance direct resource connection must be loopback');
   const runToken = 'SearchCorpus' + randomUUID().replaceAll('-', '');
   const scope = isolated ? '' : runToken;
-  const report = { ...plan({ isolated, tier, workers }), status: 'RUNNING', runToken, startedAt: new Date().toISOString(),
+  const report = { ...plan({ isolated, maintenance, tier, workers }), status: 'RUNNING', runToken, startedAt: new Date().toISOString(),
     fixtures: [], mutations: [], requests: [], readiness: [], checks: [], cleanupErrors: [],
     performance: { workers, phases: {}, requests: { count: 0, elapsedMs: 0, maxInFlight: 0 } },
     source: { developmentHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' }).trim() },
@@ -37,13 +43,18 @@ export async function runLive({ isolated = false, tier = 'rest', reportPath, wor
     const taken = acquire(path, holder);
     assert.ok(taken.acquired, `Another journey run holds the stack lock: ${taken.holder ? describeHolder(taken.holder) : path}`);
     lock = { path, holder };
-    const { user1, user2 } = await timedPhase(report, 'authentication', () => api.actors());
-    const credentials = { owner: user1.auth, reader: user2.auth };
+    const { user1, user2, admin } = await timedPhase(report, 'authentication', () => api.actors());
+    const observer = await timedPhase(report, 'observer-authentication', () => observerIdentity());
+    assert.ok(![user1.profile['@id'], user2.profile['@id']].includes(observer.profile['@id']), 'Observer must be independent of both existing test users');
+    assert.ok(admin?.auth, 'The administrator credential is required for search authority and category coverage');
+    const credentials = { owner: user1.auth, reader: user2.auth, observer: observer.auth, admin: admin.auth, anonymous: null };
+    report.actorIds = { owner: user1.profile['@id'], reader: user2.profile['@id'], observer: observer.profile['@id'] };
     let inFlight = 0;
     const request = async (actor, method, path, body, options = {}) => {
       if (interrupted && !cleaning) throw new Error('Run interrupted; cleaning up owned fixtures');
       const { server = 'resource', conditional = false, current, ...rest } = options;
-      const opts = { ...rest, ...(server === 'group' ? { base: api.GROUP_SERVER } : {}) };
+      assert.ok(Object.hasOwn(credentials, actor), `Unknown search actor: ${actor}`);
+      const opts = { ...rest, ...(server === 'group' ? { base: api.GROUP_SERVER } : server === 'openview' ? { base: api.OPENVIEW } : server === 'resource-direct' ? { base: resourceDirect } : {}) };
       let response;
       const started = performance.now(), timings = report.performance.requests;
       timings.maxInFlight = Math.max(timings.maxInFlight, ++inFlight);
@@ -60,6 +71,7 @@ export async function runLive({ isolated = false, tier = 'rest', reportPath, wor
         return response;
       } finally { inFlight--; timings.elapsedMs += performance.now() - started; }
     };
+    if (isolated) await timedPhase(report, 'isolated-empty-preflight', () => requireEmptyDeployment(request));
     fixtures = new Fixtures({ request, owner: user1.profile['@id'], reader: user2.profile['@id'], scope: runToken, report, checkpoint });
     await timedPhase(report, 'provision', () => fixtures.provision(user1.profile.homeFolderId));
     await timedPhase(report, 'readiness', () => awaitCorpus(fixtures, request, report));
@@ -71,25 +83,28 @@ export async function runLive({ isolated = false, tier = 'rest', reportPath, wor
         const { searchJourney } = await import('./journey.mjs');
         const { keepingListingPreferences } = await import('../../journey-fixtures.mjs');
         browser = await chromium.launch({ headless: true });
-        const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1000 } });
-        const page = await context.newPage();
-        page.setDefaultTimeout(25000);
-        const base = process.env.CEDAR_BASE || 'https://workspace.metadatacenter.orgx';
-        // The gate may still run the REST tier beside this one, so the sign-in holds the machine-wide
-        // authentication lock that every tier's sign-ins take.
-        await withAuthentication('search journey sign-in', async () => {
-          await page.goto(base + '/dashboard');
-          await page.locator('#username').waitFor();
-          await page.locator('#username').fill(process.env.CEDAR_FRONTEND_local_USER2_LOGIN || 'test2@test.com');
-          await page.locator('#password').fill(process.env.CEDAR_FRONTEND_local_USER2_PASSWORD || 'test2');
-          await page.locator('#kc-login').click();
-          await page.getByRole('button', { name: 'New', exact: true }).waitFor();
-        });
         const errors = [];
-        page.on('pageerror', error => errors.push(error.message));
-        // The journey's type filter is saved to the reader's profile, which every lane signs in as, so
-        // the preferences the profile held before it are put back.
-        await keepingListingPreferences(user2, () => searchJourney({ page, base, fixtures, scope, check }), {as: "user2"});
+        for (const [actor, user, number] of [['owner', user1, 1], ['reader', user2, 2]]) {
+          const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1000 } });
+          const page = await context.newPage();
+          page.setDefaultTimeout(25000);
+          const base = process.env.CEDAR_BASE || 'https://workspace.metadatacenter.orgx';
+          // The gate may still run the REST tier beside this one, so the sign-in holds the machine-wide
+          // authentication lock that every tier's sign-ins take.
+          await withAuthentication('search journey sign-in', async () => {
+            await page.goto(base + '/dashboard');
+            await page.locator('#username').waitFor();
+            await page.locator('#username').fill(process.env[`CEDAR_FRONTEND_local_USER${number}_LOGIN`] || `test${number}@test.com`);
+            await page.locator('#password').fill(process.env[`CEDAR_FRONTEND_local_USER${number}_PASSWORD`] || `test${number}`);
+            await page.locator('#kc-login').click();
+            await page.getByRole('button', { name: 'New', exact: true }).waitFor();
+          });
+          page.on('pageerror', error => errors.push(error.message));
+          // Restore each actor's listing preferences after exercising the existing filter UI.
+          await keepingListingPreferences(user, () => searchJourney({ page, base, fixtures, scope, actor,
+            check: (id, action) => check(actor === 'owner' ? id.replace('journey/', 'journey/owner/') : id, action) }), { as: `user${number}` });
+          await context.close();
+        }
         report.browserErrors = errors;
         if (errors.length) throw new Error(`Browser errors: ${errors.join('; ')}`);
         await browser.close();
@@ -97,7 +112,11 @@ export async function runLive({ isolated = false, tier = 'rest', reportPath, wor
       });
     }
     // Run the browser against the settled core corpus before REST lifecycle cases mutate membership.
-    if (tier !== 'journey') await runRest({ fixtures, request, report, scope, check, workers, interrupted: () => interrupted });
+    if (tier !== 'journey') {
+      await runRest({ fixtures, request, report, scope, check, workers, interrupted: () => interrupted });
+      await timedPhase(report, 'transitions', () => runTransitions({ fixtures, request, scope, check }));
+      if (maintenance) await timedPhase(report, 'maintenance', () => runMaintenance({ fixtures, request, scope, check, report, checkpoint, interrupted: () => interrupted }));
+    }
   } catch (error) {
     report.fatal = { message: error.message, stack: error.stack };
   } finally {
@@ -113,7 +132,7 @@ export async function runLive({ isolated = false, tier = 'rest', reportPath, wor
     }
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
-    const expected = [...(tier !== 'journey' ? restCheckIds : []),
+    const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
       ...(tier !== 'rest' ? journeyScenarios.map(item => `journey/${item.id}`) : [])];
     report.completion = completion(report, expected);
     report.status = interrupted ? 'INTERRUPTED' : report.fatal || report.cleanupErrors.length || !report.completion.complete || report.completion.failed.length

@@ -8,6 +8,13 @@ import { fileURLToPath } from 'node:url';
 
 const CEDAR_ROOT = process.env.CEDAR_HOME ?? fileURLToPath(new URL('../../../../', import.meta.url));
 const CONTRACTS = {
+  users: { server: 'resource', path: '/users' },
+  profile: { server: 'user', path: '/users/{id}' },
+  logBoards: { server: 'monitor', path: '/logs/boards' },
+  logRequests: { server: 'monitor', path: '/logs/explorer/requests' },
+  ontologies: { server: 'terminology', path: '/bioportal/ontologies' },
+  valueSets: { server: 'terminology', path: '/bioportal/value-sets' },
+  valueSetCollections: { server: 'terminology', path: '/bioportal/vs-collections' },
   group: { server: 'group', path: '/groups/{id}' },
   permissions: { server: 'resource', path: '/folders/{id}/permissions' },
   listing: { server: 'resource', path: '/folders/{id}/contents' },
@@ -19,18 +26,22 @@ addFormats(ajv);
 const documents = new Map();
 const validators = new Map();
 
-function validator(name) {
-  if (validators.has(name)) return validators.get(name);
-  const contract = CONTRACTS[name];
-  if (!contract) throw new Error(`Unknown response contract: ${name}`);
-  const { server, path } = contract;
+function document(server) {
   if (!documents.has(server)) {
     const spec = JSON.parse(readFileSync(resolve(CEDAR_ROOT, `cedar-${server}-server`,
         `cedar-${server}-server-application/src/main/resources/assets/swagger-api/swagger.json`), 'utf8'));
     if (!spec.openapi?.startsWith('3.0.')) throw new Error(`${server}: this pilot expects OpenAPI 3.0`);
     documents.set(server, spec);
   }
-  const spec = documents.get(server);
+  return documents.get(server);
+}
+
+function validator(name) {
+  if (validators.has(name)) return validators.get(name);
+  const contract = CONTRACTS[name];
+  if (!contract) throw new Error(`Unknown response contract: ${name}`);
+  const { server, path } = contract;
+  const spec = document(server);
   const schema = spec.paths?.[path]?.get?.responses?.['200']?.content?.['application/json']?.schema;
   if (!schema) throw new Error(`${server} GET ${path}: no documented 200 JSON schema`);
   // Keep the reference graph intact, including allOf and nested component references.
@@ -50,5 +61,21 @@ export function responseContractProblem(name, response) {
     return ajv.errorsText(validate.errors, { dataVar: 'response' }).slice(0, 1500);
   } catch (error) {
     return `response contract ${name}: ${error.message}`;
+  }
+}
+
+/** Validate a shared component, including real error bodies, with the same unmodified schema graph. */
+export function componentContractProblem(server, name, body) {
+  try {
+    const key = `${server}:${name}`;
+    if (!validators.has(key)) {
+      const spec = document(server);
+      if (!spec.components?.schemas?.[name]) throw new Error(`No schema ${name}`);
+      validators.set(key, ajv.compile({ $ref: `#/components/schemas/${name}`, components: spec.components }));
+    }
+    const validate = validators.get(key);
+    return validate(body) ? null : ajv.errorsText(validate.errors, { dataVar: 'response' }).slice(0, 1500);
+  } catch (error) {
+    return `response contract ${server}:${name}: ${error.message}`;
   }
 }

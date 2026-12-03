@@ -6,12 +6,13 @@
 The key and the server are read when the sheet is drafted, not when the module is imported, so the
 module can be imported, and tested, without a key, and pointed at a deployment other than production.
 """
+
 import argparse, json, os, pathlib, urllib.request, urllib.parse, sys, collections, random, re, difflib
 import concurrent.futures as cf
 
 OPS = pathlib.Path(__file__).resolve().parent.parent
 HOME = pathlib.Path(os.environ.get("CEDAR_HOME", pathlib.Path.home() / "CEDAR"))
-sys.path.insert(0, str(OPS))
+sys.path.insert(0, str(OPS / "artifacts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cedar_artifact_rest_audit as rest  # noqa: E402
 import cedar_artifact_repair as repair  # noqa: E402

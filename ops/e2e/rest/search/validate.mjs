@@ -32,7 +32,7 @@ export function validateArtifacts({ home = fileURLToPath(new URL('../../../../..
     requests.push({ seq: spec.alias, op: 'validate', kind: spec.kind, artifact: body,
       ...(spec.template ? { templateId: bodies.get(spec.template)['@id'] } : {}) });
   }
-  const run = spawnSync(java, ['-cp', jar, resolve(home, 'cedar-development/ops/cedar_validation_bridge.java')],
+  const run = spawnSync(java, ['-cp', jar, resolve(home, 'cedar-development/ops/artifacts/bridges/cedar_validation_bridge.java')],
     { input: requests.map(request => JSON.stringify(request)).join('\n') + '\n', encoding: 'utf8', timeout: 60000, maxBuffer: 20e6 });
   assert.equal(run.status, 0, `Validator failed: ${run.error?.message ?? run.stderr}`);
   const answers = run.stdout.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line));

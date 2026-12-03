@@ -4,19 +4,22 @@ publication_target_preflight probes every surface a train publishes to before an
 It must never upload or log in, and it follows a Docker registry's token challenge, so it must
 refuse to send the credentials to a token endpoint outside Nexus. A stand-in opener answers here.
 """
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
 import contextlib
 import email.message
 import importlib.util
 import io
 import json
-from pathlib import Path
-import sys
 import unittest
 import urllib.error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SPEC = importlib.util.spec_from_file_location(
-    "build_train_publication_preflight", Path(__file__).resolve().parents[1] / "build_train.py")
+    "build_train_publication_preflight", Path(__file__).resolve().parents[1] / "build/build_train.py")
 build_train = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 sys.modules[SPEC.name] = build_train

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { queries, expectedAliases } from './queries.mjs';
-import { exactResults, scopedQuery } from './assertions.mjs';
+import { exactResults, scopedQuery, searchPath, converge, assertNoDisclosure } from './assertions.mjs';
 import { dashboardAddress } from '../../journey-fixtures.mjs';
 
 // The standard search tier and standalone search command share one runner and stack lock.
 // That runner owns corpus creation, evidence and cleanup for both REST and browser checks.
-export async function searchJourney({ page, base, fixtures, scope, check }) {
+export async function searchJourney({ page, base, fixtures, scope, check, actor = 'reader' }) {
   const queryCase = id => queries.find(test => test.id === id);
-  const expected = id => expectedAliases(queryCase(id), 'reader').map(alias => fixtures.id(alias));
+  const expected = id => expectedAliases(queryCase(id), actor).map(alias => fixtures.id(alias));
   const expression = id => scopedQuery(queryCase(id).query, scope);
   const responseFor = query => response => {
     const url = new URL(response.url());
@@ -78,4 +78,43 @@ export async function searchJourney({ page, base, fixtures, scope, check }) {
   }
   await check('journey/public-sharing', () => sharingSearch('public-view-with-term', 'Shared with Everyone'));
   await check('journey/personal-sharing', () => sharingSearch('shared-view-with-term', 'Shared with Me'));
+
+  // Exercise changing authority through the existing search UI, on a separate fixture.
+  // Remove it and prove its projection gone before the fixed content matrix runs.
+  const alias = `SearchBrowserPermissions${actor}`;
+  await fixtures.mutable(alias);
+  const id = fixtures.id(alias), test = { query: `Notes:${alias}`, types: ['instance'] };
+  const query = scopedQuery(test.query, scope);
+  const search = who => fixtures.request(who, 'GET', searchPath(test, scope));
+  const render = async visible => {
+    const input = page.getByRole('textbox', { name: 'Search workspace', exact: true });
+    await input.fill(query);
+    const sameSearch = new URL(page.url()).searchParams.get('search') === query;
+    const [response] = await Promise.all([page.waitForResponse(responseFor(query)), sameSearch ? page.reload() : input.press('Enter')]);
+    const expectedIds = actor === 'owner' || visible ? [id] : [];
+    exactResults({ status: response.status(), body: await response.json() }, expectedIds);
+    await page.waitForFunction(wanted => {
+      const ids = [...document.querySelectorAll('[data-resource-id]')].map(row => row.getAttribute('data-resource-id')).sort();
+      return document.querySelector('.table-scroll')?.getAttribute('aria-busy') === 'false'
+        && JSON.stringify(ids) === JSON.stringify(wanted);
+    }, expectedIds);
+  };
+  try {
+    await converge(async () => exactResults(await search('owner'), [id]), { describe: 'browser permission fixture indexed' });
+    await page.goto(dashboardAddress(base));
+    await page.getByRole('button', { name: 'New', exact: true }).waitFor();
+    await check('journey/permissions-private', () => render(false));
+    await fixtures.permissions(alias, { direct: 'viewer' });
+    await converge(async () => exactResults(await search('reader'), [id]), { describe: 'browser Viewer grant' });
+    await check('journey/permissions-granted', () => render(true));
+    await fixtures.permissions(alias, {});
+    assertNoDisclosure(await search('reader'), [id]);
+    // Authority is revoked immediately; indexed totals settle asynchronously. Keep
+    // the immediate non-disclosure assertion, then inspect the settled UI result.
+    await converge(async () => exactResults(await search('reader'), []), { describe: 'browser Viewer revocation projection' });
+    await check('journey/permissions-revoked', () => render(false));
+  } finally {
+    await fixtures.remove(alias);
+    await converge(async () => exactResults(await search('owner'), []), { describe: 'browser permission fixture removed' });
+  }
 }

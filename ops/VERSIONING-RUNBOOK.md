@@ -54,6 +54,57 @@ whole subtree even when a finite `maxDepth` is requested; its candidates can the
 term that exact membership correctly rejects. The verifier enforces the declared depth independently.
 Use a genuinely permitted term when a journey expects all quality findings to clear.
 
+Integrated-search move actions use the constraint source's release when a term needs a fallback
+lookup. A term absent from that snapshot is omitted, even if latest contains it. A missing release
+or conflicting releases for the same fallback source returns 422 `pinnedVersionUnavailable`.
+The result's identifier and label come from the selected snapshot, so a moved value cannot escape
+that pin merely because it did not match the query. Unpinned fallback keeps latest behavior.
+
+## Integrated Retrieval Windows
+
+`POST /bioportal/integrated-retrieve` pages the ordered concatenation of explicit classes,
+ontologies, branches and value sets. The offset is relative to the complete concatenation, so
+an upstream page may begin before the requested window. Retrieval retains that page's internal
+offset and fills only the remaining requested capacity. `totalCount` covers all sources, and
+terms appearing in multiple sources remain repeated; pagination does not deduplicate overlaps.
+The HTTP offset adapter accepts unaligned offsets and returns the requested offset/limit metadata.
+
+For a branch with positive `maxDepth`, integrated retrieval walks child levels to identify
+eligible descendants, then retains their upstream descendant order before counting or paging.
+Depth 1 includes direct children; depth 2 also includes grandchildren. Omitted or zero depth
+retains unlimited traversal. The branch root remains excluded. The same filtered population
+supplies counts and result windows, including when mixed with other sources. Child and parent
+lookups encode the full IRI, so fragment-bearing identifiers also work in membership verification.
+This retrieval contract does not change the separate integrated-search candidate behavior above.
+
+Explicit `version` pins on retrieval sources resolve only that local snapshot. This includes
+ontology, branch, value-set and enumerated-class sources. A missing release, an unavailable local
+backend or one that cannot honor pins returns 422 `pinnedVersionUnavailable`; retrieval never
+substitutes the latest release. Pinned explicit classes absent from their release are omitted.
+Unpinned sources retain their existing backend. Mixed pinned/unpinned requests keep source order,
+overlaps, depth limits and the same global offset/count contract.
+
+## Term Identifiers in JSON and Transport
+
+Term identifiers in JSON are raw absolute IRIs: `+`, `%2B`, `%25` and `%2F` retain their literal
+spelling. A raw `http://example/term+` and `http://example/term%2B` identify different terms.
+Search, moved-term fallback and pinned retrieval preserve that distinction. For compatibility,
+a fully encoded identifier such as `http%3A%2F%2Fexample%2Fterm%252B` is decoded exactly once;
+it identifies the raw IRI ending in `%2B`. Outbound path construction encodes the raw identity.
+
+The class HTTP path requires transport encoding of the entire IRI. The current Jetty connector
+rejects encoded percent signs before dispatch, so class GET for an IRI with a literal percent
+escape is still a separate limitation; JSON lookup paths and direct service lookups support it.
+
+## Local Class Lookup Responses
+
+`GET /bioportal/ontologies/{acronym}/classes/{id}` returns the class object for an existing
+locally served term. A missing term in a known local ontology returns 404 with the standard
+`CedarError` JSON envelope (`status`, `statusCode`, `errorKey`, and `message`). Encode the full
+term IRI as one path segment, including fragments and embedded slashes. The HTTP boundary
+translates absence; internal service lookups may still return null. Store failures and upstream
+errors retain their existing error handling and must not be interpreted as missing terms.
+
 ## The Store
 
 The store is `$CEDAR_HOME/cedar-term`. Three parts of it answer requests:
@@ -476,12 +527,11 @@ its snapshot bytes and version pin were verified unchanged before and after a re
 
 ### Bulk ingest drivers
 
-Six drivers wrap it for bulk work, each writing a `results.tsv` and carrying on past a failure. Three
+Five drivers wrap it for bulk work, each writing a `results.tsv` and carrying on past a failure. Two
 draw from BioPortal:
 
 | script | what it does |
 |---|---|
-| `reingest-blank-label.sh` | re-ingests a plan of `acronym\|backend`, for repairing a defect |
 | `backfill-releases.sh` | ingests named submission ids a line, for a short list worked out in advance |
 | `backfill-tail.sh` | plans each ontology as it reaches it, for lists of hundreds |
 
@@ -786,7 +836,7 @@ and against nothing else: a benchmark and the e2e smoke sharing one deployment t
 smoke into a 78-second one, which reads as a regression until you notice what else was running.
 
 ```bash
-python3 $CEDAR_HOME/cedar-development/ops/cedar_term_bench.py 30
+python3 $CEDAR_HOME/cedar-development/ops/terminology/cedar_term_bench.py 30
 ```
 
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
@@ -880,6 +930,21 @@ For GAZ `acid`, the index returned 2 versus 25: substring-only matches included 
 `Almonacid de Toledo`, `Villacidro` and `Saint-Placide`. Both retained `Acid Factory Brook` and
 `Municipality of Acidara`; `placid` still finds Lake Placid. These are examples, not proof of
 identical result sets. Exact counting was slower than snapshot lookup in the DDSS experiment.
+
+## Snapshot Branch Search Limits
+
+An empty or omitted `query` with explicitly named sources browses their snapshots. This applies
+to class and branch requests even when the index contains the same current release, so indexed,
+fallback and pinned requests use the same bounded browsing and offset pagination. A source outside
+the serving allowlist contributes no terms. Empty corpus-wide searches remain rejected.
+
+Pinned sources and named sources whose current release is absent from the index use snapshot
+search. For `POST /search` with `types: ["branch"]`, the snapshot applies the matching and
+has-children conditions before retaining up to 1,000 branches per source. Matching leaves do not
+consume the branch window. One additional branch is read to establish whether truncation occurred;
+`countCapped` stays false when all matching branches fit, including exactly 1,000. The response's
+`totalCount` counts the retained branches across sources, and `countCapped: true` means at least one
+source has more. Offset pagination walks that retained window without gaps or duplicate branches.
 
 ## Checking Ontology Filter Completeness
 
@@ -1172,6 +1237,13 @@ searches only within it, through `bioportal/integrated-search`, showing one chip
 Without `fieldConstraints`, multiple fixed `sources` appear in a vocabulary/release selector so two
 pins of the same acronym are searched and browsed separately.
 
+The details pane follows the active result tab. A tab with no selected row shows no details;
+returning to a tab restores its selected term, branch, ontology, value set or property. A term
+reached inside a branch tree belongs to the Branches tab. New search results clear the selections
+on every tab. The compact desktop picker keeps its full-width search and reserved details space,
+so hiding details does not move the Ontologies filter, tabs or results. On a phone, the empty
+pane takes no space, matching the initial unselected layout.
+
 The picker validates the supplied draft as well as edits before Done. Its central
 report identifies invalid identifiers, releases, depths, actions, duplicate entries,
 disabled types and limits by row. Invalid rows remain removable; invalid depth edits
@@ -1223,11 +1295,12 @@ Use the package's [README](../../cedar-design-tokens/README.md) for the design v
 | Command | What it does |
 |---|---|
 | `npm run build:production` | builds the default and host-fonts variants under `dist/`, recording source fingerprints |
-| `npm test` | unit tests, through the Angular CLI's Vitest builder |
+| `npm test` | unit tests through the Angular CLI's Vitest builder, followed by i18n guards |
 | `npm run lint` | ESLint over TypeScript and templates, Prettier included |
 | `npm run typecheck` | `tsc` over every file under `src/`, including ones no build or test reaches |
-| `npm run test:ci` | lint, types, units, Unicode and packaging checks, both builds, bundle-size checks, browser tests and npm staging |
-| `npm run test:browser` | builds, then drives the bundle in Chromium with the terminology server stubbed |
+| `npm run test:ci` | lint, types, units/i18n, Unicode and packaging checks, both builds, bundle-size checks, browser tests and npm staging |
+| `npm run test:browser` | builds, then drives the bundle in Chromium, Firefox and WebKit with the terminology server stubbed |
+| `npm run test:visual` | separate pinned-container pixel comparison after a current bundle has been built; required after `test:ci` by both reactor and CI |
 | `npm run audit:prod` | advisories against what actually ships |
 | `npm run dist` | builds, bundles, checks sizes and stages both npm variants |
 
@@ -1240,8 +1313,8 @@ so a stub returning its one fixture for every page would have the list append th
 itself.
 
 `.github/workflows/test.yml` runs the gate on push and pull request, on the Node version `.nvmrc`
-pins, with the audit as a separate step so a disclosure does not fail somebody's unrelated pull
-request with an error they cannot fix there.
+pins, then the separate visual-baseline and production-audit steps. `audit:prod` remains outside
+`test:ci` so an advisory failure is distinguishable from a source regression; it still fails CI.
 
 Three details of the setup are worth knowing before they surprise you.
 

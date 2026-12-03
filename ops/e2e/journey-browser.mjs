@@ -26,9 +26,54 @@ export function collectPageErrors(page, errors, note = () => {}) {
   });
 }
 
+/** The requests an application starts by itself, as opposed to the documents and assets a navigation loads. */
+const BACKGROUND = new Set(["fetch", "xhr"]);
+
+/**
+ * Makes a page's `goto` and `reload` wait until the page has had no fetch or XHR request in flight
+ * for `quiet` milliseconds.
+ *
+ * A navigation cancels the requests a page has in flight. WebKit reports a cancelled cross-origin
+ * fetch as "Fetch API cannot load … due to access control checks", and the Zone.js copy bundled in
+ * the embedded editors raises it as an uncaught error, although the code that made the request
+ * handles the failure. A journey that reloads as soon as a marker such as "Saved" appears can reach
+ * the page while the page's work is still running. The quiet period also covers a request that
+ * starts after a pause. While a Version tab is open, the Designer looks up a child's versions 400 ms
+ * after the last edit, which can be after the save that followed the edit. After `limit`
+ * milliseconds the navigation goes ahead and the wait is noted, since a journey may keep a request
+ * open on purpose.
+ */
+export function settleBeforeNavigation(page, note = () => {}, { quiet = 500, limit = 10000 } = {}) {
+  const pending = new Set();
+  let changed = Date.now();
+  page.on("request", request => { if (BACKGROUND.has(request.resourceType())) { pending.add(request); changed = Date.now(); } });
+  const end = request => { if (pending.delete(request)) changed = Date.now(); };
+  page.on("requestfinished", end);
+  page.on("requestfailed", end);
+  const settled = async () => {
+    if (page.url() === "about:blank") return;
+    const deadline = Date.now() + limit;
+    while (pending.size || Date.now() - changed < quiet) {
+      if (Date.now() >= deadline) {
+        const requests = [...pending].map(request => request.method() + " " + address(request.url()));
+        note({ type: "navigation-unsettled", requests });
+        console.warn(`Navigating after ${limit} ms although the page is still making requests` +
+          (requests.length ? ": " + requests.join(", ") : ""));
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
+  for (const method of ["goto", "reload"]) {
+    const navigate = page[method].bind(page);
+    page[method] = async (...args) => { await settled(); return navigate(...args); };
+  }
+}
+
 /** One journey owns every context it opens. Closing them removes routes, storage, listeners and pages together. */
 export function journeyBrowser(browser, { directory, capture = async () => {} } = {}) {
   const original = browser.newContext;
+  const webkit = browser.browserType().name() === "webkit";
   const contexts = [], errors = [], teardownErrors = [], events = [], files = [];
   const captured = new Set();
   const note = event => { events.push({ at: new Date().toISOString(), ...event }); if (events.length > 250) events.shift(); };
@@ -76,6 +121,8 @@ export function journeyBrowser(browser, { directory, capture = async () => {} } 
     context.on("close", () => { entry.closed = true; });
     context.on("page", page => {
       collectPageErrors(page, errors, note);
+      // Chromium and Firefox cancel a fetch without an uncaught error, so only WebKit needs the wait.
+      if (webkit) settleBeforeNavigation(page, note);
       page.on("requestfailed", request => note({ type: "requestfailed", method: request.method(), url: address(request.url()), error: request.failure()?.errorText }));
       page.on("response", response => { if (response.status() >= 400) note({ type: "http", status: response.status(), url: address(response.url()) }); });
     });

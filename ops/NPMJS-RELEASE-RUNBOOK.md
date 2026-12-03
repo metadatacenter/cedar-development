@@ -227,7 +227,7 @@ printf '%s-dev.%s.%s\n' \
 Once every package is released, one closing stage runs for the whole run:
 
 15. **baselines** refreshes the reviewed lock baselines of the released repositories, as
-    `cedarcli publish baselines --refresh` does, and commits `ops/frontend-train.json` alone in
+    `cedarcli publish baselines --refresh` does, and commits `ops/build/frontend-train.json` alone in
     `cedar-development`, leaving any other edit in that checkout untouched. While a platform release
     is active, the commit would move a repository its train captured, so the stage waits until that
     release concludes. `--defer-baselines` leaves the refresh to the operator instead. Leave it
@@ -303,8 +303,8 @@ Publishing CEE does not update a frontend or an environment. Pin the exact stabl
 declared consumer manifests and lockfiles with the maintained inventory helper:
 
 ```bash
-node "$CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs" --apply <CEE_VERSION>
-node "$CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs" --check <CEE_VERSION>
+node "$CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs" --apply <CEE_VERSION>
+node "$CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs" --check <CEE_VERSION>
 ```
 
 Review and commit each owning repository separately. Rebuild every deployed CEE host and verify the
@@ -319,7 +319,7 @@ train's dispatch preflight reads go stale at once and the next `cedarcli publish
 
 ```bash
 cedarcli publish baselines --refresh
-git -C $CEDAR_HOME/cedar-development commit -m "Refresh the npm audit baselines the CEE pin moved" ops/frontend-train.json
+git -C $CEDAR_HOME/cedar-development commit -m "Refresh the npm audit baselines the CEE pin moved" ops/build/frontend-train.json
 git -C $CEDAR_HOME/cedar-development push origin develop
 ```
 
@@ -432,10 +432,20 @@ for CEE, CED and CETP, the sentence naming the model the package aligns with. Ed
 publishing it.
 
 CEE, CED and CETP release notes address embedders. Open with the version and npm package link, then
-a short paragraph describing the main change. Use the changelog's Added, Changed, Removed, Fixed and
-Security headings as applicable; lead bullets with the concrete change. Keep bullets to one or two
-sentences (normally 20–30 words), selecting changes embedders need to know about rather than copying
-the full changelog. Close with the prerelease-build information and full changelog link.
+a short paragraph explaining what improves for their users or integration. Call a maintenance
+release a maintenance release. Use the changelog's Added, Changed, Removed, Fixed and Security
+headings as applicable; lead each bullet with the observable outcome. For example, “Preserves
+pattern edits while validation is running” tells an embedder what authors gain; internal worker
+timing or rendering mechanics do not. Keep bullets to one or two sentences (normally 20–30 words),
+selecting changes embedders need to know about rather than copying the full changelog.
+
+Apply the same benefit-led writing to the TypeScript model library: explain what an application
+can read, write, validate or save more reliably, then give any necessary compatibility or upgrade
+instruction. Keep engine internals and algorithm details in developer documentation. A dependency-only
+release can be brief: state the model version adopted and its relevant benefit, and clarify whether
+embedding properties and events change. Do not imply new search, selection or editing features when
+the release only updates a shared library. Close with the prerelease-build information and full
+changelog link.
 
 ## Failure Rules
 

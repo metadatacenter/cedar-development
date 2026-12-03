@@ -1,10 +1,13 @@
-import importlib.util
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
+
+import importlib.util
 import subprocess
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location('cache', Path(__file__).resolve().parents[1] / 'train_dependency_cache.py')
+spec = importlib.util.spec_from_file_location('cache', Path(__file__).resolve().parents[1] / 'build/train_dependency_cache.py')
 cache = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cache)
 

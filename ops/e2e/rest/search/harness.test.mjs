@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { observerIdentity } from './observer.mjs';
+import { withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, maintenanceChecks } from './maintenance.mjs';
 import { corpus, definitions, materialize, byAlias } from './corpus.mjs';
 import { queries, expectedAliases, journeyScenarios } from './queries.mjs';
 import { contentMatrix, accessMatrix, pagingMatrix, protocolMatrix, plan, validateInventory } from './matrix.mjs';
@@ -12,6 +16,80 @@ import { checkpointWriter } from './execution.mjs';
 
 const response = (ids, totalCount = ids.length) => ({ status: 200,
   body: { resources: ids.map(id => ({ '@id': id, 'schema:name': id })), totalCount } });
+
+test('maintenance restores the worker after a failed assertion or partial stop', async () => {
+  for (const failure of ['stop', 'action']) {
+    const calls = [];
+    await assert.rejects(withStoppedWorker(async operation => {
+      calls.push(operation);
+      if (operation === failure) throw new Error(failure);
+    }, async () => { calls.push('action'); if (failure === 'action') throw new Error(failure); }), new RegExp(failure));
+    assert.deepEqual(calls, failure === 'stop' ? ['stop', 'start'] : ['stop', 'action', 'start']);
+  }
+});
+
+test('isolated counts require an empty deployment and maintenance rejects server profiles', async () => {
+  await requireEmptyDeployment(async () => response([]));
+  await assert.rejects(requireEmptyDeployment(async () => response(['existing-user-artifact'])), /Exact result set/);
+  const home = mkdtempSync(join(tmpdir(), 'search-maintenance-'));
+  try {
+    mkdirSync(join(home, '.cedar'));
+    const mode = join(home, '.cedar/mode.json');
+    writeFileSync(mode, JSON.stringify({ mode: 'native', profile: 'server' }));
+    assert.throws(() => requireLocalMaintenance(home, 'https://resource.metadatacenter.orgx'), /development profile/);
+    writeFileSync(mode, JSON.stringify({ mode: 'native', profile: 'develop' }));
+    assert.throws(() => requireLocalMaintenance(home, 'https://resource.production.example'), /local stack/);
+    requireLocalMaintenance(home, 'https://resource.metadatacenter.orgx');
+    assert.ok(maintenanceChecks.every(id => plan({ maintenance: true }).cells.lifecycle.includes(id)));
+    assert.ok(maintenanceChecks.every(id => !plan().cells.lifecycle.includes(id)));
+    assert.throws(() => parseOptions(['--maintenance', '--tier=journey']), /Maintenance/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('observer provisioning is local, refuses unrelated accounts, and reuses protected credentials', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'search-observer-'));
+  const env = { CEDAR_HOME: home, CEDAR_KEYCLOAK_ADMIN_USER: 'admin', CEDAR_KEYCLOAK_ADMIN_PASSWORD: 'test-only-password' };
+  const authenticate = (_label, action) => action();
+  const calls = [];
+  const jwt = `header.${Buffer.from(JSON.stringify({ sub: 'observer-id' })).toString('base64url')}.signature`;
+  const json = body => new Response(JSON.stringify(body), { status: 200 });
+  let existing = true;
+  const fetchImpl = async (url, options = {}) => {
+    calls.push([url, options.method ?? 'GET']);
+    if (url.includes('/protocol/openid-connect/token')) return json({ access_token: url.includes('/master/') ? 'admin-token' : jwt });
+    if (url.includes('/users?')) return json(existing ? [{ username: 'cedar-search-observer@test.com', id: 'unrelated' }] : []);
+    if (url.endsWith('/users') && options.method === 'POST') return new Response(null, { status: 201, headers: { location: '/users/observer-id' } });
+    if (url.endsWith('/roles/normal')) return json({ id: 'normal', name: 'normal' });
+    if (url.endsWith('/reset-password') || url.endsWith('/role-mappings/realm')) return new Response(null, { status: 204 });
+    if (url === 'https://user.metadatacenter.orgx/users/observer-id') return json({ '@id': 'observer-id', homeFolderId: 'observer-home' });
+    assert.fail(`Unexpected identity request ${url}`);
+  };
+  try {
+    await assert.rejects(observerIdentity({ env: { ...env, CEDAR_KEYCLOAK_BASE: 'https://production.example' }, fetchImpl, authenticate }), /local-only/);
+    assert.equal(calls.length, 0);
+    await assert.rejects(observerIdentity({ env, fetchImpl, authenticate }), /not owned/);
+    assert.ok(!calls.some(([, method]) => method === 'PUT'));
+    existing = false;
+    assert.equal((await observerIdentity({ env, fetchImpl, authenticate })).profile.homeFolderId, 'observer-home');
+    assert.equal(statSync(join(home, '.cedar/test-identities/search-observer.json')).mode & 0o777, 0o600);
+    calls.length = 0;
+    await observerIdentity({ env, fetchImpl, authenticate });
+    assert.ok(calls.every(([url]) => !url.includes('/admin/') && !url.includes('/master/')));
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('administrator-owned category fixtures retain their cleanup identity', async () => {
+  const calls = [];
+  let deleted = false;
+  const f = new Fixtures({ scope: 'SearchCorpusabc', report: { fixtures: [], mutations: [] }, request: async (actor, method) => {
+    calls.push([actor, method]);
+    if (method === 'DELETE') { deleted = true; return { status: 204 }; }
+    return { status: method === 'POST' ? 201 : deleted ? 404 : 200, body: { '@id': 'category-id' } };
+  } });
+  await f.create('category', 'categories', {}, { actor: 'admin' });
+  assert.deepEqual(await f.cleanup(), []);
+  assert.ok(calls.every(([actor]) => actor === 'admin'));
+});
 
 test('worker bounds are checked before any live execution', async () => {
   assert.equal(parseOptions([]).workers, 4);
@@ -79,16 +157,16 @@ test('parallel matrices finish every read before the next permission mutation or
 
 test('matrix covers every declared query, identity and endpoint, with no absent oracle members', () => {
   assert.equal(validateInventory(), true);
-  assert.equal(queries.length, 91);
-  assert.equal(contentMatrix.length, 364);
-  assert.equal(accessMatrix.length, 792);
+  assert.equal(queries.length, 100);
+  assert.equal(contentMatrix.length, 400);
+  assert.equal(accessMatrix.length, 1188);
   assert.equal(pagingMatrix.length, 48);
   assert.equal(protocolMatrix.length, 16);
   for (const query of queries) for (const actor of ['owner', 'reader']) for (const endpoint of ['search', 'search-deep'])
     assert.equal(contentMatrix.filter(row => row.test.id === query.id && row.actor === actor && row.endpoint === endpoint).length, 1);
   for (const source of ['direct', 'group', 'inherited']) for (const role of ['viewer', 'editor', 'manager'])
     for (const state of ['private', 'granted', 'revoked'])
-      assert.equal(accessMatrix.filter(row => row.source === source && row.role === role && row.state === state).length, 24);
+      assert.equal(accessMatrix.filter(row => row.source === source && row.role === role && row.state === state).length, 36);
 });
 
 test('sharing views have independent ownership, public and inherited-access expectations', () => {
@@ -96,12 +174,12 @@ test('sharing views have independent ownership, public and inherited-access expe
   assert.deepEqual(expectedAliases(test, 'owner'), []);
   assert.deepEqual(expectedAliases(test, 'reader'), ['ny-stats', 'boston-stats', 'phrase-gap', 'folder-stats']);
   for (const row of accessMatrix.filter(row => row.sharing === 'shared-with-me')) {
-    if (row.actor === 'owner' || row.source.startsWith('everybody') || row.state !== 'granted') assert.equal(row.visible, false);
+    if (row.actor !== 'reader' || row.source.startsWith('everybody') || row.state !== 'granted') assert.equal(row.visible, false);
     else assert.equal(row.visible, true);
   }
   const inheritedPublic = accessMatrix.filter(row => row.source === 'everybody-inherited' && row.sharing === 'shared-with-everybody');
-  assert.equal(inheritedPublic.length, 24);
-  assert.equal(inheritedPublic.filter(row => row.visible).length, 8);
+  assert.equal(inheritedPublic.length, 36);
+  assert.equal(inheritedPublic.filter(row => row.visible).length, 12);
 });
 
 test('field-value fixture contrasts and exact permissions are independently pinned', () => {
@@ -233,7 +311,11 @@ test('offline modes cannot call live execution, even with mixed or misspelled fl
     assert.throws(() => parseOptions(flags));
   assert.equal(live, 0);
   assert.equal(plan().status, 'OFFLINE_PLAN_NOT_EXECUTED');
-  assert.ok(plan().openContracts.length && plan().exclusions.length);
+  assert.deepEqual(plan().openContracts, []);
+  assert.deepEqual(plan().resolvedContracts.map(item => item.id), [
+    'field-key-versus-name', 'display-override', 'same-repeat-correlation', 'literal-uri-value', 'post-revoke-count',
+  ]);
+  assert.ok(plan().exclusions.length);
 });
 
 test('offline guard rejects HTTP and raw TCP rather than trusting tests not to call the stack', async () => {

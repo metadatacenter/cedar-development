@@ -16,7 +16,7 @@ if (!localHosts.has(targetHost)) {
 
 const cedarHome = env.CEDAR_HOME;
 if (!cedarHome) throw new Error('CEDAR_HOME is required for resource fault injection');
-const controller = resolve(cedarHome, 'cedar-development/ops/cedar-services.sh');
+const controller = resolve(cedarHome, 'cedar-development/ops/runtime/cedar-services.sh');
 if (!existsSync(controller)) throw new Error(`CEDAR service controller not found: ${controller}`);
 
 const startEpochMs = intArg('start-epoch-ms', 0, { min: 1 });

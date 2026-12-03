@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {actors, artifactBody, call, enc, mutate, RESOURCE} from "./rest/lib.mjs";
-import {fixtureAt, recordFixture} from "./journey-fixtures.mjs";
+import {fixtureAt, recordFixture, waitForState} from "./journey-fixtures.mjs";
 import {collection, insert, open, setup, versionPanel} from "./pull-version-journey.mjs";
 import {designerShows} from "./uncertain-create-journey.mjs";
 
@@ -33,7 +33,7 @@ function writesOf(page) {
 
 /** The notes a Version tab shows once its lookup, and any assessment the lookup started, have ended. */
 async function settledNotes(panel) {
-  await panel.page().waitForFunction(({element, pending}) => {
+  await waitForState(panel.page(), ({element, pending}) => {
     const notes = [...element.querySelectorAll("p.version-note")].map(note => note.textContent.trim());
     return notes.length >= 2 && !notes.some(note => new RegExp(pending).test(note));
   }, {element: await panel.elementHandle(), pending: PENDING_NOTE.source});
@@ -49,7 +49,7 @@ async function within(promise, what, ms = 25000) {
 
 /** Waits until a control is enabled. */
 async function enabled(locator) {
-  await locator.page().waitForFunction(element => !element.disabled, await locator.elementHandle());
+  await waitForState(locator.page(), element => !element.disabled, await locator.elementHandle());
 }
 
 /** The settings of the field placed as Reused, found by its name as versionPanel finds it. */
@@ -345,9 +345,13 @@ export async function reusableChangedDraftJourney(ctx) {
   try {
     await open(ctx, plain, folderId);
     const panel = await versionPanel(page, "field");
-    await panel.getByText("It is not stored as a reusable artifact.", {exact: true}).waitFor();
+    await panel.getByText("Not versioned", {exact: true}).waitFor();
+    await panel.getByText("Only in this template", {exact: true}).waitFor();
+    // The tab identifies a local child and offers storage without introducing recovery controls.
     assert.deepEqual((await panel.locator("p.version-note").allTextContents()).map(note => note.trim()),
-      ["It is not stored as a reusable artifact."]);
+      ["It exists only here.", "Save it to the repository to reuse it in other templates.",
+        "A draft can still change, and a template that adds it gets its own copy.",
+        "A published version is frozen, and templates link to it and can upgrade to newer versions."]);
     assert.deepEqual(await actionsOf(panel), ["Save as reusable draft", "Publish as reusable"]);
     assert.equal(await panel.getByRole("alert").count(), 0);
     await untouched(ctx, plain, observed);
@@ -394,7 +398,12 @@ export async function reusableChangedDraftJourney(ctx) {
         await within(dispatched, `the ${kind} reusable create`);
         assert.equal(await saveDraft(panel).isDisabled(), true, "the child's actions wait for the pending save");
         await description.fill(`Edited while the ${kind} save was pending`);
+        // Verify the gated write itself before checking storage, independently of UI readiness.
+        const reply = page.waitForResponse(response =>
+          response.request().method() === "PUT" && target(new URL(response.url())));
         release();
+        const response = await reply;
+        assert.equal(response.status(), 201, await response.text());
         await enabled(saveDraft(panel));
       } else {
         await panel.getByRole("alert").waitFor();
@@ -417,7 +426,7 @@ export async function reusableChangedDraftJourney(ctx) {
     page.on("request", count);
     try {
       await saveDraft(panel).click();
-      await page.waitForFunction(() =>
+      await waitForState(page, () =>
         !!document.querySelector("cedar-embeddable-designer")?.currentArtifact?.properties?.Reused?.["pav:derivedFrom"]);
     } finally { page.off("request", count); }
     assert.deepEqual(creates, fault === "unsent" ? [identity] : [], "settling never creates under a new identity");

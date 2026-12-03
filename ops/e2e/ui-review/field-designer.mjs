@@ -1,3 +1,4 @@
+import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
 import assert from 'node:assert/strict';
 import {DESIGNER_TYPES, FIELD_DESIGNER_VALUE_TABS, PAIRED_WIDTHS} from './catalog.mjs';
 import {captureJourney} from './journeys.mjs';
@@ -5,7 +6,7 @@ import {pointer, textSizeStates, waitForPage} from './interactions.mjs';
 
 // Capture the real authenticated /fields host, including its repository save and draft policy.
 // The component API is read for assertions only; ordinary controls perform every edit.
-export async function collectFieldDesigner(session, record) {
+export async function collectFieldDesigner(session, record, options={}) {
   const {page} = session;
   const root = page.locator('cedar-embeddable-field-designer');
   const name = () => root.getByRole('textbox', {name: 'Enter field name', exact: true});
@@ -137,6 +138,7 @@ export async function collectFieldDesigner(session, record) {
       }, `The standalone ${label} field’s ${valueTab} panel, opened through its ordinary tab. Empty required content is retained.`);
     }
   });
+  await collectRecoveryWorkflows(session,record,'field-designer',options);
   await captureJourney(session, record, 'field-text-size', () => textSizeStates(session, record, async () => {
     if (!savedUrl) throw new Error('No saved field is available for text-size inspection');
     await page.goto(savedUrl); await session.ready();

@@ -295,7 +295,7 @@ not assume that a local tag means the image was published.
 `cedarcli docker build` is the only supported builder: it builds required CEDAR base images
 first and supplies the locked versions from `cedar-docker-build/bin/cedar-images-base.sh`.
 Compose has no `build:` entries. Infrastructure Dockerfiles intentionally have no version defaults;
-`ops/check_version_pairing.py` checks server/client compatibility.
+`ops/checks/check_version_pairing.py` checks server/client compatibility.
 
 For one server, build it before staging its image:
 
@@ -343,7 +343,9 @@ microservices, and seven frontends. `cedarcli docker build all` additionally bui
 optional admin images, for 31 total.
 
 The train's final verification job also starts a fresh stack on a GitHub-hosted runner and
-checks real modern pages with local APIs and SSO before publishing completion. See
+requires both real modern page/component acceptance with local APIs and SSO and all four
+whole-stack smoke tiers (REST, browser, split and search) before publishing completion. A failed
+tier or a report that does not match the verified images prevents completion and pointer advancement. See
 [build-train acceptance](BUILD-RUNBOOK.md) for coverage and retained evidence. Empty-volume
 bootstrap uses the resource image's own admin-tool JAR; Template Designer verifies and configures
 its frozen payload without rebuilding it. OpenView, Monitoring and Bridging configure their single
@@ -393,7 +395,7 @@ Start resolves the current completed Docker train, which can lag the Maven point
 still building. Use `--train <TRAIN_ID>` to select an exact Docker-complete train. When the images came
 from `docker build --local`, add `--local` to start so Compose selects the development tag instead.
 Except for the explicitly retained [hosted performance baseline](FRONTEND-RUNBOOK.md#hosted-full-stack-measurements),
-Nexus removes a train's images from both Docker repositories three days after upload, because every
+Nexus removes a train's images from both Docker repositories seven days after upload, because every
 tag carries the train ID. An older train starts only on a machine that already holds its images.
 
 `--pull never` uses the images already present on the machine and fails if one is absent. This is

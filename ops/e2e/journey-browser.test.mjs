@@ -6,7 +6,7 @@ import { mkdtempSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
-import { collectPageErrors, journeyBrowser } from "./journey-browser.mjs";
+import { collectPageErrors, journeyBrowser, settleBeforeNavigation } from "./journey-browser.mjs";
 import { launchOptions } from "./firefox-launch.mjs";
 import { dashboardAddress, openListing, listingIdle, focused, rendered, waitForState, tabKey } from "./journey-fixtures.mjs";
 import { ready, listing, navigate } from "./workspace-journey-fixtures.mjs";
@@ -283,6 +283,74 @@ test("an error raised in Keycloak's session-check frame is noted and not counted
   ]);
 });
 
+test("a reload waits for a request the page starts after a pause, and for a quiet period after it", async () => {
+  // reusable-changed-draft@webkit reloaded once "Saved" appeared, while the Designer's delayed
+  // version lookup was in flight, and WebKit reported the cancelled fetch as an uncaught error.
+  const seen = [];
+  const server = createServer((request, response) => {
+    if (request.url === "/favicon.ico") return response.end();
+    seen.push(request.url);
+    if (request.url === "/later") setTimeout(() => { seen.push("/later answered"); response.end("{}"); }, 200);
+    else if (request.url === "/save") response.end("{}");
+    else response.end(`<button>Save</button><output></output><script>
+      document.querySelector("button").onclick = async () => {
+        await fetch("/save");
+        document.querySelector("output").textContent = "Saved";
+        setTimeout(() => fetch("/later"), 400);
+      };
+      </script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), events = [];
+    settleBeforeNavigation(page, event => events.push(event));
+    await page.goto(base + "/");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    await page.reload();
+    assert.deepEqual(seen, ["/", "/save", "/later", "/later answered", "/"]);
+    assert.deepEqual(events, []);
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test("a navigation goes ahead after the limit and notes the request it leaves in flight", async () => {
+  const server = createServer((request, response) => {
+    if (request.url === "/held") return; // Never answered.
+    response.end(request.url === "/favicon.ico" ? "" : `<script>fetch("/held")</script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), events = [];
+    settleBeforeNavigation(page, event => events.push(event), { quiet: 50, limit: 300 });
+    await Promise.all([page.waitForRequest(base + "/held"), page.goto(base + "/")]);
+    const started = Date.now();
+    await page.reload();
+    assert.ok(Date.now() - started >= 300, "the navigation waited for the limit");
+    assert.deepEqual(events, [{ type: "navigation-unsettled", requests: ["GET " + base + "/held"] }]);
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test("journey pages wait before navigating in WebKit and nowhere else", async () => {
+  for (const [engine, type] of Object.entries({chromium, firefox, webkit})) {
+    const waits = engine === "webkit";
+    const directory = mkdtempSync(join(tmpdir(), "journey-navigation-test-"));
+    const browser = await type.launch(launchOptions(engine));
+    try {
+      const journey = journeyBrowser(browser, { directory });
+      const page = await (await browser.newContext()).newPage();
+      assert.equal(page.reload !== Object.getPrototypeOf(page).reload, waits, engine);
+      assert.equal(page.goto !== Object.getPrototypeOf(page).goto, waits, engine);
+      assert.equal(await journey.finish(), null);
+    } finally { await browser.close(); rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
 test("a navigation that another navigation overtakes is requested again, and any other failure is not", async () => {
   // WebKit refused designer-navigation@webkit's listing this way while Workspace added the
   // selection to its own address.
@@ -302,3 +370,65 @@ test("a navigation that another navigation overtakes is requested again, and any
   await assert.rejects(navigate(refused, "https://w/dashboard"), /ERR_CONNECTION_REFUSED/);
   assert.equal(refused.calls.length, 1);
 });
+
+// Exercise clock cancellation with actual pointer events. The stand-in applies CDK's wall-clock
+// start rule; live designer-order journeys separately prove real CDK ordering and persistence.
+for (const mode of ["rollback", "missing-preview", "changed", "repeated-rollback"]) {
+  test(`Designer drag ${mode}: only an unchanged clock-cancelled gesture may retry`, async () => {
+    const { reorderOutline } = await import("./designer-drag.mjs");
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(500);
+      await page.setContent(`<cedar-embeddable-designer><app-container-outline><ul>
+        <li><button aria-label="Reorder Alpha">Alpha</button></li><li>Beta</li><li>Gamma</li>
+        </ul></app-container-outline></cedar-embeddable-designer>`);
+      await page.evaluate(mode => {
+        const designer = document.querySelector("cedar-embeddable-designer");
+        designer.currentArtifact = { order: ["Alpha", "Beta", "Gamma"] };
+        const realNow = Date.now.bind(Date);
+        let offset = 0, start, active = false, moved = false;
+        Date.now = () => realNow() + offset;
+        window.gestures = { downs: 0, ups: 0 };
+        document.addEventListener("mousedown", () => {
+          window.gestures.downs++;
+          active = true; moved = false; start = Date.now();
+        }, true);
+        document.addEventListener("mousemove", () => {
+          if (!active || moved) return;
+          moved = true;
+          if (mode !== "missing-preview" && (window.gestures.downs === 1 || mode === "repeated-rollback")) offset -= 1000;
+          if (Date.now() < start) {
+            active = false;
+            if (mode === "changed") designer.currentArtifact.order.reverse();
+            return;
+          }
+          if (mode !== "missing-preview") {
+            const preview = document.createElement("div");
+            preview.className = "cdk-drag-preview"; preview.textContent = "Alpha";
+            document.body.append(preview);
+          }
+        }, true);
+        document.addEventListener("mouseup", () => {
+          window.gestures.ups++;
+          if (document.querySelector(".cdk-drag-preview")) {
+            designer.currentArtifact.order = ["Beta", "Gamma", "Alpha"];
+            document.querySelector(".cdk-drag-preview").remove();
+          }
+          active = false;
+        }, true);
+      }, mode);
+      const run = () => reorderOutline(page, page.locator("app-container-outline"));
+      if (mode === "rollback") {
+        await run();
+        assert.deepEqual(await page.locator("cedar-embeddable-designer").evaluate(el => el.currentArtifact.order), ["Beta", "Gamma", "Alpha"]);
+      } else {
+        await assert.rejects(run, mode === "changed" ? /must not change the artifact/ :
+          mode === "repeated-rollback" ? /both reorder attempts/ : /Timeout/);
+      }
+      assert.deepEqual(await page.evaluate(() => window.gestures),
+        { downs: ["rollback", "repeated-rollback"].includes(mode) ? 2 : 1,
+          ups: ["rollback", "repeated-rollback"].includes(mode) ? 2 : 1 });
+    } finally { await browser.close(); }
+  });
+}

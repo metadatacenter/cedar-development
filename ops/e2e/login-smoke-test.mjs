@@ -1012,6 +1012,9 @@ async function openShareDialog(page, folderId, templateName) {
   const modal = page.locator('#share-modal .modal-content');
   await modal.waitFor({ state: 'visible', timeout: 15_000 });
   await modal.locator('#share-principal').waitFor({ state: 'visible', timeout: 15_000 });
+  // Visibility precedes the users, groups and permissions reads. Typeahead does not repeat a
+  // query entered against an empty roster, so wait until those responses have been handled.
+  await angularIdle(page);
   return modal;
 }
 
@@ -1053,12 +1056,14 @@ async function shareWithUser(page, folderId, templateName, userName, role, recov
   const input = modal.locator('#share-principal');
   await input.fill(userName);
   const option = page.locator('ul.dropdown-menu:visible li').filter({ hasText: userName }).first();
-  // Exact matches can select themselves. Click the option when it appears, then use the enabled Add
-  // button as the authoritative selected-principal signal.
-  await option.waitFor({ state: 'visible', timeout: 1_000 }).then(() => option.click()).catch(() => {});
+  // Exact matches can select themselves. Wait for either a real selection or an option to choose;
+  // never swallow a missed option and continue to a permanently disabled role selector.
+  const enabledRole = modal.locator('#share-role:enabled');
+  await enabledRole.or(option).first().waitFor({ state: 'visible', timeout: 10_000 });
+  if (await modal.locator('#share-role').isDisabled()) await option.click();
   const add = modal.locator('button.share-add-button');
   await add.waitFor({ state: 'visible', timeout: 10_000 });
-  await modal.locator('#share-role').selectOption(role);
+  await enabledRole.selectOption(role);
   if (await add.isDisabled()) {
     throw new Error(`the sharing dialog did not select ${userName}`);
   }
