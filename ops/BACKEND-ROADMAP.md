@@ -1357,20 +1357,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **25. Make the whole-stack smoke pass on the train's fresh Docker stack, then make it blocking.**
-  **Production consequence:** until then a train can complete with smoke tiers that fail only on the
-  Docker stack, so a fault that appears only there reaches a release unnoticed.
-
-  The train runs every smoke tier against its fresh stack and records the verdict without acting on
-  it. On train 2.9.39-dev.20261130.1042 the browser, split and search tiers passed, and the
-  REST tier failed only two term-search checks: the GET search at an offset past the first row, and
-  the GET search at the largest limit. The local store answers only a class-scoped search, so under
-  the default scope both went to BioPortal on the stack's placeholder key. The suite now scopes them
-  to classes, and no train has run with that change yet. Once a train's Docker smoke passes, remove
-  `continue-on-error` from the smoke step and the advisory branch from `docker_acceptance.py
-  record`. Done when a train completes only on a passing Docker smoke.
-
-- **26. Reduce field-heavy OpenSearch bulk-write costs during index rebuilds.** The large-store
+- **25. Reduce field-heavy OpenSearch bulk-write costs during index rebuilds.** The large-store
   rebuild spends 537 of its 628 seconds in 306 bulk writes. Fields occupy about 524 seconds of the
   run, against 82 seconds for a slightly larger instance population. Profile bulk request bytes,
   field possible-value payloads, refresh and merge activity, and server-side write time before
@@ -1388,7 +1375,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   documents and passing concurrent-write coverage, with the source, payload sizes and configuration
   retained so the comparison can be repeated.
 
-- **27. Coordinate native lifecycle commands with smoke and UI capture.** The reactor, smoke and
+- **26. Coordinate native lifecycle commands with smoke and UI capture.** The reactor, smoke and
   capture use the shared local-stack lock, but `NativeWorker.execute` invokes native start, stop
   and restart without it. A native microservice restart interrupted an active UI capture on
   2026-12-03, producing unavailable-service errors and incomplete states. Fixture deletion and

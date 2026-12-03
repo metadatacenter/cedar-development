@@ -343,7 +343,9 @@ microservices, and seven frontends. `cedarcli docker build all` additionally bui
 optional admin images, for 31 total.
 
 The train's final verification job also starts a fresh stack on a GitHub-hosted runner and
-checks real modern pages with local APIs and SSO before publishing completion. See
+requires both real modern page/component acceptance with local APIs and SSO and all four
+whole-stack smoke tiers (REST, browser, split and search) before publishing completion. A failed
+tier or a report that does not match the verified images prevents completion and pointer advancement. See
 [build-train acceptance](BUILD-RUNBOOK.md) for coverage and retained evidence. Empty-volume
 bootstrap uses the resource image's own admin-tool JAR; Template Designer verifies and configures
 its frozen payload without rebuilding it. OpenView, Monitoring and Bridging configure their single

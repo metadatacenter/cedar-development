@@ -92,9 +92,8 @@ def record(home, state, report_path, smoke_path, judge=None):
         raise ValueError('Acceptance did not exercise this verified image inventory')
     smoke_raw = smoke_path.read_bytes(); smoke = json.loads(smoke_raw)
     findings = (judge or smoke_judge(home))(smoke, state, version)
-    # The smoke tiers do not yet run cleanly on the hosted Docker stack: the REST MCP checks lack
-    # the stack's CA and the pinned-branch journey needs a versioned terminology store. Until the
-    # backend roadmap's item for that is done, their verdict is recorded but does not block.
+    if findings:
+        raise ValueError('Whole-stack smoke did not pass on the verified Docker stack: '+'; '.join(findings))
     run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     completion['freshStackAcceptance'] = {
         'status':'passed', 'completedAt':report['finishedAt'], 'reportSha256':hashlib.sha256(raw).hexdigest(),
@@ -104,16 +103,13 @@ def record(home, state, report_path, smoke_path, judge=None):
         'tooling':deployment['tooling'], 'resourceLimits':deployment['resourceLimits'],
     }
     completion['wholeStackSmoke'] = {
-        'status':'advisory-failed' if findings else 'passed', 'blocking':False, 'findings':findings, 'completedAt':smoke['finishedAt'], 'reportSha256':hashlib.sha256(smoke_raw).hexdigest(),
+        'status':'passed', 'blocking':True, 'findings':[], 'completedAt':smoke['finishedAt'], 'reportSha256':hashlib.sha256(smoke_raw).hexdigest(),
         'run':run, 'sourcesDigest':smoke['sourcesDigest'], 'durationSeconds':smoke['durationSeconds'],
         'tiers':{tier:result['verdict'] for tier, result in smoke['tiers'].items()},
     }
     docker_train.write_json(path, completion)
     print('Fresh-stack acceptance passed: 17 modern scenarios, 34 cold/warm checks; no executable overlays.')
-    if findings:
-        print('Whole-stack smoke did not pass on the Docker stack (advisory, not blocking): '+'; '.join(findings))
-    else:
-        print('Whole-stack smoke passed: '+', '.join(sorted(smoke['tiers']))+f" tiers against train {version}.")
+    print('Whole-stack smoke passed: '+', '.join(sorted(smoke['tiers']))+f" tiers against train {version}.")
 
 
 def main():

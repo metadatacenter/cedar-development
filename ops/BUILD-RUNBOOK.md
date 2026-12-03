@@ -403,13 +403,25 @@ dependencies and builds the REST MCP jar from the MCP repositories' `main`, sinc
 of these beside the stack. A train run records the captured commits rather than working trees, and
 refuses to start, or fails, when any container runs an image other than the digest the train
 verified. The record step judges that run with the same `smoke_gate` code the dispatch preflight
-uses. That verdict is advisory for now: the tiers do not yet run cleanly on this stack, so the
-record keeps their findings with the status `advisory-failed` and the train still completes when the
-fresh stack and its page acceptance pass. The backend roadmap tracks making the verdict blocking
-again. The completion record carries `freshStackAcceptance` and `wholeStackSmoke`, each
+uses. All four tiers must pass: the smoke command is blocking, and the record step independently
+refuses failed, missing or mismatched evidence without modifying the completion file. Neither
+`docker/completed/<TRAIN_ID>.json` nor the current pointer is published until page acceptance and
+smoke both pass. Successful records carry `wholeStackSmoke.status: passed` and `blocking: true`.
+Older records with `blocking: false` or `advisory-failed` retain their historical meaning and do not
+prove smoke passed. The completion record carries `freshStackAcceptance` and `wholeStackSmoke`, each
 with the workflow URL and report hash; the `docker-fresh-stack-acceptance` artifact retains
 screenshots, the smoke reports and the performance reports for 30 days. Sanitized diagnostics remain for 14 days. The runner stops its stack on
 success or failure and never uses a workstation.
+
+The [fresh-stack smoke proof on 2026-12-03](https://github.com/metadatacenter/cedar-development/actions/runs/47046389203)
+passed all four captured inventories against train `2.9.39-dev.20261130.1042`: 2,781 REST checks
+with no skips, both browser scripts, 84 split journeys with 358 checks, and 1,248 search checks.
+It started from empty volumes without compatibility mounts and verified the running image digests
+before and after the tiers. Its harness was the captured `2714f567` plus only the class-scoped
+term-search correction from `bcd06261`; diagnostic revision `cc974345` and the exact harness patch
+are recorded in the `docker-smoke-proof` artifact. This proves the correction on the existing
+train, not today's source heads: the diagnostic report does not qualify a train or release, and
+the immutable train's original advisory completion remains unchanged.
 
 `whole-stack-smoke.yml` repeats the smoke every night, and on dispatch, against the current
 completed Docker train or a named one, so a failure that depends on time, an external service or the

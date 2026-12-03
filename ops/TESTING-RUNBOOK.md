@@ -28,7 +28,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Terminology store/search behavior or picker changes | Run offline backend/stubbed picker gates; use recorded terminology differential checks for equivalence and the benchmark for cost. Live BioPortal availability is outside release smoke. | [Picker gate](VERSIONING-RUNBOOK.md#building-and-testing-the-picker), [terminology differential](BACKEND-RUNBOOK.md#terminology-differential-testing-corpus), [lookup cost](VERSIONING-RUNBOOK.md#what-a-lookup-costs) |
 | MCP tool, packaging or CEE session behavior | Run server-specific unit/contract checks and, for Java servers, packaged-stdio integration. CEE MCP also needs its production-browser gate; REST smoke exercises REST MCP against the live stack. | [MCP tests](MCP-RUNBOOK.md#test) |
 | CLI, reactor, runner, reporter, audit or release controller | Run affected tooling/harness suites. For committed-source CI evidence, use `cedarcli ci run <repo>` and check registry coverage. A harness pass does not verify the product it will test. | [Testing the tooling](#testing-the-tooling), [local CI](BACKEND-RUNBOOK.md#local-ci) |
-| Train, release or Docker acceptance | Dispatch/release require passing CI and qualifying source smoke. The hosted train separately requires fresh-stack page/component acceptance; its additional Docker smoke verdict is currently advisory. Inspect both records and image identities. | [Release and Docker evidence](#ci-trains-and-release-evidence), [Docker acceptance](DOCKER-RUNBOOK.md#rest-acceptance-gate) |
+| Train, release or Docker acceptance | Dispatch/release require passing CI and qualifying source smoke. The hosted train also requires fresh-stack page/component acceptance and every Docker smoke tier to pass against its verified images before publishing completion. | [Release and Docker evidence](#ci-trains-and-release-evidence), [Docker acceptance](DOCKER-RUNBOOK.md#rest-acceptance-gate) |
 | Investigate failures or inspect previous results | Read retained diagnostics, first attempts, source identities and scope; use `cedarcli test ui-review-board` for Tests and review triage. Synchronize history only when needed. | [Evidence and history](#evidence-and-history) |
 
 ## What Each Layer Proves
@@ -240,8 +240,8 @@ terminology contracts remain required. The explicit `npm run smoke:rest:live-cat
 validates live catalog response schemas outside that gate; see [REST response contracts](BACKEND-RUNBOOK.md#rest-response-contracts).
 Docker acceptance uses the same tiers against the train's
 verified image digests; see [Docker gates](DOCKER-RUNBOOK.md#rest-acceptance-gate) and
-[train execution](BUILD-RUNBOOK.md#create-a-train). The hosted train's current advisory smoke
-boundary is described under [CI and release evidence](#ci-trains-and-release-evidence).
+[train execution](BUILD-RUNBOOK.md#create-a-train). Both page acceptance and complete Docker smoke
+are required by the hosted train; see [CI and release evidence](#ci-trains-and-release-evidence).
 
 ## Screens, Accessibility and Independent Review
 
@@ -460,12 +460,16 @@ release rule, not a clean-tree prerequisite for development frontend builds. Unh
 services or a missing tier cannot be waived into acceptance.
 
 The hosted train then boots its verified images from empty volumes and requires complete fresh-stack
-page/component acceptance. Its additional Docker smoke step currently has `continue-on-error: true`;
-[docker_acceptance.py](build/docker_acceptance.py) records `wholeStackSmoke.blocking: false` and can retain
-`advisory-failed` while the train completes. Therefore a completed train does **not** establish that
-its Docker smoke passed. This does not relax dispatch/release's qualifying source-smoke gate, and
-the standalone nightly Docker-smoke workflow fails when its smoke fails. The existing
-[backend roadmap](BACKEND-ROADMAP.md#maintenance) tracks making the hosted verdict blocking.
+page/component acceptance plus passing REST, browser, split and search smoke. A failed smoke command
+stops completion. [docker_acceptance.py](build/docker_acceptance.py) independently judges the retained
+report against the captured sources and verified image identities before writing either acceptance
+record; missing, failed or mismatched evidence leaves the completion file unchanged. A successful
+record has `wholeStackSmoke.status: passed` and `blocking: true`. The nightly Docker-smoke workflow
+also fails when smoke fails. Neither run replaces dispatch/release's qualifying source-smoke gate.
+
+Older completion records can still contain `blocking: false` or `advisory-failed`; their historical
+completion does not prove Docker smoke passed. Read the actual acceptance record and test-source
+identity, especially when diagnosing an older train with a corrected harness.
 
 Use the [build runbook](BUILD-RUNBOOK.md#create-a-train), [platform release procedure](RELEASE-RUNBOOK.md)
 and [npm release procedure](NPMJS-RELEASE-RUNBOOK.md) for their additional gates. A build train's
