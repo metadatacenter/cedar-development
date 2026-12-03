@@ -1240,11 +1240,12 @@ Use the package's [README](../../cedar-design-tokens/README.md) for the design v
 | Command | What it does |
 |---|---|
 | `npm run build:production` | builds the default and host-fonts variants under `dist/`, recording source fingerprints |
-| `npm test` | unit tests, through the Angular CLI's Vitest builder |
+| `npm test` | unit tests through the Angular CLI's Vitest builder, followed by i18n guards |
 | `npm run lint` | ESLint over TypeScript and templates, Prettier included |
 | `npm run typecheck` | `tsc` over every file under `src/`, including ones no build or test reaches |
-| `npm run test:ci` | lint, types, units, Unicode and packaging checks, both builds, bundle-size checks, browser tests and npm staging |
-| `npm run test:browser` | builds, then drives the bundle in Chromium with the terminology server stubbed |
+| `npm run test:ci` | lint, types, units/i18n, Unicode and packaging checks, both builds, bundle-size checks, browser tests and npm staging |
+| `npm run test:browser` | builds, then drives the bundle in Chromium, Firefox and WebKit with the terminology server stubbed |
+| `npm run test:visual` | separate pinned-container pixel comparison after a current bundle has been built; required after `test:ci` by both reactor and CI |
 | `npm run audit:prod` | advisories against what actually ships |
 | `npm run dist` | builds, bundles, checks sizes and stages both npm variants |
 
@@ -1257,8 +1258,8 @@ so a stub returning its one fixture for every page would have the list append th
 itself.
 
 `.github/workflows/test.yml` runs the gate on push and pull request, on the Node version `.nvmrc`
-pins, with the audit as a separate step so a disclosure does not fail somebody's unrelated pull
-request with an error they cannot fix there.
+pins, then the separate visual-baseline and production-audit steps. `audit:prod` remains outside
+`test:ci` so an advisory failure is distinguishable from a source regression; it still fails CI.
 
 Three details of the setup are worth knowing before they surprise you.
 

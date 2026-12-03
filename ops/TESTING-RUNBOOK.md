@@ -15,9 +15,10 @@ by the change and the requested build or release. A focused pass establishes onl
 | Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
-| Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search` for focused corpus work, then the complete E2E gate. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
+| Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
 | Frontend behavior or shared component integration | Focused units/domain/coordinator/browser regressions, then `cedarcli test frontends` for source verification or `cedarcli build frontends` for the full build, deployment and smoke request. | [Frontend verification](#frontend-verification), [reactor contract](FRONTEND-RUNBOOK.md#the-reactor) |
 | Layout, styling, interaction or shared design tokens | Run affected functional, layout, accessibility and pixel checks. Build/deploy, capture affected applications and independently review them. Use `--app all` for shared components/tokens; include touch captures for phone/tablet layout changes. | [Screens and review](#screens-accessibility-and-independent-review), [token verification](FRONTEND-RUNBOOK.md#local-verification-of-unpublished-token-changes) |
+| Design-token vocabulary, recipes, icons or shared browser checks | Run the token package/checker/browser suites and strict adoption policy; candidate-consumer and token-reader workflows verify cross-repository use. Confirm those runs cover the current consumer heads. | [Shared design contracts](#shared-design-contracts), [token maintenance](../../cedar-design-tokens/README.md#checks-and-maintenance) |
 | Keyboard, focus, announcements or accessibility semantics | Run browser accessibility/keyboard/layout cases and assess the affected criteria. Changes requiring assistive-technology evidence also need the manual protocol. | [Accessibility assessment](FRONTEND-RUNBOOK.md#accessibility-conformance), [screen-reader protocol](FRONTEND-RUNBOOK.md#ced-screen-reader-protocol) |
 | Embedding API, package exports, bundle or consumer dependencies | Verify the real distributable and sibling integration. CEE embedding changes trigger the framework-consumer gate; `cedarcli test cee-demos` forces Angular, React and Ember. Test the final staged CEE release candidate with `--cee-package`. | [Consumer demos](FRONTEND-RUNBOOK.md#bounded-parallel-builds-and-test-gates), [npm release gates](NPMJS-RELEASE-RUNBOOK.md#the-route) |
 | Dependency or toolchain update | Run affected consumer gates and the configured dependency audits; check the toolchain and CI environment policies. Advisory results and functional test results answer different questions. | [Dependency checks](BACKEND-RUNBOOK.md#the-dependency-graph-and-dependabot), [CEE shipped-package audit](FRONTEND-RUNBOOK.md#cee-auditing-what-ships), [picker audit](VERSIONING-RUNBOOK.md#building-and-testing-the-picker) |
@@ -25,9 +26,9 @@ by the change and the requested build or release. A focused pass establishes onl
 | Tests pass but may assert too little | Inspect coverage and run a targeted PIT or Stryker investigation in a scratch copy. Retain useful survivors as behavioral regressions. Mutation runs are outside ordinary gates. | [Coverage](#coverage-and-assertion-strength), [mutation testing](#mutation-testing) |
 | Latency, throughput, contention or data-size scaling | Use REST k6, large-store, frontend full-stack or paired-bundle measurements as appropriate. Keep builds and unrelated load idle; compare recorded sources and inputs. | [Performance investigations](#performance-investigations) |
 | Terminology store/search behavior or picker changes | Run offline backend/stubbed picker gates; use recorded terminology differential checks for equivalence and the benchmark for cost. Live BioPortal availability is outside release smoke. | [Picker gate](VERSIONING-RUNBOOK.md#building-and-testing-the-picker), [terminology differential](BACKEND-RUNBOOK.md#terminology-differential-testing-corpus), [lookup cost](VERSIONING-RUNBOOK.md#what-a-lookup-costs) |
-| MCP tool, packaging or CEE session behavior | Run server unit and packaged-stdio integration suites; CEE MCP also needs its production-browser gate. REST MCP is exercised against the live stack in REST smoke. | [MCP tests](MCP-RUNBOOK.md#test) |
+| MCP tool, packaging or CEE session behavior | Run server-specific unit/contract checks and, for Java servers, packaged-stdio integration. CEE MCP also needs its production-browser gate; REST smoke exercises REST MCP against the live stack. | [MCP tests](MCP-RUNBOOK.md#test) |
 | CLI, reactor, runner, reporter, audit or release controller | Run affected tooling/harness suites. For committed-source CI evidence, use `cedarcli ci run <repo>` and check registry coverage. A harness pass does not verify the product it will test. | [Testing the tooling](#testing-the-tooling), [local CI](BACKEND-RUNBOOK.md#local-ci) |
-| Train, release or Docker acceptance | Require passing CI and complete smoke evidence for the captured sources; Docker smoke additionally checks verified image digests. Local working-tree passes do not substitute for release evidence. | [Release evidence](#ci-trains-and-release-evidence), [Docker acceptance](DOCKER-RUNBOOK.md#rest-acceptance-gate) |
+| Train, release or Docker acceptance | Dispatch/release require passing CI and qualifying source smoke. The hosted train separately requires fresh-stack page/component acceptance; its additional Docker smoke verdict is currently advisory. Inspect both records and image identities. | [Release and Docker evidence](#ci-trains-and-release-evidence), [Docker acceptance](DOCKER-RUNBOOK.md#rest-acceptance-gate) |
 | Investigate failures or inspect previous results | Read retained diagnostics, first attempts, source identities and scope; use `cedarcli test ui-review-board` for Tests and review triage. Synchronize history only when needed. | [Evidence and history](#evidence-and-history) |
 
 ## What Each Layer Proves
@@ -51,11 +52,13 @@ measurements in a runbook.
 | REST acceptance | Real service contracts, authentication, permissions, persistence, protocol behavior and selected OpenAPI response-schema checks satisfy the required inventory. | No browser interaction evidence. |
 | Browser journeys | User workflows work through real sign-in, assembled applications and service writes/reads. | Only the declared scenarios and engines are covered. |
 | Search acceptance | The shared corpus satisfies exact REST results and browser search scenarios, including permission changes and pagination. | Its declared exclusions remain exclusions. |
+| Search maintenance | Worker recovery and reindexing preserve the selected search contracts on the local native stack. | Explicit opt-in; ordinary search/E2E does not exercise service interruption. |
 | Pixel/layout/accessibility automation | The selected rendered states match approved baselines and satisfy measured geometry, semantics and accessibility rules. | A pixel match cannot approve a design; axe cannot settle every accessibility criterion. |
 | Independent UI review | A reviewer assessed the captured screens/interactions with evidence, declared coverage and calibrated review handling. | Capture success alone is not a review; a reviewed packet is not release certification. |
 | Mutation investigation | Tests detect selected deliberate code changes, exposing behavior with weak assertions. | A survivor may be equivalent; a score is not a verdict on correctness. |
 | Performance | The recorded workload's latency, loading, error and contention behavior was measured under identified conditions. | Reporting-only timing measurements are not release budgets. |
 | Harness/controller tests | Selection, fixtures, scheduling, evidence, cleanup and verdict handling behave as specified. | They do not run or approve the product journey itself. |
+| Operational canaries | The selected build-isolation, publication-target, source-CI or snapshot-freshness contract still holds. | Each checks a specific operational boundary, not product correctness as a whole. |
 
 ## Run the Right Sources
 
@@ -78,9 +81,17 @@ runtime left available after a failed build remains diagnostic evidence for that
 
 ## Java and Embedded Integration
 
-`cedarcli build java` builds parent, libraries and servers in dependency order and runs unit and
-embedded integration tests by default. `--skip-tests` explicitly selects compilation/install only.
-For iteration, use the affected repository's Maven suite and the documented test/tag selection.
+`cedarcli build java` builds the parent, combined library/server reactor and clients in dependency
+order, and runs unit and embedded integration tests by default. `--skip-tests` explicitly selects
+compilation/install only. For iteration, use the affected repository's Maven suite and the documented
+test/tag selection.
+
+The full CLI build also requires `$CEDAR_HOME/cedar-test-artifacts/artifacts`. The artifact
+library's `corpus-verifiers` profile checks fixture acceptance, YAML round trips and YAML keys in
+Maven's `verify` phase. That profile activates only when the sibling corpus exists: a bare
+repository `mvn test`, or `mvn verify` without that corpus, does not establish the same coverage.
+The [planner](../../cedar-cli/org/metadatacenter/planner/BuildPlanner.py) enforces the prerequisite;
+the [artifact-library POM](../../cedar-artifact-library/pom.xml) owns the executions.
 
 The test-support library supplies in-memory authentication and embedded Neo4j, Mongo and MariaDB;
 BioPortal and DataCite use local fakes. Test listeners bind `127.0.0.1` on OS-assigned ports.
@@ -97,16 +108,29 @@ explain deterministic concurrency regressions; their historical results do not c
 ## Frontend Verification
 
 The reactor supplies current local packages to every consumer. The individual component gates
-remain useful for diagnosis and package-specific work:
+remain useful for diagnosis and package-specific work. Its executable source of truth is the
+`surfaces` array in [frontend-train.json](frontend-train.json): setup, optional package production,
+verification, explicit exemptions and final payload budgets. Prebuilt gate variants consume the
+preceding producer's output; they are not a substitute for building changed sources.
 
 | Surface | Gate and detailed checks |
 | --- | --- |
+| Design tokens | Package tests (`npm test`), Python checker tests and `npm run test:browser`; hosted CI also runs `npm run format:check`. [Token checks](../../cedar-design-tokens/README.md#development-and-publishing). |
 | TypeScript model | `npm run test:ci`: fixtures, coverage, lint/types, JSON/YAML parity, Java defaults, real package consumer and browser-policy checks; [model procedure](FRONTEND-RUNBOOK.md#cee-building-the-model-library). |
 | CEE/CEF | `npm run test:ci`: unit, real-template coordinator, domain, browser/visual and package verification; [complete gate](FRONTEND-RUNBOOK.md#cee-running-the-complete-test-gate), [domain harness](FRONTEND-RUNBOOK.md#cee-running-the-domain-test-harness). |
-| CED/CEFD | `npm run test:ci` and its separate container pixel gate; [unit, boundary, packaging, README, browser and accessibility checks](FRONTEND-RUNBOOK.md#ced-testing). |
-| Term picker | `npm run test:ci`: lint/types, units, Unicode/packaging, builds, size, browser and staging checks; [picker procedure](VERSIONING-RUNBOOK.md#building-and-testing-the-picker). |
+| CED/CEFD | `npm run test:ci` includes Java authoring conformance, units, lint/types, boundaries, packaging, distribution, container pixels and then functional browsers. [Gate implementation](../../cedar-embeddable-designer/scripts/test-gate.mjs), [detailed checks](FRONTEND-RUNBOOK.md#ced-testing). |
+| Term picker | `npm run test:ci`: lint/types, units/i18n, Unicode/packaging, builds, size, browser and staging checks. Run `npm run test:visual` afterward for the separate pixel gate, as both reactor and CI do. [Picker procedure](VERSIONING-RUNBOOK.md#building-and-testing-the-picker). |
 | Modern host applications | Their registered reactor checks and production-browser suites; [three-engine policy](FRONTEND-RUNBOOK.md#default-three-engine-coverage). |
-| Angular, React and Ember consumers | `cedarcli test cee-demos`; [conditional reactor gate and explicit candidate verification](FRONTEND-RUNBOOK.md#bounded-parallel-builds-and-test-gates). |
+| Legacy Template Editor | Karma/ChromeHeadless units after URL/version/model preparation, plus `test/*.test.cjs` controller/service regressions; both appear in the [reactor inventory](frontend-train.json) and [CI](../../cedar-template-editor/.github/workflows/ci.yml). |
+| Static Content application | Build/package delivery checks; the reactor records an explicit exemption because there is no unit-test script. Deployed page/module checks provide additional delivery evidence. |
+| Angular, React and Ember consumers | `cedarcli test cee-demos` always runs, using the demos' checked-out pins by default. `--cee-package <directory-or-tarball>` selects a candidate; the reactor supplies its just-built CEE automatically. [Consumer procedure](FRONTEND-RUNBOOK.md#bounded-parallel-builds-and-test-gates). |
+
+A component's `test:ci` script is not necessarily its whole hosted workflow. CEE, CED and the
+picker run `npm run audit:prod` as an additional **blocking** CI step, outside `test:ci`. CEE's
+workflow also checks the complete visual-shard inventory and framework demos; CED's has separate
+real-sibling jobs. CEE, CED and the Designer host invoke paired performance workflows. Those do
+not impose timing budgets, but loading/measurement failures still fail their jobs. Read each
+workflow's `needs`, conditions and additional steps before claiming CI equivalence.
 
 Functional, accessibility, layout and shared-style cases in the eight modern frontend suites run
 in Chromium, Firefox and WebKit by default, subject to the explicit exceptions in the browser
@@ -117,6 +141,25 @@ quantities. Preserve the existing engine coverage when changing a suite.
 Real-sibling integration requires the reactor's CEE/CEF and picker inputs. A designer suite run
 without those inputs can skip that integration and cannot establish it. See [reactor evidence](FRONTEND-RUNBOOK.md#reading-reactor-evidence)
 and [sibling integration](FRONTEND-RUNBOOK.md#ced-running-it-with-its-siblings).
+CED's hosted [integration jobs](../../cedar-embeddable-designer/.github/workflows/test.yml) fetch
+the released sibling versions named by the workflow; the development reactor instead supplies
+current local source artifacts. Report which composition was tested.
+
+### Shared Design Contracts
+
+The token package owns value/contrast/icon tests, Python adoption-checker tests and browser tests
+of the shared layout helpers. `cedarcli check design-tokens --strict` checks source adoption;
+`--runtime --strict` additionally checks the selected reactor evidence, not the deployed responses.
+The reactor preflight uses local token sources, while standalone/CI adoption also validates the
+tracked dependency pins. Consumer browser suites exercise the generated surface/layout contracts.
+
+The token [Consumer contracts workflow](../../cedar-design-tokens/.github/workflows/consumers.yml)
+installs a candidate tarball over each consumer's locked dependencies and runs its configured
+checks. [Token readers](../../cedar-design-tokens/.github/workflows/token-readers.yml) checks shared
+use across consumers. These runs answer for the consumer heads they checked out. `cedarcli check ci`
+requires fresh passing cross-repository runs; `--dispatch-stale-contracts` starts missing/stale
+ones. See [train preflight](BUILD-RUNBOOK.md#create-a-train) and the
+[token maintenance guide](../../cedar-design-tokens/README.md#checks-and-maintenance).
 
 ## Model Agreement and Production Data
 
@@ -131,12 +174,20 @@ revision locks. `cedarcli check concordance` checks the recorded Java source ide
 refresh is an explicit operation; do not silently regenerate expectations to hide disagreement.
 For a disputed artifact, use the [canonical Java validation check](FRONTEND-RUNBOOK.md#cee-checking-output-against-the-cedar-model).
 
+CED also runs `npm run test:conformance` inside its ordinary gate. It feeds authored artifacts
+and negative controls to the real Java validator/reader and TypeScript validators/readers, and
+checks schema digests. Its [Java oracle](../../cedar-model-typescript-library/tools/conformance/java-oracle.mjs)
+requires Java 17 and Maven dependency resolution; it needs no running CEDAR service. This checks
+actual authoring outputs in addition to the shared model corpus.
+
 Validation changes must pass both the corpus gate and
 `ops/cedar_snapshot_read_audit.py --fail-on-disagreement` against a production snapshot.
 The [snapshot read audit](BACKEND-RUNBOOK.md#reading-every-artifact-with-both-libraries) checks
 reader acceptance, schema/instance verdicts, and both libraries' full/compact YAML round trips.
 It contacts no deployment. Read the shared compressed [snapshot](BACKEND-RUNBOOK.md#keeping-a-snapshot-of-production)
 offline instead of fetching a private test cache anew.
+The production-snapshot pass is an explicit local acceptance step; ordinary hosted model CI does
+not fetch that private population. Record the snapshot and the Java/TypeScript build identities.
 
 Other evidence answers different questions: [stored-artifact validation](BACKEND-RUNBOOK.md#validating-every-stored-artifact-with-the-library),
 [served schema conversion](BACKEND-RUNBOOK.md#comparing-both-schema-libraries-over-the-full-stored-corpus),
@@ -178,13 +229,19 @@ pass. Keep fixture ownership, cleanup, source checks, locks and timeout handling
 The search command defaults to offline work: `--plan` lists the matrix, `--check` tests the harness
 and `--validate` validates fixtures with an existing Java artifact. Live acceptance requires
 `--live`. A fixture-validation pass does not establish live search correctness.
+`--live` alone defaults to the REST selection; use `--tier all` to include browser scenarios.
+`cedarcli test search --live --tier all --maintenance` additionally stops/restores the local native
+worker and exercises recovery/index rebuilding. It is outside ordinary E2E, requires an appropriate
+idle local stack, and retains its own ledger/cleanup evidence. Check the search report's declared
+gaps rather than interpreting the ordinary matrix as all possible search behavior.
 
 Release smoke excludes live BioPortal catalog/pagination/term-selection dependencies; offline
 terminology contracts remain required. The explicit `npm run smoke:rest:live-catalogs` check
 validates live catalog response schemas outside that gate; see [REST response contracts](BACKEND-RUNBOOK.md#rest-response-contracts).
 Docker acceptance uses the same tiers against the train's
 verified image digests; see [Docker gates](DOCKER-RUNBOOK.md#rest-acceptance-gate) and
-[train execution](BUILD-RUNBOOK.md#create-a-train).
+[train execution](BUILD-RUNBOOK.md#create-a-train). The hosted train's current advisory smoke
+boundary is described under [CI and release evidence](#ci-trains-and-release-evidence).
 
 ## Screens, Accessibility and Independent Review
 
@@ -200,8 +257,9 @@ native zoom or screen-reader evidence. Follow the [conformance report and protoc
 Independent UI review has a separate evidence lifecycle:
 
 1. Build and deploy the current sources, then [capture](FRONTEND-RUNBOOK.md#capturing) the affected
-   application states with `cedarcli test ui-review`. `cedarcli test ui-review-inventory` and
-   `cedarcli test ui-review-coverage` expose known-state and rendered-component coverage. A complete
+   application states with `cedarcli test ui-review --app <application> --output <new-directory>`.
+   `cedarcli test ui-review-inventory` and `cedarcli test ui-review-coverage --capture <directory>`
+   expose known-state and rendered-component coverage. A complete
    packet means its recorded catalog was captured, not every possible UI.
 2. Give the packet to a fresh reviewer without the implementation narrative. The reviewer inspects
    actual evidence and distinguishes defects, design proposals and uncertainty. The optional
@@ -217,6 +275,12 @@ capture prepares evidence and its failure is reported without failing the fronte
 independent review remains separate. Diagnostic captures of older deployed bytes cannot accept
 current source. Inspect ordinary fresh/unchanged/editing screens as well as failure states.
 Review findings and regenerated baselines do not authorize an unrequested redesign.
+
+`ui-review` defaults to Designer and Chromium/mouse. `--app all` means the catalog's Designer,
+Field Designer, Workspace, Metadata Editor and OpenView collectors; it does not include Monitoring
+or Bridging, whose affected screens need separate inspection. `--profile webkit-touch` creates a
+separate touch packet. Use `--plan` and the [catalog](e2e/ui-review/catalog.mjs) to verify application,
+profile and state coverage before capture.
 
 ## Generated Histories and Fuzzing
 
@@ -263,6 +327,8 @@ targets, coverage selection and reports; do not introduce permanent dependencies
 PIT's child JVMs need the documented integration-suite properties and store lifecycle handling.
 Inspect leftover embedded stores with `cedarcli test status`; `cedarcli test cleanup` removes
 test-owned orphaned Mongo processes. Never replace this with a broad process kill.
+The cleanup command's `--all` option also stops processes owned by running tests, including another
+session's; leave it off for routine orphan cleanup.
 
 ## Performance Investigations
 
@@ -277,6 +343,13 @@ test-owned orphaned Mongo processes. Never replace this with a broad process kil
 Run benchmarks on an otherwise idle stack, with a recorded source/artifact, dataset, browser,
 machine and workload. A smoke run or concurrent build changes the measurement. Keep failed attempts
 visible and out of successful timing medians. Historical timings are measurements, not guarantees.
+
+The same measurement machinery also runs in hosted CI: paired component/host comparisons,
+fixed-reference calibration, and the scheduled full-stack report/readiness review. The build
+train uses one normal-profile full-stack pass as blocking **page/loading acceptance**, with timing
+values still advisory. See [hosted measurements](FRONTEND-RUNBOOK.md#hosted-full-stack-measurements)
+and [train acceptance](BUILD-RUNBOOK.md#create-a-train); a successful timing report and a complete
+deployment acceptance record have different requirements.
 
 ## Testing the Tooling
 
@@ -293,9 +366,32 @@ Use `cedarcli ci coverage` to discover what local CI implements and whether its 
 source through its own workflows. These commands do not test uncommitted edits. For an edit under
 development, run the affected working-tree suite before claiming its fix.
 
-MCP suites test real packaged JSON-RPC over stdio; the CEE MCP browser gate additionally tests the
-served production session in three engines. Its client application's own UI and live providers
-need separate evidence. Follow [MCP verification](MCP-RUNBOOK.md#test), including stale-jar checks.
+The three Java MCP servers use `./mvnw verify` for unit and packaged-stdio JSON-RPC integration
+tests. The Python BioPortal MCP instead runs `uv run --frozen pytest` against recorded answers.
+The CEE MCP browser gate additionally tests the served production session in three engines. Its
+client application's own UI and live providers need separate evidence. Follow
+[MCP verification](MCP-RUNBOOK.md#test), including stale-jar checks.
+
+### Scheduled and Operational Verification
+
+These workflows supplement per-change suites. Use their selected source/train and recorded result;
+a scheduled check of an existing artifact does not verify uncommitted work.
+
+| Workflow | What it verifies |
+| --- | --- |
+| [Nightly source CI](../.github/workflows/nightly-source-ci.yml) | Runs `cedarcli check ci` at the captured development heads; checks existing CI evidence rather than rerunning every suite. |
+| [Snapshot freshness](../.github/workflows/snapshot-freshness.yml) | Compares published Java snapshots with source heads; catches delivery lag independently of green tests. |
+| [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
+| [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
+| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers against the current completed Docker train; a failure fails this standalone workflow. |
+| [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
+| [Performance calibration](../.github/workflows/frontend-performance-calibration.yml), [full-stack measurement](../.github/workflows/frontend-performance-full-stack.yml), [readiness review](../.github/workflows/frontend-performance-review.yml) | Fixed-reference controls, deployed measurements and evidence-readiness checks; timing results remain reporting-only. |
+
+The [realm-seed check](../.github/workflows/realm-seed-hardening.yml) runs on relevant pushes/PRs;
+release-tooling CI also has a separate conversion-audit job that builds Java/TypeScript inputs and
+exercises the YAML audit end to end. These checks can require tools or live local processes even
+though ordinary harness units need no shared stack. The workflows own their schedules, path filters
+and platform matrices.
 
 ## Evidence and History
 
@@ -352,6 +448,10 @@ is not approval. The board's derived SQLite cache can be rebuilt; retained repor
 workflows at exact commits and records dependencies, toolchains, jobs and registry identity;
 eligible records/statuses can satisfy the same gates as hosted CI. Inspect `cedarcli ci coverage`
 before assuming a job is locally supported. See [local CI semantics](BACKEND-RUNBOOK.md#local-ci).
+`cedarcli ci run <repo>` defaults to `origin/develop`, not the working tree or necessarily local
+HEAD. Select another commit with `--revision <repo>=<commit>`. It posts a `cedar/local-ci` commit
+status by default; `--no-status` retains the evidence locally without posting it. A local run does
+not publish the workflow's Maven/npm artifacts, so passing CI and registry freshness remain separate.
 
 Train dispatch and release planning require complete passing smoke evidence for the exact captured
 heads and committed inventories, with clean sources during the qualifying run. Records do not
@@ -359,10 +459,18 @@ expire with time; a later commit, including documentation, needs a new qualifyin
 release rule, not a clean-tree prerequisite for development frontend builds. Unhealthy/stale
 services or a missing tier cannot be waived into acceptance.
 
+The hosted train then boots its verified images from empty volumes and requires complete fresh-stack
+page/component acceptance. Its additional Docker smoke step currently has `continue-on-error: true`;
+[docker_acceptance.py](docker_acceptance.py) records `wholeStackSmoke.blocking: false` and can retain
+`advisory-failed` while the train completes. Therefore a completed train does **not** establish that
+its Docker smoke passed. This does not relax dispatch/release's qualifying source-smoke gate, and
+the standalone nightly Docker-smoke workflow fails when its smoke fails. The existing
+[backend roadmap](BACKEND-ROADMAP.md#maintenance) tracks making the hosted verdict blocking.
+
 Use the [build runbook](BUILD-RUNBOOK.md#create-a-train), [platform release procedure](RELEASE-RUNBOOK.md)
 and [npm release procedure](NPMJS-RELEASE-RUNBOOK.md) for their additional gates. A build train's
 Java assembly deliberately skips tests because CI evidence is checked separately; frontend/package
-gates and final Docker smoke have their own execution stages. Do not call assembly a test run.
+gates and fresh-stack acceptance execute separately. Do not call assembly a test run.
 
 ### Failure Investigation
 

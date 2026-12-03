@@ -1661,21 +1661,15 @@ export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
 npm run test:ci
 ```
 
-It runs these stages in order and stops at the first failure:
+`scripts/test-gate.mjs` schedules independent stages within a bounded worker budget. The full
+gate runs production build, lint, the three TypeScript programs, Vitest units with coverage and
+the domain coverage harness. The real-template Angular/TestBed coordinator tier waits for the
+build because they share Angular's cache. After all those stages pass, `test:visual:prebuilt`
+runs the container browser/pixel suite against the built output, then `package:npm:prebuilt`
+stages and verifies those same bytes. A failed stage fails the gate and stops scheduling further
+work; stages already running may finish.
 
-1. Lint and all three TypeScript programs — source, domain harness and visual suite
-   (`lint`, `typecheck`).
-2. Fast Vitest unit specs under `src/`, in jsdom (`test:unit:ci`).
-3. Angular's native Vitest/TestBed coordinator tier, compiling the real wrapper,
-   editor and renderer templates with coverage thresholds (`test:coordinator`).
-4. The Vitest domain harness with V8 coverage (`test:domain:coverage`).
-5. A production build of the web component, fixture preparation and the Playwright
-   browser suite at desktop and narrow viewport sizes (`test:visual`).
-6. The npm package, staged from the bundle stage 5 just built and then verified
-   byte-for-byte against the source each file came from
-   (`package:npm:prebuilt`).
-
-Stage 6 leaves `dist-npm/` present and current. That directory is what a consumer
+The final package stage leaves `dist-npm/` present and current. That directory is what a consumer
 can be pointed at to try an unpublished build, by symlinking its
 `node_modules/cedar-embeddable-editor` at it — described under "Getting a Local
 Build Into the Frontends". A fresh clone has no `dist-npm/` until something stages
@@ -5026,12 +5020,13 @@ legacy provenance and remaining lifecycle work are in the
 | `npm test` | unit tests, through the Angular CLI's Vitest builder |
 | `npm run test:boundaries` | properties of the source no type can express: its import rules, and `autocomplete="off"` on every text box |
 | `npm run test:packaging` | the publish-channel rule, under `node --test` |
+| `npm run test:conformance` | authored artifacts and negative controls against the real Java validator/reader and TypeScript validators/readers; requires Java 17 and Maven |
 | `npm run test:browser` | builds the distribution, then drives it in a real browser |
 | `npm run test:browser:prebuilt` | the browser suite, refusing a bundle that is not the code |
 | `npm run test:browser:flake-hunt` | that suite twenty times over, or `RUNS=n` |
 | `npm run test:visual` | the screenshot baselines, in the container they are taken in |
 | `npm run check:readme` | the README's examples, against the package that ships |
-| `npm run test:ci` | the gate, cheapest check first |
+| `npm run test:ci` | bounded unit/static/conformance checks, distribution, container pixels and then functional browsers; includes `test:visual` |
 | `npm run audit:prod` | advisories against what an embedder downloads |
 
 The browser suite is the one that matters most, and it is the only one that can
@@ -7042,9 +7037,11 @@ establish a false-positive rate or automatically approve timing thresholds.
 
 ## Reporting-only performance suite
 
-`cedarcli test frontend-performance` runs a separate local performance laboratory. It is not
-part of the frontend reactor, whole-stack smoke, train or release gates. No performance budget
-fails a run. A broken page, failed/pending asset request, duplicate script request, unexpected external
+`cedarcli test frontend-performance` runs a separate performance laboratory, outside the local
+frontend reactor and whole-stack smoke. The hosted train also invokes it with verified deployment
+inputs and one normal-profile repetition for blocking fresh-stack page/loading acceptance; see
+[train acceptance](BUILD-RUNBOOK.md#create-a-train). No timing budget fails either use.
+A broken page, failed/pending asset request, duplicate script request, unexpected external
 origin, unavailable account or failed fixture cleanup does produce a nonzero exit and an explicitly
 incomplete report; failed measurements never enter medians.
 Browser operations have a 90-second availability timeout, and sign-in setup has 60 seconds.
