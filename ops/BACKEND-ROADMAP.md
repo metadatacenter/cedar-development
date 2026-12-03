@@ -1407,13 +1407,3 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Jetty's 30-second idle-close boundary. After activation, verify health and run the REST smoke;
   retain the isolated proxy reproduction and passing regression evidence under
   `.cedar/audits/remaining-fixes/`.
-
-- **29. Preserve literal percent escapes in encoded identifier paths.** The terminology class GET
-  route returns HTTP 400 before resource dispatch for raw `http://raw/CD3%2B`, correctly transported
-  as `http%3A%2F%2Fraw%2FCD3%252B`. The same term is readable through JSON search/retrieval and direct
-  snapshot lookup. Jetty currently allows ambiguous path separators but rejects encoded percent signs.
-
-  Review the connector and servlet URI policy with a focused path-identity/security matrix before
-  widening it; retain traversal protections and prove the resource receives the original RDF identity
-  exactly once. This can affect other full-IRI path routes that use the shared server policy, which
-  need coverage in that review.

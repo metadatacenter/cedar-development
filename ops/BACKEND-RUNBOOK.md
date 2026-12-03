@@ -6898,11 +6898,15 @@ Dropwizard 4 release and remains retired rather than forked: the worker's schedu
 upload, and `cedar-parent` manages no file-upload library.
 
 Two compatibility settings are deliberate. CEDAR artifact identifiers are IRIs encoded into path
-segments and can contain `%2F`; Jetty 12 checks that ambiguity once at the HTTP connector and again
-in the EE10 servlet handler. `CedarMicroserviceApplication` permits only
-`AMBIGUOUS_PATH_SEPARATOR` in `UriCompliance` and enables ambiguous-URI decoding on the servlet
-handler, rather than selecting Jetty's broad unsafe mode. Hibernate 6.6's grouped JDBC metadata can
-otherwise match MariaDB system relations with the same name in another catalog, so the messaging
+segments and can contain `%2F` and `%25`; Jetty 12 checks those ambiguities at the HTTP connector
+and again in the EE10 servlet handler. `CedarMicroserviceApplication` permits
+`AMBIGUOUS_PATH_SEPARATOR` and `AMBIGUOUS_PATH_ENCODING` in `UriCompliance` and enables the servlet
+handler's ambiguous-URI decoding. A servlet guard rejects encoded percent signs outside the REST
+servlet; a request filter admits them only within explicitly `@Encoded` path arguments before
+resource dispatch. Static paths, automatically decoded arguments and the admin connector retain
+strict percent handling. Other connector URI protections remain enabled. Class, children and
+descendant reads preserve literal plus signs and percent escapes after one transport decode.
+Hibernate 6.6's grouped JDBC metadata can otherwise match MariaDB system relations with the same name in another catalog, so the messaging
 and database-logging bundles set `hibernate.default_catalog` to their configured application
 databases. Messaging's physical `user` table is quoted, and its recipient/sender/user
 find-or-create paths use one atomic `INSERT ... ON DUPLICATE KEY UPDATE` followed by the connection's
