@@ -44,14 +44,24 @@ jobs:
           ref: develop
           path: cedar-cli
 
-      # Exercise the real dependency-free configurator with the train's clean environment.
-      - name: Check out Workspace configuration contract
+      # The configurator reads tools; the source-backed UI inventory also checks real app anchors.
+      - name: Check out Workspace configuration and inventory contracts
         uses: actions/checkout@v7
         with:
           repository: metadatacenter/cedar-workspace
           ref: develop
           path: cedar-workspace
-          sparse-checkout: tools
+          sparse-checkout: |
+            tools
+            src/app
+
+      - name: Check out Designer inventory source anchors
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-embeddable-designer
+          ref: develop
+          path: cedar-embeddable-designer
+          sparse-checkout: src/app/features
 
       # The UI review fixture tests build their templates from corpus templates.
       - name: Check out the shared corpus templates
