@@ -881,6 +881,16 @@ For GAZ `acid`, the index returned 2 versus 25: substring-only matches included 
 `Municipality of Acidara`; `placid` still finds Lake Placid. These are examples, not proof of
 identical result sets. Exact counting was slower than snapshot lookup in the DDSS experiment.
 
+## Snapshot Branch Search Limits
+
+Pinned sources and named sources whose current release is absent from the index use snapshot
+search. For `POST /search` with `types: ["branch"]`, the snapshot applies the matching and
+has-children conditions before retaining up to 1,000 branches per source. Matching leaves do not
+consume the branch window. One additional branch is read to establish whether truncation occurred;
+`countCapped` stays false when all matching branches fit, including exactly 1,000. The response's
+`totalCount` counts the retained branches across sources, and `countCapped: true` means at least one
+source has more. Offset pagination walks that retained window without gaps or duplicate branches.
+
 ## Checking Ontology Filter Completeness
 
 The **Ontologies** filter makes a separate `POST /search` request with
