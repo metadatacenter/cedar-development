@@ -54,6 +54,12 @@ whole subtree even when a finite `maxDepth` is requested; its candidates can the
 term that exact membership correctly rejects. The verifier enforces the declared depth independently.
 Use a genuinely permitted term when a journey expects all quality findings to clear.
 
+Integrated-search move actions use the constraint source's release when a term needs a fallback
+lookup. A term absent from that snapshot is omitted, even if latest contains it. A missing release
+or conflicting releases for the same fallback source returns 422 `pinnedVersionUnavailable`.
+The result's identifier and label come from the selected snapshot, so a moved value cannot escape
+that pin merely because it did not match the query. Unpinned fallback keeps latest behavior.
+
 ## Integrated Retrieval Windows
 
 `POST /bioportal/integrated-retrieve` pages the ordered concatenation of explicit classes,
