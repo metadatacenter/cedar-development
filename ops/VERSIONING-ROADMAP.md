@@ -495,9 +495,13 @@ an open question, not a settled one — see item 2, whether the content-identity
 ### 2. Is the Content-Identity Label Choice Correct?
 
 `version_id` is `normalizedContentHash` with labels included, which folds in each concept's single
-`pref_label` — the English-preferred pick (English > untagged > any other; `rdfs:label` over
-`skos:prefLabel`), plus the IRI-fragment fallback for label-less classes. Now that every language variant
-and synonym is captured, that choice looks narrow on two counts. *Blindness:* two releases that differ
+`pref_label`, plus the IRI-fragment fallback for label-less classes. The OWL extractor picks
+`rdfs:label` over `skos:prefLabel`, then English over untagged over any other language, then a
+single-line name over a list. The SKOS extractor reads `skos:prefLabel` alone, and prefers English to
+any other language and a single-line name to a list. Among equally ranked labels, both take the
+smallest name in Unicode code-point order, so one release extracted twice is served under one label.
+Now that every language variant and synonym is captured, folding in one label looks narrow on two
+counts. *Blindness:* two releases that differ
 only in a French label, or only in a synonym, hash identically and collapse to one snapshot — a real
 content change invisible to identity. *Arbitrariness:* identity turns on an English-first tie-break and on
 synthetic IRI-fragment fallbacks, not on the vocabulary's own naming. Three directions: keep the
@@ -1038,8 +1042,7 @@ here can be finished without the component being finished first.
     order, and nothing checks. Content identity is what pinning, freeze-on-publish and cross-source
     dedup all rest on, so it deserves a standing guard rather than a fix per instance found: extract a
     handful of representative ontologies twice in the suite and assert the hashes match. Worth auditing
-    the other single-valued fields chosen from a multi-valued annotation the same way — `label()` already
-    ranks rather than takes the first, which is why it did not have this bug.
+    the other single-valued fields chosen from a multi-valued annotation the same way.
 
 - **27. Follow the sources that enumerate their versions.** BioPortal, the other OntoPortals and GitHub
     all list their versions, so what the catalog is missing is a question with an exact answer — and
