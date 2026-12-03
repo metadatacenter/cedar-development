@@ -498,8 +498,11 @@ an open question, not a settled one — see item 2, whether the content-identity
 `pref_label`, plus the IRI-fragment fallback for label-less classes. The OWL extractor picks
 `rdfs:label` over `skos:prefLabel`, then English over untagged over any other language, then a
 single-line name over a list. The SKOS extractor reads `skos:prefLabel` alone, and prefers English to
-any other language and a single-line name to a list. Among equally ranked labels, both take the
-smallest name in Unicode code-point order, so one release extracted twice is served under one label.
+any other language and a single-line name to a list. Among equally ranked labels, both take the one
+that comes first in the source file. Positions are counted within each document. The loaded document
+comes before its imports, and imports are ordered by document IRI, because OWLAPI does not keep the
+order of import declarations. Where no position is recorded, the smaller name in Unicode code-point
+order wins. One release extracted twice is therefore served under one label.
 Now that every language variant and synonym is captured, folding in one label looks narrow on two
 counts. *Blindness:* two releases that differ
 only in a French label, or only in a synonym, hash identically and collapse to one snapshot — a real
