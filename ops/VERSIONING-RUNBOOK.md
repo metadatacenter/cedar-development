@@ -54,6 +54,15 @@ whole subtree even when a finite `maxDepth` is requested; its candidates can the
 term that exact membership correctly rejects. The verifier enforces the declared depth independently.
 Use a genuinely permitted term when a journey expects all quality findings to clear.
 
+## Local Class Lookup Responses
+
+`GET /bioportal/ontologies/{acronym}/classes/{id}` returns the class object for an existing
+locally served term. A missing term in a known local ontology returns 404 with the standard
+`CedarError` JSON envelope (`status`, `statusCode`, `errorKey`, and `message`). Encode the full
+term IRI as one path segment, including fragments and embedded slashes. The HTTP boundary
+translates absence; internal service lookups may still return null. Store failures and upstream
+errors retain their existing error handling and must not be interpreted as missing terms.
+
 ## The Store
 
 The store is `$CEDAR_HOME/cedar-term`. Three parts of it answer requests:
