@@ -1388,14 +1388,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   documents and passing concurrent-write coverage, with the source, payload sizes and configuration
   retained so the comparison can be repeated.
 
-- **27. Activate the native proxy idle-cache policy.** The workstation's installed backend upstreams
-  now carry the 15-second cache lifetime, but the root-owned nginx process still needs
-  `sudo nginx -t && sudo nginx -s reload`. Without that reload, it can reuse connections near
-  Jetty's 30-second idle-close boundary. After activation, verify health and run the REST smoke;
-  retain the isolated proxy reproduction and passing regression evidence under
-  `.cedar/audits/remaining-fixes/`.
-
-- **28. Coordinate native lifecycle commands with smoke and UI capture.** The reactor, smoke and
+- **27. Coordinate native lifecycle commands with smoke and UI capture.** The reactor, smoke and
   capture use the shared local-stack lock, but `NativeWorker.execute` invokes native start, stop
   and restart without it. A native microservice restart interrupted an active UI capture on
   2026-12-03, producing unavailable-service errors and incomplete states. Fixture deletion and
