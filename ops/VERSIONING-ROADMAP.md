@@ -733,12 +733,16 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    over the whole index afterwards, labels carrying a line break and labels carrying stray
    whitespace both stand at **zero**.
 - **8. Term ordering in search: what BioPortal does, and what the local store can do instead
-   (replace-BioPortal track).** Ordering is the one part of lookup the local store does not model.
-   Inside a snapshot, `SnapshotStore.labelSearch` orders by `length(pref_label), pref_label, iri`;
-   across sources, `Util.sortByClosestMatch` puts preferred labels containing the query first and then
-   sorts by Levenshtein distance to it (`SearchResultComparator`). Both are label-only: a hit found
-   through a synonym or a non-English label is ordered by its *preferred* label's length or edit
-   distance, and nothing considers which ontology a hit came from.
+   (replace-BioPortal track).** Make ranking consistently aware of the matched name across the
+   snapshot, index and cross-source merge paths. Snapshot synonym-only hits are still ordered by
+   their preferred labels, and `Util.sortByClosestMatch` orders cross-source results by preferred
+   label containment and Levenshtein distance (`SearchResultComparator`). Neither uses the matched
+   synonym's quality or an ontology demand signal. The current per-store rules and remaining
+   ontology-discovery ordering gap are recorded in [the runbook](VERSIONING-RUNBOOK.md#checking-ontology-filter-completeness).
+
+   Give ontology discovery's default relevance order a whole-word name-match tier before term-only
+   matches. `disease ontology` should recognize the name `Human Disease Ontology`, without changing
+   the separate `ontologyOrder: "matches"` contract that ranks narrowing choices by term count.
 
    BioPortal's model, documented only in its source, has two halves. Solr edismax field boosts — ids
    at `^100`, `prefLabelExact^90`, `prefLabel^70`, `synonymExact^50`, `synonym^10`, plus an additive

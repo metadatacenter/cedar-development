@@ -131,6 +131,12 @@ export async function folderPage(session,id,ids) {
   await session.page.goto(session.base+'/dashboard?'+new URLSearchParams({folderId:id.split('/').slice(-2).join('/'),view:'list',sort:'name'}));
   await listingReady(session.page,ids);
 }
+// Selection also opens the default information panel at tablet widths. Wait for that render
+// before deciding whether its toggle needs clicking; a stale aria-expanded read can close it.
+export async function selectWorkspaceRow(session,row) {
+  await pointer(session,row.locator('.resource-icon'));
+  await waitForPage(session.page,node=>node.getAttribute('aria-selected')==='true',await row.elementHandle());
+}
 // Scroll deliberately, then hit the displayed position. Playwright's click may scroll again
 // to escape an overlap; doing so would erase evidence about the original pointer target.
 export async function pointer(session,locator,{scroll=true}={}) {

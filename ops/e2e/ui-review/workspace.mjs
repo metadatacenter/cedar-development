@@ -7,7 +7,7 @@ import {captureJourney} from './journeys.mjs';
 import {workspaceFixtures} from './fixtures.mjs';
 import {WIDTHS,PAIRED_WIDTHS} from './catalog.mjs';
 import {RESOURCE,USER_SERVER,GROUP_SERVER} from '../rest/lib.mjs';
-import {waitForPage,folderPage,listingReady,pointer,keyboard,setChecked,textSizeStates,holdRequests,refuseConnections,staleRevision} from './interactions.mjs';
+import {waitForPage,folderPage,listingReady,selectWorkspaceRow,pointer,keyboard,setChecked,textSizeStates,holdRequests,refuseConnections,staleRevision} from './interactions.mjs';
 
 export async function collectWorkspace(session,record,{publicationJourney}={}) {
   const {page}=session;
@@ -61,7 +61,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     await page.keyboard.press('Escape');
     await r('details-open',async()=>{
       await page.locator('.table-scroll').evaluate(n=>{n.scrollLeft=0;});
-      await tap(page.locator('tbody tr').first().locator('.resource-icon'));
+      await selectWorkspaceRow(session,page.locator('tbody tr').first());
       await panel('information',true);await page.locator('#information-name').waitFor();
     });
     await r('details-closed',()=>panel('information',false));
@@ -103,7 +103,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     });
     await r('template-details',async()=>{
       await folderPage(session,f.previews,[f.long,f.nested,f.short]);
-      await tap(page.locator(`[data-resource-id="${f.short}"]`).locator('.resource-icon'));
+      await selectWorkspaceRow(session,page.locator(`[data-resource-id="${f.short}"]`));
       await panel('information',true);await page.locator('#information-name').filter({hasText:'Short form'}).waitFor();
     });
     await panel('information',false);
@@ -240,7 +240,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     await captureJourney(session,record,`editing-sharing-${width}`,async()=>{
     await folderPage(session,own.folder,own.ids);
     await r('description-editing',async()=>{
-      await tap(page.locator(`[data-resource-id="${own.template}"]`).locator('.resource-icon'));
+      await selectWorkspaceRow(session,page.locator(`[data-resource-id="${own.template}"]`));
       await panel('information',true);
       const description=page.locator('#resource-description');
       await description.scrollIntoViewIfNeeded();await description.fill('Specimens collected for the coastal survey, revised '+width);
@@ -252,7 +252,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     },'The saved description, and the toast that confirms it.');
     await panel('information',false);
     await r('selection-delete-dialog',async()=>{
-      await tap(page.locator(`[data-resource-id="${own.template}"] .resource-icon`));
+      await selectWorkspaceRow(session,page.locator(`[data-resource-id="${own.template}"]`));
       await tap(page.locator('.selection-delete'));await openDialog.waitFor();
       await page.locator('dialog[open]:not([aria-busy="true"])').first().waitFor();
     },'The dialog the toolbar\'s Delete opens for the selected rows, left unconfirmed.');

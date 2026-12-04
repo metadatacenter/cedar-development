@@ -54,14 +54,14 @@ cedarcli release readiness --full --version <VER> --next-version <NEXT> \
   --ced-version <PUBLIC_CED> --cetp-version <PUBLIC_CETP> --from-train <TRAIN_ID>
 ```
 
-This reports public tarball integrity and identity, CEE's declared and embedded model pin, the
-model CED and CETP declare,
+This reports public tarball integrity and identity, the model CEE, CED and CETP declare,
 consumer manifest/lock pins, exact-source CI, matching whole-stack smoke, clean/pushed
 sources, release prerequisites, and the train's artifact/equivalence and source-eligibility
 checks. Each gap includes a next action. Before a train exists, omit `--from-train`;
 its evidence is explicitly `not checked`, not green. Omitted versions and skipped packing
 are likewise incomplete. The command returns nonzero for failed or incomplete evidence.
-It does not dispatch, publish, accept exceptions, or replace `release plan|start`.
+The declaration alone does not prove the bundled model code: executable equivalence requires the
+completed train. It does not dispatch, publish, accept exceptions, or replace `release plan|start`.
 
 ### The Plan
 

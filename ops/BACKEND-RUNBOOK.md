@@ -198,6 +198,14 @@ standalone.
 `NativeWorker` calls that script for every verb below. Reach for the script directly only for the
 one case the CLI does not cover, noted after the table.
 
+Native start, stop and restart acquire the same local-stack lock as frontend deployment,
+whole-stack smoke and UI capture. A conflicting operation reports the holder's PID and waits
+before changing services. This includes infrastructure and Keycloak commands; aggregate start
+and stop retain ownership across their infrastructure and application phases. Reactor calls
+are reentrant, so deployment can restart services while already holding the lock. Status, health,
+watch and logs remain available without waiting. Direct controller scripts do not acquire this
+CLI lock; use `cedarcli` for lifecycle operations.
+
 The main browser applications run side by side: `ui-main` is the monolith on 4200,
 `ui-workspace` is the extracted Workspace preview on 4201, and `ui-designer` is the extracted
 Template Designer preview on 4202. Starting the previews does not change nginx routing or production
@@ -832,6 +840,32 @@ registry.
 Nothing guards a call to another CEDAR service. The artifact server is not optional, so a breaker in
 front of it would turn a timeout followed by 503 into an immediate 503 and nothing else, and it
 would open during a rolling restart.
+
+### Diagnosing BioPortal Property Responses and Proxy Metadata
+
+BioPortal may add entries to a property's `links`, such as `submission`. Nested reads in
+`BpPropertyDeserializer` and `BpTreeNodeDeserializer` use the invoking `DeserializationContext`:
+the tolerant upstream read must stay tolerant even when its token stream was created by the strict
+mapper. A strict read still rejects unknown nested fields. `BioPortalJsonToleranceTest` exercises
+both policies with opposite parser codecs; `FakeBioPortal` includes the extra link in every
+property so the HTTP suites cover search, property lists and property children.
+
+The 2026-12-03 staging check found `/bioportal/property-search?q=title` and
+`/bioportal/ontologies/RO/properties` returning nginx's static `{"error":"Bad Gateway","code":502}`
+with an ETag. The local application returned its structured CEDAR error instead. Both versioned
+nginx global includes set `proxy_intercept_errors off`; the staging vhost also defines
+`error_page 502 /errors/502.json`. A live upstream 502 should retain its body with interception off.
+Inspect the active Puppet-managed server/location configuration and any intervening proxy for an
+override before changing it; the checked-in staging mirror alone does not establish the active
+setting. Keep the correction in the Puppet source that owns that proxy, not a manual host edit.
+
+The same check found HTTP `apiDocs` links on staging's terminology, user, repo and artifact roots,
+and HTTPS links on resource and monitor. Local loopback requests supplying `X-Forwarded-Proto:
+https` reproduce the split: only resource and monitor configure `useForwardedHeaders: true` on
+their application connector. `CedarMicroserviceIndexResource` uses the request's base URI, so this
+is a connector-trust difference, not evidence of different nginx forwarding rules. Before enabling
+it elsewhere, verify the trusted proxy overwrites forwarded headers and application ports remain
+private, as the deployment runbook requires. The investigation made no proxy or connector changes.
 
 ### Where the Durations Are Recorded
 
@@ -6497,6 +6531,22 @@ checkout. It writes `target/dependency-graph.json` in each module:
 
 When a transitive artifact carries an advisory, manage its fixed release in `cedar-parent`, as the
 parent does for Bouncy Castle and org.json, rather than in the repository that resolves it.
+
+The terminology-server alert review on 2026-12-03 traced Snappy 1.1.10.7 and Neo4j 5.26.32 through
+`cedar-test-support-library` and `cedar-neo4j-harness-library`, with Maven `test` scope. Snappy arrives
+through Neo4j import utilities and Parquet; the terminology sources call none of its compression
+APIs. Neither Snappy, Parquet nor the Neo4j embedded engine is in the shaded application jar.
+`cedar-parent` manages Snappy 1.1.10.9 to fix
+[typed-array overflow](https://github.com/xerial/snappy-java/security/advisories/GHSA-gwq9-9ffj-mvrv),
+[unchecked copy ranges](https://github.com/xerial/snappy-java/security/advisories/GHSA-xqrx-qh46-34m7)
+and [unbounded decompression allocation](https://github.com/xerial/snappy-java/security/advisories/GHSA-q233-g92q-qxp6).
+The first and third alerts are high severity; the second is moderate.
+
+The low-severity Neo4j log-escaping alert, CVE-2026-1337, lists all versions below 2026.01 in
+GitHub's affected range. Neo4j's [5.26 changelog](https://github.com/neo4j/neo4j/wiki/Neo4j-5.26-changelog)
+explicitly records its backport in 5.26.31; CEDAR's 5.26.32 already contains it. Retain the locked
+server/harness version. The open alert needs advisory-range correction or evidence-based triage,
+not a jump to the newer Neo4j generation.
 
 ### Mutable Development Snapshots and Immutable Build Trains
 

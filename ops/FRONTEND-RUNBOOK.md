@@ -3387,6 +3387,18 @@ hover, scroll and focus preconditions before interacting. On phone widths the De
 switches views explicitly and waits for the intended pane before inspecting or editing. An
 automation timeout alone does not establish a product defect, and capture is not a design verdict.
 
+Workspace row selection uses `selectWorkspaceRow`, which waits for the row's rendered
+`aria-selected` state before the next action. At tablet widths, selection also opens the default
+Details panel. Reading the toggle before that render can decide to open a closed panel, then
+click the now-open panel's **Collapse information** control. The 3 December capture timeout at
+`details-open-768` had that exact action sequence. The collector waits for selection instead of
+adding a delay or retrying a toggle; a delayed-render browser regression covers automatic panel
+opening and an explicitly closed panel in Chromium, Firefox and WebKit.
+The corrected collector captured all 222 required Workspace states with zero automatic findings,
+runtime errors or cleanup errors, with served bytes verified and preferences restored. Its packet is
+`.cedar/reports/ui-followup-2026-12-03/workspace/`; the focused collector suites passed 16 tests.
+This completes the capture gap, not an independent assessment of all 222 screens.
+
 ###### Automatic Checks
 
 Some defects need no judgment to find. After recording each state, capture checks the page with axe
@@ -3448,6 +3460,16 @@ This is a disposition of the reported groups, not an independent review of all 2
 The sealed packet remains unchanged. No selector-wide exception was added: it would also suppress
 a future genuinely undersized or obstructed control. A fresh review must still inspect the captured
 state and distinguish an off-center scroll-boundary fragment from the control being used.
+
+The same 11 groups in the 3 December 2026 automatic packet
+`automatic/20261203T195719Z-da641f44/metadata-editor/` were rechecked against that day's
+`da641f440907119728052d4a20cafb5fe320d257176aafff7765d585261350e2` runtime. The documented
+`smoke:metadata-targets` regression passed all 32 states and 32 target rechecks across Chromium
+and WebKit touch at 1440 and 375 pixels. Each revealed target passed axe size/spacing and received
+the pointer; focus revealed each target above the sticky bars. Both sessions restored preferences
+and cleaned their fixtures without runtime or cleanup errors. Evidence is retained in
+`.cedar/reports/ui-followup-2026-12-03/metadata-targets/`. This resolves those reported groups as
+scroll-boundary observations, preserving the original checks and adding no blanket exception.
 
 ###### Reviewing
 
@@ -3676,13 +3698,22 @@ outcomes, and forty-row detail view remain unchanged. No observations or retries
 are discarded. The original full-inventory API remains available. Index and detail responses are
 compressed when the browser supports it; an unchanged refresh transfers only synchronization status.
 
-The board keeps a disposable SQLite index under `$CEDAR_HOME/.cedar/cache/test-history/`,
-scoped to the home, report and local-CI roots. A new process validates the files actually read,
-report-discovery directories, machine identity, archive bundle identities and parser implementation
-before reusing it. Edits (including restored modification times), additions, deletions, atomic
-replacements and changed log targets invalidate the affected snapshot. Synchronization status
-changes alone do not rebuild the index. Parsed local runs also survive restart, so a new remote
-bundle does not require reparsing unchanged local logs.
+The board builds the index from every retained run, which with about 150,000 known tests takes 40
+to 90 seconds. It keeps the last index in a disposable SQLite cache under
+`$CEDAR_HOME/.cedar/cache/test-history/`, scoped to the home, report and local-CI roots. Opening
+Tests, choosing a machine and the minute's reread show the last index at once, including after a
+restart. A cache written by an earlier version of the board's history code is not used, so the
+first reading after such a change waits for a build.
+
+The board compares the files actually read, the report-discovery directories, the machine identity,
+the shared bundles and its parser implementation with those the cache recorded. Edits (including
+restored modification times), additions, deletions, atomic replacements and changed log targets
+require a rebuild. The board rebuilds in the background, and the next minute's reread shows the
+result. **Refresh records** waits for an index of the evidence as it then stands. Shared bundles
+count by their content. Each bundle's name is the checksum of its bytes, so an upload that moves
+one from the outbox to the shared folder requires no rebuild, while damage to one does.
+Synchronization status changes alone do not rebuild the index. Parsed local runs also survive
+restart, so a new remote bundle does not require reparsing unchanged local logs.
 
 Each generation prepares all known machine indexes using the same run observations. Complete
 per-test histories are stored once and decoded only when selected; a machine selection filters
@@ -3735,7 +3766,7 @@ both. Each exchange costs requests in proportion to the history it lists, and Ne
 Edition allows 100,000 requests a day, so a shorter interval would approach that limit as history
 grows. The visible Tests area rereads local records every minute, which costs no Nexus requests.
 Its **Refresh records** button exchanges with Nexus first, waits for the exchange, about 30
-seconds, and then rereads.
+seconds, and then waits for an index that includes what the exchange brought.
 Offline failures never change a build/test verdict. Retained local results and downloaded history
 remain available, and pending uploads retry on the next command or board synchronization.
 The machine filter applies to counts and repeated-failure history; **All machines** combines them.
