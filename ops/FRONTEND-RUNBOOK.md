@@ -3698,13 +3698,22 @@ outcomes, and forty-row detail view remain unchanged. No observations or retries
 are discarded. The original full-inventory API remains available. Index and detail responses are
 compressed when the browser supports it; an unchanged refresh transfers only synchronization status.
 
-The board keeps a disposable SQLite index under `$CEDAR_HOME/.cedar/cache/test-history/`,
-scoped to the home, report and local-CI roots. A new process validates the files actually read,
-report-discovery directories, machine identity, archive bundle identities and parser implementation
-before reusing it. Edits (including restored modification times), additions, deletions, atomic
-replacements and changed log targets invalidate the affected snapshot. Synchronization status
-changes alone do not rebuild the index. Parsed local runs also survive restart, so a new remote
-bundle does not require reparsing unchanged local logs.
+The board builds the index from every retained run, which with about 150,000 known tests takes 40
+to 90 seconds. It keeps the last index in a disposable SQLite cache under
+`$CEDAR_HOME/.cedar/cache/test-history/`, scoped to the home, report and local-CI roots. Opening
+Tests, choosing a machine and the minute's reread show the last index at once, including after a
+restart. A cache written by an earlier version of the board's history code is not used, so the
+first reading after such a change waits for a build.
+
+The board compares the files actually read, the report-discovery directories, the machine identity,
+the shared bundles and its parser implementation with those the cache recorded. Edits (including
+restored modification times), additions, deletions, atomic replacements and changed log targets
+require a rebuild. The board rebuilds in the background, and the next minute's reread shows the
+result. **Refresh records** waits for an index of the evidence as it then stands. Shared bundles
+count by their content. Each bundle's name is the checksum of its bytes, so an upload that moves
+one from the outbox to the shared folder requires no rebuild, while damage to one does.
+Synchronization status changes alone do not rebuild the index. Parsed local runs also survive
+restart, so a new remote bundle does not require reparsing unchanged local logs.
 
 Each generation prepares all known machine indexes using the same run observations. Complete
 per-test histories are stored once and decoded only when selected; a machine selection filters
@@ -3757,7 +3766,7 @@ both. Each exchange costs requests in proportion to the history it lists, and Ne
 Edition allows 100,000 requests a day, so a shorter interval would approach that limit as history
 grows. The visible Tests area rereads local records every minute, which costs no Nexus requests.
 Its **Refresh records** button exchanges with Nexus first, waits for the exchange, about 30
-seconds, and then rereads.
+seconds, and then waits for an index that includes what the exchange brought.
 Offline failures never change a build/test verdict. Retained local results and downloaded history
 remain available, and pending uploads retry on the next command or board synchronization.
 The machine filter applies to counts and repeated-failure history; **All machines** combines them.
