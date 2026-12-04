@@ -921,8 +921,9 @@ The paths differ in matching, ranking and totals:
 
 | Behavior | Cross-snapshot index | Snapshot |
 | --- | --- | --- |
-| Matching | Whole-token prefixes | Substrings anywhere in a label |
-| Ranking example: NCBITAXON `Escherichia` | Leads with `Escherichia` | Can lead with short labels matching only through synonyms, such as `Muvirus mu` |
+| Matching | Whole-token prefixes | Every query word anywhere in one preferred label or captured name |
+| Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier and hidden labels come last | Exact preferred labels, then whole-word matches, then word parts; synonym-only matches come last |
+| Obsolete terms | Retained, demoted within their match tier | Retained, demoted within their match tier |
 | Large totals | Capped; MESH reported 10,000 | Exact; the same query reported 21,297 |
 
 Measured comparisons returned 4,392 versus 4,509 PR hits and 6,101 versus 6,120 LOINC hits.
@@ -947,6 +948,25 @@ consume the branch window. One additional branch is read to establish whether tr
 source has more. Offset pagination walks that retained window without gaps or duplicate branches.
 
 ## Checking Ontology Filter Completeness
+
+An ontology-discovery check on staging 3.0.0 and local development on 2026-12-03 put DOID twelfth
+for `disease ontology`, but first for `human disease`. Default relevance gives a strong tier only
+to matching acronyms and names beginning with the query. `Human Disease Ontology` contains the
+first query without beginning with it, so DOID falls into the term-count tier: LOINC (11), VRD (4),
+then MI, NCIT and SCDO (1 each) precede the zero-count names sorted by acronym. The discovery order
+would benefit from a whole-word name-match tier ahead of term-only matches, with shorter name
+matches first. Preserve `ontologyOrder: "matches"` for the filter's separate count-based purpose.
+No ontology-ranking behavior was changed by this investigation.
+
+Value-set discovery uses `VersionAwareSearchService.valueSetHits` and snapshot `searchByLabel`,
+not the cross-snapshot FTS index. On staging 3.0.0, `Study Type` found no value sets while
+`Study_Type` found CEDARVS's set. Current development's multi-word snapshot matching finds both
+`Study_Type` and `Study_File_Type` for `Study Type`, because each query word is a substring of the
+same name. `_` is still absent from `SnapshotStore.WORD_SEPARATORS`: it is escaped literally in
+LIKE, and is not a whole-word ranking boundary. Treating underscores as word breaks would make
+word ranking consistent with their use in these machine-style labels; preserve the stored labels
+and IRIs. The observed missing-result case needs the current snapshot-search code deployed, not
+an index rebuild or data rename.
 
 The **Ontologies** filter makes a separate `POST /search` request with
 `types: ["ontology"]`, `ontologyOrder: "matches"` and a `limit` of 200.
