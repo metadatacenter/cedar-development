@@ -669,11 +669,12 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    **Catalog freshness must preserve the legacy picker's offered-term contract.** Retain upload-only
    submissions outside compatibility promotion and preserve explicit source provenance. Keep intended
    result additions explicit when assessing production cutover readiness.
-   Promote the locally verified ENVS_VARIABLES, NEIC-ONTO and IDEM label snapshots and the five
-   verified content refreshes only after staging index, pin and picker comparisons pass.
-   Resolve the RO and TRANS provider/acronym collisions before replacing their latest sources;
-   production's RO constraints name Radiomics, whereas the staging catalog supplies OBO Relations.
-   Preserve historical source identity and pinned snapshots when resolving that collision. Review
+   Deploy and verify the local RO/TRANS identity repair on staging before production cutover;
+   production's RO constraints name Radiomics, whereas staging still supplies OBO Relations.
+   Promote the version-aware runtime together with the reviewed `snapshot_identity` rows and the
+   corrected catalog/index; a catalog-only swap would misidentify historical pins. Extend the
+   promotion manifest/merge to retain those rows and gate all eight historical identities. Reconcile
+   the local stack's source/build mismatches before claiming a full-stack smoke pass. Review
    the held DCAT/IDO definition and hierarchy losses and FLOPO's 5,972 removed identifiers; do not
    promote them using sampled equivalence or matching submission numbers.
    Address the remaining catalog freshness/provenance gaps measured in the runbook; matching

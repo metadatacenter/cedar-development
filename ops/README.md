@@ -16,7 +16,7 @@ roadmaps stay here; executable files and their inputs live with the workflow the
 | [artifacts](artifacts/) | Stored-artifact inventories, snapshots, validation, conversion and source-preservation audits. Corpus verdict generation is called by the CLI concordance check; the other audits are operator-invoked. |
 | [artifacts/bridges](artifacts/bridges/) | Java and Node subprocess adapters used by the Python audits. These are implementation files, not separate operator commands. |
 | [repairs](repairs/) | Guarded artifact repair transforms, planners and their safety tests. Manually invoked after an audit identifies the target population. |
-| [terminology](terminology/) | Ingest/harvest drivers, searchable-release audits, isolated refresh/promotion bundles, label coverage, differential testing and benchmarking. Most are manual tools; `terminology_fixture.py` supplies the train and whole-stack CI fixture. |
+| [terminology](terminology/) | Ingest/harvest drivers, searchable-release audits, isolated refresh/promotion bundles, reviewed source-identity repair and pin checks, label coverage, differential testing and benchmarking. Most are manual tools; `terminology_fixture.py` supplies the train and whole-stack CI fixture. |
 | [logging](logging/) | Manually run log-database profiling queries. |
 | [cron](cron/) | The scheduled production caDSR update and instance-sharing jobs. |
 | [rdf-comparison](rdf-comparison/) | Manual comparison of Java and CEE RDF exports. |

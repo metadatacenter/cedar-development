@@ -1647,6 +1647,80 @@ assessment. The eight-source bundle is a local candidate, not deployment accepta
 still merge the approved rows, rebuild the index slice, verify historical pins and rerun paired picker
 searches before any production switch.
 
+### Eight-source staging promotion and local identity repair, 2026-12-04
+
+The eight-source bundle above is deployed on staging through
+`/srv/cedar/.cedar/terminology-eight-sync-20261204/deploy.sh`. The runtime is unchanged
+(`8eb1e465c66b452b068b41ff06ad79a7b40355b5f389f33127bcc136321531f1`). The deployed catalog/index and
+snapshot checksums, rollback files and health checks passed. All 1,259 unselected indexed sources
+remain unchanged: exact row digests cover 15,296,203 term rows and 45,385,729 name rows. All eight
+original snapshot pins still pass packaged-service search and live membership checks.
+
+Post-deployment comparisons comprise 60 general and 51 targeted paired searches, 39 paired detail
+lookups, 24 paired membership checks and eight staging-only historical pins. The general matrix has
+no acceptance flags. Every targeted staging selection, membership and pin passes. One targeted
+search flag is explicitly retained and classified: for GEO's `contiguous land mass`
+(`GEO_000000335`), BioPortal presents an `rdfs:comment` as a definition. The comment matches the
+retained source text exactly; both the pre-refresh and refreshed local snapshots contain no
+definition for that class. This is a pre-existing annotation-policy difference, not information lost
+by the refresh. Do not manufacture a definition or change the gate merely to equalize servers.
+Ranking, counts and additional source-backed terms remain diagnostic differences.
+
+Safari's legacy Type picker finds and selects `ATC/L04AL01` (efgartigimod alfa), and the Values picker
+shows the previously blank ENVS_VARIABLES namespace as `variables` with its exact trailing-slash IRI.
+Both selections were verified in the unsaved schema. The namespace row and details were visually
+inspected; the verification draft was discarded and the workspace returned to its original three
+artifacts. Nothing was saved.
+
+Evidence is in `$CEDAR_HOME/.cedar/reports/terminology-eight-sync-20261204/`, including
+`picker-matrix-after.json`, `targeted-after.json`, `geo-definition-review.json` and
+`staging-evidence/deployed-verification.json`. Production was only read for comparisons.
+
+RO/TRANS are repaired in a **separate local candidate**,
+`cedar-term/catalog-source-identity-work.sqlite`; neither identity correction is deployed on staging.
+Its RO latest is Radiomics (458 classes), and TRANS latest is Nurse Transitional (45 classes).
+The OBO Relations and Pathogen Transmission snapshots remain held and addressable by their original
+hashes and tags. All eight historical versions were reviewed individually using provider provenance,
+snapshot namespaces and retained source evidence; existing BioPortal versions were already among
+that history, so it would be wrong to label every historical version as OBO/OLS.
+
+`snapshot_identity(acronym,version_id,name,iri,raw_namespace)` retains reviewed identity per version.
+Versioned search, ontology-name matching, resource descriptions and membership checks use the
+resolved version's identity. Catalogs without this additive table remain readable without migration;
+ordinary unreviewed versions retain the current-source fallback. `promoteReviewedIdentity` requires
+an unchanged latest version and complete historical coverage, rejects conflicting recorded identity,
+and atomically records identities, current metadata and latest while preserving snapshots and pins.
+An ordinary cross-provider ingest cannot automatically promote a different canonical ontology IRI;
+an explicit candidate ingest also cannot rename the currently served source.
+
+The local repair workflow has no CLI front end. Compile the two bridges against the verified packaged
+terminology runtime, then run:
+
+```bash
+java -cp "<gate-classes>:<terminology-jar>" RepairSourceIdentity \
+  <review-plan.json> <new-candidate.sqlite>
+java -cp "<gate-classes>:<terminology-jar>" RepairSourceIdentity \
+  <review-plan.json> <new-candidate.sqlite> --apply
+java -cp "<gate-classes>:<terminology-jar>" org.metadatacenter.terms.SourceIdentityGate \
+  <new-candidate.sqlite> <review-plan.json>
+```
+
+Sources are `ops/terminology/RepairSourceIdentity.java` and `SourceIdentityGate.java`. The dry run
+checks the baseline, every snapshot's bytes/provider/namespace and retained evidence. Apply creates
+a new catalog beside the baseline and refuses `catalog.sqlite` or an existing candidate. An altered
+snapshot review was verified to fail before creating a candidate. It never rewrites snapshot files.
+Before any deployment, retain the historical-row/file checks and build the candidate's index slice;
+the eight-source staging script is **not** an identity-table promotion procedure.
+
+The final runtime suite passes **1,363 tests**. The real RO/TRANS candidate passes search, descriptions
+and membership for all eight historical identities, plus ten indexed IRI/label pairs for its current
+sources. Snapshot files, historical catalog rows and non-latest tags remain unchanged. Local
+terminology was redeployed, and authenticated HTTP checks verify pinned search, membership and
+rejection of a wrong canonical identity against the unchanged local catalog. Full-stack smoke was
+attempted but refused by the CLI's prerequisite gate because other local services/dependencies
+predate the current source versions; this is not a whole-stack smoke pass. Evidence and the exact
+review plan are in `$CEDAR_HOME/.cedar/reports/terminology-source-identity-20261204/`.
+
 ## Snapshot Branch Search Limits
 
 An empty or omitted `query` with explicitly named sources browses their snapshots. This applies
