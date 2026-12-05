@@ -1,5 +1,6 @@
 """The refresh gate must not promote missing terms or overwrite live catalog paths."""
 import importlib.util
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import sys
@@ -115,10 +116,10 @@ class RefreshGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             old, new = [Path(directory) / (name + '.sqlite') for name in ['old', 'new']]
             for path in [old, new]:
-                with sqlite3.connect(path) as con:
+                with closing(sqlite3.connect(path)) as con, con:
                     con.executescript('CREATE TABLE concept(id INTEGER PRIMARY KEY,iri TEXT,pref_label TEXT,obsolete INTEGER); CREATE TABLE definition(concept_id INTEGER,value TEXT);')
                     con.execute('INSERT INTO concept VALUES(1,?,?,0)', ('urn:shared', 'shared'))
-            with sqlite3.connect(old) as con:
+            with closing(sqlite3.connect(old)) as con, con:
                 con.execute("INSERT INTO concept VALUES(2,'urn:gone','gone',0)")
                 con.execute("INSERT INTO definition VALUES(1,'meaning')")
             result = batch.retention(old, new)
@@ -138,7 +139,13 @@ class RefreshBundleTest(unittest.TestCase):
             folder = root / 'snapshots' / acronym
             folder.mkdir(parents=True)
             for version in ['old', 'new', 'raw']:
-                (folder / (version + '.sqlite')).write_bytes((acronym + version).encode())
+                path = folder / (version + '.sqlite')
+                if version == 'raw':
+                    path.write_bytes((acronym + version).encode())
+                else:
+                    with closing(sqlite3.connect(path)) as con, con:
+                        con.executescript('CREATE TABLE concept(id INTEGER PRIMARY KEY,iri TEXT,pref_label TEXT,obsolete INTEGER); CREATE TABLE definition(concept_id INTEGER,value TEXT);')
+                        con.execute("INSERT INTO concept VALUES(1,'urn:shared','shared',0)")
             old = {'acronym': acronym, 'version_id': 'old', 'file_path': f'snapshots/{acronym}/old.sqlite'}
             new = dict(old, version_id='new', file_path=f'snapshots/{acronym}/new.sqlite')
             targets.append({'acronym': acronym, 'baseline': old,
@@ -148,7 +155,7 @@ class RefreshBundleTest(unittest.TestCase):
                             'event': {'raw_file_path': f'snapshots/{acronym}/raw.sqlite',
                                       'raw_file_hash': batch.sha(folder / 'raw.sqlite')}})
         for catalog in [self.baseline, self.candidate]:
-            with sqlite3.connect(catalog) as con:
+            with closing(sqlite3.connect(catalog)) as con, con:
                 con.executescript('CREATE TABLE snapshot(acronym TEXT,version_id TEXT,file_path TEXT); CREATE TABLE version_tag(acronym TEXT,tag TEXT,version_id TEXT); CREATE TABLE ontology_source(acronym TEXT,name TEXT);')
                 for target in targets:
                     row = target['baseline']
@@ -156,7 +163,7 @@ class RefreshBundleTest(unittest.TestCase):
                     con.execute('INSERT INTO version_tag VALUES(?,?,?)', (row['acronym'], 'latest', 'old'))
                     con.execute('INSERT INTO ontology_source VALUES(?,?)', (row['acronym'], row['acronym']))
                 con.execute("INSERT INTO version_tag VALUES('X','historical','old')")
-        with sqlite3.connect(self.candidate) as con:
+        with closing(sqlite3.connect(self.candidate)) as con, con:
             for result in results:
                 con.execute('INSERT INTO snapshot VALUES(?,?,?)', tuple(result['snapshot'].values()))
             con.execute("UPDATE version_tag SET version_id='new' WHERE acronym='X' AND tag='latest'")
@@ -166,6 +173,61 @@ class RefreshBundleTest(unittest.TestCase):
         batch.write_json(self.state, {'planSha256': batch.sha(self.plan), 'candidate': str(self.candidate),
                                      'pending': 0, 'results': results})
         self.args = SimpleNamespace(plan=self.plan, state=self.state, output=root / 'bundle')
+
+    def record_current_files(self):
+        plan, state = [json.loads(p.read_text()) for p in [self.plan, self.state]]
+        plan['targets'][0]['baselineFileSha256'] = batch.sha(self.root / 'snapshots/X/old.sqlite')
+        batch.write_json(self.plan, plan)
+        state['planSha256'] = batch.sha(self.plan)
+        state['results'][0]['snapshotFileSha256'] = batch.sha(self.root / 'snapshots/X/new.sqlite')
+        batch.write_json(self.state, state)
+
+    def test_validated_status_and_stale_counts_cannot_hide_definition_loss(self):
+        with closing(sqlite3.connect(self.root / 'snapshots/X/old.sqlite')) as con, con:
+            con.execute("INSERT INTO definition VALUES(1,'meaning')")
+        self.record_current_files()
+        state = json.loads(self.state.read_text())
+        state['results'][0]['retention'] = dict(classCount=1, removed=[], missingDefinitions=0, blankLabels=0)
+        batch.write_json(self.state, state)
+        with self.assertRaisesRegex(ValueError, 'Content review required.*definition'):
+            batch.bundle(self.args)
+
+    def test_unrecorded_removed_identifier_cannot_be_packaged(self):
+        with closing(sqlite3.connect(self.root / 'snapshots/X/old.sqlite')) as con, con:
+            con.execute("INSERT INTO concept VALUES(2,'urn:removed','removed',0)")
+        self.record_current_files()
+        with self.assertRaisesRegex(ValueError, 'Content review required.*unverified'):
+            batch.bundle(self.args)
+
+    def test_content_review_requires_the_exact_baseline_and_retained_evidence(self):
+        with closing(sqlite3.connect(self.root / 'snapshots/X/old.sqlite')) as con, con:
+            con.execute("INSERT INTO concept VALUES(2,'urn:removed','removed',0)")
+        self.record_current_files()
+        plan, state = [json.loads(p.read_text()) for p in [self.plan, self.state]]
+        target, result = plan['targets'][0], state['results'][0]
+        evidence = self.root / 'source-review.json'
+        evidence.write_text('{"removedFromReviewedSource": ["urn:removed"]}')
+        path = self.root / 'content-review.json'
+        review = dict(status='approved', category='content', acronym='X', versionId='new',
+                      snapshotFileSha256=result['snapshotFileSha256'], rawFileHash=result['event']['raw_file_hash'],
+                      baselineVersionId='old', baselineFileSha256=target['baselineFileSha256'],
+                      checks={'sourceRetirementReviewed': True},
+                      evidence=[{'path': str(evidence), 'sha256': batch.sha(evidence)}])
+        def record():
+            batch.write_json(path, review)
+            result['reviews'] = {'content': {'path': str(path), 'sha256': batch.sha(path)}}
+            batch.write_json(self.state, state)
+        record()
+        batch.bundle(self.args)
+        review['baselineFileSha256'] = 'another baseline'
+        record()
+        with self.assertRaisesRegex(ValueError, 'Content review baseline differs'):
+            batch.bundle(self.args)
+        review['baselineFileSha256'] = target['baselineFileSha256']
+        record()
+        evidence.write_text('{"reviewWithdrawn": true}')
+        with self.assertRaisesRegex(ValueError, 'Content review required'):
+            batch.bundle(self.args)
 
     def test_quarantined_snapshot_never_enters_promotion_bundle(self):
         batch.bundle(self.args)
@@ -184,14 +246,14 @@ class RefreshBundleTest(unittest.TestCase):
             batch.bundle(self.args)
 
     def test_quarantined_latest_tag_change_blocks_bundle(self):
-        with sqlite3.connect(self.candidate) as con:
+        with closing(sqlite3.connect(self.candidate)) as con, con:
             con.execute("UPDATE version_tag SET version_id='new' WHERE acronym='Y'")
         with self.assertRaisesRegex(ValueError, 'Unexpected latest tag'):
             batch.bundle(self.args)
 
     def test_held_ingest_cannot_rename_the_baseline_source(self):
         for catalog in [self.baseline, self.candidate]:
-            with sqlite3.connect(catalog) as con:
+            with closing(sqlite3.connect(catalog)) as con, con:
                 con.execute('ALTER TABLE ontology_source ADD COLUMN iri TEXT')
                 con.execute("UPDATE ontology_source SET iri='urn:original' WHERE acronym='Y'")
         plan = json.loads(self.plan.read_text())
@@ -200,19 +262,19 @@ class RefreshBundleTest(unittest.TestCase):
         state = json.loads(self.state.read_text())
         state['planSha256'] = batch.sha(self.plan)
         batch.write_json(self.state, state)
-        with sqlite3.connect(self.candidate) as con:
+        with closing(sqlite3.connect(self.candidate)) as con, con:
             con.execute("UPDATE ontology_source SET name='Different ontology with same acronym',iri='urn:other' WHERE acronym='Y'")
         with self.assertRaisesRegex(ValueError, 'Held source metadata changed'):
             batch.bundle(self.args)
         batch.restore_held_source(self.baseline, self.candidate, 'Y')
         batch.bundle(self.args)
-        with sqlite3.connect(self.candidate) as con:
+        with closing(sqlite3.connect(self.candidate)) as con, con:
             self.assertEqual(('Y', 'urn:original'), con.execute("SELECT name,iri FROM ontology_source WHERE acronym='Y'").fetchone())
             self.assertEqual(1, con.execute("SELECT count(*) FROM snapshot WHERE acronym='Y' AND version_id='new'").fetchone()[0],
                              'keep the rejected candidate for review without changing the served source')
 
     def test_history_rewrite_blocks_bundle(self):
-        with sqlite3.connect(self.candidate) as con:
+        with closing(sqlite3.connect(self.candidate)) as con, con:
             con.execute("UPDATE snapshot SET file_path='changed' WHERE version_id='old'")
         with self.assertRaisesRegex(ValueError, 'Historical snapshot metadata'):
             batch.bundle(self.args)

@@ -202,6 +202,35 @@ def verified_review(result, category):
         return False
 
 
+def verify_bundle_content(target, result, baseline, candidate):
+    """Recompute loss from exact files; a status string cannot waive content gates.
+
+    Large, source-backed retirements can be reviewed explicitly, but that review
+    must identify the baseline as well as the candidate and retain its evidence.
+    Never let an archive/hierarchy review waive a different kind of loss.
+    """
+    old_file = store_file(baseline, target['baseline']['file_path'])
+    new_file = store_file(candidate, result['snapshot']['file_path'])
+    actual = retention(old_file, new_file)
+    recorded = result.get('retention', {})
+    observed = {r['iri']: r for r in recorded.get('removed', [])}
+    # Recorded HTTP outcomes apply only to the same removed identifiers. The
+    # authoritative counts and removed terms always come from the snapshot files.
+    for row in actual['removed']:
+        row['bioportalStatus'] = observed.get(row['iri'], {}).get('bioportalStatus')
+    unchanged = (result['snapshot']['version_id'] == target['baseline']['version_id']
+                 and result['snapshotFileSha256'] == target['baselineFileSha256'])
+    issues = content_issues(actual, 20, unchanged)
+    if issues:
+        if not verified_review(result, 'content'):
+            raise ValueError('Content review required: ' + result['acronym'] + ': ' + '; '.join(issues))
+        review = json.loads(Path(result['reviews']['content']['path']).read_text())
+        if (review.get('baselineVersionId') != target['baseline']['version_id'] or
+                review.get('baselineFileSha256') != target['baselineFileSha256']):
+            raise ValueError('Content review baseline differs: ' + result['acronym'])
+    return actual
+
+
 def restore_held_source(baseline, candidate, acronym):
     """A rejected ingest must not rename or reidentify the still-served baseline source."""
     with closing(read_db(baseline)) as before, closing(sqlite3.connect(candidate)) as after, after:
@@ -378,6 +407,7 @@ def bundle(args):
                     raise ValueError('Validated snapshot metadata changed: ' + acronym)
                 if sha(store_file(candidate, row['file_path'])) != result['snapshotFileSha256']:
                     raise ValueError('Validated snapshot changed: ' + acronym)
+                checked_content = verify_bundle_content(target, result, baseline, candidate)
                 raw = store_file(candidate, result['event']['raw_file_path'])
                 if (issues := archive_issues(raw)) and not verified_review(result, 'archive'):
                     raise ValueError('Archive review required: ' + acronym + ': ' + '; '.join(issues))
@@ -393,7 +423,7 @@ def bundle(args):
                 manifest['readiness'][acronym] = target.get('target', {})
                 manifest['validation'][acronym] = {
                     'probes': result.get('retention', {}).get('probes', []),
-                    'removedIdentifiers': len(result.get('retention', {}).get('removed', [])),
+                    'removedIdentifiers': len(checked_content['removed']),
                     'warnings': result.get('warnings', []),
                     'reviews': result.get('reviews', {})}
                 for relative in [row['file_path'], result['event']['raw_file_path']]:
