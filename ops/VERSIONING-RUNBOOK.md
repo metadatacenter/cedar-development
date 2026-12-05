@@ -1781,6 +1781,76 @@ Evidence is retained under `$CEDAR_HOME/.cedar/reports/terminology-identity-stag
 retention reports, source-comment review, and Safari selection/draft/cleanup evidence. These checks
 do not replace the outstanding whole-stack smoke gate described above.
 
+### Held releases and provider exceptions: local review, 2026-12-05
+
+**BioPortal is not canonical.** It is evidence of legacy CEDAR behavior and one distribution
+channel among several. A difference alone is not a defect. Diagnose against retained source bytes,
+publisher identity/version, extraction rules and actual CEDAR lookup/selection/membership behavior.
+Do not downgrade richer, correct content, reproduce inconsistent provider counts, invent aliases,
+or discard historical identifiers merely to match BioPortal. Compatibility tests identify differences
+for classification; they do not make BioPortal's answer the acceptance criterion.
+
+This review changes only local candidates and tooling. Staging remains at the verified RO/TRANS
+deployment above; production remains unchanged. Evidence is under
+`$CEDAR_HOME/.cedar/reports/terminology-held-review-20261205/`.
+
+| Source | Decision | Source evidence |
+| --- | --- | --- |
+| DCAT | Retain current DCAT 3; reject the proposed downgrade | Current source declares DCAT 3. BioPortal submission 2 is the 2014 vocabulary: 15 candidate classes versus 53 retained, 44 removals (including five DCAT classes), six lost definitions and hierarchy loss. Its seven explicitly declared RDF classes plus referenced classes explain the candidate. |
+| IDO | Retain current official OBO release | A fresh GET of `https://purl.obolibrary.org/obo/ido.owl` redirects to the publisher's 2017-11-03 release and exactly matches retained raw SHA `de5d35114bb65b7475551388e8a7899d202c4d69672bd9e39466605119fafb50`. The BioPortal candidate removes 271 identifiers, 243 IDO-owned, and carries an IDO-COVID-19 scope comment despite the IDO ontology IRI. Do not substitute this ambiguous candidate. |
+| FLOPO | Verified local candidate; deployment still pending | The 2026-11-24 source preserves all 24,693 old FLOPO-owned identifiers and adds 3,809. All 5,972 removals are imported identifiers absent from the new source, not dropped by extraction. Historical snapshots remain available. |
+| BIBFRAME | Retain current; isolate publisher update for further review | The Library of Congress 3.0.1 source removes `InstanceTitle` and `WorkTitle`, and contains the misspelled range `MediumComponentQualifer` beside declared `MediumComponentQualifier`. No silent alias or source correction was made. All 13 distinct BIBFRAME target IRIs in the dated production inventory survive. |
+
+Full available class-page enumerations match the DCAT/IDO/FLOPO candidate identifier sets exactly.
+BioPortal nevertheless reports 362 IDO classes while returning 361, and 33,436 FLOPO classes while
+returning 33,434; both returned sets agree with their source declarations. These discrepancies remain
+recorded as provider-count limitations, not missing local classes or proof of complete equivalence.
+
+The FLOPO candidate is `cedar-term/catalog-held-review-work.sqlite`, derived from
+`catalog-source-identity-work.sqlite`. Only FLOPO's latest tag changes; all other catalog rows,
+including the eight RO/TRANS identities, are retained. The active local `catalog.sqlite` is unchanged.
+New FLOPO version `468a58de0cdb888b7fda2b301b6f6f6141ccbc3322c874d211819631222e7ff6` has 33,434
+concepts, 64,309 stored edge pairs, five browse roots, 41,943 label rows and 31,249 definition rows.
+The catalog's extraction edge counter is 64,435; do not confuse that with distinct stored pairs.
+Every non-obsolete FLOPO-owned concept is reachable from a browse root. The only two non-obsolete
+unreachable classes are unlabeled NCBITaxon references with only `owl:Thing` as source parent;
+the existing foreign dead-end root policy excludes them from browse roots but retains their IDs.
+The old snapshot has 47,686 stored edge pairs and 23 roots; root-count equality is not the goal.
+
+`FLOPO-content-review.json` binds exact baseline/candidate hashes and retained evidence. The bundle
+under `bundle/` includes FLOPO only and excludes DCAT/IDO. The isolated index passes five IRI/label
+pairs; a removed imported identifier still resolves through the old FLOPO pin. All eight RO/TRANS
+historical identity checks pass. All 349 previously resolving explicit production constraint shapes
+still pass target membership and IRI search; the 17 pre-existing unresolved shapes remain separate.
+These are target-lookup checks, not exhaustive branch-depth or whole-stack UI acceptance.
+
+Packaging now recomputes content retention from the hash-verified snapshots rather than trusting a
+recorded `validated` status or old counts. Losses need an explicit review bound to both the baseline
+and candidate, with intact evidence hashes. Regression tests reject stale definition/removal counts,
+wrong baseline reviews and changed evidence. All 25 refresh-tool tests pass (commit `4006d63a`).
+No runtime source changed in this review; the earlier 1,363-test runtime result is historical evidence,
+not a newly executed suite. The outstanding full-stack smoke prerequisite is unchanged.
+
+All 41 provider-status exceptions were rechecked. Their retained SQLite snapshots pass integrity
+and class-count checks and have no blank labels. This establishes storage health, not semantic
+completeness. Thirty-five class-list endpoints return 404; ELD, HOOM, MCCL, FAST-CHRONO, PCMO and
+ROCKNROLLTEST return 200, but the latter three still return empty samples despite nonzero totals.
+ELD and MCCL larger pagination attempts fail with HTTP 500, so their inventories are incomplete.
+Only four of these sources occur in the November 16 production snapshot: BIBFRAME (98 constraint
+occurrences), ELD (3), MCCL (3), ROCKNROLLTEST (6). Preserve their current coverage. ROCKNROLLTEST's
+requested `GeologicProperty` is absent from its retained incomplete test vocabulary and already
+fails on legacy production; repairing that requires source/artifact-owner evidence, not a guessed IRI.
+
+The separately ingested publisher BIBFRAME snapshot is held in
+`cedar-term/catalog-publisher-review-work.sqlite`; latest still points to the retained BIBFRAME.
+Its new version is `4bbfa94aec173f1afccd31aae35e342bd504f3d8904148abb99899a30c8029fe`, with
+227 signature classes (224 declarations, two referenced FOAF classes and the misspelled range),
+136 edges and no lost definitions or blank labels. The source header says 3.0.1 although this direct
+URL ingest records no declared version; the review retains the header evidence without rewriting
+immutable first-observed metadata. Neither publisher candidate nor local catalog replaces staging's
+catalog wholesale. Any future promotion must derive from that deployment's own baseline, preserve
+its history/identities, rebuild the affected index slice and rerun live picker checks.
+
 ## Snapshot Branch Search Limits
 
 An empty or omitted `query` with explicitly named sources browses their snapshots. This applies

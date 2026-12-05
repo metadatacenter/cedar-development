@@ -676,9 +676,11 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    through BioPortal's definition field while local search/details omit that text. Decide whether
    and where to expose these source annotations without treating every comment as a definition;
    retain the measured comparison flags until that policy is explicit. Reconcile the local stack's
-   source/build mismatches before claiming a full-stack smoke pass. Review
-   the held DCAT/IDO definition and hierarchy losses and FLOPO's 5,972 removed identifiers; do not
-   promote them using sampled equivalence or matching submission numbers.
+   source/build mismatches before claiming a full-stack smoke pass. Preserve current DCAT 3 and
+   official IDO coverage rather than substituting the older/ambiguous BioPortal candidates. Review
+   BIBFRAME's publisher release, including its two retired title classes and misspelled class reference,
+   before promotion. Schedule the verified local FLOPO candidate for staging acceptance (item 14).
+   Treat BioPortal differences as diagnostic evidence, not a requirement to reproduce its behavior.
    Address the remaining catalog freshness/provenance gaps measured in the runbook; matching
    submission IDs alone do not prove extraction correctness. Define a refresh/fallback policy so
    BioPortal-backed Values search cannot offer terms that local detail and membership refuse as
@@ -877,32 +879,14 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    OCDARWN, OCDARWNE, OCDO, RDL, REGN_BRO, STY1 (mostly VODAN/OCDAR/test/project artifacts). No automatic
    source exists, so each needs a hand-assigned title written to `ontology_source.name`. Cosmetic — the
    picker also shows the acronym — and cheap once the correct names are supplied; low priority.
-- **14. Give FLOPO its labels without costing it its hierarchy (the last of ten).** Nine served ontologies
-   had real labels but could not be multilingual-backfilled (item 11): no retained local raw matched their
-   snapshot `file_hash`, and BioPortal had drifted, so neither `--backfill-labels` (source refetch) nor
-   `--backfill-labels-from-raw` could fill them — NCIT, MS, DOVES, FLOPO, MIXS, MOLSIM, NAMO, RS, SSTIM
-   (plus NCBITaxon, deferred for size). Their primary English `pref_label` serves fine; only the
-   multilingual/synonym side-table was missing, so search recall on a synonym or another language missed
-   them. The fix is a re-ingest of the current release, which captures labels at ingest and doubles as a
-   currency refresh (it mints a labelled snapshot and moves `latest`, rather than adding labels in place).
-   *Done 2026-08-06, all ten:* **MS** (+4,619 labels), **RS** (+14,611) and **NCBITaxon** (+3,354,524, and
-   far more than a label fix — see the tracker) from the OBO PURL; **NCIT** (+206,860), **DOVES**
-   (+138,835), **MOLSIM** (+3,491), **MIXS** (+1,516), **NAMO** (+259) and **SSTIM** (+206) from BioPortal.
-   Structure held in every one of those nine — root counts identical before and after, class and edge
-   counts identical or marginally better. **FLOPO** is the exception: the re-ingest gained labels but lost
-   the hierarchy, and was reverted (below), so it still has no label side-table.
-   **BioPortal drift is what makes the BioPortal route work, not what blocks it.** The original note here
-   assumed drift ruled BioPortal out. It does rule out `--backfill-labels`, which needs a source still
-   serving the *same* content as the stored snapshot. A plain re-ingest wants the opposite: because
-   BioPortal has moved on, it mints a fresh snapshot and captures labels on the way in. That is the whole
-   fix for the six non-OBO ones, and it is cheap — all five stragglers finished in 81 seconds together.
-   **The PURL route only works for ontologies whose hierarchy survives without their imports.** A bare
-   `purl.obolibrary.org/obo/<id>.owl` is the asserted file, not the import closure BioPortal's submission
-   resolves. For MS and RS that changes nothing (no unresolved imports; structure identical or slightly
-   better). For FLOPO it was a regression — 22,717 of 35,351 classes arrived parentless against 23 roots
-   before, an unbrowsable tree on an ontology allowlisted for both search and browse — so its `latest` was
-   moved back to the dated BioPortal snapshot and the new one is retained but unserved. Check roots and
-   edges, not just class count, before letting a PURL refresh stand on an import-heavy ontology.
+- **14. Promote the reviewed FLOPO release with history and browse coverage intact.** Merge the
+   local candidate into staging's own catalog baseline, retain its historical snapshots and the
+   RO/TRANS per-version identities, rebuild the FLOPO index slice, and verify indexed/snapshot search,
+   browse, selection and old-version pins. Use the exact source/content/hierarchy review and bundle
+   in the [December 5 assessment](VERSIONING-RUNBOOK.md#held-releases-and-provider-exceptions-local-review-2026-12-05).
+   Keep imported-identifier retirements explicit in the comparison report; do not force the new
+   source to match BioPortal counts or the old root count. Production promotion remains a separate
+   decision after staging acceptance.
 
 - **15. Investigate storing caDSR CDE value sets.** The enumerated caDSR CDEs — those whose value domain
    is a permissible-value list — already resolve to value sets, packaged today as the hand-built CADSR-VS
@@ -2215,9 +2199,9 @@ Ordered for the next unattended run, cheapest and most certain first. The catalo
 `$CEDAR_HOME/cedar-term/catalog.sqlite`; back it up before any write, and re-check roots and edges
 after every refresh rather than class count alone (this is what caught FLOPO).
 
-1. **Give FLOPO its labels back.** The only item-14 ontology still without a label side-table. It needs a
-   source carrying its import closure, which the bare OBO PURL is not — try BioPortal, the route that
-   worked for the other six, and keep the reverted `latest` if the tree does not come back at ~23 roots.
+1. **Promote and verify FLOPO on staging.** Use the reviewed local candidate and source evidence
+   described in item 14; preserve history and test browse, search, selection and old-version pins.
+   Retain production unchanged until separately authorized after staging acceptance.
 2. **Settle DDSS.** The catalog shows 807,061 classes and 800,850 edges as of 2026-07-29, contradicting
    the "re-ingest timed out; unresolved" note in reconciliation issue 12 — it is in neither allowlist. If
    the snapshot really is healthy this is a free promotion; the work is a browse/search check, not an
