@@ -1558,8 +1558,8 @@ ontology filters and searches value collections. Its positive results were compa
 not changed to satisfy an empty-result assertion. This remains separate from the UI's mixed
 `classes,values` request. Evidence and the acceptance rollup are in `final-verification.json` under
 the search-fallback report directory. These checks cover the stated compatibility cases; they do not
-certify every ontology. The 135 audit cases, three blank-label warnings and future refresh/fallback
-policy remain separate catalog work.
+certify every ontology. The catalog assessment below supersedes the three blank-label warnings;
+future refresh/fallback policy and the held catalog differences remain separate work.
 
 For staging promotion, merge only the approved manifest rows into a copy of staging's catalog, preserving staging's additional
 history. Require every selected staging `latest` to match the manifest's `baselineVersions` before
@@ -1568,6 +1568,84 @@ manifest allowlist: the earlier five-source preparation script intentionally has
 and must not be rerun unchanged for this batch. Copy the exact snapshot bytes, rebuild staging's corresponding index slice, verify checksums
 and pins, and use the guarded staging-only swap/restart procedure above. Run the paired picker matrix
 and targeted newly refreshed sources before considering production promotion.
+
+### Catalog exceptions and blank labels: local assessment, 2026-12-04
+
+The follow-up assessed all 135 exceptions against current BioPortal, and scanned 151,842 schema
+artifacts in the November 16 production snapshot. Fifty of those sources occur in stored constraints;
+ENVS_VARIABLES is an additional used source among the three blank-label warnings. These counts are
+from that dated snapshot, not a complete inventory of artifacts created since then. Evidence is in
+`$CEDAR_HOME/.cedar/reports/terminology-catalog-exceptions-20261204/`.
+
+| Assessment | Sources | Interpretation |
+| --- | ---: | --- |
+| Verified searchable release; no missing identifiers among the first five upstream class samples | 84 | Bounded recall evidence only. Local-to-upstream probes can still expose additions or retired terms; this is not full equivalence. |
+| Verified searchable release; at least one sampled upstream identifier missing locally | 10 | ATC, DCAT, FLOPO, GEO, IDO, NCRO, OMO, RO, RXNO, TRANS require content or identity work. |
+| Searchable release cannot be established | 41 | 23 lack matching parsed/indexed submissions, 16 return HTTP 422, and two selected releases report processing errors. These are upstream/provenance exceptions, not 41 proven extraction defects. |
+
+After retrying transient responses, class listings returned 200 for 100 sources and 404 for 35.
+FAST-CHRONO, PCMO and ROCKNROLLTEST returned empty collections despite reported totals. Among the 41
+unverifiable sources, BIBFRAME, ELD, MCCL and ROCKNROLLTEST appear in the snapshot's constraints;
+retain their current local coverage until their source and search behavior can be verified.
+`exception-classification.json` contains each source's probes and production-use count.
+
+Of 366 distinct explicit class/branch constraint shapes, 349 resolve in the candidate catalog.
+The other 17 shapes name 16 distinct source/IRI pairs; all 16 also return 404 from production's legacy
+terminology server. They are existing stored-data/source-availability problems, not demonstrated
+SQLite cutover regressions. Do not invent identifier aliases or repair the artifacts from numeric
+suffixes. The missing identifiers span ATC, BERO, CLO, GSSO, HASCO, HL7, LOINC, ROCKNROLLTEST and SCDO.
+
+**RO is a concrete production-switch blocker.** All nine observed RO constraint occurrences explicitly
+name **Radiomics Ontology**. The baseline catalog's RO is **OBO Relations Ontology**, a different ontology.
+The BioPortal submission 6 candidate has 458 classes; all 58 baseline identifiers return 404 from
+BioPortal RO, while five candidate probes resolve on production. TRANS has the analogous collision:
+local **Pathogen Transmission Ontology** versus BioPortal **Nurse Transitional**. All 35 old identifiers
+return 404 there; no TRANS constraints were found in the dated snapshot. Matching an acronym does not
+establish source identity. Both candidates remain held because changing `latest` alone would retain
+the old provider's canonical IRI/namespace. Resolve source identity and preserve historical pins before
+promotion; do not turn a content-loss review into an implicit ontology rename.
+
+The isolated local catalog `cedar-term/catalog-exceptions-work.sqlite` retains the baseline's history
+and latest tags for every held source. The refresh tool now restores a held source's display/identity
+metadata as well: an explicit-submission ingest can change its name even without moving `latest`.
+Packaging rejects held-source metadata changes. A regression test covers a same-acronym name/IRI
+collision and retention of the rejected snapshot for review.
+
+Eight candidates passed the content and packaged-service gates:
+
+| Source | Submission | Classes | Change |
+| --- | ---: | ---: | --- |
+| ENVS_VARIABLES | 2 | 12 | Namespace concept fallback label `variables` |
+| NEIC-ONTO | 5 | 22 | Namespace concept fallback label `https://neic.no/neic-ahm2023-onto` |
+| IDEM | 2 | 38 | Namespace concept fallback label `idem` |
+| OMO | 1 | 33 | Restores the missing upstream class sample |
+| GEO | 3 | 328 | Restores the five missing upstream class samples |
+| RXNO | 41 | 1,074 | Restores the two missing upstream class samples |
+| NCRO | 12 | 11,882 | Restores the five missing upstream class samples |
+| ATC | 27 | 7,132 | Restores `ATC/L04AL01` (efgartigimod alfa) |
+
+The namespace-label fix follows BioPortal's
+[last_iri_fragment implementation](https://github.com/ncbo/ontologies_linked_data/blob/master/lib/ontologies_linked_data/utils/triples.rb):
+split on `#` if present, otherwise `/`, ignoring trailing empty parts. It preserves the identifier and
+creates new immutable snapshot hashes. All three exact labels match production. Definitions and
+hierarchy are unchanged after comparing by IRI rather than internal SQLite row IDs. ENVS_VARIABLES
+also incorporates the already-corrected synonym extractor: one source-declared chemical synonym
+containing commas replaces five incorrect fragments; the retained raw source verifies this change.
+
+The runtime passes **1,357 tests**; the refresh tooling passes **22 tests**. The eight-source isolated
+index passes 40 IRI/label pairs, with the three repaired namespace labels additionally checked through
+snapshot lookup, membership, snapshot search and indexed search. All 349 previously resolving stored
+constraint shapes still resolve. Every sampled upstream identifier for the eight refreshed sources is
+present. The bundle preserves historical snapshot bytes and non-latest tags and excludes all five
+held sources. Evidence: `local-verification.json`, `blank-label-verification.json`,
+`bundle/bundle-manifest.json`, and the service-check logs.
+
+DCAT remains held for 44 removals, six lost definitions and substantial hierarchy loss; IDO for 271
+removals, one lost definition and hierarchy loss; FLOPO for 5,972 removals. RO and TRANS remain held for
+the identity collisions described above. No staging or production mutation was performed for this
+assessment. The eight-source bundle is a local candidate, not deployment acceptance: staging must
+still merge the approved rows, rebuild the index slice, verify historical pins and rerun paired picker
+searches before any production switch.
 
 ## Snapshot Branch Search Limits
 

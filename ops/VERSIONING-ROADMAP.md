@@ -669,8 +669,13 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    **Catalog freshness must preserve the legacy picker's offered-term contract.** Retain upload-only
    submissions outside compatibility promotion and preserve explicit source provenance. Keep intended
    result additions explicit when assessing production cutover readiness.
-   Review the pre-existing blank-label warnings in ENVS_VARIABLES, NEIC-ONTO and IDEM; any correction
-   must create a new immutable snapshot rather than rewriting an existing version.
+   Promote the locally verified ENVS_VARIABLES, NEIC-ONTO and IDEM label snapshots and the five
+   verified content refreshes only after staging index, pin and picker comparisons pass.
+   Resolve the RO and TRANS provider/acronym collisions before replacing their latest sources;
+   production's RO constraints name Radiomics, whereas the staging catalog supplies OBO Relations.
+   Preserve historical source identity and pinned snapshots when resolving that collision. Review
+   the held DCAT/IDO definition and hierarchy losses and FLOPO's 5,972 removed identifiers; do not
+   promote them using sampled equivalence or matching submission numbers.
    Address the remaining catalog freshness/provenance gaps measured in the runbook; matching
    submission IDs alone do not prove extraction correctness. Define a refresh/fallback policy so
    BioPortal-backed Values search cannot offer terms that local detail and membership refuse as
