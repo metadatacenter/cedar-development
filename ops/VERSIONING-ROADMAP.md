@@ -655,6 +655,32 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    was already healthy (807k labelled classes), and EO1 stays BioPortal-served (its SKOS source is broken —
    `skos:broader` values are string literals, not IRIs).
 
+   **NCBITAXON identifier compatibility is a cutover prerequisite for serving it locally.** Existing
+   templates and instances use BioPortal IRIs such as
+   `http://purl.bioontology.org/ontology/NCBITAXON/561`, while the OBO snapshot uses
+   `http://purl.obolibrary.org/obo/NCBITaxon_561`. Establish a source-backed mapping or ingest a
+   compatible representation; numeric suffix equality alone is not verification. Keep NCBITAXON on
+   BioPortal until class lookup, branch expansion, tree navigation and constraint membership preserve
+   those existing identifiers together. Include the production-snapshot identifier inventory in
+   regression acceptance, and define pinned-release behavior before re-enabling either local allowlist.
+   The [cutover comparison](VERSIONING-RUNBOOK.md#legacy-picker-cutover-comparison--2026-12-04)
+   records the measured exposure and acceptance cases.
+
+   **Catalog freshness must preserve the legacy picker's offered-term contract.** Retain upload-only
+   submissions outside compatibility promotion and preserve explicit source provenance. Keep intended
+   result additions explicit when assessing production cutover readiness.
+   Review the pre-existing blank-label warnings in ENVS_VARIABLES, NEIC-ONTO and IDEM; any correction
+   must create a new immutable snapshot rather than rewriting an existing version.
+   Address the remaining catalog freshness/provenance gaps measured in the runbook; matching
+   submission IDs alone do not prove extraction correctness. Define a refresh/fallback policy so
+   BioPortal-backed Values search cannot offer terms that local detail and membership refuse as
+   upstream releases advance. Preserve explicit version resolution when defining fallback; the
+   existing global allowlists also gate pinned requests. Gate each subsequent promotion with the
+   seven missing-class probes and paired membership checks in `cedar_picker_matrix.py`, plus probes
+   appropriate to the newly promoted sources. The
+   [promotion procedure](VERSIONING-RUNBOOK.md#verified-snapshot-promotion-local--staging--production)
+   records the comparison scope, measured gaps and deployment acceptance requirements.
+
    **Part of the tail was ours, found 2026-08-14.** An ontology can assert `rdfs:label ""` beside the
    real one, and both extractors ranked the blank literal like any other and kept whichever came
    first. A concept that lost the toss counted as unlabeled, so it drew the IRI-fragment fallback

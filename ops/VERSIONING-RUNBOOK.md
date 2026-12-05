@@ -932,6 +932,643 @@ For GAZ `acid`, the index returned 2 versus 25: substring-only matches included 
 `Municipality of Acidara`; `placid` still finds Lake Placid. These are examples, not proof of
 identical result sets. Exact counting was slower than snapshot lookup in the DDSS experiment.
 
+## Legacy Picker Cutover Comparison — 2026-12-04
+
+Read-only requests compared production (reported deployment 3.0.0, BioPortal backend) with staging
+(reported 3.0.1, local store enabled). The legacy Template Editor's authoring picker calls
+`GET /bioportal/search`, not the `POST /bioportal/integrated-search` route used by constrained value
+entry and the spreadsheet-validator investigation. Its field-type mode asks for `scope=classes`;
+its ordinary field-value search asks for `scope=classes,values`. Both ask for the first 500 results.
+
+The router sends single-local-ontology, class-only searches to SQLite. Unscoped, multi-ontology and
+mixed class/value searches still use BioPortal. All 11 sampled `classes,values` searches had identical
+returned collections and totals between deployments, as did the sampled unscoped, two-ontology and
+SNOMEDCT class searches. This agreement demonstrates fallback, not local search equivalence.
+
+For single-ontology `scope=classes`, observed totals included:
+
+| Ontology and query | Production | Staging |
+| --- | ---: | ---: |
+| UBERON `heart` | 458 | 191 |
+| UBERON `cardiac muscle` | 2,047 | 104 |
+| NCIT `melanoma` | 1,619 | 951 |
+| DOID `diabetes` | 98 | 89 |
+| HP `heart` | 310 | 92 |
+| NCBITAXON `Escherichia` | 40 | 9,206 |
+
+These totals alone are not defect counts: different releases, captured content, token matching and
+ranking can legitimately differ. Comparisons of returned windows do not establish full-set recall
+when either total exceeds 500. The released 3.0.1 code already matches multiple query words in any
+order and ranks preferred-label matches ahead of synonym-only matches; the workstation checkout
+examined during this investigation did not contain those released ranking changes. Diagnose the
+deployed release rather than assuming the current checkout describes it.
+
+The following observations distinguish compatibility risks from mere count changes:
+
+1. **Legacy NCBITAXON identifiers cease resolving.** Production's Escherichia identifier is
+   `http://purl.bioontology.org/ontology/NCBITAXON/561`; staging serves
+   `http://purl.obolibrary.org/obo/NCBITaxon_561`. The former resolves on production, returns 404 on
+   staging, and changes from `passed` to `failed` under `POST /bioportal/validate-term` with the same
+   NCBITAXON ontology constraint. The converse holds for the OBO identifier. The same production-IRI
+   failures were reproduced for human (`9606`), cellular organisms (`131567`) and viruses (`10239`).
+   An integrated-search branch rooted at the production Escherichia IRI returns 10 descendants on
+   production and HTTP 200 with zero results on staging. Tree lookup still falls back successfully;
+   it does not prove class-detail or membership compatibility. Mixed-scope search can therefore offer
+   a BioPortal result whose class detail the same staging server refuses.
+2. **Identifiers that still exist are not searchable locally.** UBERON `UBERON:0000948` and its full
+   IRI both put heart first in production class search but return zero staging hits; exact class GET
+   succeeds on both. Integrated search for the CURIE likewise returns one production hit and zero
+   staging hits. Searching numeric suffixes or NCIT `C3224` is not a useful positive BioPortal
+   baseline: those production searches also fail to reliably identify the intended term.
+3. **Synonym coverage and ranking both matter.** Production UBERON `cardium` returns only heart;
+   staging returns 89 hits and puts heart 63rd. Its result carries no matched-synonym explanation.
+   NCIT `cancer` puts Malignant Neoplasm (`C9305`) second on production and omits it from staging's
+   first 500. Exact lookup finds the concept on both, but staging reports no synonyms. The local
+   snapshot with the exact version hash reported by staging contains only its `rdfs:label`, whereas
+   production class detail supplies Cancer and other synonyms. Re-ranking alone cannot restore
+   synonyms absent from the snapshot.
+4. **Legacy detail responses lose definitions.** UBERON heart and NCIT Malignant Neoplasm carry
+   definitions on production and null definitions on staging. The released SQLite adapter constructs
+   these legacy responses without definitions. Later direct inspection also found no definitions in
+   the current local UBERON or NCIT snapshots; those need data enrichment as well as the adapter fix.
+   GO, DOID and HP do contain captured definitions. Catalog equality alone does not verify snapshot bytes.
+
+An offline scan of the 2026-11-16 production snapshot found legacy BioPortal NCBITAXON IRIs in
+91 templates, 40 elements, 7 fields and 877 instances, across 107 distinct IRIs. These are textual
+reference counts, not counts of artifacts proved invalid or currently used. They establish existing
+data exposure; the live probes above establish failures for four identifiers.
+
+A cutover acceptance bar should preserve existing identifier resolution and constraint membership,
+distinguish unresolved branches from valid empty sets, find exact labels/known synonyms/identifiers,
+keep exact matches prominent, and preserve the legacy response information used by the picker.
+Whole-result equality with BioPortal is not required. Keep affected sources on BioPortal until
+their compatibility is established; removing a source from one search allowlist alone is not proof
+that browse, class lookup, integrated search and membership all route consistently.
+
+Local evidence is under `$CEDAR_HOME/.cedar/reports/terminology-comparison-2026-12-04/`:
+paired request cases and responses, `comparison-summary.json`, and `snapshot-taxon-usage.json`.
+The retained batches contain 124 read-only requests, including six initially malformed integrated
+requests rejected with 422 and subsequently corrected; those rejections are harness mistakes, not
+server defects. Keys were read from the user-provided files into authorization headers and are absent
+from retained records. No deployment or artifact was changed. This is targeted API investigation,
+not full-corpus acceptance or a rendered-browser review.
+
+### Compatibility candidate and staging acceptance
+
+The December 4 candidate restores exact IRI/local-code/CURIE search, puts exact synonyms ahead of
+partial names, returns captured definitions through the legacy adapter, and rejects unresolved
+branch/value-set roots with HTTP 404 while preserving successful empty results for known leaves.
+Membership verification respects the same local-search eligibility as result lookup. NCBITAXON is
+excluded from both default local allowlists until its BioPortal identifiers are supported consistently;
+its stored OBO snapshots are retained, and existing artifacts are not rewritten.
+
+NCIT extraction now recognizes `P90`/`FULL_SYN` names and `P97`/`P325` definitions. Extracting NCIT
+names opts the snapshot into the existing all-names identity format so enriched content gets a distinct
+version. The verified retained submission 150 (26.07d, raw SHA-256
+`1ca65f029c195b7bb4af585387a0f49772f1ce35cd8b08b35c6d8ce088fdcc07`) yields 206,860 classes,
+242,234 edges and 891,553 names. The enriched version is
+`d491ba8fb9fb0dd9558ca1aea518d7832410a265e97972f3e4e2de8bd7570e92`; the original
+`097b60dce16b37d640ae780bd9fa7dc99312072bc2f0d673a473e01f5ca7729a` remains available for pins.
+The candidate's class/property content before opting into all-names hashing exactly reproduces the
+original version hash. “Cancer” is captured for Malignant Neoplasm (`C9305`) and finds it within ten hits.
+
+UBERON's definition backfill uses its verified retained raw source
+`938f51e7c3fc9fcbe5a2863eb346da8033737e568af5836958891c4c6bfb1192` supplies 22,072 definitions,
+including heart. The candidate enriches a separate copy; the original file remains untouched.
+Definitions are outside the existing content-identity format, so this enrichment retains version
+`76b16427bc4e25aa2fa23b070df9f2f533d4012d9850c51c255a2a714d9848ce`. The candidate catalog
+selects that copy, and the UBERON index was refreshed with it. Identifier, preferred-label and
+hierarchy identity is verified unchanged. This follows the existing additive definition-backfill
+contract, whereas NCIT's newly captured names require a distinct version.
+
+The companion spreadsheet-validator change carries an explicit `constrained` flag in its generated
+column schema. A successful empty terminology set rejects nonempty inputs; unconstrained text stays
+free. A failed terminology request fails schema generation. Existing nonempty permissible lists remain
+constrained even if an older caller omits the flag.
+
+Run the read-only deployment regression against staging with a user key:
+
+```bash
+python3 ops/terminology/cedar_picker_compatibility.py \
+  --key-file ~/.cedar-staging-martin-key \
+  --output "$CEDAR_HOME/.cedar/reports/terminology-fixes-20261204/staging-acceptance.json"
+```
+
+It checks exact identifier and synonym ranking, definitions, stable pagination, old NCIT pins,
+missing-versus-empty branches, unpinned BioPortal retrieval and legacy NCBITAXON lookup/membership. Whole-result equality with
+BioPortal is deliberately not an assertion. Run it only after the candidate code, NCIT snapshot/index
+and routing exclusions are deployed together; the original staging release is expected to fail it.
+
+Preparation and verification evidence is under
+`$CEDAR_HOME/.cedar/reports/terminology-fixes-20261204/`. The isolated staging preparation directory is
+`/srv/cedar/.cedar/terminology-compat-20261204/`; `prepare.log` must end in
+`STAGING_CANDIDATE_READY`, and `finalize.log` must end in `STAGING_FINALIZED` before deployment.
+Finalization incorporates the UBERON definition copy, rebuilds its index entry, checks SQLite integrity,
+and records candidate checksums. Keep checksum guards, original source/jar/config backups,
+and the original catalog/index beside their candidates. The guarded deployment and rollback scripts
+accept only the staging hostname and the `cedar` account. The deployed terminology jar SHA-256 is
+`3adaf266ea3087f999e22972134d026c728873332a83128f3c4e078b080679e8`. All 31 live staging
+requests and their compatibility assertions passed after deployment, recorded in
+`staging-acceptance-final.json`. The final Java suite passed 1,336 terminology tests; spreadsheet
+tests had 17 passes plus one pre-existing disabled integration test. Additional checks passed against the real NCIT/UBERON candidate data through the
+packaged adapter, including both snapshot and index routing, preserved pins and missing/empty roots.
+The packaged spreadsheet validator passed against both local and staging terminology HTTP services;
+the standalone spreadsheet service itself was not redeployed.
+Deployment simulations cover checksum refusal and automatic rollback after startup failure; rollback
+also passes after each of the five catalog/index rename states, including repeated invocation.
+The live checks exposed an additional BioPortal response shape: a known leaf's descendants can be
+the bare array `[]`. The adapter now maps only that empty shape to a successful empty page, retaining
+errors for malformed/nonempty arrays. A regression covers direct descendants and unpinned integrated
+retrieval; the final staging check exercises the latter against BioPortal.
+The final candidate's local whole-stack smoke passed. Safari verification also passed in the staging
+legacy designer: UBERON CURIE and synonym searches returned heart with its definition; NCIT cancer
+ranked C9305 first through the class-only SQLite route. Selection produced the expected NCIT type
+and UBERON value-constraint IRIs in the visible draft JSON schema. The unsaved test draft was
+discarded. Evidence is in `safari-*.json` beside the API results. Production has not been changed.
+
+### Small UI search comparison matrix
+
+`ops/terminology/cedar_picker_matrix.py` compares the old production server and new staging server
+using GET searches/lookups and read-only `POST /bioportal/validate-term` membership checks.
+It uses the actual legacy UI shapes: authoring Type uses `scope=classes`,
+authoring Values uses `scope=classes,values`, and ontology-constrained metadata entry adds
+`suggest=true`. The UI requests a 500-result window; first-ten visibility is measured separately.
+Keys stay in request headers and are not saved. Run from `cedar-development`:
+
+```bash
+python3 ops/terminology/cedar_picker_matrix.py --fail-on-regression \
+  --output "$CEDAR_HOME/.cedar/reports/terminology-fixes-20261204/picker-matrix.json"
+```
+
+The matrix contains 54 paired searches: 16 cases in both authoring modes, two fallback controls,
+six metadata-entry autocomplete cases and seven catalog-freshness probes in both authoring modes.
+All seven freshness targets also receive paired ontology-membership checks.
+`--section authoring|autocomplete|freshness` runs one part.
+The cases span UBERON, NCIT, DOID, GO, HP, OBI and NCBITAXON; exact names, capitalization, synonyms,
+CURIEs, full IRIs, multiword/reordered queries, typed prefixes and a no-match sentinel. Unscoped
+and multiple-ontology searches act as fallback controls. It records total counts, top-ten overlap,
+retention of production's leaders within staging's returned window, target ranks, definitions,
+and selected-class resolution. It flags failed freshness-target membership, HTTP failures, lost known targets, exact preferred-label
+results lost or demoted past ten, missing definitions on shared leading results, and changed
+fallback identifier ordering. Count differences and arbitrary rank changes are diagnostic, not
+automatic failures. A retained first-500 window cannot establish whole-ontology recall.
+
+The December 4 post-fix run found no compatibility flags in 40 paired searches or 11 paired class
+lookups. All 18 mixed-scope/unscoped/multiple-source fallback controls had the same ordered
+identifiers. Representative differences were:
+
+| UI route and query | Old server | New staging server | Interpretation |
+| --- | --- | --- | --- |
+| Type: UBERON `UBERON:0000948` | 16,756 hits; heart first | 1 hit; heart first | Exact identifier lookup removes unrelated broad matches. |
+| Type: UBERON `cardium` | 1 hit; heart first | 89 hits; heart first | Wider name matching, preserved exact-synonym prominence. |
+| Type: NCIT `cancer` | C9305 second | C9305 first | Enriched synonym retained; 3/10 shared leaders, all old top ten remain within the new first 500. |
+| Type: GO `biological process` | 24,590 hits | 14 hits | Broad property matching differs; counts are not interchangeable. |
+| Autocomplete: UBERON `cardium` | No hits | Heart first | Improved synonym findability. |
+| Autocomplete: NCIT `cancer` | C9305 at rank 425 | C9305 first | Exact synonym becomes immediately visible; other leading suggestions differ. |
+
+GO follow-up checked `biological regulation` (GO_0065007) and `biological phase` (GO_0044848),
+which production includes among its top ten for `biological process` and staging omits. Both class
+lookups succeed on both deployments; both rank first when searched by their own names. Their
+definitions contain the original query words while their names/synonyms do not. This supports a
+matching-policy explanation for those examples, not missing classes. It does not explain every
+one of the 24,590 production hits. Staging retains the primary definition for both; BioPortal also
+returns an additional explanatory comment as a definition for biological phase.
+
+The evidence is `picker-comparison-matrix.json` (authoring plus eight GO follow-up GETs) and
+`picker-autocomplete-matrix.json` in the compatibility report directory. These are API comparisons
+of UI request shapes; the separate Safari checks above establish rendered search and selection
+for the targeted UBERON and NCIT cases. This matrix does not cover every ontology, branch/value-set
+constraint, property search, obsolete-class policy or modern picker route. Before cutover, preserve
+the exact-term/selection contracts and explicitly accept the broad-search matching/ranking changes;
+do not substitute identical result counts for that decision.
+
+### Broad-search cutover review: hold for catalog freshness
+
+The initial 40-case pass was insufficient to approve cutover. The five-source staging refresh below
+now resolves the seven confirmed missing targets; broader catalog readiness remains open. A deeper
+December 4 review sampled
+33 old results absent from staging's first 500: for each applicable query/mode it took the first
+two omissions and the middle omission, rather than choosing only familiar terms. Twenty-nine
+resolve on staging and rank first when searched by their own labels. Fifteen of those contain the
+original query words in a captured name, consistent with ranking beyond the initial window;
+fourteen do not, consistent with broader BioPortal matching. Ten of those fourteen contain the
+query words in their definitions. The remaining four broader matches are not fully attributed
+to a particular BioPortal field or analyzer. This is a targeted sample, not an estimated failure rate.
+
+Four sampled terms were genuinely absent from the pre-refresh staging snapshots:
+
+| Source | Term | Identifier |
+| --- | --- | --- |
+| NCIT | Mismatch Repair Cancer Syndrome 2 | C229035 |
+| NCIT | Melanoma-Associated Antigen D2 | C228112 |
+| DOID | microcephaly, epilepsy, and diabetes syndrome | DOID_0070829 |
+| DOID | microcephaly, epilepsy, and diabetes syndrome 2 | DOID_0070831 |
+
+The freshness run's additional leading-result lookups found three more production-200/staging-404
+gaps: NCIT C229034 and C229036 (Mismatch Repair Cancer Syndromes 1 and 3), and DOID_0070830
+(microcephaly, epilepsy, and diabetes syndrome 1). Thus at least seven lookup gaps are confirmed;
+the original four have the explicit mixed-scope search and membership reproductions below.
+
+Before the refresh, all four resolved on production and ranked first in production exact-name
+searches, but returned 404 on staging with no staging exact-name match. Staging's mixed-scope Values search offered all four
+through BioPortal, but ontology membership changes from `passed` on production to `failed` on
+staging. Safari also confirms the Values picker displays and selects C229035 with an enabled Add
+control (`safari-freshness-gap.json`); no artifact was saved. The failed membership check uses an
+ontology constraint, not an explicit class whitelist. This inconsistent search/detail/ontology-membership
+contract is a blocker, regardless of whether the original difference came from a newer upstream
+release or an ingestion omission.
+
+The pre-refresh staging catalog held NCIT **26.07d** (206,860 classes), re-extracted December 4 from
+its July submission; production's BioPortal metadata reports **26.11e** (208,345 classes, released
+December 2). Staging DOID is **2026-06-30** (19,578 classes); production reports **2026-11-30**
+(19,875 classes). Direct read-only queries of both staging snapshot files confirm the four IRIs
+are absent. Re-extracting an older source improved names/definitions without making that source
+current. Equal local and staging catalog files never established equality with live BioPortal.
+
+**Recommendation:** accept differing counts, deterministic reordering and name/synonym-focused
+matching for term selection. Do not reproduce BioPortal's broad property matches merely to equalize
+totals: exact intended targets improve, and all 29 present sampled terms remain discoverable by name.
+Treat loss of definition-only discovery as an explicit search-contract difference, not semantic-search
+equivalence. Partial `melan` autocomplete still puts Melanoma at rank 12, versus 60 on production;
+improving that ranking is useful future work but not a cutover regression.
+
+**Do not infer catalog-wide production readiness from the five-source refresh.** The verified
+NCIT/DOID update below resolves these seven missing targets while preserving historical pins.
+Other stale sources need verified refreshes or consistent BioPortal routing across search, detail,
+expansion and membership.
+Retain NCBITAXON's existing fallback. Re-run freshness and selection checks after mitigation and
+check freshness across the intended locally served catalog, since two stale sources do not establish
+that others are current. A freshness/fallback policy is needed to prevent recurrence as BioPortal
+moves forward; silently ignoring missing local membership is not a repair.
+
+The original `freshness` run captured four exact-name failures and seven failed selected-class
+lookups and exited nonzero under `--fail-on-regression`. The current matrix explicitly covers all
+seven targets and their ontology membership; the post-refresh run passes. Evidence: `broad-search-review-cases.json`, `broad-search-review.json`,
+`broad-review-ontology-metadata.json`, `broad-review-selection-gaps.json`, and
+`picker-freshness-matrix.json` in the compatibility report directory. Production was queried
+read-only and remains unchanged. No mitigation deployment is implied by this review.
+
+### Verified snapshot promotion: local → staging → production
+
+Prepare a candidate catalog locally, ingest current upstream submissions into new immutable snapshot
+files, and build an index for the selected sources. Do not replace a deployment's entire catalog with
+the workstation catalog: merge the selected snapshot and provenance rows, move only their `latest`
+tags, and preserve every prior snapshot and non-latest tag. Rebuild the corresponding index entries
+on a copy of the deployment index. Check content hashes, old-pin resolution, exact-name recall,
+definitions, membership and identifier removals before swapping the catalog/index under a stopped
+terminology service. Keep the previous pair for rollback. Promote the same checked snapshot bytes
+and manifest to production only after staging acceptance and explicit production authorization.
+
+The December 4 refresh candidate covers NCIT submission 154 (26.11e), DOID 678 (2026-11-30),
+UBERON 357, GO 1836 and HP 628. UBERON's submission metadata still declares `2023-07-25`,
+but the downloaded OWL's version IRI identifies the `2026-11-05` release; use submission identity
+and content checks rather than that metadata label alone. Local checks
+restore all seven missing NCIT/DOID targets on both snapshot and indexed search paths, including
+lookup and ontology membership. Cancer synonym recall, heart definitions and the original NCIT pin
+also pass. The 51 identifiers removed across these five candidates all return 404 from current
+BioPortal. This establishes agreement on those removals, not compatibility with every stored
+unpinned reference. Historical snapshots remain available for pinned constraints.
+
+OBI submission 67 is **excluded**: six imported identifiers in the older local snapshot still resolve
+in BioPortal but are absent from the downloaded OWL, which has no `owl:imports`. The identifiers
+are CHMO_0000087, CHMO_0000089, CHMO_0000102, CHMO_0000701, NCBITaxon_11050 and NCBITaxon_197562.
+The searchable-release investigation below resolves this discrepancy: use submission 66 for
+compatibility and keep upload-only 67 out of promotion.
+
+The read-only `cedar_catalog_freshness.py` audit of 1,213 enabled sources found 821 matching latest
+BioPortal submission IDs, 279 behind, 30 with unverified local provenance, 67 from other providers,
+and 16 whose upstream metadata could not be verified. These are pre-refresh counts. Matching a
+submission proves source freshness, not extraction correctness. Different-provider and unavailable
+metadata cases are not automatically stale. Updating these five addresses three of the 279 behind
+sources and two of the other-provider cases; it does not settle catalog-wide readiness. Removing
+sources from existing global allowlists is not a safe blanket remedy: those gates also affect pinned
+requests. Any fallback policy must preserve explicit version resolution.
+
+Evidence and the five-source promotion bundle are under
+`$CEDAR_HOME/.cedar/reports/terminology-refresh-20261204/`: `bundle-manifest.json`,
+`ontology-refresh.tar.gz`, `catalog-freshness-before.json`, and `removed-iri-upstream-check.json`.
+**Staging deployment and live acceptance passed on December 4.** Deployed catalog, index and
+snapshot hashes match the verified package; the terminology application jar is unchanged from the
+previous tested fix (`3adaf266…679e8`). All historical catalog rows remain and the other 1,262 indexed
+sources are unchanged. The candidate passed 59 explicit checks. The live expanded matrix passed
+54 paired searches, 17 paired class lookups and seven paired ontology-membership checks with zero
+review flags; all 31 compatibility smoke requests passed, including historical NCIT/UBERON pins,
+empty/missing branches, definitions, pagination and NCBITAXON fallback.
+
+Safari verified NCIT C229035 in the ontology-filtered Type picker and DOID_0070831 in the Values
+picker: both appeared first, displayed definitions, enabled confirmation and placed the correct IRIs
+in the draft JSON schema. The unsaved draft was discarded; no artifact was saved. Evidence is
+`picker-matrix.json`, `staging-compatibility.json`, `deployed-verification.json`, `safari-*.json` and
+`verification-checkpoint.json` in the refresh report directory. The matrix measures a first-500
+window and first-ten visibility, not exhaustive recall or identical matching semantics.
+
+Production remains unchanged. OBI was excluded from this five-source deployment. The initial
+upload-based audit flagged 276 additional sources; the searchable-release audit below supersedes
+that count and explains the OBI discrepancy. Submission lag is not itself evidence that a particular
+term is missing. The broader refresh/fallback policy must preserve historical pins before a general
+production switch.
+
+### Searchable-release refresh workflow
+
+**OBI's discrepancy is a release-selection problem, not a missing-import extractor defect.**
+BioPortal submission 67 is `UPLOADED` only. Submission 66 is parsed (`RDF`) and searchable
+(`INDEXED`). The class API resolves the latest parsed submission, as shown by
+[BioPortal's resolver](https://github.com/ncbo/ontologies_api/blob/master/helpers/application_helper.rb#L445).
+An explicit `ontology_submission_id=66` lookup of CHMO_0000087 returns 200; submission 67 returns
+404 because it is unparsed. The ordinary latest class lookup returns 200. Submission 66's downloaded
+OWL contains all six disputed identifiers. Its extracted snapshot is
+`2d601a753f1050ee174ef102724dd43475d08400771606c1435df5c0866fc64c` (5,239 classes), and all six
+pass packaged-server lookup, IRI search, label search and ontology-membership checks locally.
+Both submissions declare `2026-07-27`, so the declared version string cannot distinguish them.
+The generic ingester's highest-upload behavior remains useful for acquiring new material; a
+compatibility refresh must instead select an explicit searchable submission.
+
+`cedar_catalog_freshness.py` now records latest uploaded, parsed and indexed IDs separately. It
+selects a compatibility target only when the latest parsed and indexed IDs agree. Missing status,
+parsing/label/search-index errors or graph/index disagreement require review. `ERROR_DIFF` and
+`ERROR_ANNOTATOR` remain recorded warnings because those processing jobs are separate from class
+search. Matching submission IDs does not prove extraction correctness.
+
+The corrected December 4 audit, against a local baseline with staging's five refreshed latest tags,
+found 810 matching searchable submissions, 267 behind, 41 unverified upstream statuses, 30 with
+unverified local provenance and 65 from another provider. Of the previous 276 stale classifications,
+three now match the searchable release and six lack sufficient processing status. OBI is the one
+explicitly investigated other-provider source included in the refresh plan; the other 135 review
+cases are excluded. Audit evidence is in
+`$CEDAR_HOME/.cedar/reports/terminology-refresh-tail-20261204/searchable-freshness.json`.
+
+`ops/terminology/cedar_refresh_batch.py` provides three phases:
+
+1. `plan` accepts only the searchable-release audit, records exact submission IDs, baseline snapshot
+   identities and hashes, and lists excluded sources. `--include-reviewed OBI` includes the
+   specifically investigated provider comparison; it is not a blanket other-provider override.
+2. `run --apply` copies the baseline to a separately named candidate catalog beside it. It refuses
+   `catalog.sqlite` or the baseline as its output. Each ingest uses `--submission ID`, which does not
+   move `latest`; only a passing gate moves the candidate's latest tag. It retains raw downloads,
+   provenance and all old snapshots. Resume skips completed sources and continues pending ones;
+   failed/review cases require investigation and a separate retry plan, not automatic promotion.
+3. `bundle` refuses unfinished batches, checks that historical snapshot rows, old files and non-latest
+   tags are unchanged, and verifies that held sources still point to their baseline. It exports only
+   validated snapshot/provenance/source rows and exact snapshot/raw bytes, plus a checksum manifest
+   and an excluded-source list. It never exports a replacement catalog or deploys anything.
+
+The per-source gate checks SQLite integrity and immutable content identity; nonempty class content;
+nonblank labels (unchanged snapshot bytes retain a visible pre-existing-quality warning); retained definitions; every removed identifier (up to 20) against current BioPortal;
+and five deterministic active-term probes through the packaged terminology service. A removal that
+still resolves, an HTTP/rate-limit failure, more than 20 removals or any failed service probe holds the
+candidate. A hierarchy-edge decline greater than 25% also requires review, even when every class
+survives; packaging rechecks this guard. It is a coarse loss detector, not proof of hierarchy
+equivalence. Probe paths cover class lookup, ontology membership, exact IRI and preferred-label recall.
+A held change can be accepted after a separate recorded review verifies every removed identifier
+returns 404 and every lost definition is also absent from the current BioPortal class response,
+with the selected searchable submission unchanged. A positive definition control must pass.
+The existing definition policy deliberately excludes `rdfs:comment`; do not silently broaden it to
+match BioPortal's fallback. The December 4 OBA/ZP/EFO/UPHENO review checked all 554 affected source classes:
+their captured definition annotations were removed, while BioPortal substitutes comments for 449
+(21 OBA, 87 ZP, one EFO, 340 UPHENO). Those cases can be reviewed as an expected policy difference only with exact
+source-annotation/API evidence and a visible warning; identifier-removal checks still apply.
+The default 600-second per-source timeout bounds a stuck importer; failure preserves the previous
+latest tag. These are bounded compatibility gates, not exhaustive ontology equivalence. Empty class
+candidates need separate acceptance rather than weakening the class-picker gate.
+
+LC-MEDIA submission 18 illustrates why the content gate is separate from submission freshness: its
+metadata declares SKOS, while its downloaded N-Triples contain ten `owl:Class` assertions, MADS
+authoritative labels and no `skos:Concept` assertions. The SKOS extractor produces no classes.
+BioPortal's class listing also returns an empty collection despite reporting 29 entries, and all seven
+old class lookups return 404. Retain the previous snapshot pending format-specific review; a parsed
+and indexed status alone is insufficient acceptance evidence.
+
+Multi-file ontology ZIPs require a retained import-resolution review before promotion.
+`Submission.masterFileName` now carries BioPortal's declared root into `OntologyArchive`, which
+preserves the ZIP tree and maps bundled imports through XML catalogs, ontology header IRIs and
+unambiguous filenames (including historical workstation `file:` imports). It refuses ambiguous
+roots, unsafe member paths and catalog targets outside the archive. Single-document ZIPs remain
+supported without a declared root. New snapshots retain the root in `archive_master_file` metadata
+for offline backfill; older multi-document archives without that metadata require explicit review
+rather than guessing the largest member. OBO-import detection streams the source instead of
+retaining every line of a potentially gigabyte-sized OWL download in memory.
+
+The December 4 fixed-ingester verification recovered ICPS submission 7 as 397 classes and OFL
+submission 5 as 2,992. ICPS covers all 398 listed BioPortal identifiers except the intentionally
+excluded `owl:Thing`; OFL covers all 2,967 enumerated identifiers (the API advertises 2,968).
+All 3,364 non-Thing listed identifiers pass packaged-service lookup, membership and indexed IRI
+search. All nine differing BioPortal preferred labels still find the correct identifier through
+both direct and indexed search. OFL's 25 additional classes are explicitly declared in its bundled
+`imports/cob.owl`; all seven lost hierarchy links between surviving terms are also absent upstream.
+The corrected OFL snapshot has no definition losses against its baseline. Evidence lives under
+`$CEDAR_HOME/.cedar/reports/terminology-exclusions-20261204/` (`zip-coverage.json`,
+`zip-search-check.log`, `ofl-extra-source-proof.json`, `ofl-edge-review.json`).
+
+A reviewed archive or hierarchy exception is accepted by `bundle` only with a checksum-bound review
+record naming the exact acronym, snapshot version, snapshot file hash and raw download hash. All
+review checks must pass and all referenced evidence must retain its recorded checksum. Missing,
+failed, stale or mismatched reviews leave the guards in force; `run` never approves them automatically.
+Reviewing an expected difference does not authorize changing the extractor's general hierarchy or
+label policy. The 1,341-test terminology suite and 39 refresh-workflow tests cover the implementation
+and review guards; source-level verification remains separate from these offline suites.
+
+KTAO submission 21 needs a hierarchy compatibility decision before promotion. All 75 currently
+confirmed lost child links still served by BioPortal are explained by the explicit equivalence of
+CHEBI_36080 and PR_000000001: BioPortal expands equivalent parents, whereas the extractor retains
+asserted subclass edges and deliberately omits named-class equivalence edges. This affects branch
+browsing and membership, not just presentation. `ktao-edge-review.json` and `ktao-source-review.json`
+retain the API and source evidence. Do not waive this discrepancy based solely on disappearing
+identifiers or on a matching class count.
+
+
+CHEBI remains held: its parsed graph is submission 229 while its search index remains on 227.
+Replan only after those IDs agree. PR's BioPortal download was truncated twice near 1.07 GB of the
+advertised 1,279,414,670 bytes; its range endpoint returned JSON iterator metadata rather than file
+bytes. Do not append those responses to a partial file.
+
+PR was recovered from the publisher's complete compressed source at
+`https://proconsortium.org/download/current/pro_reasoned.owl.gz`. Its gzip integrity, expanded byte
+count and the entire 1,074,749,440-byte available BioPortal prefix were verified; a complete BioPortal
+raw-file hash is **not** claimed. The source itself declares version 73.1 while BioPortal submission
+94 is labeled 73.0. The candidate records backend `proconsortium`, publisher version 73.1 and
+submission ID 0, with BioPortal 94 retained separately as the compatibility reference. All 332,990
+current BioPortal class identifiers **and preferred labels** match the publisher snapshot exactly;
+all 87,356 removed baseline identifiers are absent from the complete current listing. There are no
+blank labels or lost definitions. Packaged-service lookup, membership and search probes pass.
+The raw compressed download and its explicit alternate-source review are retained alongside the
+new immutable snapshot `7449ae5d92fefb5bc18ba80bfcdafc2aff0c8cb97ec969e529bdac9c324b342d`.
+Evidence is `pr-publisher-verification.json`, `pr-upstream-coverage.json`, `pr-upstream-classes.json`
+and `PR.content-review.json` in the exclusions report directory.
+
+
+Example (source the normal profile before scripts outside `cedarcli`):
+
+```bash
+python3 ops/terminology/cedar_refresh_batch.py plan \
+  --audit "$REPORT/searchable-freshness.json" --catalog "$STORE/catalog-refresh-tail.sqlite" \
+  --include-reviewed OBI --output "$REPORT/refresh-plan.json"
+# Compile RefreshSnapshotGate.java against the current packaged terminology server into $GATE_CLASSES.
+python3 ops/terminology/cedar_refresh_batch.py run --apply \
+  --plan "$REPORT/refresh-plan.json" --candidate "$STORE/catalog-refresh-work.sqlite" \
+  --output "$REPORT/run" --classpath "$STORE/ingest-cp-refresh.txt" \
+  --ingest-classes "$CEDAR_HOME/cedar-terminology-server/cedar-terminology-server-ingest/target/classes" \
+  --server-jar "$SERVER_JAR" --gate-classes "$GATE_CLASSES"
+python3 ops/terminology/cedar_refresh_batch.py bundle \
+  --plan "$REPORT/refresh-plan.json" --state "$REPORT/run/state.json" --output "$REPORT/bundle"
+```
+
+The December 4 local refresh and exclusion review accepted all **268** selected candidates:
+171 changed normalized content and 97 retained identical content with newer submission provenance.
+Every one of CTCAE's 4,049 and RXNORM's 3,226 removed identifiers returned 404 from current BioPortal,
+with a positive control and unchanged searchable-release IDs. KTAO's 3,214 removed identifiers are
+also absent from the current listing.
+
+KTAO submission 21 uses an ontology-specific named-equivalence expansion. Equivalent named classes
+share parents and children without introducing alias cycles; other ontologies retain their existing
+extraction policy. All 177 added edges are returned by BioPortal. The 75 previously missing links
+pass direct-child and depth-one branch checks; all 177 pass descendant, membership and search checks
+against the packaged server. Its snapshot is
+`349a82e40637418320807184d3586d655f43f646e667a0d8b0bbcd626a166afc`.
+The complete upstream class listing is covered except the deliberately excluded `owl:Thing`.
+All 18 differing BioPortal preferred labels still find their expected identifiers. This does not
+claim complete definition parity: 491 old definitions disappeared, of which 490 are empty upstream
+and one is an editorial `rdfs:comment` excluded by the existing definition policy. Other existing
+comment-as-definition differences remain outside this hierarchy repair.
+
+LC-MEDIA submission 18 declares SKOS but contains MADS. The extractor selects members of
+`http://id.loc.gov/vocabulary/mediaTypes`, captures authoritative labels and definition notes, and
+retains the SKOS path for older sources. All ten source-declared members and labels match the
+snapshot; the publishing organization is excluded and all seven old identifiers survive.
+Snapshot: `db3b7f1224ceb1b1ebbd83a6d19d5ecf42730358e85cca28c88cda24a0c73836`.
+BioPortal still advertises 29 classes but enumerates none. Source-backed local results therefore
+cannot be described as equivalent to that unavailable upstream listing.
+
+CHEBI's parsed and indexed submissions now agree at 229, version 258. Its snapshot
+`c7ba091bed2c52a875ec65fd82e6f44e6bec6887e0477c7022ed55a11b4a7895` contains exactly the 238,658
+identifiers in BioPortal's current listing. The one removed identifier is absent upstream; the one
+lost definition is empty upstream too. Thirty-two BioPortal preferred labels retain backslash-escaped
+quotation marks; local labels use readable quotes, exactly as in the previous local snapshot. The
+readable names pass search checks. The data-only deployment still missed verbatim escaped queries;
+the subsequent query compatibility package below addresses that behavior without changing snapshots.
+
+ENVS_VARIABLES, NEIC-ONTO and IDEM each retain one pre-existing blank preferred label on a namespace
+IRI in identical snapshot bytes. These remain visible quality warnings requiring separate review.
+The separate 135 status/provenance/provider audit cases remain outside this batch.
+
+All 268 accepted compatibility submissions passed the final live readiness check. The 1,345
+terminology tests and 39 refresh-workflow tests passed. The isolated index passed 1,326 IRI/label
+query pairs across 268 sources and 2,244,274 terms. ZIP verification additionally covered every one
+of the 3,364 enumerated non-Thing ICPS/OFL identifiers and all nine differing legacy labels. PR's
+332,990-term identifier and preferred-label comparison had zero differences. These checks do not
+establish complete hierarchy or ranking equivalence with BioPortal.
+
+All 537 bundle members were checked against their hashes. All 5,408 baseline snapshot records and
+historical tags were preserved; the live local catalog and six original snapshot files retained
+their recorded hashes. The original KTAO, LC-MEDIA and CHEBI pins also pass content-identity and
+packaged-service search checks. Current evidence is under
+`$CEDAR_HOME/.cedar/reports/terminology-final-sync-20261204/`. The approved
+`bundle/ontology-refresh.tar.gz` is 763,002,790 bytes, SHA-256
+`d62e80ee3a3432e6278904c05d657b8ed27d22e9f8d21b86f54a29d27e505b59`.
+Earlier evidence remains in `terminology-exclusions-20261204/` and
+`terminology-refresh-tail-20261204/`. The staging candidate is prepared under
+`/srv/cedar/.cedar/terminology-final-sync-20261204/` and is now active on staging.
+The staging runtime independently passed all 1,326 indexed query pairs, the 177 KTAO branch checks,
+and original KTAO/CHEBI/LC-MEDIA pin checks. Its 5,407 historical snapshot records are retained;
+171 latest pointers change and 268 provenance events are added. All 13,063,240 unselected term rows
+and 37,395,280 unselected name rows are identical, covering 999 unselected ontologies out of 1,267
+indexed sources. The guarded deployment keeps the existing runtime jar and swaps only the checked
+catalog/index pair, with rollback copies. All 538 deployed catalog/index/snapshot/archive files match
+the candidate checksum manifest; both rollback files match the previous running data. Terminology
+health checks pass and the runtime jar is unchanged. The running local catalog and production remain
+unchanged; local refreshed data remains in the verified candidate and immutable snapshot store.
+
+The data-only deployment comparison, before the query fixes below, is recorded in
+`final-verification.json` in the final-sync report:
+
+| Check | Result and scope |
+| --- | --- |
+| General legacy picker matrix | 54 paired Type, Values, autocomplete and freshness searches; no compatibility flags. |
+| Refreshed-source matrix | 51 paired searches across KTAO, LC-MEDIA, CHEBI, ICPS, OFL, PR and OBI; flags fell from 10 to zero. |
+| Selection and membership | 34 paired class lookups, seven paired membership checks, four KTAO branch-search/membership pairs; all staging checks pass. The targeted selection failures fell from five to zero. |
+| Runtime compatibility | 31 requests covering synonyms, identifiers, pagination, pins, taxonomy and empty descendants; all assertions pass. |
+| CHEBI quoting | All 32 readable labels find their terms; all 32 verbatim escaped BioPortal labels miss. The readable labels are identical to the previous local snapshot, and all 32 escaped queries miss against that old snapshot too. |
+| Safari Type flow | LC-MEDIA `microscopic` changes from no result to a selectable term and reaches the unsaved schema; CHEBI `water` resolves with its identifier and definition. |
+| Safari navigation and Values | KTAO protein expands to a restored child whose details load; ICPS `Air mattress` is added to the unsaved field's controlled-value constraints with its exact identifier. |
+| Browser cleanup | Test draft discarded; workspace returns to its original three artifacts. No artifacts saved. |
+
+At that point, zero comparison flags did not mean identical counts or ranking, nor did it erase the
+quoting and LC-MEDIA differences. Both BioPortal-backed Values searches returned zero for LC-MEDIA
+`audio` and `microscopic`, while local Type search returns the corresponding source-declared term.
+The 135 separate audit cases and three inherited blank namespace labels remain outside this batch.
+
+The staging environment check also reports pre-existing infrastructure drift: MySQL 8.0.46 versus
+8.4, Redis 7.0.15 versus 7.2.7, OpenSearch 2.15.0 versus 2.19.1 and Keycloak 22.0.4 versus 26.8.2;
+Neo4j version detection reports missing although the live Neo4j health check passes. No infrastructure
+versions were changed. The unprivileged `sunid` status view reports terminology healthy with zero log
+errors but does not expose its PID/Binary columns; runtime-file identity is verified separately by
+checksum. Environment conformance is separate work from this terminology-data promotion.
+
+The subsequent **search compatibility package** is retained in
+`$CEDAR_HOME/.cedar/reports/terminology-search-fallback-20261204/`. Its local build passes 1,356
+terminology tests, including HTTP regression tests, and all 32 real escaped CHEBI label probes.
+After local redeployment, `cedarcli test e2e` reports whole-stack PASS, including 2,893 REST checks
+and 1,766 implemented search checks (the search suite retains its declared coverage gaps), with no
+cleanup errors. The run records the dirty working trees; it is functional runtime evidence, not
+a qualifying committed-source train gate.
+`SqliteTerminologyService` accepts an isolated backslash-escaped double quote in label text across
+legacy class search and integrated snapshot/index search, including pinned releases. URI/CURIE
+queries and other backslashes retain their existing spelling; stored labels and identifiers are
+unchanged. The normalization does not rewrite snapshot content or version identity.
+
+For a single locally served source, a legacy `scope=classes,values` query first retains the existing
+remote answer. Only a complete empty remote result (`totalCount=0`, empty collection, no next page
+or capped count) allows a local classes-only fallback. Nonempty remote answers, empty pages of a
+nonempty result, remote failures, values-only/all scopes, branch searches and multi-source searches
+keep their existing behavior. This makes LC-MEDIA's source-declared terms selectable in Values
+without replacing remote value results. Strict local-only mode remains strict.
+
+The reusable `cedar_picker_matrix.py` now includes 60 paired searches: the earlier 54 plus LC-MEDIA
+`audio`/`microscopic` and one real escaped CHEBI label in both Type and Values. The two LC-MEDIA
+cases accept only their exact expected singleton addition after a complete empty BioPortal answer;
+wrong, missing or extra results still flag a regression. The two expected upstream LC-MEDIA detail
+404s are retained and accepted only alongside exact successful local identifiers, labels and class
+types. Five harness regressions verify these rules.
+The package adds a separate live gate for all 32 CHEBI labels in readable/escaped Type/integrated
+queries (128 requests), all ten LC-MEDIA terms in Type/Values and membership, pagination and negative
+controls. The existing compatibility and refreshed-source matrices remain required.
+
+Deployment status: **deployed and verified on staging**, with the package and rollback jar retained
+under `/srv/cedar/.cedar/terminology-search-fallback-20261204/`. The served runtime SHA-256 is
+`8eb1e465c66b452b068b41ff06ad79a7b40355b5f389f33127bcc136321531f1`.
+All five deployed source files and the rollback jar match their manifests; terminology health passes.
+The privileged controller reports the terminology binary `current` with zero log errors. Its broader
+build-age warnings are not a whole-estate build certification; this package is identified by its
+checksum and recorded local build inputs. The native frontend ports were already down before this
+deployment, while the staging HTTPS application passes the Safari checks below.
+The refreshed catalog/index hashes are unchanged. Production was read only for comparison and was
+not modified.
+
+| Post-deployment check | Result |
+| --- | --- |
+| General comparison | 60 paired searches, 22 paired detail lookups and seven paired membership checks pass acceptance. Two LC-MEDIA detail additions are explicit: BioPortal returns 404 and staging resolves the correct source-declared class. The original raw report retains these differences; `picker-matrix-accepted.json` records their classification. |
+| Refreshed-source comparison | 51 paired searches, 17 paired detail lookups and four KTAO branch-search/membership pairs pass; no unexplained search differences. |
+| CHEBI quoting | All 128 readable/escaped Type/integrated query probes find their expected identifiers. |
+| LC-MEDIA fallback | All ten terms are found in Type and Values and pass selected-term membership; paging has no gaps. No-match controls remain empty. Values-only `microscopic` retains the same 1,144 remote results and ordered first ten as production. |
+| Runtime compatibility | All 31 existing requests/assertions pass, including synonyms, identifiers, pins, taxonomy and empty descendants. |
+| Safari selection | The previously empty LC-MEDIA Values query `microscopic` now adds `http://id.loc.gov/vocabulary/mediaTypes/p` to the unsaved field constraints. Pasting the escaped CHEBI label finds/selects `CHEBI_224836` with its readable label and exact IRI in the unsaved schema. Both rendered results were inspected. |
+| Browser cleanup | Verification draft discarded; the workspace returns to its original three artifacts. Nothing saved. |
+
+The explicit values-only control caught an incorrect harness assumption: this legacy scope overrides
+ontology filters and searches value collections. Its positive results were compared with production,
+not changed to satisfy an empty-result assertion. This remains separate from the UI's mixed
+`classes,values` request. Evidence and the acceptance rollup are in `final-verification.json` under
+the search-fallback report directory. These checks cover the stated compatibility cases; they do not
+certify every ontology. The 135 audit cases, three blank-label warnings and future refresh/fallback
+policy remain separate catalog work.
+
+For staging promotion, merge only the approved manifest rows into a copy of staging's catalog, preserving staging's additional
+history. Require every selected staging `latest` to match the manifest's `baselineVersions` before
+merging; stop and reconcile any changed baseline. Use a new staging task directory and an explicit
+manifest allowlist: the earlier five-source preparation script intentionally has a fixed allowlist
+and must not be rerun unchanged for this batch. Copy the exact snapshot bytes, rebuild staging's corresponding index slice, verify checksums
+and pins, and use the guarded staging-only swap/restart procedure above. Run the paired picker matrix
+and targeted newly refreshed sources before considering production promotion.
+
 ## Snapshot Branch Search Limits
 
 An empty or omitted `query` with explicitly named sources browses their snapshots. This applies
