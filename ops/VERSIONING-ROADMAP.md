@@ -669,12 +669,14 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    **Catalog freshness must preserve the legacy picker's offered-term contract.** Retain upload-only
    submissions outside compatibility promotion and preserve explicit source provenance. Keep intended
    result additions explicit when assessing production cutover readiness.
-   Deploy and verify the local RO/TRANS identity repair on staging before production cutover;
-   production's RO constraints name Radiomics, whereas staging still supplies OBO Relations.
-   Promote the version-aware runtime together with the reviewed `snapshot_identity` rows and the
-   corrected catalog/index; a catalog-only swap would misidentify historical pins. Extend the
-   promotion manifest/merge to retain those rows and gate all eight historical identities. Reconcile
-   the local stack's source/build mismatches before claiming a full-stack smoke pass. Review
+   Preserve reviewed per-version identities in subsequent catalog merges and production promotion;
+   require the identity-aware runtime alongside `snapshot_identity`, and gate historical pins.
+   Resolve the source-comment display policy before declaring picker definition parity: TRANS
+   ACAS, Community_Nurses and Family, like GEO's contiguous land mass, expose `rdfs:comment`
+   through BioPortal's definition field while local search/details omit that text. Decide whether
+   and where to expose these source annotations without treating every comment as a definition;
+   retain the measured comparison flags until that policy is explicit. Reconcile the local stack's
+   source/build mismatches before claiming a full-stack smoke pass. Review
    the held DCAT/IDO definition and hierarchy losses and FLOPO's 5,972 removed identifiers; do not
    promote them using sampled equivalence or matching submission numbers.
    Address the remaining catalog freshness/provenance gaps measured in the runbook; matching

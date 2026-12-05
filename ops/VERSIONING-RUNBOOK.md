@@ -1647,11 +1647,12 @@ assessment. The eight-source bundle is a local candidate, not deployment accepta
 still merge the approved rows, rebuild the index slice, verify historical pins and rerun paired picker
 searches before any production switch.
 
-### Eight-source staging promotion and local identity repair, 2026-12-04
+### Eight-source staging promotion and reviewed identity repair, 2026-12-04–05
 
 The eight-source bundle above is deployed on staging through
-`/srv/cedar/.cedar/terminology-eight-sync-20261204/deploy.sh`. The runtime is unchanged
-(`8eb1e465c66b452b068b41ff06ad79a7b40355b5f389f33127bcc136321531f1`). The deployed catalog/index and
+`/srv/cedar/.cedar/terminology-eight-sync-20261204/deploy.sh`. That data promotion used runtime
+`8eb1e465c66b452b068b41ff06ad79a7b40355b5f389f33127bcc136321531f1`; the identity deployment below
+supersedes it. The deployed catalog/index and
 snapshot checksums, rollback files and health checks passed. All 1,259 unselected indexed sources
 remain unchanged: exact row digests cover 15,296,203 term rows and 45,385,729 name rows. All eight
 original snapshot pins still pass packaged-service search and live membership checks.
@@ -1676,9 +1677,10 @@ Evidence is in `$CEDAR_HOME/.cedar/reports/terminology-eight-sync-20261204/`, in
 `picker-matrix-after.json`, `targeted-after.json`, `geo-definition-review.json` and
 `staging-evidence/deployed-verification.json`. Production was only read for comparisons.
 
-RO/TRANS are repaired in a **separate local candidate**,
-`cedar-term/catalog-source-identity-work.sqlite`; neither identity correction is deployed on staging.
-Its RO latest is Radiomics (458 classes), and TRANS latest is Nurse Transitional (45 classes).
+The reviewed RO/TRANS repair is deployed on staging on **2026-12-05**. Its local candidate remains
+`cedar-term/catalog-source-identity-work.sqlite`; staging was promoted from its own catalog baseline,
+preserving its distinct historical/provenance rows. Staging’s RO latest is Radiomics (458 classes),
+and TRANS latest is Nurse Transitional (45 classes).
 The OBO Relations and Pathogen Transmission snapshots remain held and addressable by their original
 hashes and tags. All eight historical versions were reviewed individually using provider provenance,
 snapshot namespaces and retained source evidence; existing BioPortal versions were already among
@@ -1727,6 +1729,57 @@ rejection of a wrong canonical identity against the unchanged local catalog. Ful
 attempted but refused by the CLI's prerequisite gate because other local services/dependencies
 predate the current source versions; this is not a whole-stack smoke pass. Evidence and the exact
 review plan are in `$CEDAR_HOME/.cedar/reports/terminology-source-identity-20261204/`.
+
+
+### RO/TRANS staging verification, 2026-12-05
+
+Staging uses the reviewed identity-aware runtime, catalog and index deployed through
+`/srv/cedar/.cedar/terminology-identity-20261205/deploy.sh`. Its application SHA-256 is
+`5d53b37e872a93be518eab8f518666121a4a5855d904666d9fd92f51d1400994`. The five runtime source files
+from terminology commit `48dae81e` were compiled against staging's existing 3.0.1 runtime:
+21 compiled classes were replaced, while all 50,595 other jar entries remained byte-identical. This retains
+staging's dependency baseline; the full current-source suite above and the exact deployment-jar
+checks are distinct evidence. `runtime-manifest.json` records source, class and artifact hashes.
+
+The deployment package passed real packaged-service checks for all eight reviewed historical
+identities and ten current indexed IRI/label pairs. Its catalog was derived from staging's own
+baseline: all 5,579 snapshot rows, 5,861 ingest-event rows and unrelated catalog records were
+preserved. The independent retention gate permits only the reviewed identity/current-source/latest
+changes. All 1,265 unrelated indexed sources remain unchanged, including exact digests over
+15,316,631 term rows and 45,427,333 name rows. Post-deployment verification checked 31 candidate
+files, source/runtime bytes, rollback runtime/data and service health.
+
+Live acceptance covers **90 paired searches, 32 paired class lookups, 17 paired membership checks,
+and all eight historical identities**. The historical checks include 32 positive assertions and
+48 negative assertions: wrong canonical identities and missing pins cannot resolve as current.
+Legacy integrated search explicitly rejects an unavailable pin with HTTP 422 and
+`pinnedVersionUnavailable`; it does not silently substitute latest. Historical file paths are taken
+from the catalog, since older snapshot filenames need not equal their content version IDs.
+The 60-case general matrix has no review flags. All ten current RO/TRANS selection/membership
+probes and all historical assertions pass. Before deployment, `GLCM_JointAverage` in RO and `ACAS`
+in TRANS returned zero Type results while Values returned one; both now return their exact target
+first through both picker search modes.
+
+**Six targeted comparison flags remain, covering three TRANS terms:** ACAS, Community_Nurses and
+Family, each queried by label and IRI. BioPortal returns source `rdfs:comment` text as a definition;
+the retained OWL source matches that text exactly. Both held Nurse Transitional snapshots have
+no definition rows for these terms. This is the same annotation-policy difference observed for GEO,
+not text removed by the identity promotion. Values search can show the BioPortal comment while
+local class details omit it. The flags remain in `targeted-after.json`; the targeted script exits
+nonzero for them. `trans-definition-review.json` records the source and historical-snapshot evidence.
+Deciding whether/how to expose comments remains a cutover follow-up, not a claim of full definition
+parity or permission to treat every annotation as a definition.
+
+Safari's legacy picker selected `RO/60VM` (GLCM_JointAverage) as a Type and
+`transitional.owl#ACAS` as a TRANS Value. Their exact IRIs were verified in the unsaved schema.
+The selected TRANS row/details were visually inspected; the verification draft was discarded and
+the original three workspace artifacts remained. Nothing was saved. Production was only read for
+comparisons and remains unchanged.
+
+Evidence is retained under `$CEDAR_HOME/.cedar/reports/terminology-identity-staging-20261205/`:
+`final-verification.json`, the two matrices, `deployed-verification.json`, catalog/index/runtime
+retention reports, source-comment review, and Safari selection/draft/cleanup evidence. These checks
+do not replace the outstanding whole-stack smoke gate described above.
 
 ## Snapshot Branch Search Limits
 
