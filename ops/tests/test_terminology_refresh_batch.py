@@ -189,6 +189,28 @@ class RefreshBundleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unexpected latest tag'):
             batch.bundle(self.args)
 
+    def test_held_ingest_cannot_rename_the_baseline_source(self):
+        for catalog in [self.baseline, self.candidate]:
+            with sqlite3.connect(catalog) as con:
+                con.execute('ALTER TABLE ontology_source ADD COLUMN iri TEXT')
+                con.execute("UPDATE ontology_source SET iri='urn:original' WHERE acronym='Y'")
+        plan = json.loads(self.plan.read_text())
+        plan['baselineCatalogSha256'] = batch.sha(self.baseline)
+        batch.write_json(self.plan, plan)
+        state = json.loads(self.state.read_text())
+        state['planSha256'] = batch.sha(self.plan)
+        batch.write_json(self.state, state)
+        with sqlite3.connect(self.candidate) as con:
+            con.execute("UPDATE ontology_source SET name='Different ontology with same acronym',iri='urn:other' WHERE acronym='Y'")
+        with self.assertRaisesRegex(ValueError, 'Held source metadata changed'):
+            batch.bundle(self.args)
+        batch.restore_held_source(self.baseline, self.candidate, 'Y')
+        batch.bundle(self.args)
+        with sqlite3.connect(self.candidate) as con:
+            self.assertEqual(('Y', 'urn:original'), con.execute("SELECT name,iri FROM ontology_source WHERE acronym='Y'").fetchone())
+            self.assertEqual(1, con.execute("SELECT count(*) FROM snapshot WHERE acronym='Y' AND version_id='new'").fetchone()[0],
+                             'keep the rejected candidate for review without changing the served source')
+
     def test_history_rewrite_blocks_bundle(self):
         with sqlite3.connect(self.candidate) as con:
             con.execute("UPDATE snapshot SET file_path='changed' WHERE version_id='old'")

@@ -202,6 +202,17 @@ def verified_review(result, category):
         return False
 
 
+def restore_held_source(baseline, candidate, acronym):
+    """A rejected ingest must not rename or reidentify the still-served baseline source."""
+    with closing(read_db(baseline)) as before, closing(sqlite3.connect(candidate)) as after, after:
+        row = before.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()
+        if row is None:
+            raise ValueError('Missing baseline source: ' + acronym)
+        columns = [name for name in row.keys() if name != 'acronym']
+        after.execute('UPDATE ontology_source SET ' + ','.join('"' + name + '"=?' for name in columns)
+                      + ' WHERE acronym=?', [row[name] for name in columns] + [acronym])
+
+
 def run(args):
     plan = json.loads(args.plan.read_text())
     baseline = Path(plan['baselineCatalog'])
@@ -297,6 +308,8 @@ def run_locked(args, plan, baseline, candidate, task):
         except (OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired) as error:
             result['status'] = 'failed'
             result['issues'].append(str(error))
+        if result['status'] != 'validated':
+            restore_held_source(baseline, candidate, acronym)
         # Historical and baseline guards are fatal; do not continue if an invariant is violated.
         if sha(old_file) != row['baselineFileSha256'] or sha(baseline) != plan['baselineCatalogSha256']:
             raise ValueError('Immutable baseline changed during refresh')
@@ -339,6 +352,11 @@ def bundle(args):
             if after.execute("SELECT * FROM previous.version_tag WHERE tag<>'latest' EXCEPT SELECT * FROM main.version_tag WHERE tag<>'latest'").fetchone():
                 raise ValueError('Historical tags changed')
             validated = {a for a, r in results.items() if r['status'] == 'validated'}
+            for acronym in results.keys() - validated:
+                old_source = before.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()
+                new_source = after.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()
+                if old_source is None or new_source is None or dict(old_source) != dict(new_source):
+                    raise ValueError('Held source metadata changed: ' + acronym)
             for row in before.execute("SELECT * FROM version_tag WHERE tag='latest'"):
                 current = after.execute("SELECT version_id FROM version_tag WHERE acronym=? AND tag='latest'", (row['acronym'],)).fetchone()
                 expected = results[row['acronym']]['snapshot']['version_id'] if row['acronym'] in validated else row['version_id']
