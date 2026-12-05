@@ -1703,6 +1703,8 @@ java -cp "<gate-classes>:<terminology-jar>" RepairSourceIdentity \
   <review-plan.json> <new-candidate.sqlite> --apply
 java -cp "<gate-classes>:<terminology-jar>" org.metadatacenter.terms.SourceIdentityGate \
   <new-candidate.sqlite> <review-plan.json>
+python3 ops/terminology/cedar_identity_retention.py \
+  <baseline.sqlite> <new-candidate.sqlite> <review-plan.json>
 ```
 
 Sources are `ops/terminology/RepairSourceIdentity.java` and `SourceIdentityGate.java`. The dry run
@@ -1711,6 +1713,11 @@ a new catalog beside the baseline and refuses `catalog.sqlite` or an existing ca
 snapshot review was verified to fail before creating a candidate. It never rewrites snapshot files.
 Before any deployment, retain the historical-row/file checks and build the candidate's index slice;
 the eight-source staging script is **not** an identity-table promotion procedure.
+The independent `cedar_identity_retention.py` gate compares every catalog table and permits only
+the reviewed source metadata, latest tags and per-version identities. It retains existing identities,
+all historical snapshot/provenance rows, non-latest tags and unrelated sources; regression tests
+reject collateral changes and incomplete reviews. Run it against the deployment’s own baseline,
+not a local catalog substituted for that baseline.
 
 The final runtime suite passes **1,363 tests**. The real RO/TRANS candidate passes search, descriptions
 and membership for all eight historical identities, plus ten indexed IRI/label pairs for its current
