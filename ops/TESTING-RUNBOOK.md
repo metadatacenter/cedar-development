@@ -395,6 +395,8 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers against the current completed Docker train; a failure fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
+| [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Weekly full-reactor `-Perror-prone` compile across all 22 Java repositories; gates high-severity bug classes and publishes warning counts. |
+| [Java Parser Fuzzing](../.github/workflows/java-fuzz-jazzer.yml) | Weekly bounded Jazzer coverage-guided fuzzing of `YamlArtifactReader`, `JsonArtifactReader` and `CedarValidator`, seeded from `cedar-test-artifacts`. |
 | [CEDAR Semgrep SAST](../.github/workflows/sast-semgrep.yml) | Weekly custom CEDAR Java and frontend security ruleset scan across repositories; rule fixtures are checked by `ops/checks/test_semgrep_rules.py`. |
 | [Secret scanning](../.github/workflows/secret-scan.yml) | Weekly `gitleaks` estate scan with CEDAR allowlists (`ops/checks/gitleaks.toml`), complementing GitHub native Secret Scanning and Push Protection on public repositories. |
 | [Docker image CVE scan](../../cedar-docker-build/.github/workflows/trivy-scan.yml) | Weekly and Dockerfile-change Trivy misconfiguration and base-image vulnerability scan. |

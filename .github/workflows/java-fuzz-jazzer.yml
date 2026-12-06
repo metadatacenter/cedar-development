@@ -1,0 +1,168 @@
+name: Java Parser Fuzzing (Jazzer)
+
+on:
+  # Weekly bounded coverage-guided Jazzer fuzzing of the Java YAML/JSON artifact readers and
+  # CedarValidator in a disposable scratch harness, seeded from cedar-test-artifacts.
+  schedule:
+    - cron: "19 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Per-target Jazzer maxDuration (e.g. 60s, 90s, 3m)"
+        required: false
+        default: "90s"
+        type: string
+  push:
+    branches:
+      - develop
+    paths:
+      - ".github/workflows/java-fuzz-jazzer.yml"
+      - "ops/testing/cedar_java_fuzz.py"
+      - "ops/testing/test_cedar_java_fuzz.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-fuzz-jazzer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Jazzer (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - yaml-reader
+          - json-reader
+          - validator
+
+    steps:
+      - name: Check out cedar-development
+        uses: actions/checkout@v7
+        with:
+          path: cedar-development
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+          persist-credentials: false
+
+      - name: Check out cedar-parent
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-parent
+          ref: develop
+          path: cedar-parent
+          persist-credentials: false
+
+      - name: Check out cedar-model-library
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-model-library
+          ref: develop
+          path: cedar-model-library
+          persist-credentials: false
+
+      - name: Check out cedar-model-validation-library
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-model-validation-library
+          ref: develop
+          path: cedar-model-validation-library
+          persist-credentials: false
+
+      - name: Check out cedar-artifact-library
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-artifact-library
+          ref: develop
+          path: cedar-artifact-library
+          persist-credentials: false
+
+      - name: Check out cedar-test-artifacts (seed corpus)
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-test-artifacts
+          ref: develop
+          path: cedar-test-artifacts
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-jazzer-${{ runner.os }}-${{ hashFiles('cedar-*/pom.xml') }}
+          restore-keys: |
+            maven-jazzer-${{ runner.os }}-
+
+      - name: Install parser and validator libraries locally
+        run: |
+          (cd cedar-parent && ./mvnw --batch-mode --no-transfer-progress install -N)
+          (cd cedar-model-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
+          (cd cedar-model-validation-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
+          (cd cedar-artifact-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
+
+      - name: Verify fuzz harness unit tests
+        run: python3 -m unittest discover -s cedar-development/ops/testing -p "test_cedar_java_fuzz.py" -v
+
+      - name: Run Jazzer target (${{ matrix.target }})
+        env:
+          FUZZ_DURATION: ${{ inputs.duration || '90s' }}
+          FUZZ_TARGET: ${{ matrix.target }}
+        run: |
+          if [[ ! "$FUZZ_DURATION" =~ ^[0-9]+[smh]$ ]]; then
+            echo "Invalid duration: $FUZZ_DURATION" >&2
+            exit 2
+          fi
+          python3 cedar-development/ops/testing/cedar_java_fuzz.py "$FUZZ_TARGET" \
+            --cedar-home "$GITHUB_WORKSPACE" \
+            --duration "$FUZZ_DURATION" \
+            --output "$GITHUB_WORKSPACE/fuzz-report/$FUZZ_TARGET"
+
+      - name: Publish Jazzer summary
+        if: always()
+        env:
+          FUZZ_TARGET: ${{ matrix.target }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+
+          target = os.environ["FUZZ_TARGET"]
+          log = Path("fuzz-report") / target / "jazzer.log"
+          lines = [f"## Jazzer Fuzzing — `{target}`", ""]
+          if log.is_file():
+              text = log.read_text(encoding="utf-8", errors="replace")
+              done = re.findall(r"Done (\d+) runs in (\d+) second", text)
+              if done:
+                  runs, secs = done[-1]
+                  lines.append(f"- Completed **{int(runs):,} runs** in **{secs}s**.")
+              crashes = re.findall(r"== Java Exception:.*", text)
+              lines.append(f"- Unhandled crashes: **{len(crashes)}**")
+          else:
+              lines.append("- No `jazzer.log` found (setup failed before fuzzing).")
+          summary = "\n".join(lines) + "\n"
+          print(summary)
+          if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(step_summary, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+          PY
+
+      - name: Upload fuzz report and crash reproducers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jazzer-${{ matrix.target }}
+          path: fuzz-report/${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 30
