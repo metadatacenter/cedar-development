@@ -180,7 +180,9 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       if(app==='openview')return openviewServedEvidence();
       const root=join(process.env.CEDAR_HOME,'cedar-workspace/app');
       const files=(await readdir(join(root,'workspace-build'),{recursive:true})).filter(f=>/\.(js|css|html)$/.test(f)).map(f=>'workspace-build/'+f);
-      files.push('third_party_components/cedar-embeddable-editor/cedar-embeddable-editor.js');
+      const ceeFiles=await readdir(join(root,'third_party_components/cedar-embeddable-editor'));
+      const ceeBundle=ceeFiles.includes('cedar-embeddable-editor.host-fonts.js')?'cedar-embeddable-editor.host-fonts.js':'cedar-embeddable-editor.js';
+      files.push('third_party_components/cedar-embeddable-editor/'+ceeBundle);
       const verified=[];
       for(let i=0;i<files.length;i+=4)await Promise.all(files.slice(i,i+4).map(async file=>{
         const response=await context.request.get(base+'/'+file);const digest=hash(await response.body());

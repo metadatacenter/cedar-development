@@ -9,6 +9,14 @@ import shutil
 import tarfile
 
 
+def _served_cee_bundle(frontend: Path) -> str:
+    """The CEE bundle filename a frontend stages: Workspace uses host-fonts when available."""
+    hosted = 'cedar-embeddable-editor.host-fonts.js'
+    if frontend.name == 'cedar-workspace' and (frontend / 'node_modules/cedar-embeddable-editor' / hosted).is_file():
+        return hosted
+    return 'cedar-embeddable-editor.js'
+
+
 def current(cedar_home: Path, frontend: Path) -> bool:
     """Accept reactor installs only when provenance, artifact and served bytes all agree."""
     try:
@@ -23,10 +31,11 @@ def current(cedar_home: Path, frontend: Path) -> bool:
             return False
         if hashlib.sha256(artifact.read_bytes()).hexdigest() != digest:
             return False
+        bundle = _served_cee_bundle(frontend)
         with tarfile.open(artifact) as archive:
-            expected = archive.extractfile('package/cedar-embeddable-editor.js').read()
-        installed = frontend / 'node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js'
-        served = frontend / 'app/third_party_components/cedar-embeddable-editor/cedar-embeddable-editor.js'
+            expected = archive.extractfile('package/' + bundle).read()
+        installed = frontend / 'node_modules/cedar-embeddable-editor' / bundle
+        served = frontend / 'app/third_party_components/cedar-embeddable-editor' / bundle
         return installed.read_bytes() == expected == served.read_bytes()
     except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError):
         return False

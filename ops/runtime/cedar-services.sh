@@ -519,8 +519,12 @@ cee_of() {  # echoes current|STALE|- for the Embeddable Editor frontend $1 serve
   root=$(fe_dir "$1")
   local lock="$root/package-lock.json"
   local manifest="$root/node_modules/cedar-embeddable-editor/package.json"
-  local installed="$root/node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js"
-  local servedjs="$root/app/third_party_components/cedar-embeddable-editor/cedar-embeddable-editor.js"
+  local bundle="cedar-embeddable-editor.js"
+  if [ "$1" = "ui-workspace" ] && [ -f "$root/node_modules/cedar-embeddable-editor/cedar-embeddable-editor.host-fonts.js" ]; then
+    bundle="cedar-embeddable-editor.host-fonts.js"
+  fi
+  local installed="$root/node_modules/cedar-embeddable-editor/$bundle"
+  local servedjs="$root/app/third_party_components/cedar-embeddable-editor/$bundle"
   command -v "$CEDAR_PY" >/dev/null 2>&1 || { echo '-'; return; }
   [ -f "$lock" ] || { echo '-'; return; }          # not an npm-managed checkout; nothing to compare
   [ -f "$manifest" ] && [ -f "$installed" ] && [ -f "$servedjs" ] || { echo STALE; return; }

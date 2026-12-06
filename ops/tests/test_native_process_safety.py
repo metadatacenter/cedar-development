@@ -236,6 +236,24 @@ class NativeProcessSafetyTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("current STALE", result.stdout.strip())
 
+    def test_workspace_verifies_host_fonts_bundle_without_standalone_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self._cee_frontend(directory, "cedar-workspace", "2.0.6", "2.0.6")
+            checkout = Path(directory) / "cedar-workspace"
+            module = checkout / "node_modules" / "cedar-embeddable-editor"
+            served_dir = checkout / "app" / "third_party_components" / "cedar-embeddable-editor"
+            (module / "cedar-embeddable-editor.host-fonts.js").write_text("// host-fonts 2.0.6\n", encoding="utf-8")
+            (served_dir / "cedar-embeddable-editor.js").unlink()
+            (served_dir / "cedar-embeddable-editor.host-fonts.js").write_text("// host-fonts 2.0.6\n", encoding="utf-8")
+            current = self.run_library('binary_of ui-workspace 1', CEDAR_HOME=directory)
+            (served_dir / "cedar-embeddable-editor.host-fonts.js").write_text("// host-fonts 2.0.5\n", encoding="utf-8")
+            stale = self.run_library('binary_of ui-workspace 1', CEDAR_HOME=directory)
+
+        self.assertEqual(0, current.returncode, current.stderr)
+        self.assertEqual("current", current.stdout.strip())
+        self.assertEqual(0, stale.returncode, stale.stderr)
+        self.assertEqual("STALE", stale.stdout.strip())
+
     def test_only_the_frontends_that_embed_the_editor_are_asked_about_it(self):
         result = self.run_library(
             'for name in ui-main ui-workspace ui-designer ui-openview group; do '

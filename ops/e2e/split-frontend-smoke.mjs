@@ -160,11 +160,14 @@ await expectText('Workspace dashboard shell', `${workspace}/dashboard`, '/worksp
 await expectText('Workspace CEE route shell', `${workspace}/instances/create/example`,
   '/workspace-build/index.html');
 await expectText('Workspace bootstrap', `${workspace}/workspace-build/index.html`, '<cedar-workspace');
-await expectText('Workspace pinned CEE bundle',
-  `${workspace}/third_party_components/cedar-embeddable-editor/cedar-embeddable-editor.js`,
-  'cedar-embeddable-editor', 1_000_000);
-await expectText('Workspace auth origin', `${workspace}/config/version.js`,
+const workspaceVersion = await expectText('Workspace auth origin', `${workspace}/config/version.js`,
   `window.cedarAuthUrl = "${auth}"`);
+const workspaceCeeBundle = /window\.cedarCeeHostFonts\s*=\s*true\b/.test(workspaceVersion)
+  ? 'cedar-embeddable-editor.host-fonts.js'
+  : 'cedar-embeddable-editor.js';
+await expectText('Workspace pinned CEE bundle',
+  `${workspace}/third_party_components/cedar-embeddable-editor/${workspaceCeeBundle}`,
+  'cedar-embeddable-editor', 1_000_000);
 
 await expectText('Designer create shell', `${designer}/templates/create`, '<main id="editor"');
 await expectText('Designer CED host', `${designer}/scripts/host.mjs`, 'cedar-embeddable-designer');
