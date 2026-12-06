@@ -1374,3 +1374,39 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when a complete large-store rebuild demonstrates lower bulk-write wall time with equivalent
   documents and passing concurrent-write coverage, with the source, payload sizes and configuration
   retained so the comparison can be repeated.
+
+- **26. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
+  fault injection, and broader null-safety and property coverage.** **Production consequence:** none
+  at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
+  fuzzing, and ordinary unit/integration suites do not reach.
+
+  - **In-place upgrade and migration rehearsal.** Every hosted Docker smoke run boots from empty
+    volumes, and embedded persistence does not exercise real-engine migrations. Add an automated
+    Docker rehearsal (pre-release or scheduled) that boots release *N-1*, seeds representative
+    state (users, groups, folders, templates, instances, shares, categories and version chains),
+    upgrades containers in place to *N* while preserving volumes, applies real-engine DDL/index
+    migrations, and verifies existing data alongside `cedarcli test e2e`.
+  - **Stateful mutation fuzzing and adversarial security checks.** The nightly Docker Schemathesis
+    pass currently exercises read-only methods (`GET`/`HEAD`/`OPTIONS`) as a single user. Extend
+    ephemeral-stack verification with a `--include-mutations` Schemathesis pass (safe because the
+    containers are discarded afterward), a cross-tenant BOLA/IDOR replay check (mint identifiers as
+    one user and replay every route as a second user and anonymously), and an OWASP ZAP baseline
+    against the NGINX and frontend routes for security headers, CSP and path-normalization edge
+    cases.
+  - **Real-stack fault injection.** In-process forced-interleaving tests and search `--maintenance`
+    do not test real multi-container outages. Add a lightweight fault-injection script on the
+    ephemeral Docker stack (`docker pause` / `docker kill` against dependencies such as
+    `artifact-server` or `opensearch` for 5–10 seconds during live writes and deletes) that resumes
+    the dependency and asserts outbox relays converge with zero Neo4j/Mongo split-brain or stuck
+    jobs.
+  - **Broader compile-time null-safety (`-Pnullaway`) and Java property tests.** Expand `-Pnullaway`
+    with JSpecify `@Nullable` annotations package-by-package beyond `cedar-model-validation-library`,
+    starting with `cedar-artifact-library` (`org.metadatacenter.artifacts.model.reader` and
+    `writer`) and `cedar-terminology-server` (`org.metadatacenter.terms.search`), and register each
+    clean package in `cedar-project/.github/workflows/error-prone.yml`. Add seeded shrinking
+    property tests (`CEDAR_FUZZ_SEED` / `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML
+    round-trip invariants; evaluate `jqwik` for JUnit 6 once item 17 moves the build to Java 21.
+
+  Done when each adopted check runs reproducibly against disposable environments or CI without
+  bloating ordinary inner-loop builds, and its entry point is recorded in
+  [TESTING-RUNBOOK.md](./TESTING-RUNBOOK.md).
