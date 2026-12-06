@@ -37,6 +37,7 @@ cedarcli check components      # what each browser application serves against th
 cedarcli publish components    # separate registry publication/pin update; never a local build prerequisite
 cedarcli test e2e              # every whole-stack smoke tier; records the run the train and release gates require; --rest-workers 4 on the 16-core workstation
 cedarcli test cee-demos        # force all three framework consumer gates; --cee-package <path> tests a staged CEE release candidate
+cedarcli test mutate <repo>    # diff-scoped or targeted PIT (Java) / Stryker (TS) mutation run in a scratch copy (--since, --target, --plan)
 ```
 
 The alias sources `cedar-cli/cli.sh`, which activates the CLI's own virtualenv. When an alias is not

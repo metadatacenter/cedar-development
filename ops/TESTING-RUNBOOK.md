@@ -392,7 +392,7 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Snapshot freshness](../.github/workflows/snapshot-freshness.yml) | Compares published Java snapshots with source heads; catches delivery lag independently of green tests. |
 | [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
-| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers against the current completed Docker train; a failure fails this standalone workflow. |
+| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus a bounded read-only Schemathesis OpenAPI fuzzing pass (`not_a_server_error`) against the current completed Docker train; a failure fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
 | [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Weekly full-reactor `-Perror-prone` compile across all 22 Java repositories; gates high-severity bug classes and publishes warning counts. |

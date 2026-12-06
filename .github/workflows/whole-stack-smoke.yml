@@ -112,11 +112,72 @@ jobs:
       - name: Run every whole-stack smoke tier against the train
         run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
 
+      - name: Run bounded read-only OpenAPI fuzzing against non-BioPortal services
+        run: |
+          python3 -m venv "$RUNNER_TEMP/schemathesis-venv"
+          "$RUNNER_TEMP/schemathesis-venv/bin/pip" install --quiet schemathesis
+          PATH="$RUNNER_TEMP/schemathesis-venv/bin:$PATH" python3 - <<'PY'
+          import base64, json, os, subprocess, tempfile, urllib.parse, urllib.request
+          from pathlib import Path
+
+          data = urllib.parse.urlencode({
+              "grant_type": "password",
+              "client_id": "cedar-angular-app",
+              "username": "test1@test.com",
+              "password": "test1",
+          }).encode()
+          req = urllib.request.Request(
+              "http://127.0.0.1:8080/realms/CEDAR/protocol/openid-connect/token",
+              data=data,
+              headers={"Content-Type": "application/x-www-form-urlencoded"},
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              tok = json.loads(resp.read())["access_token"]
+
+          payload_b64 = tok.split(".")[1]
+          payload_b64 += "=" * (-len(payload_b64) % 4)
+          sub = json.loads(base64.urlsafe_b64decode(payload_b64))["sub"]
+
+          req2 = urllib.request.Request(
+              f"http://127.0.0.1:9005/users/{sub}",
+              headers={"Authorization": f"Bearer {tok}"},
+          )
+          with urllib.request.urlopen(req2, timeout=15) as resp:
+              prof = json.loads(resp.read())
+
+          api_key = next(k["key"] for k in prof.get("apiKeys", []) if k.get("enabled"))
+          out_dir = Path(os.environ["RUNNER_TEMP"]) / "openapi-fuzz"
+          fd, key_path = tempfile.mkstemp(prefix="cedar-fuzz-key-", text=True)
+          try:
+              os.chmod(key_path, 0o600)
+              with os.fdopen(fd, "w") as f:
+                  f.write(api_key + "\n")
+              cmd = [
+                  "python3",
+                  str(Path(os.environ["GITHUB_WORKSPACE"]) / "controller" / "ops" / "testing" / "cedar_openapi_fuzz.py"),
+                  "--cedar-home", os.environ["CEDAR_HOME"],
+                  "--runner", "schemathesis",
+                  "--checks", "not_a_server_error",
+                  "--max-examples", "5",
+                  "--seed", "42",
+                  "--api-key-file", key_path,
+                  "--output", str(out_dir),
+              ]
+              for svc in ("artifact", "repo", "user", "resource", "group", "worker", "messaging", "openview", "monitor", "bridge"):
+                  cmd.extend(["--service", svc])
+              raise SystemExit(subprocess.call(cmd))
+          finally:
+              if os.path.exists(key_path):
+                  os.unlink(key_path)
+          PY
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: whole-stack-smoke
-          path: ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
+          path: |
+            ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
+            ${{ runner.temp }}/openapi-fuzz
           retention-days: 30
       - name: Record sanitized stack diagnostics
         if: always()
