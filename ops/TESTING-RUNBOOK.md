@@ -12,7 +12,7 @@ by the change and the requested build or release. A focused pass establishes onl
 
 | Change or question | Verification and completion | Detailed procedure |
 | --- | --- | --- |
-| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
+| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` on Maven compiles for static bug analysis. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
 | Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
@@ -23,7 +23,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Embedding API, package exports, bundle or consumer dependencies | Verify the real distributable and sibling integration. CEE embedding changes trigger the framework-consumer gate; `cedarcli test cee-demos` forces Angular, React and Ember. Test the final staged CEE release candidate with `--cee-package`. | [Consumer demos](FRONTEND-RUNBOOK.md#bounded-parallel-builds-and-test-gates), [npm release gates](NPMJS-RELEASE-RUNBOOK.md#the-route) |
 | Dependency or toolchain update | Run affected consumer gates and the configured dependency audits; check the toolchain and CI environment policies. Advisory results and functional test results answer different questions. | [Dependency checks](BACKEND-RUNBOOK.md#the-dependency-graph-and-dependabot), [CEE shipped-package audit](FRONTEND-RUNBOOK.md#cee-auditing-what-ships), [picker audit](VERSIONING-RUNBOOK.md#building-and-testing-the-picker) |
 | Timing, races, state transitions or uncertain saves | Add deterministic order/ownership regressions; exercise the affected seeded histories and browser journeys. Extend generated runs or shuffle journey order when investigating combinations. | [Generated histories](#generated-histories-and-fuzzing), [journey reliability](BACKEND-RUNBOOK.md#journey-contracts-diagnostics-and-reliability) |
-| Tests pass but may assert too little | Inspect coverage and run a targeted PIT or Stryker investigation in a scratch copy. Retain useful survivors as behavioral regressions. Mutation runs are outside ordinary gates. | [Coverage](#coverage-and-assertion-strength), [mutation testing](#mutation-testing) |
+| Tests pass but may assert too little | Inspect coverage and run a targeted PIT or Stryker investigation in a scratch copy (`cedarcli test mutate`). Retain useful survivors as behavioral regressions. Mutation runs are outside ordinary gates. | [Coverage](#coverage-and-assertion-strength), [mutation testing](#mutation-testing) |
 | Latency, throughput, contention or data-size scaling | Use REST k6, large-store, frontend full-stack or paired-bundle measurements as appropriate. Keep builds and unrelated load idle; compare recorded sources and inputs. | [Performance investigations](#performance-investigations) |
 | Terminology store/search behavior or picker changes | Run offline backend/stubbed picker gates; use recorded terminology differential checks for equivalence and the benchmark for cost. Live BioPortal availability is outside release smoke. | [Picker gate](VERSIONING-RUNBOOK.md#building-and-testing-the-picker), [terminology differential](BACKEND-RUNBOOK.md#terminology-differential-testing-corpus), [lookup cost](VERSIONING-RUNBOOK.md#what-a-lookup-costs) |
 | MCP tool, packaging or CEE session behavior | Run server-specific unit/contract checks and, for Java servers, packaged-stdio integration. CEE MCP also needs its production-browser gate; REST smoke exercises REST MCP against the live stack. | [MCP tests](MCP-RUNBOOK.md#test) |
@@ -41,6 +41,7 @@ measurements in a runbook.
 | --- | --- | --- |
 | Static contracts | Lint, types, import boundaries, generated-schema drift, packaging rules and configured size budgets hold. | No executed user behavior. |
 | Dependency audits | The configured scanners checked the selected dependency graph for known advisories. | Audit scope and advisory availability limit the result; this is not proof of application security. |
+| Static security, image and secret scans | CodeQL, Semgrep, Trivy, gitleaks and `-Perror-prone` checked source, Dockerfiles/images and git history for bug patterns, CVEs and leaked secrets. | Rulesets have false positives and blind spots; findings require triage and do not replace runtime or authorization tests. |
 | Unit/domain | The exercised calculations, handlers, validators and model transitions satisfy their assertions. | Simulated dependencies and domain data do not establish real rendering or service integration. |
 | Coordinator/component | Real framework templates and coordination preserve input, state and event contracts. | TestBed/jsdom is not the distributed application. |
 | Config, boot and route surface | Configuration loads, an application starts and the declared routes answer as expected. | A protected route returning 401 does not prove its authenticated business behavior. |
@@ -298,6 +299,13 @@ tests retain their own `CARRY_FUZZ_RUNS`/`CARRY_FUZZ_RUN` controls.
 Generated histories use controlled time and simulated responses. Live concurrency, browser
 rendering and service behavior still need their integration/journey checks.
 
+Two standalone fuzzing harnesses extend coverage beyond fixed corpora without adding permanent
+dependencies to product builds: [cedar_openapi_fuzz.py](testing/cedar_openapi_fuzz.py) drives
+Schemathesis OpenAPI contract fuzzing against local service specs/endpoints, and
+[cedar_java_fuzz.py](testing/cedar_java_fuzz.py) runs coverage-guided Jazzer fuzzing against the
+Java YAML/JSON readers and validators in a disposable scratch harness. Turn any reproducible crash
+or contract failure into a deterministic unit or integration regression.
+
 ## Coverage and Assertion Strength
 
 Java's JaCoCo reports distinguish a module's own tests, its repository's tests and any test in the
@@ -320,7 +328,8 @@ reports when strengthening a module's tests.
 
 Java uses [PIT](BACKEND-RUNBOOK.md#mutation-testing); TypeScript uses
 [Stryker](FRONTEND-RUNBOOK.md#mutation-testing). Both are deliberate investigations, outside normal
-build, CI and release gates. Run in a scratch copy of an identified commit, leaving the checkout's
+build, CI and release gates. `cedarcli test mutate` runs diff-scoped PIT or Stryker against a
+scratch copy of a repository (supports `--plan`, `--target` and `--base`), leaving the checkout's
 dependencies and POMs unchanged. Follow the language-specific procedures for runner versions,
 targets, coverage selection and reports; do not introduce permanent dependencies to perform a run.
 
@@ -385,6 +394,10 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
 | [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers against the current completed Docker train; a failure fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
+| [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
+| [CEDAR Semgrep SAST](../.github/workflows/sast-semgrep.yml) | Weekly custom CEDAR Java and frontend security ruleset scan across repositories; rule fixtures are checked by `ops/checks/test_semgrep_rules.py`. |
+| [Secret scanning](../.github/workflows/secret-scan.yml) | Weekly `gitleaks` estate scan with CEDAR allowlists (`ops/checks/gitleaks.toml`), complementing GitHub native Secret Scanning and Push Protection on public repositories. |
+| [Docker image CVE scan](../../cedar-docker-build/.github/workflows/trivy-scan.yml) | Weekly and Dockerfile-change Trivy misconfiguration and base-image vulnerability scan. |
 | [Performance calibration](../.github/workflows/frontend-performance-calibration.yml), [full-stack measurement](../.github/workflows/frontend-performance-full-stack.yml), [readiness review](../.github/workflows/frontend-performance-review.yml) | Fixed-reference controls, deployed measurements and evidence-readiness checks; timing results remain reporting-only. |
 
 The [realm-seed check](../.github/workflows/realm-seed-hardening.yml) runs on relevant pushes/PRs;
