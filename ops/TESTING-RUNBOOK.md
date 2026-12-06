@@ -12,7 +12,7 @@ by the change and the requested build or release. A focused pass establishes onl
 
 | Change or question | Verification and completion | Detailed procedure |
 | --- | --- | --- |
-| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` on Maven compiles for static bug analysis. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
+| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
 | Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
@@ -41,7 +41,7 @@ measurements in a runbook.
 | --- | --- | --- |
 | Static contracts | Lint, types, import boundaries, generated-schema drift, packaging rules and configured size budgets hold. | No executed user behavior. |
 | Dependency audits | The configured scanners checked the selected dependency graph for known advisories. | Audit scope and advisory availability limit the result; this is not proof of application security. |
-| Static security, image and secret scans | CodeQL, Semgrep, Trivy, gitleaks and `-Perror-prone` checked source, Dockerfiles/images and git history for bug patterns, CVEs and leaked secrets. | Rulesets have false positives and blind spots; findings require triage and do not replace runtime or authorization tests. |
+| Static security, image and secret scans | CodeQL, Semgrep, Trivy, gitleaks, `-Perror-prone` and `-Pnullaway` checked source, Dockerfiles/images and git history for bug patterns, null dereferences, CVEs and leaked secrets. | Rulesets have false positives and blind spots; findings require triage and do not replace runtime or authorization tests. |
 | Unit/domain | The exercised calculations, handlers, validators and model transitions satisfy their assertions. | Simulated dependencies and domain data do not establish real rendering or service integration. |
 | Coordinator/component | Real framework templates and coordination preserve input, state and event contracts. | TestBed/jsdom is not the distributed application. |
 | Config, boot and route surface | Configuration loads, an application starts and the declared routes answer as expected. | A protected route returning 401 does not prove its authenticated business behavior. |
@@ -286,8 +286,8 @@ profile and state coverage before capture.
 ## Generated Histories and Fuzzing
 
 Bounded, repeatable histories already run in ordinary gates for CED, CEE, Workspace, the term
-picker and the TypeScript model. They explore edit/serialization sequences, nested occurrences,
-host assignments, delayed terminology replies, save acknowledgements and ownership/isolation.
+picker, the TypeScript model and the Java validation library (`CedarValidatorPropertyTest`). They explore edit/serialization sequences, nested occurrences,
+host assignments, delayed terminology replies, save acknowledgements, validation invariants and ownership/isolation.
 Independent reference models and explicit invariants check the result.
 
 For a larger investigation, follow [seeded history commands](FRONTEND-RUNBOOK.md#seeded-history-tests).
@@ -395,7 +395,7 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus a bounded read-only Schemathesis OpenAPI fuzzing pass (`not_a_server_error`) against the current completed Docker train; a failure fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
-| [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Weekly full-reactor `-Perror-prone` compile across all 22 Java repositories; gates high-severity bug classes and publishes warning counts. |
+| [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Weekly full-reactor `-Perror-prone` compile across all 22 Java repositories (20 blocking bug classes) plus `-Pnullaway` compile-time null-safety on `cedar-model-validation-library`. |
 | [Java Parser Fuzzing](../.github/workflows/java-fuzz-jazzer.yml) | Weekly bounded Jazzer coverage-guided fuzzing of `YamlArtifactReader`, `JsonArtifactReader` and `CedarValidator`, seeded from `cedar-test-artifacts`. |
 | [CEDAR Semgrep SAST](../.github/workflows/sast-semgrep.yml) | Weekly custom CEDAR Java and frontend security ruleset scan across repositories; rule fixtures are checked by `ops/checks/test_semgrep_rules.py`. |
 | [Secret scanning](../.github/workflows/secret-scan.yml) | Weekly `gitleaks` estate scan with CEDAR allowlists (`ops/checks/gitleaks.toml`), complementing GitHub native Secret Scanning and Push Protection on public repositories. |
