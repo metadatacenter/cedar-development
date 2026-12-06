@@ -329,7 +329,7 @@ reports when strengthening a module's tests.
 Java uses [PIT](BACKEND-RUNBOOK.md#mutation-testing); TypeScript uses
 [Stryker](FRONTEND-RUNBOOK.md#mutation-testing). Both are deliberate investigations, outside normal
 build, CI and release gates. `cedarcli test mutate` runs diff-scoped PIT or Stryker against a
-scratch copy of a repository (supports `--plan`, `--target` and `--base`), leaving the checkout's
+scratch copy of a repository (supports `--plan`, `--target` and `--since`), leaving the checkout's
 dependencies and POMs unchanged. Follow the language-specific procedures for runner versions,
 targets, coverage selection and reports; do not introduce permanent dependencies to perform a run.
 
