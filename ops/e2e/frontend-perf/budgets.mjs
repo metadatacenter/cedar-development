@@ -4,12 +4,12 @@
 // A metric absent from a list stays advisory there. Inconclusive rows never block: noise is
 // reported, not treated as a regression.
 // Reviewed on 2026-11-27 against 14 daily identical-input controls per component. CED's reference
-// comparison stays advisory: its warm large-document readiness and blocking time have exceeded
-// their limits against the 2026-11-08 reference on most pushes since.
+// comparison was reviewed again on 2026-12-07: after its large-template validation and rendering
+// work, five consecutive pushes kept every metric within tolerance of the 2026-11-08 reference.
 const all = Object.freeze(['readyMs', 'blockingOver50Ms', 'cls']);
 export const enforced = Object.freeze({
   cee: Object.freeze({base: all, reference: all}),
-  ced: Object.freeze({base: all, reference: Object.freeze([])}),
+  ced: Object.freeze({base: all, reference: all}),
   designer: Object.freeze({base: Object.freeze(['readyMs']), reference: Object.freeze(['readyMs'])}),
 });
 

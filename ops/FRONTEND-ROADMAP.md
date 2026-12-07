@@ -187,11 +187,6 @@ bundle within its size budget.
 
 ### 8. Calibrate Browser Performance Gates
 
-- Find why CED is slower than its fixed reference (`7fe0c264`, 2026-11-08) on warm loads of the
-  100-field document. On most pushes since, readiness and blocking time have exceeded their
-  reference limits by up to about 25%, so its reference comparison stays advisory. Fix the
-  slowdown, or advance the reference through a reviewed change if it is an accepted cost, then
-  make CED's reference comparison blocking in `ops/e2e/frontend-perf/budgets.mjs`.
 - Decide whether Designer blocking time and CLS become budgets, as the
   [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
   Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown

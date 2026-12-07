@@ -6916,7 +6916,7 @@ comparison has two points: the pull-request or push base, and the fixed referenc
 | Component | Budgeted against the base | Budgeted against the fixed reference |
 |---|---|---|
 | CEE | readiness, blocking time, CLS | readiness, blocking time, CLS |
-| CED | readiness, blocking time, CLS | none |
+| CED | readiness, blocking time, CLS | readiness, blocking time, CLS |
 | Designer and equivalent CEF | readiness | readiness |
 
 A regression in a budgeted metric fails the job with an error annotation. Any other regression is
@@ -6933,13 +6933,16 @@ zero-width fix removes. Review both once the Designer's component pin carries th
 further 14 daily controls exist.
 
 Identical-input controls measure noise, not the distance between a current build and the fixed
-reference. CED's comparison against the reference stays advisory because current CED is slower
-than its 2026-11-08 reference on warm loads of the large document. In 8 of the 11 pushes up to
-2026-11-27, readiness rose 150 to 250 ms against limits of 145 to 220 ms, and blocking time also
-exceeded its limit in 8. Its base comparison passed throughout. CEE's budgeted rows stayed below
-70% of their limits against both points in its last 8 pushes. In the Designer's latest run,
-readiness of the equivalent CED page with the large document reached 79% of its reference limit,
-the same CED slowdown seen through the host.
+reference. CED's comparison against the reference was advisory until 2026-12-07, because CED had
+become slower than its 2026-11-08 reference on warm loads of the large document. In 8 of the 11
+pushes up to 2026-11-27, readiness rose 150 to 250 ms against limits of 145 to 220 ms, and
+blocking time also exceeded its limit in 8. CED's large-template validation and rendering work of
+2026-12-06 removed that slowdown. In the five pushes from `8d330401` to `ac527acb`, every reference
+row stayed within tolerance: warm large-document readiness ran 79 to 171 ms faster than the
+reference and cold readiness 315 to 560 ms faster. The comparison now blocks. CEE's budgeted
+rows stayed below 70% of their limits against both points in its last 8 pushes. The Designer
+inherited the CED slowdown through its component pin, and its readiness against the reference
+recovers only when that pin carries the CED fix.
 
 This measures standalone rendering, not sign-in, production latency, host integration, field
 INP or Lighthouse TBT. Bare CED uses fallback summaries; it cannot substitute for the
