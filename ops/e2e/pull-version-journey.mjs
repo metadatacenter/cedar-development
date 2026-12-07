@@ -33,6 +33,11 @@ export async function versionPanel(page, kind) {
   await cards.first().waitFor();
   let card;
   for (const candidate of await cards.all()) {
+    // An element card creates its settings, the display-name box among them, when first expanded.
+    if (kind !== 'field') {
+      const toggle = candidate.locator(':scope > section > .settings-toggle').first();
+      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    }
     const input = candidate.locator(kind === 'field' ? '.field-name' : '[name="shownName"]').first();
     if (await input.inputValue() === 'Reused') { card = candidate; break; }
   }
