@@ -6052,8 +6052,7 @@ Enumeration took 4.1 seconds. Across 306 batches, permissions took 10.7 seconds 
 2.6 seconds and parents 3.8 seconds. Their median batch times were 34.7, 8.2 and 12.2 ms. The 305,028
 document-build events had a 1.27 ms median and 3.55 ms p95; these overlap on eight workers, so their
 491 seconds of summed duration is not wall time. The 306 serial bulk writes instead took 537.3
-seconds, about 86% of the complete rebuild, with a 411 ms median and 3,637 ms p95. Further rebuild
-work therefore needs to investigate OpenSearch bulk writes, especially field payloads.
+seconds, about 86% of the complete rebuild, with a 411 ms median and 3,637 ms p95.
 
 | Resource type | Documents | Span between first and last document event | Documents/second |
 |---|---:|---:|---:|
@@ -6067,12 +6066,32 @@ Each type occupies a contiguous identifier range. These spans include intervenin
 exclude any final bulk after that type's last document event; use the complete job duration for
 overall throughput. The logging backlog peaked at 385,445 records during the fast instance range.
 Compact JSON source bodies total 356.3 MB for fields and 539.1 MB for instances, excluding bulk
-action metadata; field possible values occupy 22.6 MB. Total source bytes alone therefore do not
-explain the field-heavy write cost. `indexed-payload-by-type.json` retains these offline counts.
+action metadata; field possible values occupy 22.6 MB, so the bytes written do not account for the
+field-heavy cost. `indexed-payload-by-type.json` retains these offline counts.
 Graph-backed tests compare batched ACLs, categories and parents with the scalar readers, including
 moves, membership changes, revocation and deletion. The rebuild suite also verifies that a move
 and revocation after a batch reads its graph facts survive that batch's create-only bulk, alongside
 its existing create/save/delete races. The full Java build passed with those tests.
+
+The field cost came from analysis rather than from the documents. `summaryText` was analyzed with an
+ngram tokenizer of 2 to 20 characters, and without `token_chars` it cut every substring of the whole
+text, spaces included, at about 19 terms a character. A field's summary includes its description, so
+a field produced about 4,700 terms against about 690 for an instance, and every field bulk of 1,000
+documents took about 3.5 seconds from the first batch to the last. No query read those terms. Search
+reads the summary only through `summaryText.raw`, which the standard analyzer indexes. The mapping in
+`cedar-config-library` therefore keeps `summaryText` in the source and leaves it out of the index, and
+the ngram tokenizer and its analyzers are gone with it. `CedarConfigTest` holds that shape.
+
+A rebuild of the same large store on 2026-12-07, with the same eight workers and thousand-document
+bulk, took 135 seconds against 628. The 306 bulk writes took 39.1 seconds in total, against 537.3,
+with a 133 ms median and 167 ms p95. The 142 field bulks took 14.1 seconds, a 0.10 s median, against
+487 seconds before. The promoted index occupies 405 MB, against 4 GB. Its 305,028 documents match the
+index it replaced: 288,098 are byte-identical, and the other 16,930 differ only in the order in which
+their `PossibleValues` sets serialize. All 84 searches of a fixed set, by text, phrase, wildcard and
+hyphenated code, for fields alone and for all four schema and instance types, returned the same total
+and the same first 100 identifiers before and after. The live search smoke passed on the native store.
+The document streams, both search records, the flight recording, the phase attribution and the scripts
+that produced them are under `$CEDAR_HOME/.cedar/reports/summary-text-mapping-20261207/`.
 
 The finding profile also found a defect that only size exposes. A deep-search walk keeps its
 OpenSearch point in time open between requests and releases it on its last page. On the native

@@ -1357,25 +1357,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **25. Reduce field-heavy OpenSearch bulk-write costs during index rebuilds.** The large-store
-  rebuild spends 537 of its 628 seconds in 306 bulk writes. Fields occupy about 524 seconds of the
-  run, against 82 seconds for a slightly larger instance population. Profile bulk request bytes,
-  field possible-value payloads, refresh and merge activity, and server-side write time before
-  changing batch size or concurrency. Fields carry 356 MB of compact source bodies against 539 MB
-  for instances, so total bytes alone do not explain their higher cost. Inspect indexing and
-  analysis work as well. The [large-store measurements](BACKEND-RUNBOOK.md#the-large-store)
-  retain the complete document streams, per-type timings and flight recording.
-
-  Preserve complete indexed content, the existing mapping and infrastructure versions, bounded
-  memory, create-only bulk semantics, mirrored creates/saves/moves/grant changes/deletes and the
-  pre-promotion count check. Do not drop or truncate possible values to make the payload smaller.
-  Keep the logger enabled and record its queue; the capacity work in item 18 remains separate.
-
-  Done when a complete large-store rebuild demonstrates lower bulk-write wall time with equivalent
-  documents and passing concurrent-write coverage, with the source, payload sizes and configuration
-  retained so the comparison can be repeated.
-
-- **26. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
+- **25. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
   fault injection, and broader null-safety and property coverage.** **Production consequence:** none
   at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
   fuzzing, and ordinary unit/integration suites do not reach.
