@@ -2,8 +2,15 @@ import assert from 'node:assert/strict';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { plan } from './matrix.mjs';
 import { workerCount } from '../scheduler.mjs';
+
+// A live run with no --report keeps its ledger where `cedarcli test search --live` keeps one, so
+// `npm run smoke:search` needs no arguments and the smoke gate's own --report still takes precedence.
+export function defaultReportPath(home = process.env.CEDAR_HOME ?? fileURLToPath(new URL('../../../../../', import.meta.url))) {
+  return resolve(home, '.cedar/reports/search', `${randomUUID()}.json`);
+}
 
 export function parseOptions(args) {
   const options = { live: false, check: false, validate: false, isolated: false, maintenance: false, tier: 'rest', workers: 4 };
@@ -23,7 +30,7 @@ export function parseOptions(args) {
   assert.ok(!options.maintenance || (!options.check && !options.validate && options.tier !== 'journey'), 'Maintenance requires a REST/all live run or plan');
   assert.ok([options.live, options.explicitPlan, options.check, options.validate].filter(Boolean).length <= 1, 'Choose exactly one execution mode');
   assert.ok(!(options.live && (options.explicitPlan || options.check || options.validate)), 'Offline and live modes cannot be combined');
-  assert.ok(!options.live || options.reportPath, '--live requires --report=<path> for its ledger');
+  if (options.live && !options.reportPath) options.reportPath = defaultReportPath();
   return options;
 }
 
