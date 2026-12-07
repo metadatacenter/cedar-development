@@ -584,10 +584,9 @@ trial. The figures were measured on 2026-11-25.
 **Retire the legacy Keycloak browser adapters.**
 
 - **keycloak-angular 22 and keycloak-js 26** in Bridging and Monitoring, and the adapter that
-  Workspace, the Template Designer host and the legacy Template Editor load from
-  `app/scripts/keycloak/`. The installed keycloak-angular 13.1.0 declares Angular 15 as its peer
+  the Template Designer host and the legacy Template Editor load from `app/scripts/keycloak/`. The installed keycloak-angular 13.1.0 declares Angular 15 as its peer
   and is forced onto Angular 22 through `overrides`, the only override either application still
-  carries. The other three load one identical copy of keycloak-js 21, committed in March 2023
+  carries. The other two load one identical copy of keycloak-js 21, committed in March 2023
   outside npm, so neither `npm outdated` nor `npm audit` sees it. Replace the vendored UMD integration
   with the supported module build and update Bridging and Monitoring's initialization. Remove the
   nonce/session-state compatibility mappers and `exclude.issuer.from.auth.response` from the realm
