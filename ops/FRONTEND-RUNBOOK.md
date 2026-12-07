@@ -1964,11 +1964,14 @@ install script, and the train holds them to it as it holds every other registere
 The legacy Template Editor, whose npm dependencies are frozen, is separate from that result,
 and its baseline records the findings its frozen tree carries.
 
-The affected modern tool trees override only `minimatch@>=7 <11.0.1` to 11.0.5; the model
-library and Ember demo also override `glob@>=9 <14.0.2` to 14.0.4. These remove
-GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 while leaving unaffected older API majors in place.
-The full frontend checks and all three consumer demos passed with these selections. Remove
-the overrides when their upstream consumers select patched versions themselves.
+The modern tool trees lift `minimatch` to 11.0.10, which fixes GHSA-3924-r96c-gp9w and every
+advisory before it. CEE, CETP, CED and the TypeScript model library override
+`minimatch@>=7 <11.0.10`, and the Ember and React demos override `minimatch@>=7 <11.0.8`, both
+to 11.0.10. Workspace and the Angular demo still override `minimatch@>=7 <11.0.1` to 11.0.5,
+but both trees resolve 11.0.10 without it. The model library also overrides `glob@>=9 <14.0.6`
+to 14.0.6, and the Ember demo overrides it to 14.0.7. Each override leaves unaffected older API
+majors in place. Remove an override when its upstream consumers select a patched version
+themselves.
 
 This toolchain passed the full frontend reactor, all three framework consumer demos,
 local deployment, served-bundle verification and whole-stack smoke on 2026-10-29.
