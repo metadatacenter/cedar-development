@@ -93,8 +93,22 @@ async function openApplication(page, app) {
     return;
   }
   ok(`${app.name} renders its ${JSON.stringify(app.marker)} card for a signed-in user`);
-  const heading = await marker.first().evaluate(element => ({size: getComputedStyle(element).fontSize, weight: getComputedStyle(element).fontWeight}));
-  if (heading.size !== '20px' || heading.weight !== '500') fail(`${app.name}: card headings must retain the shared heading hierarchy`);
+  // A card title is a heading below the page title, so it takes the shared large size at medium weight.
+  const heading = await marker.first().evaluate(element => {
+    const root = getComputedStyle(document.documentElement);
+    const title = getComputedStyle(element);
+    return {size: title.fontSize, weight: title.fontWeight,
+      tokenSize: root.getPropertyValue('--cedar-font-size-large').trim(),
+      tokenWeight: root.getPropertyValue('--cedar-font-weight-medium').trim()};
+  });
+  if (!heading.tokenSize || !heading.tokenWeight) {
+    fail(`${app.name}: the page does not define the shared design tokens`);
+  } else if (heading.size !== heading.tokenSize || heading.weight !== heading.tokenWeight) {
+    fail(`${app.name}: card headings are ${heading.size} at weight ${heading.weight}, not the shared ` +
+      `large size ${heading.tokenSize} at medium weight ${heading.tokenWeight}`);
+  } else {
+    ok(`${app.name} titles its cards in the shared large size at medium weight`);
+  }
 
   if (await page.locator('app-header').count() === 0) {
     fail(`${app.name}: rendered its dashboard without its own header`);
