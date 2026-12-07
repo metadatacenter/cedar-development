@@ -39,6 +39,13 @@ class KeycloakRealmSeedTest(unittest.TestCase):
         self.assertFalse(web["implicitFlowEnabled"])
         self.assertEqual("S256", web["attributes"]["pkce.code.challenge.method"])
 
+    def test_bridging_and_monitoring_refuse_password_grants(self):
+        for name in ("cedar-frontend-bridging", "cedar-frontend-monitoring"):
+            with self.subTest(client=name):
+                client = clients()[name]
+                self.assertTrue(client["standardFlowEnabled"])
+                self.assertFalse(client["directAccessGrantsEnabled"])
+
     def test_test_scripts_sign_in_through_a_client_of_their_own(self):
         tests = clients()["cedar-e2e"]
         self.assertTrue(tests["publicClient"])
