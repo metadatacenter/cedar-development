@@ -5751,7 +5751,11 @@ which held the earlier payload now runs the accepted one. `npm run smoke:fronten
 waits for Monitoring and Bridging to render content only their own components produce, failing on the
 console errors an application cannot run through. That distinction is the point: the Angular 22 upgrade
 left OpenView building clean and dying at bootstrap with an injector error, which every gate then in
-place reported as green.
+place reported as green. Monitoring's dashboard needs `MONITOR_READ`, which the ordinary test users
+lack, so the smoke opens it as the local Monitor test account that the frontend runbook's paired
+performance checks describe. It reads that account from `CEDAR_PERF_MONITOR_LOGIN` and
+`CEDAR_PERF_MONITOR_PASSWORD`, or from `$CEDAR_HOME/.cedar/secrets/frontend-perf-monitor.json`, and
+fails when neither holds one. The ordinary test user must then reach Monitoring's no-access page.
 
 Two reusable helpers live in `cedar-test-support-library` and are the right starting point for new
 work. `RouteSurface` reflects over a server's JAX-RS classes and asserts every route answers a given

@@ -10,16 +10,25 @@
 // components can produce, then fails on the console errors that mean a broken
 // application rather than a noisy one.
 //
-//   ../runtime/cedar-services.sh status        # the stack has to be up
+//   cedarcli native status        # the stack has to be up
 //   npm run smoke:frontend-app
 //
-// Both applications use Keycloak's check-sso, so the session is established on
-// first visit and shared by the second through the auth origin's cookies.
+// Every Monitoring page needs the MONITOR_READ capability, which the ordinary
+// test users lack. Monitoring's dashboard is therefore opened as the local
+// Monitor test account that the frontend runbook describes, read from
+// CEDAR_PERF_MONITOR_LOGIN and _PASSWORD or from its secrets file under
+// $CEDAR_HOME/.cedar/secrets. The ordinary test user then checks that Monitoring
+// refuses it with its own no-access page. Bridging is opened as that user.
+// Each account signs in through a browser context of its own.
+//
 // Override the origins with CEDAR_MONITORING_BASE and CEDAR_BRIDGING_BASE, the
-// user with CEDAR_FRONTEND_local_USER1_LOGIN and _PASSWORD, and set HEADED=1 to
-// watch it.
+// ordinary user with CEDAR_FRONTEND_local_USER1_LOGIN and _PASSWORD, and set
+// HEADED=1 to watch it.
 
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as S from './selectors.mjs';
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
@@ -27,12 +36,40 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 const host = process.env.CEDAR_HOST ?? 'metadatacenter.orgx';
 const withoutTrailingSlash = value => value.replace(/\/$/, '');
 
+const ordinaryUser = {
+  user: process.env.CEDAR_FRONTEND_local_USER1_LOGIN ?? 'test1@test.com',
+  password: process.env.CEDAR_FRONTEND_local_USER1_PASSWORD ?? 'test1',
+};
+const headed = !!process.env.HEADED;
+
+// The account Monitoring's dashboard is opened as, or the reason there is none.
+function monitorAccount() {
+  const user = process.env.CEDAR_PERF_MONITOR_LOGIN;
+  const password = process.env.CEDAR_PERF_MONITOR_PASSWORD;
+  if (user && password) return { user, password };
+  const home = process.env.CEDAR_HOME ?? fileURLToPath(new URL('../../../', import.meta.url));
+  const file = join(home, '.cedar/secrets/frontend-perf-monitor.json');
+  try {
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    if (typeof stored.username === 'string' && typeof stored.password === 'string')
+      return { user: stored.username, password: stored.password };
+    return { missing: `${file} holds no username and password` };
+  } catch (error) {
+    return { missing: error.code === 'ENOENT'
+      ? `no Monitor test account: set CEDAR_PERF_MONITOR_LOGIN and _PASSWORD, or create ${file} as the frontend runbook describes`
+      : `${file} cannot be read: ${error.message}` };
+  }
+}
+
 const applications = [
   {
     name: 'Monitoring',
     base: withoutTrailingSlash(process.env.CEDAR_MONITORING_BASE ?? `https://monitoring.${host}`),
     // The dashboard's Material cards, one per monitoring page.
     marker: 'Health Checks',
+    account: monitorAccount(),
+    // An account without MONITOR_READ reaches this page instead of the dashboard.
+    deniedTo: ordinaryUser,
   },
   {
     name: 'Bridging',
@@ -41,12 +78,9 @@ const applications = [
     marker: 'Create Datacite DOI',
     // The landing page must not download the editor; the DOI browser journey proves its later load.
     deferredCustomElement: 'cedar-embeddable-editor',
+    account: ordinaryUser,
   },
 ];
-
-const user = process.env.CEDAR_FRONTEND_local_USER1_LOGIN ?? 'test1@test.com';
-const password = process.env.CEDAR_FRONTEND_local_USER1_PASSWORD ?? 'test1';
-const headed = !!process.env.HEADED;
 
 // A console error naming one of these is the application failing to run, not a
 // page being noisy. NG0201 is the injector error that blanked OpenView.
@@ -59,32 +93,37 @@ const fail = message => {
 };
 const ok = what => console.log(`  ok  ${what}`);
 
-async function openApplication(page, app) {
+// Opens the application and signs in as the account if Keycloak asks. False when neither the sign-in
+// form nor `arrived` appeared, which is a failure already reported.
+async function signIn(page, app, account, arrived) {
+  await page.goto(app.base, { waitUntil: 'domcontentloaded' });
+  const loginForm = page.locator(S.KC_USERNAME).first();
+  const seen = await Promise.race([
+    loginForm.waitFor({ state: 'visible', timeout: 30_000 }).then(() => 'login').catch(() => null),
+    arrived.waitFor({ state: 'visible', timeout: 30_000 }).then(() => 'rendered').catch(() => null),
+  ]);
+  if (seen === 'login') {
+    await loginForm.fill(account.user);
+    await page.locator(S.KC_PASSWORD).first().fill(account.password);
+    await page.locator(S.KC_SUBMIT).first().click();
+    return true;
+  }
+  if (seen === 'rendered') return true;
+  fail(`${app.name}: neither the Keycloak form nor the application appeared at ${app.base}`);
+  return false;
+}
+
+async function openApplication(page, app, account) {
   const consoleErrors = [];
   page.on('console', message => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
   page.on('pageerror', error => consoleErrors.push(String(error)));
 
-  await page.goto(app.base, { waitUntil: 'domcontentloaded' });
-
-  const loginForm = page.locator(S.KC_USERNAME).first();
   // A Material card title, which is a div rather than a heading, so it is
   // addressed by element and text rather than by role.
   const marker = page.locator('mat-card-title', { hasText: app.marker });
-  const seen = await Promise.race([
-    loginForm.waitFor({ state: 'visible', timeout: 30_000 }).then(() => 'login').catch(() => null),
-    marker.first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => 'rendered').catch(() => null),
-  ]);
-
-  if (seen === 'login') {
-    await loginForm.fill(user);
-    await page.locator(S.KC_PASSWORD).first().fill(password);
-    await page.locator(S.KC_SUBMIT).first().click();
-  } else if (seen !== 'rendered') {
-    fail(`${app.name}: neither the Keycloak form nor the application appeared at ${app.base}`);
-    return;
-  }
+  if (!await signIn(page, app, account, marker.first())) return;
 
   try {
     await marker.first().waitFor({ state: 'visible', timeout: 60_000 });
@@ -161,26 +200,49 @@ async function openApplication(page, app) {
   for (const text of noise.slice(0, 3)) console.log(`  note: ${app.name}: ${text.split('\n')[0]}`);
 }
 
+// An account without the application's capability must reach the application's own no-access page,
+// never its dashboard.
+async function openDenied(page, app, account) {
+  const denial = page.locator('app-no-access');
+  if (!await signIn(page, app, account, denial)) return;
+  try {
+    await denial.waitFor({ state: 'visible', timeout: 60_000 });
+  } catch {
+    fail(`${app.name}: never showed its no-access page to ${account.user}`);
+    return;
+  }
+  if (await page.locator('mat-card-title', { hasText: app.marker }).count() > 0) {
+    fail(`${app.name}: showed its dashboard to ${account.user}, which lacks the capability`);
+  } else {
+    ok(`${app.name} refuses ${account.user} with its own no-access page`);
+  }
+}
+
 const browser = await chromium.launch({ headless: !headed });
-const context = await browser.newContext({
-  ignoreHTTPSErrors: true,
-  viewport: { width: 1280, height: 900 },
-});
-// The workbench's livereload socket is not part of this contract.
-await context.route('**://*:35729/**', route => route.abort());
+
+// Each account signs in through a context of its own, so no session carries over between them.
+async function inContext(run) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1280, height: 900 },
+  });
+  // The workbench's livereload socket is not part of this contract.
+  await context.route('**://*:35729/**', route => route.abort());
+  try {
+    await run(await context.newPage());
+  } finally {
+    await context.close();
+  }
+}
 
 try {
   for (const app of applications) {
     console.log(`\n${app.name} — ${app.base}`);
-    const page = await context.newPage();
-    try {
-      await openApplication(page, app);
-    } finally {
-      await page.close();
-    }
+    if (app.account.missing) fail(`${app.name}: ${app.account.missing}`);
+    else await inContext(page => openApplication(page, app, app.account));
+    if (app.deniedTo) await inContext(page => openDenied(page, app, app.deniedTo));
   }
 } finally {
-  await context.close();
   await browser.close();
 }
 
