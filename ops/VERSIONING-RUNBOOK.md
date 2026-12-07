@@ -2082,9 +2082,9 @@ The local-only API is unauthenticated, like version-aware class search:
 - `GET /properties/versions?source_acronym=...`: ontology releases with `propertiesAvailable`, so
   a pre-extraction version is distinguishable from one that contains zero properties.
 
-By default a hierarchy or roots page holds 50 properties and a search page holds 20. No page holds
-more than 200, the most the ontology store reads at once, and a request for more is refused with a
-400 that names the range.
+By default a page of a hierarchy, of roots or of a search holds 100 properties. No page holds more
+than 500, the most the ontology store reads at once, and a request for more is refused with a 400
+that names the range.
 
 A missing release or property is 404; a release whose properties were not extracted, an unbuilt
 corpus property index, or an unconfigured local store is 503. A snapshot that cannot be read is 500,

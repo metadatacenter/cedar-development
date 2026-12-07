@@ -1211,8 +1211,9 @@ descendants at 24.01e, and 20 and 321 at 26.07d.
 
 `source_acronym` and `term_iri` are required: an IRI addresses a term only within a source, and OBO
 terms are imported across ontologies. `path` runs root first and is absent where the term is a root of its
-ontology — 1.8 million of the index's 13.9 million terms are. `children` is alphabetical and capped
-at fifty, with `childCount` saying how many there are in all.
+ontology — 1.8 million of the index's 13.9 million terms are. `children` is alphabetical and paged
+by `limit` and `offset`, 100 children by default and at most 500, with `childCount` saying how many
+there are in all.
 
 `type` names the constraint type the term is asked about. `class` and `branch` read the same tree,
 and so does a request without it. `valueSet` asks about a value set, whose children are its values.
