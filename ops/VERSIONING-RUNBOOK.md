@@ -2147,10 +2147,10 @@ flows remain available. Explicit `termTypes` or `maximumTerms` selects the table
 workflow. The default is the table workflow with all types.
 
 
-`$CEDAR_HOME/cedar-embeddable-term-picker`. Work lands on `develop`. GitHub's default branch is
-`main`, which receives `develop` only through a release's pull request, so Dependabot, which reads
-`main`, keeps an alert open until the next release carries its fix. Node 24.22.1, the version
-`.nvmrc` pins.
+The picker's repository is `$CEDAR_HOME/cedar-embeddable-term-picker`, and work lands on
+`develop`. GitHub's default branch is `main`, which receives `develop` only through a release's
+pull request, so Dependabot, which reads `main`, keeps an alert open until the next release
+carries its fix. The picker builds and runs on Node 24.22.1, the version `.nvmrc` pins.
 
 ```bash
 npm --prefix $CEDAR_HOME/cedar-embeddable-term-picker install
