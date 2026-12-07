@@ -1967,8 +1967,8 @@ and its baseline records the findings its frozen tree carries.
 The modern tool trees lift `minimatch` to 11.0.10, which fixes GHSA-3924-r96c-gp9w and every
 advisory before it. CEE, CETP, CED and the TypeScript model library override
 `minimatch@>=7 <11.0.10`, and the Ember and React demos override `minimatch@>=7 <11.0.8`, both
-to 11.0.10. Workspace and the Angular demo still override `minimatch@>=7 <11.0.1` to 11.0.5,
-but both trees resolve 11.0.10 without it. The model library also overrides `glob@>=9 <14.0.6`
+to 11.0.10. Workspace and the Angular demo carry no `minimatch` override, because their trees
+resolve 11.0.10 without one. The model library also overrides `glob@>=9 <14.0.6`
 to 14.0.6, and the Ember demo overrides it to 14.0.7. Each override leaves unaffected older API
 majors in place. Remove an override when its upstream consumers select a patched version
 themselves.
