@@ -244,7 +244,10 @@ npm's debug logs, and available `test-results`, `playwright-report`, `surefire-r
 `failsafe-reports`, and `coverage` files under
 `$CEDAR_HOME/.cedar/build-reports/failures/`. The failure prints the exact directory.
 npm writes its debug logs into a directory the build owns, outside the copied repository, and a
-bundle keeps them under `npm-logs/`. Each bundle is capped at 250 MiB of copied files;
+bundle keeps them under `npm-logs/`. The command log and the task cache's configuration and
+pending results also stay outside the copy, in the build's `build-state/` directory. A check that
+reads the whole copy, such as `prettier --check .`, therefore reads only the repository's files.
+Each bundle is capped at 250 MiB of copied files;
 `manifest.json` lists retained files and files omitted for size. Within the cap, named
 Playwright traces, screenshots and error contexts are copied before temporary recordings, so the
 cap cannot discard the failure's own evidence. Dependencies, Git metadata and symlinks are
