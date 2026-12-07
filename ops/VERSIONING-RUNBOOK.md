@@ -2235,7 +2235,7 @@ Use the package's [README](../../cedar-design-tokens/README.md) for the design v
 |---|---|
 | `npm run build:production` | builds the default and host-fonts variants under `dist/`, recording source fingerprints |
 | `npm test` | unit tests through the Angular CLI's Vitest builder, followed by i18n guards |
-| `npm run lint` | ESLint over TypeScript and templates, Prettier included |
+| `npm run lint` | ESLint, Prettier included, over the picker's TypeScript and templates, the browser suite and the build scripts |
 | `npm run typecheck` | `tsc` over every file under `src/`, including ones no build or test reaches |
 | `npm run test:ci` | lint, types, units/i18n, Unicode and packaging checks, both builds, bundle-size checks, browser tests and npm staging |
 | `npm run test:browser` | builds, then drives the bundle in Chromium, Firefox and WebKit with the terminology server stubbed |
