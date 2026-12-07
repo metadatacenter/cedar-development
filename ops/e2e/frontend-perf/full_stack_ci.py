@@ -219,7 +219,7 @@ def monitor_account(home, candidate_state=None):
         subprocess.run(['docker','exec','server-resource','/cedar/app/cedarat.sh',command],
                        capture_output=True, text=True, check=True, timeout=120)
     viewer_token=request('/realms/CEDAR/protocol/openid-connect/token',form={'grant_type':'password',
-        'client_id':'cedar-angular-app','username':username,'password':password})['access_token']
+        'client_id':'cedar-e2e','username':username,'password':password})['access_token']
     profile=request('/users/'+users[0]['id'],token=viewer_token,origin='http://127.0.0.1:9005')
     if 'monitorManager' not in profile.get('roles',[]) or 'userAdministrator' in profile.get('roles',[]):
         raise ValueError('Dedicated CI monitoring profile lacks its read-only capability')

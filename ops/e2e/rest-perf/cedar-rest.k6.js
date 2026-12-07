@@ -22,7 +22,8 @@ const terminologyServer = __ENV.CEDAR_TERMINOLOGY_BASE || manifest.target.termin
 const openViewServer = __ENV.CEDAR_OPENVIEW_BASE || manifest.target.openView || 'http://localhost:9013';
 const keycloak = __ENV.CEDAR_KEYCLOAK_BASE || 'http://127.0.0.1:8080';
 const realm = __ENV.CEDAR_KEYCLOAK_REALM || 'CEDAR';
-const client = __ENV.CEDAR_KEYCLOAK_CLIENT || 'cedar-angular-app';
+// The development realm's test client; CEDAR's web client refuses password grants.
+const client = __ENV.CEDAR_KEYCLOAK_CLIENT || 'cedar-e2e';
 const configuredVus = Number(__ENV.CEDAR_PERF_VUS || (profile === 'soak' ? 50 : profile === 'permissions' ? 1 : 10));
 const configuredDuration = __ENV.CEDAR_PERF_DURATION;
 const contentionWidth = Math.min(Number(__ENV.CEDAR_PERF_CONTENTION_WIDTH || 20), manifest.actors.length);

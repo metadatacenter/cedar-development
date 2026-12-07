@@ -4758,8 +4758,12 @@ once, and the longest wait for the authentication lock was 3.8 seconds, against 
 drives the REST API directly (timings below), and reaches what no unit suite can: the artifact
 write path (which proxies, so the per-service suites cannot follow it), publish and create-draft,
 whether the graph and the artifact server agree, and the things a real running stack does that an
-embedded one cannot. It authenticates through Keycloak's password grant using the credentials already
-in the profile, so there are no API keys to keep. Run one suite with `npm run smoke:rest -- <name>`;
+embedded one cannot. It signs in with a password grant through `cedar-e2e`, the development realm's
+client for test scripts, using the credentials already in the profile, so there are no API keys to
+keep. CEDAR's web client, `cedar-angular-app`, accepts only the browser's authorization-code flow
+with PKCE. Access tokens last five minutes, so the tier renews each user's token shortly before it
+expires. A realm created before the test client existed gets it, with the web client's restrictions
+and the realm's lifetimes, from `cedarcli dev keycloak-realm`. Run one suite with `npm run smoke:rest -- <name>`;
 the suites are `addressing`, `administration`, `apidocs`, `artifacts`, `authentication`, `bodies`,
 `categories`, `contract`, `deletion`, `download`, `error-reports`, `errors`, `finding`, `folders`,
 `freeze`, `group-sharing`, `groups`, `inclusion`, `mcp`, `messaging`, `negotiation`, `openness`,
@@ -5306,7 +5310,7 @@ cd "$CEDAR_HOME/cedar-development/ops/e2e"
 
 Every performance command first ensures the 50-identity pool exists. This idempotent phase creates
 `restperf-001@test.com` through `restperf-050@test.com`, assigns the normal realm role, performs a real
-`cedar-angular-app` password grant, and waits until CEDAR has created each user, Everybody membership
+password grant through `cedar-e2e`, and waits until CEDAR has created each user, Everybody membership
 and home folder. It also repairs a fresh install or system reset and resets the pool to the supplied
 password. The phase completes before fixture setup and k6 measurement. `test1@test.com` and
 `test2@test.com` remain smoke identities and receive no performance-fixture grants. The generated

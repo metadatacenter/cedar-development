@@ -2,6 +2,8 @@
 // local split frontends. This catches redirect allowlist and Web Origin drift
 // before the longer authenticated browser journey starts.
 
+import { createHash, randomBytes } from 'node:crypto';
+
 const withoutTrailingSlash = value => value.replace(/\/$/, '');
 const auth = withoutTrailingSlash(
   process.env.CEDAR_AUTH_URL
@@ -24,6 +26,9 @@ async function request(label, url, options = {}) {
 }
 
 async function expectRedirectAllowed(origin) {
+  // The realm requires PKCE of the web client, so the request carries a challenge as the
+  // applications' adapters send it. Without one, Keycloak answers with an error redirect.
+  const verifier = randomBytes(32).toString('base64url');
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: `${origin}/silent-check-sso.html`,
@@ -31,12 +36,20 @@ async function expectRedirectAllowed(origin) {
     scope: 'openid',
     state: 'cedar-split-preflight',
     nonce: 'cedar-split-preflight',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
   });
   const response = await request('callback allowlist',
     `${auth}/realms/CEDAR/protocol/openid-connect/auth?${params}`);
   const body = await response.text();
   if (response.status >= 400 || /invalid[^<]{0,40}redirect_uri/i.test(body)) {
     fail(`${origin}: Keycloak rejected the silent-login callback (HTTP ${response.status})`);
+  }
+  const location = response.headers.get('location') ?? '';
+  const refusal = location.startsWith(origin) ? new URL(location).searchParams.get('error') : null;
+  if (refusal && refusal !== 'login_required') {
+    fail(`${origin}: Keycloak refused the sign-in request: ${refusal} `
+      + `${new URL(location).searchParams.get('error_description') ?? ''}`);
   }
   console.log(`  ok  callback ${origin}/*`);
 }
