@@ -490,6 +490,14 @@ an open question, not a settled one — see item 2, whether the content-identity
    source is never proxied to BioPortal. Derive the label from the base URL, and backfill the
    snapshots already ingested this way.
 
+   The routes have to name the system once the store holds it. The routes that answer a tree, a
+   property or a source's releases take a source acronym alone, and an integrated search's hits
+   state no system. The picker therefore looks up three things by acronym alone: the releases a
+   field pins for each source, the release an author steps a source to, and the vocabulary a hit
+   came from. Each lookup can take the pair once the routes accept a system and every hit states
+   its own. A move action names its source by acronym, as the model stores it, so a chosen term
+   keeps matching an action by acronym.
+
 ## Future
 
 ### 2. Is the Content-Identity Label Choice Correct?
