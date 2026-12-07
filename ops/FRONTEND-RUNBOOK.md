@@ -418,13 +418,13 @@ and only packaging writes `dist/`. In the reactor, `npm run build` first produce
 its consumers receive. The gate's packaging stage rebuilds `dist/`, and that rebuild must
 match the package already given out byte for byte.
 
-The designer's `test:ci` overlaps unit, lint, types, import-boundary, packaging and conformance
-checks. Its Angular unit tests and distribution build remain ordered because they share a cache.
-The unit stage, in the gate and in CI, is `npm run test:unit:ci`: the unit tests with coverage of
-`src/app`, spec files, `.testing.ts` helpers and the development host left out. `angular.json`
-holds the floors they must clear, each a whole number just under what the suite measured on
-2026-11-15: statements 82%, branches 76%, functions 83% and lines 84%. A change that lowers one
-below its floor fails the stage.
+The designer's `test:ci` overlaps unit, lint, formatting, types, import-boundary, packaging and
+conformance checks. Its Angular unit tests and distribution build remain ordered because they
+share a cache. The unit stage, in the gate and in CI, is `npm run test:unit:ci`: the unit tests
+with coverage of `src/app`, spec files, `.testing.ts` helpers and the development host left out.
+`angular.json` holds the floors they must clear, each a whole number just under what the suite
+measured on 2026-11-15: statements 82%, branches 76%, functions 83% and lines 84%. A change that
+lowers one below its floor fails the stage.
 The short container pixel gate then takes two workers when the budget is at least six, one
 otherwise. After it passes, the browser suite receives the full worker budget. Playwright fixes
 its worker count at startup: the earlier simultaneous split left two workers unused for most of
@@ -5056,6 +5056,7 @@ legacy provenance and remaining lifecycle work are in the
 | `npm test` | unit tests, through the Angular CLI's Vitest builder |
 | `npm run test:boundaries` | properties of the source no type can express: its import rules, and `autocomplete="off"` on every text box |
 | `npm run test:packaging` | the publish-channel rule, under `node --test` |
+| `npm run format:check` | Prettier's formatting of every file `.prettierignore` leaves in |
 | `npm run test:conformance` | authored artifacts and negative controls against the real Java validator/reader and TypeScript validators/readers; requires Java 17 and Maven |
 | `npm run test:browser` | builds the distribution, then drives it in a real browser |
 | `npm run test:browser:prebuilt` | the browser suite, refusing a bundle that is not the code |
