@@ -6702,12 +6702,15 @@ November 30 proof is `.cedar/reports/signin-theme-20261130/final-confirmed/resul
 The retained `before` evidence reproduces the three original findings, and desktop control geometry
 and video-panel width match before/after at 1440 pixels in both profiles.
 
-Do not switch it to `keycloak.v2` as part of this upgrade. Both realm seeds restore
+Do not switch it to `keycloak.v2` as part of this upgrade. The native realm seed restores
 `nonce` and `session_state` for the three browser clients while the legacy JavaScript adapters remain.
-Both seeds also exclude `iss` from authentication responses for those legacy adapters, preventing
-a failed silent sign-in from contaminating the next redirect URI; token issuer validation remains
-enabled. Existing realms need those settings added separately: importing an updated seed does not
-update one. Retire the compatibility settings with the browser-adapter upgrade in the frontend roadmap.
+It also excludes `iss` from authentication responses for those legacy adapters, preventing
+a failed silent sign-in from contaminating the next redirect URI. Token issuer validation remains
+enabled. The Docker realm seed has none of these settings. Its image runs Keycloak 22.0.4, as
+production does. That version still puts both claims in its tokens and has neither mapper type.
+The settings return with the image's move to 26.8.2. Existing realms need those settings added
+separately: importing an updated seed does not update one. Retire the compatibility settings with
+the browser-adapter upgrade in the frontend roadmap.
 Pin `hostname=https://auth.${CEDAR_HOST}` so direct HTTP and proxied browser requests produce the
 same HTTPS issuer. Use `proxy-headers=xforwarded` in place of the removed `proxy=reencrypt` option, keeping the existing
 HTTP setting appropriate to nginx's upstream. The image manifest pins the distribution and SHA-256.
