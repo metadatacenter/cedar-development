@@ -247,8 +247,11 @@ reuse the invalid graph after a restart even though the completed lock install b
 
 A start refuses a frontend whose `node_modules` predates its `package-lock.json`, because that
 checkout launches with an error naming a missing builder rather than npm, after which the launcher
-waits out its whole readiness budget for a process that died at once. `--refresh-dependencies`
-installs past it instead of handing the command back:
+waits out its whole readiness budget for a process that died at once. A restart makes the same
+check before it stops anything. A frontend it would refuse keeps running its previous process, as
+does a microservice with no jar or configuration, and the restart reports it and fails. Stopping
+it first turned the refusal into an outage. `--refresh-dependencies` installs past the check
+instead of handing the command back:
 
 ```bash
 cedarcli native start --refresh-dependencies frontends

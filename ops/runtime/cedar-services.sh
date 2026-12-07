@@ -1251,14 +1251,51 @@ follow_log() {
   exec tail -F -n "$lines" "$log"
 }
 
+# Why start would refuse a service whatever is running: a frontend with no checkout, or whose
+# dependencies its lockfile has moved past while no refresh was asked for, or a microservice with no
+# jar or no configuration. Echoes the reason and succeeds when there is one.
+restart_blocker() {
+  local name=$1 dir jar cfg
+  case "$name" in
+    ui-*)
+      dir=$(fe_dir "$name")
+      if [ ! -d "$dir" ]; then echo "SRC MISSING ($dir)"; return 0; fi
+      if deps_stale "$name" && [ "${CEDAR_REFRESH_STALE_DEPENDENCIES:-}" != 1 ]; then
+        echo "node_modules is older than package-lock.json. Restart it with" \
+             "--refresh-dependencies, or run (cd $dir && npm ci)."
+        return 0
+      fi ;;
+    *)
+      jar=$(jar_of "$name")
+      cfg="$CEDAR_HOME/cedar-$name-server/cedar-$name-server-application/src/main/resources/config.yml"
+      if [ ! -f "$jar" ]; then echo "JAR MISSING ($jar). Build it first."; return 0; fi
+      if [ ! -f "$cfg" ]; then echo "CONFIG MISSING ($cfg)."; return 0; fi ;;
+  esac
+  return 1
+}
+
 # Stop the named services, then start them. A service that will not stop, such as one whose port
 # another process holds, is reported by stop and refused again by start; every other service is
 # started either way. Exiting on the failed stop left the whole stack down for one foreign listener.
+#
+# A service that start would refuse whatever is running is not stopped. It keeps serving, and the
+# restart reports it and fails. Stopping it first turned a start's refusal into an outage, such as
+# a frontend whose lockfile another session had moved.
 restart_services() {
-  local failed=0
-  "$SCRIPT_PATH" stop "$@" || failed=1
+  local failed=0 name reason restartable=()
+  while read -r name; do
+    if reason=$(restart_blocker "$name"); then
+      echo "  $name: NOT RESTARTED, left running. $reason" >&2
+      failed=1
+    else
+      restartable+=("$name")
+    fi
+  done < <(names "$@")
+  # With nothing left, stop and start must not run: without names they act on every service.
+  [ "${#restartable[@]}" -gt 0 ] || return "$failed"
+  "$SCRIPT_PATH" stop "${restartable[@]}" || failed=1
   sleep 2
-  "$SCRIPT_PATH" start "$@" || failed=1
+  "$SCRIPT_PATH" start "${restartable[@]}" || failed=1
   return "$failed"
 }
 
