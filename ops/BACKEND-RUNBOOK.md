@@ -109,6 +109,32 @@ CA and therefore leave the flag unset. Never set it in staging or production; en
 truststore contains the Keycloak issuer CA, leave the flag absent or `false`, and exercise both token
 verification and one admin operation after deployment.
 
+### A Configuration Entry Nothing Reads
+
+A setting that nothing reads configures nothing, and an operator who finds it believes it takes
+effect. Every place a CEDAR setting can be written is therefore held to a reader, at startup or in a
+build.
+
+A service refuses to start when its configuration holds an entry that binds to no property. This
+applies to each server's own `config.yml`, which Dropwizard reads strictly, and to the shared
+`cedar-main.yml` and `cedar-search.json`, which `CedarConfig` reads strictly as well. A system
+property can override an entry of either file: `-Dcedar.config.<path>=<value>` sets the entry of
+`cedar-main.yml` at that path, so `-Dcedar.config.host=example.org` replaces `host`, and
+`-Dcedar.search.<path>=<value>` sets one of `cedar-search.json`. An override of a path that binds to
+nothing stops the service too. The properties a service reads directly, such as the terminology
+server's `-Dcedar.terminology.*` limits, fall outside both prefixes and never reach the
+configuration. Inside `cedar-search.json`, the index settings and mappings are OpenSearch's own
+format, and OpenSearch refuses an unknown setting or mapping parameter when it creates the index.
+
+The environment is checked in the build. `ops/checks/check_profile_env.py` fails on any variable the
+profiles under `bin/templates` and `bin/util/set-env-generic.sh` export, commented-out ones
+included, that neither the `CedarEnvironmentVariable` registry, cedarcli, the Docker image and compose
+sources nor a cedar-development script reads. The tooling CI runs it through its suite in
+`ops/tests`. `ops/checks/check_docker_env.py` holds each container's environment to the same rule.
+The Template Editor, the Workspace, the Template Designer host and OpenView each have a test that
+fails on a configuration key, a `version.js` global or a key of an embedded component's
+configuration that nothing reads.
+
 ## Bring-Up Sequence
 
 ```bash
