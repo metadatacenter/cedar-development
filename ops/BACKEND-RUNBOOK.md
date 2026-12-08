@@ -955,7 +955,7 @@ is explicit, so a turn that cannot take the lock fails its callers and their job
 relay.
 
 The workstation's `$CEDAR_NEO4J_HOME/conf/neo4j.conf` and the `cedar-infra-neo4j` image carry the
-setting. Staging and production do not, and the [production runbook](PROD-DEPLOY-RUNBOOK.md#neo4j-lock-acquisition-limit)
+setting, and so do staging and production, where the [production runbook](PROD-DEPLOY-RUNBOOK.md#neo4j-lock-acquisition-limit)
 gives the step. The Community edition reads the setting at start, so a change takes a restart of
 Neo4j. Check a running server with:
 
@@ -5579,10 +5579,20 @@ production size the same writes move the statistics by less than a percent.
 During the soak on the first fixed build, one save waited on the lifecycle lock inside Neo4j for
 24 minutes with no other transaction open, and its request never returned. Terminating the
 transaction did not release it and Neo4j could not stop until its process was killed. Recovery
-replayed 3,033 transactions and the graph was intact. The workstation and the Docker image have
-since been given a 30-second limit on a lock wait, which
-[When a Graph Write Waits for a Lock](#when-a-graph-write-waits-for-a-lock) describes. The
-[backend roadmap](BACKEND-ROADMAP.md) records what remains, with the thread dumps' location.
+replayed 3,033 transactions and the graph was intact. The thread dumps are in
+`$CEDAR_HOME/.cedar/audits/2026-11-10-neo4j-stuck-lock/`. Every environment has since been given a
+30-second limit on a lock wait, which
+[When a Graph Write Waits for a Lock](#when-a-graph-write-waits-for-a-lock) describes. Whether
+Neo4j 5.26.0 has a defect that fifty writers on one node expose is not established, and neither is
+whether the limit would have ended that wait. If such a wait recurs with the limit set, the lock
+manager is at fault and the limit is not the remedy.
+
+On 2026-11-22 eight 30-minute soaks ran on 5.26.32, the version staging and production run, on the
+same JVM and settings. They completed 2.58 million iterations with no graph transaction open longer
+than 60 seconds and no lock wait reaching the limit. The run is in
+`$CEDAR_HOME/.cedar/audits/2026-11-22-neo4j-5.26.32-soak/`. This does not show that 5.26.32 fixes
+the defect: if the wait struck one 5.26.0 soak in seven, eight clean runs would still occur by
+chance about three times in ten. It does show that the wait is not routine on that version.
 
 The soak ran once more that morning with the limit in force and the terminology changes deployed,
 after a macOS update had restarted the machine. It completed 765,803 requests with no failed
