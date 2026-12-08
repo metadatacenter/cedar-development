@@ -342,7 +342,7 @@
       "repository": "cedar-model-typescript-library",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "d66a67214b13c8c40b0c8780a104c0ce3baa84ab7570c8d6271d85d647881a42",
+      "sha256": "d7babc90740e29f144b1dd89883616d664ed8d696f74f7a1823a96a8ccc08584",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -354,7 +354,7 @@
       "repository": "cedar-embeddable-editor",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "efefdc4374a129180f106cc15f26f0cca2ef538920db80da6b4c87aae613a16a",
+      "sha256": "f0dfef66c357a8b06642aef7bedecc8440257bd0e045c5e59f2659891422d262",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
