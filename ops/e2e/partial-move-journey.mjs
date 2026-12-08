@@ -10,7 +10,7 @@ import {artifactBody, call, enc, RESOURCE} from "./rest/lib.mjs";
 // Both journeys act as the runner's first test user only and never sign in as another account.
 async function groupedMoveJourney({page, base, user, folderId, name, created, pass}, mixed = false) {
   folderId = await journeyFolder({user, folderId, name, created}, mixed ? "mixed move failures" : "partial moves");
-  const folder = await call(user.auth, "POST", "/folders", {folderId, name: name + " move target", description: "Temporary move destination"});
+  const folder = await call(user.auth, "POST", "/folders", {folderId, 'schema:name': name + " move target", 'schema:description': "Temporary move destination"});
   assert.equal(folder.status, 201, folder.text);
   const targetId = folder.body["@id"];
   created.push({collection: "folders", id: targetId});
@@ -74,7 +74,7 @@ async function groupedMoveJourney({page, base, user, folderId, name, created, pa
     assert.equal(routeError, undefined);
     assert.equal(attempts.length, ids.length);
     assert.deepEqual(attempts.filter(item => item.status === 403).map(item => item.id), [ids[1]]);
-    assert.equal(attempts.filter(item => item.status === 201).length, 2);
+    assert.equal(attempts.filter(item => item.status === 200).length, 2);
     // The source listing has refreshed once the moved rows have left it and it is idle again.
     for (const id of [ids[0], ids[2]]) await row(id).waitFor({state: "detached"});
     await listingIdle(page);

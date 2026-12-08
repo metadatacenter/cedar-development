@@ -14,7 +14,7 @@ function maker({ user, created }, made) {
   return async (collection, parent, name, type, extra = {}) => {
     const response = await call(user.auth, "POST", "/" + collection +
       (type ? "?folder_id=" + enc(parent) : ""),
-      type ? artifactBody(type, name, extra) : {folderId: parent, name, description: "Selection deletion smoke fixture"});
+      type ? artifactBody(type, name, extra) : {folderId: parent, "schema:name": name, "schema:description": "Selection deletion smoke fixture"});
     assert.equal(response.status, 201, response.text);
     const item = {collection, id: response.body["@id"]};
     created.push(item); made.push(item);

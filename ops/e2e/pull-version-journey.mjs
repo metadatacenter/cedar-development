@@ -63,7 +63,7 @@ export async function pullVersionJourney(ctx) {
     const source = artifactBody(kind, 'Reused');
     if (kind === 'element') insert(source, 'Value', artifactBody('field', 'Value'));
     const old = await create(kind, source);
-    const publish = id => request('PATCH', publicationPath(id), { newVersion: id === old['@id'] ? '1.0.0' : '2.0.0'});
+    const publish = id => request('PATCH', publicationPath(id), { newVersion: id === old['@id'] ? '1.0.0' : '2.0.0' }, { headers: { 'If-Match': '*' } });
     await publish(old['@id']);
     const original = await read(kind, old['@id']);
     const makeDraft = async (from, version) => {

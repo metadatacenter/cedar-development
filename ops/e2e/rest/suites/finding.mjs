@@ -177,7 +177,7 @@ export async function run({ user1, user2, folderId }) {
   // which means the grant on the folder has to propagate to every artifact beneath it.
   const boxName = `Finding Box ${RUN}`;
   const box = await call(user1.auth, 'POST', '/folders',
-      { folderId, name: boxName, description: 'Created by the REST suites' });
+      { folderId, 'schema:name': boxName, 'schema:description': 'Created by the REST suites' });
   if (checkStatus(box, 201, 'a folder is created to share')) {
     const boxId = box.body['@id'];
     cleanup('folder', `/folders/${enc(boxId)}`, boxName);

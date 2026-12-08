@@ -269,7 +269,7 @@ try {
   // single identifiable working subtree.
   const workName = `REST Suites ${RUN}`;
   const work = await call(auth1, 'POST', '/folders',
-      { folderId: homeFolderId, name: workName, description: 'Working folder for the REST suites' });
+      { folderId: homeFolderId, 'schema:name': workName, 'schema:description': 'Working folder for the REST suites' });
   if (work.status !== 201) throw new Error(`could not create the working folder: ${work.status} ${work.text}`);
   const folderId = work.body['@id'];
   // Registered now rather than at the end: cleanup() pushes onto the front of the queue, so
@@ -285,7 +285,7 @@ try {
       // Each suite owns its folder. The real home remains available for home guards.
       const name = `REST ${s.name} ${RUN}`;
       const own = await call(auth1, 'POST', '/folders',
-          { folderId, name, description: 'Isolated REST suite working folder' });
+          { folderId, 'schema:name': name, 'schema:description': 'Isolated REST suite working folder' });
       if (own.status !== 201) throw new Error(`suite folder creation returned ${own.status}: ${own.text}`);
       const ownId = own.body['@id'];
       cleanup('folder', `/folders/${enc(ownId)}`, name);

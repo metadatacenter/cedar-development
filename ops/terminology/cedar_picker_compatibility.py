@@ -51,7 +51,7 @@ def run(base, key, output):
     def integrated(vc, query='', status=200):
         vc = constraints(**vc)
         return request('integrated ' + query, '/bioportal/integrated-search',
-                       {'parameterObject': {'valueConstraints': vc, 'inputText': query}, 'limit': 10, 'offset': 0}, status=status)
+                       {'valueConstraints': vc, 'inputText': query, 'limit': 10, 'offset': 0}, status=status)
 
     def ontology(acronym, version=None):
         source = {'acronym': acronym, 'uri': 'http://data.bioontology.org/ontologies/' + acronym}

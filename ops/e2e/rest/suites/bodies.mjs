@@ -37,7 +37,7 @@ export async function run({ user1, admin, folderId }) {
   suite('bodies: the fixtures every write is sent to');
 
   const folderName = `Bodies Folder ${RUN}`;
-  const folder = await call(auth, 'POST', '/folders', { folderId, name: folderName, description: 'body table' });
+  const folder = await call(auth, 'POST', '/folders', { folderId, 'schema:name': folderName, 'schema:description': 'body table' });
   if (!checkStatus(folder, 201, 'a folder is created to write to')) return {};
   const fid = folder.body['@id'];
   const folderAt = `/folders/${enc(fid)}`;
@@ -80,9 +80,9 @@ export async function run({ user1, admin, folderId }) {
   // A write: how it is sent, and the body it takes when nothing is wrong with it.
   const writes = [
     { name: 'create a folder', method: 'POST', path: '/folders',
-      valid: { folderId, name: `Bodies Extra ${RUN}`, description: 'never created' } },
+      valid: { folderId, 'schema:name': `Bodies Extra ${RUN}`, 'schema:description': 'never created' } },
     { name: 'rename a folder', method: 'PUT', path: folderAt, etag: folderAt,
-      valid: { name: `${folderName} renamed`, description: 'renamed' } },
+      valid: { 'schema:name': `${folderName} renamed`, 'schema:description': 'renamed' } },
     { name: "replace a folder's permissions", method: 'PUT', path: `${folderAt}/permissions`,
       etag: `${folderAt}/permissions`, valid: { userPermissions: [], groupPermissions: [] } },
     { name: 'create a template', method: 'POST', path: `/templates?folder_id=${enc(folderId)}`, artifact: true,

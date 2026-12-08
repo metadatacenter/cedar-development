@@ -68,7 +68,7 @@ export async function runTransitions({ fixtures: f, request, scope, check }) {
   const published = await f.create('version-original', 'templates', baseBody('template', name, f.scope), { folder: f.id('root') });
   const query = { query: 'VersionTransition', types: ['template'] };
   for (const state of ['draft', 'published']) {
-    if (state === 'published') ok(await request('owner', 'PATCH', f.path('version-original') + '/publication', { newVersion: '1.0.0' }), [200, 201]);
+    if (state === 'published') ok(await request('owner', 'PATCH', f.path('version-original') + '/publication', { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }), [200, 201]);
     for (const endpoint of endpoints) await check(`publication/${state}/${endpoint}`, () => converge(async () => {
       exactResults(await request('owner', 'GET', searchPath({ ...query, parameters: { publication_status: `bibo:${state}` } }, scope, { endpoint })), [published]);
       exactResults(await request('owner', 'GET', searchPath({ ...query, parameters: { publication_status: state === 'draft' ? 'bibo:published' : 'bibo:draft' } }, scope, { endpoint })), []);

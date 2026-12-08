@@ -451,7 +451,7 @@ function restStandIn(items, {accounts = {}} = {}) {
     const index = stored.apiKeys.findIndex(key => key.id === decodeURIComponent(keyId ?? ""));
     if (method !== "DELETE" || index < 0) return {status: 404};
     stored.apiKeys.splice(index, 1);
-    return {status: 200, body: {apiKeys: stored.apiKeys}};
+    return {status: 204};
   };
   const rest = {
     users: async () => ({user1: {auth: "u1", profile: {homeFolderId: "home1"}}, user2: {auth: "u2", profile: {homeFolderId: "home2"}}}),

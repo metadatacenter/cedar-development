@@ -9,7 +9,7 @@ import {enterVersion} from '../workspace-journey-fixtures.mjs';
 export async function collectPublicationWorkflows(session,record){
  const {page}=session,tap=target=>pointer(session,target);
  for(const width of PAIRED_WIDTHS)await captureJourney(session,record,`publication-chain-${width}`,async()=>{
-  const folder=await session.put('folders',{folderId:session.user.profile.homeFolderId,name:'UI review publication '+width,description:'Temporary review folder'});
+  const folder=await session.put('folders',{folderId:session.user.profile.homeFolderId,'schema:name':'UI review publication '+width,'schema:description':'Temporary review folder'});
   const name='UI review coastal study '+width;
   const id=await session.put('templates',container(name,{Specimen:field('Specimen')}),folder);
   const row=id=>page.locator(`[data-resource-id="${id}"]`);
@@ -56,7 +56,7 @@ export async function collectPublicationFailures(session,record,journey=publicat
   session.expectedNetworkFailures.add('Real owner-only publication and draft refusals');
   try {
    await journey({page,base:session.base,user:session.user,otherUser:session.otherUser,
-    folderId:session.user.profile.homeFolderId,name:'UI review version refusal '+width,created:[],
+    folderId:session.user.profile.homeFolderId,'schema:name':'UI review version refusal '+width,created:[],
     createFixture:session.put,activate:target=>pointer(session,target),
     pass:(id,detail)=>session.actions.push({label:id,detail,outcome:'verified',at:new Date().toISOString()}),
     write:async(p,method,path,gesture,status=200)=>{

@@ -36,7 +36,7 @@ export const RESTORERS = Object.freeze({
     for (const key of keys) {
       const removed = await call(auth, "DELETE", entry.userPath + "/api-keys/" + enc(key.id), undefined,
         { base: USER_SERVER });
-      if (removed.status !== 200) return { ok: false, status: removed.status, text: removed.text };
+      if (removed.status !== 204) return { ok: false, status: removed.status, text: removed.text };
     }
     return { ok: true, changed: keys.length };
   },

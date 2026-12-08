@@ -30,7 +30,7 @@ export class ReviewKeys {
    if(matches.length>1||matches.some(k=>item.id&&k.id!==item.id))throw Error('Ambiguous key fixture');
    for(const key of matches){
     const deleted=await this.call('DELETE',this.userPath+'/api-keys/'+encodeURIComponent(key.id));
-    if(deleted.status!==200)throw Error('Key fixture deletion failed');
+    if(deleted.status!==204)throw Error('Key fixture deletion failed');
    }
    const after=await this.call('GET',this.userPath);
    if(after.status!==200||after.body.apiKeys?.some(k=>k.description===item.description))throw Error('Key fixture remains');

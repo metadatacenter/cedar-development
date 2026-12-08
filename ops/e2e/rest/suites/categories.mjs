@@ -160,8 +160,8 @@ export async function run({ user1, user2, admin, folderId }) {
           `the report names it ${mentions(report)} times, where it named it ${mentions(attachedReport)}`);
     }
 
-    const detach = await call(auth, 'POST', '/command/detach-category',
-        { artifactId: artId, categoryId: id });
+    const detach = await call(auth, 'POST', '/command/detach-categories',
+        { artifactId: artId, categoryIds: [id] });
     if (checkStatus(detach, [200, 201, 204], 'and can detach it again')) {
       const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
       check(report.status === 200 && !JSON.stringify(report.body ?? {}).includes(id),

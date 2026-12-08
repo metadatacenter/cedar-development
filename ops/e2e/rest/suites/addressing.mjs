@@ -10,7 +10,7 @@ export async function run({ user1, user2, admin, homeFolderId }) {
   suite('addressing: typed selectors and legacy identities');
   const auth = user1.auth;
   const folder = await call(auth, 'POST', '/folders', {
-    folderId: selector(homeFolderId), name: `Addressing ${RUN}`, description: 'Typed addressing smoke',
+    folderId: selector(homeFolderId), 'schema:name': `Addressing ${RUN}`, 'schema:description': 'Typed addressing smoke',
   });
   if (!checkStatus(folder, 201, 'folder created using a type-qualified parent')) return {};
   const fid = folder.body['@id'];
@@ -57,7 +57,7 @@ export async function run({ user1, user2, admin, homeFolderId }) {
       cleanup('template', at(id), `Addressing copy ${RUN}`, undefined, undefined, id);
       checkStatus(await mutate(auth, 'POST', '/command/move-resource-to-folder', {
         '@id': selector(id), targetFolderId: selector(homeFolderId),
-      }, { etagPath: at(id) + '/details' }), 201, 'move accepts typed source and destination selectors');
+      }, { etagPath: at(id) + '/details' }), 200, 'move accepts typed source and destination selectors');
     }
     const search = await call(auth, 'GET', `/search?is_based_on=${enc(selector(template))}`);
     checkStatus(search, 200, 'search accepts a typed template selector');

@@ -77,10 +77,8 @@ async function sampleSource(database, base, token, acronym, perSource) {
   for (const term of candidates.rows) {
     if (terms.length === perSource) break;
     const found = await post(base, token, '/bioportal/integrated-search', {
-      parameterObject: {
-        valueConstraints: { ontologies: [ontologyConstraint(acronym)], branches: [], classes: [], valueSets: [] },
-        inputText: term.label,
-      },
+      valueConstraints: { ontologies: [ontologyConstraint(acronym)], branches: [], classes: [], valueSets: [] },
+      inputText: term.label,
       limit: 25,
       offset: 0,
     });

@@ -76,7 +76,7 @@ test('a property answer missing a field the picker maps is refused', () => {
 });
 
 const CLASS = 'http://purl.obolibrary.org/obo/DOID_1909';
-const hierarchy = () => ({ sourceAcronym: 'DOID', termIri: CLASS, termLabel: 'melanoma', childCount: 2,
+const hierarchy = () => ({ sourceAcronym: 'DOID', termIri: CLASS, termLabel: 'melanoma', totalCount: 2,
   path: [{ termIri: 'http://purl.obolibrary.org/obo/DOID_0050687', termLabel: 'cell type cancer' }],
   children: [{ termIri: 'http://purl.obolibrary.org/obo/DOID_8923', termLabel: 'skin melanoma' }] });
 
@@ -112,7 +112,7 @@ const hierarchyCases = () => {
   for (const value of IRIS) cases.push([`a child IRI of ${JSON.stringify(value)}`, body => { body.children[0].termIri = value; }]);
   cases.push(['another term', body => { body.termIri = 'http://purl.obolibrary.org/obo/DOID_8923'; }]);
   cases.push(['another source', body => { body.sourceAcronym = 'NCIT'; }]);
-  cases.push(['no child count', body => { delete body.childCount; }]);
+  cases.push(['no child count', body => { delete body.totalCount; }]);
   cases.push(['no path', body => { delete body.path; }]);
   cases.push(['a label that is not text', body => { body.termLabel = 7; }]);
   return cases;

@@ -49,7 +49,7 @@ export async function run({ user1, user2, admin, folderId }) {
   // A folder with a known number of children, so every count below is exact.
   const boxName = `Pagination ${RUN}`;
   const box = await call(auth, 'POST', '/folders',
-      { folderId, name: boxName, description: 'Created by the REST suites' });
+      { folderId, 'schema:name': boxName, 'schema:description': 'Created by the REST suites' });
   if (!checkStatus(box, 201, 'a folder is created to fill')) return {};
   const boxId = box.body['@id'];
   const contents = `/folders/${enc(boxId)}/contents`;
@@ -559,21 +559,17 @@ export async function run({ user1, user2, admin, folderId }) {
         `expected 400, got ${res.status}: ${(res.text ?? '').slice(0, 120)}`);
   }
 
-  // A POST body is the exception. Published CEE sends `page: 1` and a page size in its integrated
-  // search, so the first page asked for by number is still answered, and any other page is refused.
-  // OBOREL is served from the local store on every stack, the fresh Docker stack's fixture included,
-  // so the answer never depends on BioPortal.
+  // Integrated-search POST bodies now strictly use limit/offset with flat valueConstraints + inputText.
+  // Legacy page/pageSize fields are refused with 400.
   const integrated = paging => call(auth, 'POST', '/bioportal/integrated-search', {
-    parameterObject: {
-      valueConstraints: {
-        ontologies: [{ uri: 'https://data.bioontology.org/ontologies/OBOREL', acronym: 'OBOREL', numTerms: 0, name: 'OBOREL' }],
-        branches: [], classes: [], valueSets: [],
-      },
-      inputText: 'entity',
+    valueConstraints: {
+      ontologies: [{ uri: 'https://data.bioontology.org/ontologies/OBOREL', acronym: 'OBOREL', numTerms: 0, name: 'OBOREL' }],
+      branches: [], classes: [], valueSets: [],
     },
+    inputText: 'entity',
     ...paging,
   }, { base: TERMINOLOGY });
-  checkStatus(await integrated({ page: 1, pageSize: 50 }), 200,
+  checkStatus(await integrated({ limit: 50, offset: 0 }), 200,
       'an integrated search sent the first page by number, as published CEE sends it, answers');
   const second = await integrated({ page: 2, pageSize: 50 });
   check(second.status === 400, 'an integrated search refuses any other page number',

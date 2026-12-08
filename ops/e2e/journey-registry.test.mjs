@@ -67,7 +67,7 @@ test("whatever a journey makes in the second user's home is named after the root
     .matchAll(/call\(\s*user2\.auth,\s*["']POST["'][\s\S]*?\}\)/g)].map(match => ({file, text: match[0]})));
   assert.ok(creates.length, "partial-version-draft creates a folder in the second user's home");
   for (const {file, text} of creates)
-    assert.match(text, /\bname:\s*name\s*\+\s*["']/, `${file}: ${text.slice(0, 200)}`);
+    assert.match(text, /['"]schema:name['"]:\s*name\s*\+\s*["']/, `${file}: ${text.slice(0, 200)}`);
 });
 
 // The manifest is reviewed separately from execution, so removing a loop case does not update it.

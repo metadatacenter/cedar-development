@@ -22,7 +22,7 @@ export const name = 'apidocs';
 const API_SERVERS = [
   { label: 'resource', base: RESOURCE, minPaths: 40, mustDocument: '/templates' },
   { label: 'terminology', base: TERMINOLOGY, minPaths: 20, mustDocument: '/search/hierarchy' },
-  { label: 'user', base: USER_SERVER, minPaths: 5, mustDocument: '/users/{id}/api-keys' },
+  { label: 'user', base: USER_SERVER, minPaths: 5, mustDocument: '/users/{user_id}/api-keys' },
 ];
 
 function hasProperties(spec, schemaName, expected) {
@@ -85,9 +85,9 @@ export async function run() {
       check(!!move?.responses?.['412'] && !!move?.responses?.['428'],
           'resource: move documents stale and missing preconditions',
           'POST /command/move-resource-to-folder omitted 412 or 428');
-      check(!!move?.responses?.['201']?.headers?.ETag,
+      check(!!move?.responses?.['200']?.headers?.ETag,
           'resource: move documents the resulting source ETag',
-          'POST /command/move-resource-to-folder response 201 omitted ETag');
+          'POST /command/move-resource-to-folder response 200 omitted ETag');
       check(!!paths['/categories']?.post?.responses?.['409'],
           'resource: duplicate category creation documents its conflict response',
           'POST /categories omitted 409');

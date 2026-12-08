@@ -61,7 +61,7 @@ MAX_LIMIT = 500
 def post_search(server, value_constraints, input_text, limit, offset, api_key, timeout):
     """POST one window of integrated-search; return the parsed PagedResults dict."""
     body = json.dumps({
-        "parameterObject": {"valueConstraints": value_constraints, "inputText": input_text},
+        "valueConstraints": value_constraints, "inputText": input_text,
         "limit": limit, "offset": offset,
     }).encode()
     headers = {"Content-Type": "application/json", "Accept": "application/json"}

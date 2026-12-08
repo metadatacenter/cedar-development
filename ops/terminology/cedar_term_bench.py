@@ -43,12 +43,11 @@ def get(path, timeout=300):
 def integrated(acronym, text, limit=25):
     """The lookup the authoring UI performs for an ontology-constrained field."""
     return post("/bioportal/integrated-search", {
-        "parameterObject": {
-            "valueConstraints": {
-                "ontologies": [{"uri": f"http://data.bioontology.org/ontologies/{acronym}",
-                                "acronym": acronym, "numTerms": 0, "name": acronym}],
-                "branches": [], "classes": [], "valueSets": []},
-            "inputText": text},
+        "valueConstraints": {
+            "ontologies": [{"uri": f"http://data.bioontology.org/ontologies/{acronym}",
+                            "acronym": acronym, "numTerms": 0, "name": acronym}],
+            "branches": [], "classes": [], "valueSets": []},
+        "inputText": text,
         "limit": limit, "offset": 0})
 
 

@@ -28,7 +28,7 @@ export async function run({ user1, homeFolderId }) {
 
 async function folder(auth, parent, label) {
   const res = await call(auth, 'POST', '/folders',
-      { folderId: parent, name: `${label} ${RUN}`, description: `Created by the REST suites (${RUN})` });
+      { folderId: parent, 'schema:name': `${label} ${RUN}`, 'schema:description': `Created by the REST suites (${RUN})` });
   if (res.status !== 201) return null;
   cleanup('folder', `/folders/${enc(res.body['@id'])}`, label);
   return res.body['@id'];
@@ -45,7 +45,7 @@ async function buildChain(auth, kind, versions, places, label) {
       res = await call(auth, 'POST', `${COLLECTION[kind]}?folder_id=${enc(parent)}`, artifactBody(kind, label));
       if (res.status !== 201) return null;
     } else {
-      const published = await call(auth, 'PATCH', publicationPath(ids[i - 1]), { newVersion: versions[i - 1][0] });
+      const published = await call(auth, 'PATCH', publicationPath(ids[i - 1]), { newVersion: versions[i - 1][0] }, { headers: { 'If-Match': '*' } });
       if (![200, 201].includes(published.status)) return null;
       res = await call(auth, 'POST', '/command/create-draft-artifact',
           { '@id': ids[i - 1], folderId: parent, newVersion: version, propagateSharing: false });

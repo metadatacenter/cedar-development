@@ -211,7 +211,16 @@ export async function call(auth, method, path, body, opts = {}) {
     if (!key) throw new Error('Artifact contract probes require CEDAR_ARTIFACT_SERVICE_API_KEY');
     headers['X-CEDAR-Artifact-Service-Key'] = key;
   }
-  if (body !== undefined) headers['Content-Type'] = opts.contentType ?? 'application/json';
+  if (body !== undefined) {
+    const pathname = path.split('?')[0];
+    const defaultMergePatch =
+      method === 'PATCH' &&
+      !pathname.startsWith('/users/') &&
+      !pathname.endsWith('/permissions') &&
+      !pathname.endsWith('/publication') &&
+      !pathname.endsWith('/annotations');
+    headers['Content-Type'] = opts.contentType ?? (defaultMergePatch ? 'application/merge-patch+json' : 'application/json');
+  }
   if (opts.accept) headers['Accept'] = opts.accept;
   Object.assign(headers, opts.headers ?? {});
   for (const [k, v] of Object.entries(headers)) if (v === undefined) delete headers[k];
@@ -365,7 +374,7 @@ export async function specialFolder(auth, parentId, name) {
   if (!env.CEDAR_NEO4J_HOST || !user || !password) {
     return { unconfigured: 'the environment names no Neo4j host and credentials' };
   }
-  const made = await call(auth, 'POST', '/folders', { folderId: parentId, name, description: 'Created by the REST suites' });
+  const made = await call(auth, 'POST', '/folders', { folderId: parentId, 'schema:name': name, 'schema:description': 'Created by the REST suites' });
   if (made.status !== 201) return { failed: `the folder could not be created: ${made.status}` };
   const id = made.body['@id'];
   cleanup('folder', `/folders/${enc(id)}`, name);

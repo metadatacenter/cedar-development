@@ -89,8 +89,8 @@ try {
 
   const folder = await call(auth, 'POST', '/folders', {
     folderId: user1.profile.homeFolderId,
-    name: folderName,
-    description: 'Throwaway fixture for the permission outbox degradation test',
+    'schema:name': folderName,
+    'schema:description': 'Throwaway fixture for the permission outbox degradation test',
   });
   if (!assert(folder.status === 201, 'the throwaway folder is created', `${folder.status}: ${folder.text}`)) {
     throw new Error('fixture setup failed');
@@ -158,7 +158,7 @@ try {
 
   const privateFolder = await call(auth, 'POST', '/folders', {
     folderId: user1.profile.homeFolderId,
-    name: `Permission Outbox Private ${RUN}`, description: 'Private destination for relay convergence',
+    'schema:name': `Permission Outbox Private ${RUN}`, description: 'Private destination for relay convergence',
   });
   if (!assert(privateFolder.status === 201, 'the private destination is created')) {
     throw new Error('private folder setup failed');

@@ -23,8 +23,8 @@ export async function combinedDeleteJourney(args) {
           collection === "folders"
             ? {
                 folderId: parent,
-                name: label,
-                description: "Temporary deletion journey",
+                "schema:name": label,
+                "schema:description": "Temporary deletion journey",
               }
             : artifactBody("field", label),
         );

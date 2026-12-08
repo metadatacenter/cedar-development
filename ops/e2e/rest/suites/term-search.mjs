@@ -123,7 +123,7 @@ export function hierarchyRefusals(body, acronym, termIri) {
   const found = [];
   if (body.sourceAcronym !== acronym || body.termIri !== termIri) found.push('it names another source or term');
   if (!text(body.termLabel)) found.push('it lacks the term\'s label');
-  if (!count(body.childCount)) found.push('it lacks a child count');
+  if (!count(body.totalCount)) found.push('it lacks a child count');
   if (!refs(body.path) || !refs(body.children)) found.push('its path or children hold a malformed term reference');
   return found;
 }

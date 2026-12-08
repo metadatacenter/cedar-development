@@ -104,7 +104,7 @@ export async function run({ user1, admin, folderId }) {
     const pid = toPublish.body['@id'];
     const pat = `/templates/${enc(pid)}`;
     cleanup('template', pat, pubLabel);
-    if (checkStatus(await call(auth, 'PATCH', publicationPath(pid), { newVersion: '1.0.0' }),
+    if (checkStatus(await call(auth, 'PATCH', publicationPath(pid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }),
         [200, 201], 'the template is published')) {
       const as = await artifact(auth, 'GET', pat);
       const graph = await call(auth, 'GET', `${pat}/details`);
@@ -127,7 +127,7 @@ export async function run({ user1, admin, folderId }) {
   if (checkStatus(drBase, 201, 'a template is created to publish then draft')) {
     const bid = drBase.body['@id'];
     cleanup('template', `/templates/${enc(bid)}`, drLabel);
-    checkStatus(await call(auth, 'PATCH', publicationPath(bid), { newVersion: '1.0.0' }),
+    checkStatus(await call(auth, 'PATCH', publicationPath(bid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }),
         [200, 201], 'it is published first');
     const draft = await call(auth, 'POST', '/command/create-draft-artifact',
         { '@id': bid, folderId, newVersion: '1.0.1', propagateSharing: false });
@@ -151,7 +151,7 @@ export async function run({ user1, admin, folderId }) {
   const mvLabel = `Contract Move ${RUN}`;
   const destName = `Contract Move Dest ${RUN}`;
   const toMove = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, artifactBody('template', mvLabel));
-  const dest = await call(auth, 'POST', '/folders', { folderId, name: destName, description: 'Created by the REST suites' });
+  const dest = await call(auth, 'POST', '/folders', { folderId, 'schema:name': destName, 'schema:description': 'Created by the REST suites' });
   if (checkStatus(toMove, 201, 'a template is created to move') && checkStatus(dest, 201, 'a destination folder is created')) {
     const mid = toMove.body['@id'];
     const mat = `/templates/${enc(mid)}`;
@@ -317,7 +317,7 @@ async function derivedWrites(auth, folderId) {
     if (!versioned) continue;
 
     // Publish rewrites the artifact in place, so the identifier it lands under is the source's.
-    const published = await call(auth, 'PATCH', publicationPath(source), { newVersion: '1.0.0' });
+    const published = await call(auth, 'PATCH', publicationPath(source), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
     await landed(auth, kind, published, `a published ${kind}`, source);
 
     const drafted = await call(auth, 'POST', '/command/create-draft-artifact',

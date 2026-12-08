@@ -15,7 +15,7 @@ export async function collectResourceBoundaries(session,record){
  for(const width of PAIRED_WIDTHS){
   await captureJourney(session,record,`ownership-result-${width}`,async()=>{
    await page.setViewportSize({width,height:width===1440?1000:667});
-   const folder=await session.put('folders',{description:'Temporary review folder',folderId:session.user.profile.homeFolderId,name:'UI review ownership '+width});
+   const folder=await session.put('folders',{'schema:description':'Temporary review folder',folderId:session.user.profile.homeFolderId,'schema:name':'UI review ownership '+width});
    const id=await session.put('templates',container('UI review transferred study '+width,{Notes:field('Notes')}),folder);
    const path='/templates/'+enc(id)+'/permissions';let original;
    try {
@@ -50,8 +50,8 @@ export async function collectResourceBoundaries(session,record){
   });
   await captureJourney(session,record,`recursive-delete-refusal-${width}`,async()=>{
    await page.setViewportSize({width,height:width===1440?1000:667});
-   const root=await session.put('folders',{description:'Temporary review folder',folderId:session.user.profile.homeFolderId,name:'UI review deletion boundary '+width});
-   const folder=await session.put('folders',{description:'Temporary review folder',folderId:root,name:'UI review referenced templates'});
+   const root=await session.put('folders',{'schema:description':'Temporary review folder',folderId:session.user.profile.homeFolderId,'schema:name':'UI review deletion boundary '+width});
+   const folder=await session.put('folders',{'schema:description':'Temporary review folder',folderId:root,'schema:name':'UI review referenced templates'});
    const template=await session.put('templates',container('UI review referenced study',{Notes:field('Notes')}),folder);
    const outside=await session.put('template-instances',instance('UI review outside record',template,{Notes:textValue('Preserve this record')}),root);
    await record(`recursive-delete-refused-${width}`,async()=>{

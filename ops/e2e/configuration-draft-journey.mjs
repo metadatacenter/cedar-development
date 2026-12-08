@@ -76,10 +76,12 @@ export async function configurationDraftJourney(args) {
         assert.ok(retainedDraft.report.problems.some(problem =>
           problem.code === "numberType" && problem.category === "structural" &&
           problem.path.join("/") === "Amount"));
+        const draftState = (d) => (d?.version === 2 && typeof d.state === "string" ? JSON.parse(d.state) : d);
+        const retainedState = draftState(retainedDraft.draft);
         // Numeric widgets retain the exact lexical input in draft metadata; the separate drafts
         // list is reserved for unfinished composite controls. Neither representation is saveable.
-        assert.deepEqual(retainedDraft.draft.metadata.Amount, { "@value": "1.2", "@type": "xsd:int" });
-        assert.deepEqual(retainedDraft.draft.metadata.Keep, before.Keep);
+        assert.deepEqual(retainedState.metadata.Amount, { "@value": "1.2", "@type": "xsd:int" });
+        assert.deepEqual(retainedState.metadata.Keep, before.Keep);
       }
       const retained = await page.evaluate(() =>
         Object.entries(sessionStorage).filter(([key]) =>
@@ -151,9 +153,12 @@ export async function configurationDraftJourney(args) {
         await settled(amount, "1.2");
         const restored = await page.evaluate(() =>
           document.querySelector("cedar-embeddable-editor").captureDraft());
-        assert.deepEqual(restored.drafts, retainedDraft.draft.drafts);
-        assert.deepEqual(restored.metadata.Amount, retainedDraft.draft.metadata.Amount);
-        assert.deepEqual(restored.metadata.Keep, before.Keep);
+        const draftState = (d) => (d?.version === 2 && typeof d.state === "string" ? JSON.parse(d.state) : d);
+        const restoredState = draftState(restored);
+        const retainedState = draftState(retainedDraft.draft);
+        assert.deepEqual(restoredState.drafts, retainedState.drafts);
+        assert.deepEqual(restoredState.metadata.Amount, retainedState.metadata.Amount);
+        assert.deepEqual(restoredState.metadata.Keep, before.Keep);
       }
       else {
         settings = await fieldConfiguration(page);

@@ -79,7 +79,8 @@ export async function run({ user1, admin }) {
     [MONITOR, '/command/regenerate-search-index', 'the monitor refuses to rebuild the search index'],
   ];
   for (const [base, path, what] of commands) {
-    const res = await call(auth, 'POST', path, undefined, { base });
+    const body = path === '/command/regenerate-search-index' ? { force: true } : undefined;
+    const res = await call(auth, 'POST', path, body, { base });
     check(res.status === 403, what, `expected 403, got ${res.status}: ${(res.text ?? '').slice(0, 160)}`);
   }
   suite('administration: successful responses match the committed Swagger contracts');
@@ -105,7 +106,7 @@ export async function run({ user1, admin }) {
     }
   }
   suite('administration: null bodies and unsupported message media types are client errors');
-  for (const path of ['/inclusion-subgraphs/query', '/command/update-inclusions-subgraph']) {
+  for (const path of ['/inclusion-subgraphs/query', '/command/update-inclusion-subgraph']) {
     const response = await call(auth, 'POST', path, 'null');
     check(response.status === 400 && response.body?.statusCode === 400,
         `${path}: a literal null body is refused with the error envelope`, `HTTP ${response.status}`);

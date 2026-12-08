@@ -16,7 +16,7 @@ async function make(args, parent, suffix, kind = "template") {
   const title = args.name + " " + suffix;
   const collection = { folder: "folders", template: "templates", field: "template-fields", element: "template-elements" }[kind];
   const made = await call(args.user.auth, "POST", "/" + collection + (kind === "folder" ? "" : "?folder_id=" + enc(parent)),
-    kind === "folder" ? { folderId: parent, name: title, description: "Workspace navigation fixture" } : artifactBody(kind, title));
+    kind === "folder" ? { folderId: parent, "schema:name": title, "schema:description": "Workspace navigation fixture" } : artifactBody(kind, title));
   assert.equal(made.status, 201, made.text);
   const id = made.body["@id"];
   args.created.push({ collection, id });

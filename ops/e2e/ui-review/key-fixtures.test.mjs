@@ -7,7 +7,7 @@ test('key fixtures reconcile lost creation replies without persisting secrets or
  let keys=[existing],snapshots=[];
  const ledger=new ReviewKeys(async(method,path,body)=>{
   if(method==='POST'){keys.push({id:'temporary',description:body.description,key:'new-secret'});throw Error('Lost reply');}
-  if(method==='DELETE'){assert(path.endsWith('/temporary'));keys=keys.filter(k=>k.id!=='temporary');}
+  if(method==='DELETE'){assert(path.endsWith('/temporary'));keys=keys.filter(k=>k.id!=='temporary');return {status:204};}
   return {status:200,body:{apiKeys:structuredClone(keys)}};
  },async()=>snapshots.push(JSON.stringify(ledger.items)),'/users/test');
  await assert.rejects(ledger.create(),/Lost reply/);

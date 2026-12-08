@@ -206,13 +206,11 @@ async function semanticVerificationOnWrite(auth, folderId) {
   ];
   const served = await call(auth, 'GET', '/versions/current?source_acronym=ISSVA', undefined, { base: TERMINOLOGY });
   const found = served.status === 200 ? await call(auth, 'POST', '/bioportal/integrated-search', {
-    parameterObject: {
-      valueConstraints: {
-        ontologies: [{ ...ISSVA, numTerms: 0 }],
-        branches: [], classes: [], valueSets: [],
-      },
-      inputText: 'malformation',
+    valueConstraints: {
+      ontologies: [{ ...ISSVA, numTerms: 0 }],
+      branches: [], classes: [], valueSets: [],
     },
+    inputText: 'malformation',
     limit: 5,
     offset: 0,
   }, { base: TERMINOLOGY }) : null;

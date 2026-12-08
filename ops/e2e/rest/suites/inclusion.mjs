@@ -1,4 +1,4 @@
-// Element inclusion and its propagation subgraph: POST /inclusion-subgraphs/query and /command/update-inclusions-subgraph.
+// Element inclusion and its propagation subgraph: POST /inclusion-subgraphs/query and /command/update-inclusion-subgraph.
 //
 // When a template embeds an element, a change to the element affects the template. On create the
 // resource server records an inclusion arc template -> element; these two endpoints compute the tree of
@@ -75,7 +75,7 @@ export async function run({ user1, user2, folderId }) {
     preview.body.templates[tid].operation = 'update';
     const selected = await call(auth, 'POST', '/inclusion-subgraphs/query', preview.body);
     if (checkStatus(selected, 200, 'the selector can submit the complete preview with a selection')) {
-      checkStatus(await call(auth, 'POST', '/command/update-inclusions-subgraph', selected.body),
+      checkStatus(await call(auth, 'POST', '/command/update-inclusion-subgraph', selected.body),
           200, 'applying the inclusion-subgraph update succeeds');
       const stored = await call(auth, 'GET', `/templates/${enc(tid)}`);
       check(stored.body?.properties?.embeddedElement?.['schema:description'] === changedDescription,
@@ -150,7 +150,7 @@ export async function run({ user1, user2, folderId }) {
 
     // Reading a target is not authority to rewrite it.
     const readable = await stored(tid);
-    checkStatus(await call(user2.auth, 'POST', '/command/update-inclusions-subgraph',
+    checkStatus(await call(user2.auth, 'POST', '/command/update-inclusion-subgraph',
         { '@id': eid, templates: { [tid]: { operation: 'update' } } }), 403,
         'propagating into a template they may read but not write is refused');
     const readableAfter = await stored(tid);
@@ -161,7 +161,7 @@ export async function run({ user1, user2, folderId }) {
     // for it and nothing is written. The private template still holds the element as it was before the
     // change above, so a propagation into it would change what it stores.
     const hidden = await stored(pid);
-    const unseen = await call(user2.auth, 'POST', '/command/update-inclusions-subgraph',
+    const unseen = await call(user2.auth, 'POST', '/command/update-inclusion-subgraph',
         { '@id': eid, templates: { [pid]: { operation: 'update' } } });
     if (checkStatus(unseen, 200, 'naming a template they cannot see succeeds')) {
       check((unseen.body?.outcomes ?? []).length === 0, 'having planned no work at all',
@@ -176,7 +176,7 @@ export async function run({ user1, user2, folderId }) {
 
   checkStatus(await call(auth, 'POST', '/inclusion-subgraphs/query', {}), 400,
       'a preview with no @id is refused with 400');
-  checkStatus(await call(auth, 'POST', '/command/update-inclusions-subgraph', {}), 400,
+  checkStatus(await call(auth, 'POST', '/command/update-inclusion-subgraph', {}), 400,
       'an update with no @id is refused with 400');
   const anon = await fetch(`${RESOURCE}/inclusion-subgraphs/query`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ '@id': eid }) });
