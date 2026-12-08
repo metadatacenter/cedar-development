@@ -235,45 +235,28 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **7. Complete the remaining backend trust-boundary, transport and credential security work.**
+- **7. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
+  source.**
 
-  **Four terminology routes answer an anonymous caller, and that stays.** `GET /bioportal/search`,
-  the class-descendants route, `POST /bioportal/integrated-search` and `POST
-  /bioportal/integrated-retrieve` resolve no user, and the spec marks a credential as optional on
-  each. All four reach BioPortal on the server's own key, so an anonymous caller spends the
-  deployment's BioPortal quota.
-
-  The reasons differ by route. The embeddable editor calls integrated search, and the embeddable
-  designer calls search and integrated search, from a browser with nothing to send, and third-party
-  deployments of the editor do the same, so a gate would break every host that embeds them.
-  Descendants was opened for OpenView in 2019. No CEDAR client calls integrated retrieve without a
-  key; it stays anonymous because every release since 2024 has served it so, and a gate could break
-  callers outside CEDAR. Requiring a credential is therefore not the remedy. What bounds the cost is
-  the edge rate limit in item 8, which covers `/ext-auth/*` and should cover these four on the same
-  terms.
-
-  `TerminologyServerApplicationSmokeTest.theIntegratedRetrieveRouteIsReachable` asserts reachability
-  rather than a status, which matches the decision; it should keep doing so.
+  **Keycloak provider rotation.** The 2023-07-05 development realm export carried its RSA
+  token-signing key, HS256 secret and AES secret, and both committed copies sat in public
+  repositories, so those providers must be treated as publicly known. Stripping the seed protects
+  only realms created after it. Keycloak stores providers in MySQL, so every realm that ever
+  imported the old seed still signs tokens with the exposed key, and a token it verifies proves
+  nothing. That includes production, staging and long-lived local stacks. In each such realm,
+  create fresh signing, HMAC and AES providers, delete the imported ones, and only then treat the
+  installation as trusted. Rotation invalidates outstanding tokens, so users sign in again. The
+  keys also remain recoverable from git history, which is why rotation, not the strip, is the fix.
+  Done when every deployed realm's providers postdate 2026-08-26, the date the production
+  deployment runbook's pre-flight checks.
 
   **Keycloak TLS.** Confirm that staging and production leave `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS`
   absent or `false`, trust the Keycloak issuer CA, and pass both a JWKS-backed token verification and
   a read-only admin operation. Never solve a failed trust check by enabling the development flag.
 
-  **Keycloak provider rotation.** The 2023-07-05 development realm export carried its RSA
-  token-signing key, HS256 secret and AES secret, and both committed copies sat in public
-  repositories, so those providers must be treated as publicly known. Stripping the seed protects
-  only realms created after it: Keycloak stores providers in MySQL, so every realm that ever imported the
-  old seed — production, staging, and long-lived local stacks alike — still signs tokens with the
-  exposed key, and a token it "verifies" proves nothing. In each such realm, create fresh signing,
-  HMAC and AES providers, delete the imported ones, and only then treat the installation as trusted;
-  rotation invalidates outstanding tokens, so users sign in again. The keys also remain recoverable
-  from git history, which is why rotation, not the strip, is the fix. Done when every deployed
-  realm's providers postdate 2026-08-26 and the production deployment runbook's pre-flight carries
-  the check.
-
   **BioPortal service credential.** `Constants.BP_PUBLIC_API_KEY` in
-  `cedar-terminology-server` holds a literal BioPortal key, and `Cache` sends it on the four calls
-  that populate the ontology and value-set caches (`findOntology` twice, `findAllOntologies`,
+  `cedar-terminology-server` holds a literal BioPortal key, and `Cache` sends it on every call that
+  populates the ontology and value-set caches (`findOntology`, `findAllOntologies` and
   `findAllValueSets`). Those are the server's own calls rather than calls made for a signed-in user,
   so production runs on that key at every start and every cache refresh. The configured path already
   exists and is used elsewhere: `CEDAR_BIOPORTAL_API_KEY` reaches `BioPortal.getApiKey()` through
@@ -294,22 +277,29 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 - **8. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
   anonymous caller can spend the deployment's third-party quota, and only the development host
   bounds how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
-  three of them on credentials the deployment holds, and they carry none of their own. The four
-  anonymous BioPortal routes item 7 lists belong in the same limit, since each spends the
-  deployment's BioPortal key, and so does `POST /bioportal/validate-term`, which asks BioPortal on
-  that key whenever the local store does not hold the vocabulary.
+  three of them on credentials the deployment holds, and they carry none of their own. Four
+  terminology routes answer an anonymous caller and belong in the same limit, since each spends the
+  deployment's BioPortal key: `GET /bioportal/search`, the class-descendants route, `POST
+  /bioportal/integrated-search` and `POST /bioportal/integrated-retrieve`. So does `POST
+  /bioportal/validate-term`, which asks BioPortal on that key whenever the local store does not
+  hold the vocabulary.
 
-  A limit rather than a credential is deliberate. The embeddable editor calls integrated search from a
-  browser with nothing to send and nowhere in `CeeConfig` to keep a key, so a gate would break every
-  host that embeds it, and a key shipped to a browser is not a secret and would stop nobody who
-  wanted to relay through CEDAR.
+  A limit rather than a credential is deliberate, and those routes stay anonymous. The embeddable
+  editor calls integrated search, and the embeddable designer calls search and integrated search,
+  from a browser with nothing to send and nowhere in `CeeConfig` to keep a key. A gate would break
+  every host that embeds them, and a key shipped to a browser is not a secret and would stop nobody
+  who wanted to relay through CEDAR. Descendants was opened for OpenView in 2019. No CEDAR client
+  calls integrated retrieve without a key, but every release since 2024 has served it
+  anonymously, and a gate could break callers outside CEDAR.
+  `TerminologyServerApplicationSmokeTest.theIntegratedRetrieveRouteIsReachable` asserts
+  reachability rather than a status, to match.
 
   Three things remain. Staging is not covered: only its `sites-enabled` directory is mirrored here,
   and `limit_req_zone` is valid only in the `http` context, so the zone has to be added on that
   host. A per-address limit still multiplies for a caller holding many addresses, so a deployment
   that cares about the quota needs a ceiling on the total as well as on each source. And the two
-  terminology routes named above spend the same kind of credential with no limit at all; whatever is
-  decided about their gate, they want the same treatment.
+  terminology routes named above spend the same kind of credential with no limit at all, and they
+  want the same treatment.
 
   **The authenticated half admits requests and refuses none.** A signed-in user's own traffic is
   bounded by a second mechanism, inside the applications rather than at nginx, and it covers what
@@ -416,7 +406,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 7 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 8 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
