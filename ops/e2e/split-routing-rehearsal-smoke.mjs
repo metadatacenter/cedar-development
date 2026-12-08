@@ -58,12 +58,12 @@ async function expectRedirect(path) {
 console.log(`Split frontend routing rehearsal (${mode})`);
 
 if (mode === 'split') {
-  await expectText('Canonical gateway serves Workspace bootstrap',
+  await expectText('Canonical gateway serves Workspace build entry',
     `${canonical}/workspace-build/index.html`, '<cedar-workspace', 'split');
   await expectText('Canonical dashboard stays in Workspace',
-    `${canonical}/dashboard`, '/workspace-build/index.html', 'split');
+    `${canonical}/dashboard`, '<cedar-workspace', 'split');
   await expectText('Canonical instance creation stays in Workspace',
-    `${canonical}/instances/create/example`, '/workspace-build/index.html', 'split');
+    `${canonical}/instances/create/example`, '<cedar-workspace', 'split');
   await expectText('Designer gateway serves Designer bootstrap',
     `${designer}/scripts/host.mjs`, 'cedar-embeddable-designer', 'designer');
 

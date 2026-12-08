@@ -43,7 +43,7 @@ const policy = policyFor(suffix, process.env.CEDAR_CACHE_POLICY);
 const skipInstance = process.argv.includes('--skip-instance');
 const applications = [
   { name: 'CEDAR', base: `https://cedar.${suffix}`, repo: 'cedar-template-editor', deepLink: '/dashboard', perLoadKey: true },
-  // Workspace's entry page is a loader that writes the Angular build's own entry page into itself.
+  // Workspace serves the Angular build's own entry page at every route and in the build's directory.
   {
     name: 'Workspace',
     base: `https://workspace.${suffix}`,

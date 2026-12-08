@@ -156,10 +156,10 @@ async function expectCorsRejected(label, origin, method) {
 
 console.log('Split frontend preview contract');
 
-await expectText('Workspace dashboard shell', `${workspace}/dashboard`, '/workspace-build/index.html');
-await expectText('Workspace CEE route shell', `${workspace}/instances/create/example`,
-  '/workspace-build/index.html');
-await expectText('Workspace bootstrap', `${workspace}/workspace-build/index.html`, '<cedar-workspace');
+// Workspace serves its build's entry document at every route and in the build's directory.
+await expectText('Workspace dashboard shell', `${workspace}/dashboard`, '<cedar-workspace');
+await expectText('Workspace CEE route shell', `${workspace}/instances/create/example`, '<cedar-workspace');
+await expectText('Workspace build entry', `${workspace}/workspace-build/index.html`, '<cedar-workspace');
 const workspaceVersion = await expectText('Workspace auth origin', `${workspace}/config/version.js`,
   `window.cedarAuthUrl = "${auth}"`);
 const workspaceCeeBundle = /window\.cedarCeeHostFonts\s*=\s*true\b/.test(workspaceVersion)

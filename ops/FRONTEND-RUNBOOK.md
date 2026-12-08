@@ -828,8 +828,19 @@ assets are copied before the entry document is atomically replaced. Staging keep
 the build it replaces, so a page opened before the swap can still load that build's lazy chunks,
 and removes every older file. It records each build's files in
 `app/workspace-build/staged-files.json` for the next staging, and a tree with no record loses
-nothing on its first staging. The root index loads
-`app/workspace-build/index.html` for every route. Unknown routes return to the dashboard.
+nothing on its first staging. Staging also publishes the build's entry document as
+`app/index.html`, which a server returns for every route. Unknown routes return to the dashboard.
+
+The entry document carries Workspace's Content Security Policy in a `meta` element of
+`src/index.html`, so every host that serves the static tree applies it without server
+configuration. Scripts may come from Workspace's own origin and from Google Analytics, which a
+deployment may configure. No inline script or event handler runs, so markup that reaches the page
+cannot run script of its own. CEE evaluates field patterns in a worker it starts from a `blob:`
+address and has no other way to evaluate them, so the policy allows `worker-src blob:`. The build
+inlines no critical CSS, whose loader would be an inline script. Workspace's body is empty until
+the application starts, so that CSS would have nothing to paint early. Keycloak's silent sign-in
+check loads `silent-check-sso.html` in a frame, and its script is a file of its own,
+`silent-check-sso.js`, so a policy delivered as a header can refuse inline scripts there as well.
 The AngularJS shell, controllers, services, templates, styles and Karma harness are removed.
 Bower vendors, legacy icon fonts, RequireJS and obsolete npm build/test dependencies are
 also removed. The Keycloak adapter and bundle are plain JavaScript used by Angular.

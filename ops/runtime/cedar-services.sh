@@ -920,10 +920,10 @@ fe_origin() {
 }
 
 # The pages and assets a frontend's markup does not name, as kind:path entries for frontend_ready.py.
-# The monolith hands RequireJS its configuration from an inline script. The Workspace index is a
-# bootstrap that fetches the Angular build's own index and writes it into the document. The Designer
-# index imports its host module and stylesheet from an inline script. Every other index names all it
-# loads, and the modules an Angular development server prebundles are imports of the scripts it names.
+# The monolith hands RequireJS its configuration from an inline script. Workspace serves the Angular
+# build's own index at every route and in the build's directory. The Designer index imports its host
+# module and stylesheet from an inline script. Every other index names all it loads, and the modules
+# an Angular development server prebundles are imports of the scripts it names.
 fe_ready_entries() {
   case "$1" in
     ui-main)      echo "page:/ script:/require-config.js" ;;
