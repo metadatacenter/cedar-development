@@ -5,7 +5,7 @@ import {listingPreferencesRestore, restore} from "./user-state.mjs";
 
 // Listing and drag/drop scenarios must not depend on how many fixtures earlier journeys kept.
 export async function journeyFolder({user, folderId, name, created, createFixture}, suffix) {
-  if (createFixture) return createFixture("folders", {folderId, name: name + " " + suffix, description: "Isolated temporary journey fixtures"});
+  if (createFixture) return createFixture("folders", {folderId, "schema:name": name + " " + suffix, "schema:description": "Isolated temporary journey fixtures"});
   const result = await call(user.auth, "POST", "/folders", {
     folderId, 'schema:name': name + " " + suffix, 'schema:description': "Isolated temporary journey fixtures",
   });

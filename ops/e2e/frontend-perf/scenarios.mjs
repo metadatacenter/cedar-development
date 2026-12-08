@@ -85,7 +85,7 @@ export async function fixtures(directory) {
   };
   try {
     const folder = await call(user.auth,'POST','/folders', {folderId:user.profile.homeFolderId,
-      'schema:name':`Frontend performance ${Date.now()}`, description:'Temporary performance fixtures'});
+      'schema:name':`Frontend performance ${Date.now()}`, 'schema:description':'Temporary performance fixtures'});
     assert.equal(folder.status,201,folder.text);
     const folderId = folder.body['@id'];
     created.push({collection:'folders',id:folderId}); await save();
