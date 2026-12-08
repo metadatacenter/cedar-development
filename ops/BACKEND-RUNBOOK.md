@@ -881,12 +881,15 @@ property so the HTTP suites cover search, property lists and property children.
 
 The 2026-12-03 staging check found `/bioportal/property-search?q=title` and
 `/bioportal/ontologies/RO/properties` returning nginx's static `{"error":"Bad Gateway","code":502}`
-with an ETag. The local application returned its structured CEDAR error instead. Both versioned
-nginx global includes set `proxy_intercept_errors off`; the staging vhost also defines
-`error_page 502 /errors/502.json`. A live upstream 502 should retain its body with interception off.
-Inspect the active Puppet-managed server/location configuration and any intervening proxy for an
-override before changing it; the checked-in staging mirror alone does not establish the active
-setting. Keep the correction in the Puppet source that owns that proxy, not a manual host edit.
+with an ETag. The local application returned its structured CEDAR error instead. Every CEDAR vhost
+answers a 502 with `/errors/502.json`, and the global include on both hosts,
+`/etc/nginx/sites-enabled/cedar-global-settings.inc.conf`, set `proxy_intercept_errors on`, so that
+body replaced a 502 the service sent. The versioned includes, in the Docker image and under
+`os-mirror`, already set it `off`. On 2026-12-07 the include on staging and on production was
+changed to `off` by hand and nginx reloaded, with the previous file kept as
+`/root/cedar-global-settings.inc.conf.bak-20261207`. No vhost sets the directive again. A live
+upstream 502 now keeps its body. Both hosts are provisioned by Puppet. If Puppet manages that
+include, the change belongs in the Puppet configuration, or the next run sets it back to `on`.
 
 The same check found HTTP `apiDocs` links on staging's terminology, user, repo and artifact roots,
 and HTTPS links on resource and monitor. Local loopback requests supplying `X-Forwarded-Proto:
