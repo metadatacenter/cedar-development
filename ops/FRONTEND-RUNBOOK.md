@@ -824,7 +824,11 @@ run `npm run build` in `cedar-workspace` after changing `src/`. `npm run build:d
 in develop mode; server mode exits after assembly. Workspace no longer uses Gulp or live reload.
 `cedarcli build frontends` runs its Angular build in an isolated checkout;
 `cedarcli build split-frontends` retains the explicit native deployment path. Angular builds outside the served tree;
-assets are copied before the entry document is atomically replaced. The root index loads
+assets are copied before the entry document is atomically replaced. Staging keeps the assets of
+the build it replaces, so a page opened before the swap can still load that build's lazy chunks,
+and removes every older file. It records each build's files in
+`app/workspace-build/staged-files.json` for the next staging, and a tree with no record loses
+nothing on its first staging. The root index loads
 `app/workspace-build/index.html` for every route. Unknown routes return to the dashboard.
 The AngularJS shell, controllers, services, templates, styles and Karma harness are removed.
 Bower vendors, legacy icon fonts, RequireJS and obsolete npm build/test dependencies are
