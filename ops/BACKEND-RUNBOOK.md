@@ -1230,14 +1230,20 @@ All three consumers use a claim/acknowledge protocol. A claim atomically moves t
 processing list is restored ahead of newer messages in FIFO order. Each handler retries three times
 before atomically moving the raw message to `<queue>-dead-letter`.
 
-The application-log consumer claims the first message and up to 199 more that are already waiting,
-and writes them in one transaction. A failed batch is rolled back and its messages are then handled
-one at a time, each with its three attempts, so one unwritable message is dead-lettered alone. A
-message delivered twice finds its receipt already processed, in a batch as on its own. Measured on
-the native stack on 2026-11-10 against the backlog one minute of the quick REST profile leaves, the
-consumer drained 186 messages a second before batching and about 1,460 after. A request still logs
-about a dozen messages, so sustained load outruns even that: the 50-user soak enqueues about
-120,000 a minute.
+The application-log consumer claims the first message, then claims up to 199 more that are already
+waiting with one Redis script, and writes them in one transaction. The transaction takes the same
+handful of statements whatever the batch holds. One multi-row upsert creates the batch's receipts,
+and a locking read returns them. Another upsert and locking read fetch the request rows its
+messages touch. One multi-row statement each then writes the request rows, the Cypher rows and the
+receipts. A statement that would exceed 4 MB is split. One more script acknowledges the whole
+batch. A failed batch is rolled back and its messages are then handled one at a time, each with its
+three attempts, so one unwritable message is dead-lettered alone. A message delivered twice finds
+its receipt already processed, in a batch as on its own.
+
+On the native stack on 2026-12-07 the consumer drained about 2,450 messages a second from a full
+queue. A request logs about a dozen messages, so sustained load still outruns it: the 50-user soak
+produces about twice that. The queue therefore stops at a ceiling and counts what it sheds, as the
+[log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes.
 
 Queue transfers check the types of all participating Redis keys before changing them and append to
 the destination before removing the source. Lua excludes other clients, but does not roll back an

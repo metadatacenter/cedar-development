@@ -590,62 +590,42 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
-- **15. Bound the application-log queue, and let its consumer keep up.** Application logging can
-  consume the host it runs on. The Redis queue has no ceiling and the consumer drains far below what
-  the stack produces under load, so a busy period grows memory without limit and degrades every
-  service while it does. Old rows have a way out, in the prune job the log aggregation work brought
-  with it, but it ships disabled.
+- **15. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+  application log queue stops at a ceiling and counts what it sheds, as the
+  [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
+  grows Redis without limit. It loses log messages instead. On the native stack the worker drains
+  about 2,450 messages a second, and the 50-user soak produces about twice that, so about half the
+  messages are shed under that load. Old rows have a way out, in the prune job the log
+  aggregation work brought with it, but it ships disabled.
 
-  Measured on 2026-08-31, after a day of local performance profiles: `CEDAR-QUEUE-app-log` held
-  3.7 million messages and drained at about 1,054 a second, roughly an hour of backlog. Redis was
-  using 5.77 GB against a peak of 24.86 GB, with `maxmemory` unset. A background save of a dataset
-  that size takes most of a core and stalls every service reading through Redis, which is enough on
-  its own to make a performance run measure the save rather than the code. `cedar_log.log_request`
-  had reached 10.3 million rows, 6.8 GB of data and 4.4 GB of index.
+  Each shed fragment also leaves its request incomplete for good. Live aggregation takes only rows
+  that carry both filter timestamps, `requestTime` and `endTime`, and the prune deletes only
+  aggregated rows. A request that lost its filter START or END therefore stays in `log_request`, and
+  the hourly rollups never count it. The 2026-12-07 soak added 67,630 rows without `requestTime` and
+  126,980 without `endTime`. The local store already held about 24,000 of each before that run, left
+  by queue deletions during earlier testing and by the enqueue path's own drop when no Redis
+  connection comes free.
 
-  Those figures count what reached Redis, and some messages never do. The producer borrows from a
-  pool of eight connections with a 100 millisecond deadline and drops the message when none comes
-  free, which a comment in `QueueService` explains as keeping a reporting-only queue from exhausting
-  the request threads. A 30-minute soak on 2026-09-04 shed 182 messages in the resource server and
-  15 in the artifact server. Two things follow. The production rate above is a floor rather than a
-  measurement, because it counts arrivals and not attempts. The ceiling described below would also
-  be the second shedding mechanism rather than the first, so it has to say whether the existing one
-  stays. That one sheds whichever message happens to find the pool full, which is no policy at all.
-
-  Two things hold the drain rate down, and they compound. The consumer writes a claimed batch of up
-  to 200 messages in one transaction, but it still issues each message's statements one by one: a
-  receipt upsert and its row lock, then the request or Cypher row. Every request subtype after the
-  first also reads the row back by `localRequestId` before merging into it, so most messages carry a
-  lookup as well as a write. The table then carries seventeen declared secondary indexes, each
-  maintained on every insert, on a table too large to keep them cached. That count rose by three when
-  aggregation landed, so the write cost is growing rather than holding. On the native stack the
-  batched consumer drains about 1,460 messages a second, and the 50-user soak enqueues about 2,000.
-  Production pays about 7 ms for each statement, so there the statements dominate and the shared
-  commit saves little.
+  The database now holds the drain down. A batch of 200 messages takes a handful of statements, and
+  most of the consumer's remaining time is the server maintaining indexes on every row it writes:
+  eighteen declared on `log_request` and fourteen on `log_cypher`, on tables too large to keep them
+  cached. Production pays about 7 ms for each statement on top of that.
 
   The message count is larger than the usual request-filter START, request-handler and request-filter
-  END triplet. `AbstractNeo4JProxy` also emits a `CYPHER_QUERY` message for every graph query. The
-  comment in `AppLoggerQueueService` says this high-volume stream is disabled, but the condition that
-  would disable it is itself commented out. Establish whether raw query logging still has an active
-  operational consumer; if it does, make it explicitly configurable and consider sampling it. If it
-  does not, stop producing it before optimizing a consumer for work the estate did not intend to keep.
+  END triplet, because `AbstractNeo4JProxy` also emits a `CYPHER_QUERY` message for every graph query.
+  `CypherLogFilter` leaves out the two authentication lookups, which ran once per request and made up
+  about one message in four, and keeps every other query, because the hourly rollups, the query
+  catalog and the outlier tables read them. `CEDAR_LOG_CYPHER_EXCLUDED_METHODS` names the excluded
+  methods.
 
   Deliver:
 
-  - An application-log-specific ceiling on the queue and its dead-letter queue, with a stated answer
-    for what happens when either is reached. Enforce the pending-queue limit with one atomic Redis
-    operation rather than an `LLEN`/`RPUSH` race. Prefer shedding new messages to trimming the oldest:
-    trimming removes a request's START first and leaves later messages with no row to merge into.
-    Count and expose every shed message. All five durable queues share this Redis, so do not use an
-    `allkeys-*` eviction policy that can evict security-sensitive permission work; a host-level limit,
-    if added as a final guard, needs a deliberate `noeviction`/isolation decision and enough headroom.
-  - Fewer statements per batch. Group a batch's messages by `localRequestId`, carry a START record
-    forward inside the batch, fetch all cross-batch request ids in one query, and write each request
-    row once. Keep the batch all or nothing with its single-message fallback, so a poison message is
-    still isolated and a batch that committed before its acknowledgement replays as no-ops.
   - Establish a bounded replay horizon and receipt-retention policy before expiring durable log
     receipts. Inventory and reconcile pre-upgrade rollup discrepancies before enabling raw pruning;
     a missing receipt cannot prove whether an old message's database write already committed.
+  - A rule for incomplete requests. A row still missing a filter timestamp once the replay horizon
+    has passed can no longer be completed, so it is either aggregated as incomplete or deleted with
+    its window, rather than kept for good.
   - A retention window chosen and turned on. `LogPruneJob` deletes aggregated rows past a window in
     bounded batches, defaulting to thirty days, and stays off behind `CEDAR_LOG_PRUNE_ENABLED`
     because deletion is the irreversible step. What remains is trusting the rollups enough to
@@ -654,7 +634,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **Production database migration — a separate, explicitly controlled workstream.** Reducing the
   `log_request` index set is not an annotation cleanup and must not ride silently inside the consumer
   change. First inventory the physical production indexes with `SHOW INDEX`: the entity declares
-  seventeen indexes as well as a unique constraint on `localRequestId`, and the actual structures can
+  eighteen indexes as well as a unique constraint on `localRequestId`, and the actual structures can
   differ from the annotations after years of `hbm2ddl.auto=update`. Use the real `LogQueryDAO`,
   `LogExplorerDAO`, aggregation and prune queries with `EXPLAIN`; treat
   `sys.schema_unused_indexes` only as supporting evidence because its counters reset. Then prepare
@@ -664,11 +644,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   query-plan and latency verification. Removing `@Index` annotations is not a migration, and no index
   is to be dropped merely because its name looks redundant.
 
-  Done when a sustained load profile leaves the queue at a bounded depth it recovers from, Redis
-  memory flat across the run, shed and orphaned messages visible, and the worker healthy throughout.
-  The item is not complete until any production index changes have also passed the separately staged
-  migration and rollback procedure above; a green Java build is not evidence that a live-table DDL
-  change is safe.
+  Done when the 50-user soak runs without shedding, incomplete requests leave the table under a stated
+  rule, and each environment keeps a stated retention window. The item is not complete until any
+  production index changes have also passed the separately staged migration and rollback procedure
+  above; a green Java build is not evidence that a live-table DDL change is safe.
 
 - **16. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production

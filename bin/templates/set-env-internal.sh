@@ -69,6 +69,12 @@ export CEDAR_LOG_PRUNE_ENABLED="false"
 # work reads the very rows the default excludes. See LOG-PIPELINE-CAPACITY.md §5 item 2.
 #export CEDAR_LOG_CYPHER_EXCLUDED_METHODS="none"
 
+# How many messages the application log queue holds before every service sheds new ones and counts
+# them in Redis, and how many its dead-letter queue holds before the worker drops instead of parking.
+# Unset leaves the defaults shown; the Monitor's queue counts report both shed counters.
+#export CEDAR_LOG_QUEUE_MAX_PENDING="500000"
+#export CEDAR_LOG_QUEUE_MAX_DEAD_LETTER="50000"
+
 # How long a service may reuse the user record an API key resolved to. Every service keeps its own
 # cache, so a key revoked through the user server is refused there at once and elsewhere once this
 # passes. Default 10s; 0 turns the cache off and every request resolves from the graph again.
