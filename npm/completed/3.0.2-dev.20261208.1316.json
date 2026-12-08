@@ -1,0 +1,175 @@
+{
+  "completedAt": "2026-12-08T14:11:18.742268+00:00",
+  "dockerInputs": {
+    "CEDAR_BRIDGING_NPM_VERSION": "3.0.2-dev.20261208.ge280cd5b3d67.t1316.p4",
+    "CEDAR_CONTENT_NPM_VERSION": "3.0.2-dev.20261207.g2943664fdf35.t042001.p3",
+    "CEDAR_MONITORING_NPM_VERSION": "3.0.2-dev.20261208.gfccacbcf0036.t1316.p4",
+    "CEDAR_NPM_REGISTRY": "https://nexus.bmir.stanford.edu/repository/npm-cedar",
+    "CEDAR_OPENVIEW_CEE_NPM_VERSION": "2.0.43-dev.20261208.gf8dd3344cc06.t1316",
+    "CEDAR_OPENVIEW_NPM_VERSION": "3.0.2-dev.20261208.g1b8db94245da.t1316.p4",
+    "CEDAR_TEMPLATE_DESIGNER_NPM_VERSION": "3.0.2-dev.20261208.g098f4264f397.t1316.p4",
+    "CEDAR_TEMPLATE_EDITOR_NPM_VERSION": "3.0.2-dev.20261208.g0a3e0e8b4749.t1316.p4",
+    "CEDAR_WORKSPACE_NPM_VERSION": "3.0.2-dev.20261208.gf529b2c4da94.t1316.p4"
+  },
+  "packages": [
+    {
+      "integrity": "sha512-2qrWbcnM0K6cij2ku7w8mOGEzEjLVMLkhh5dDq3tubLLpCLueSkbCb3kAw3SMBxxCrPSR6XlXdUbE3Xo6G5bbg==",
+      "name": "@org.metadatacenter/cedar-model-typescript-library",
+      "repository": "cedar-model-typescript-library",
+      "revision": "d9e6d6ebb2f3542a660073eae2eba22087341399",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-model-typescript-library/-/cedar-model-typescript-library-1.0.34-dev.20261208.gd9e6d6ebb2f3.t1316.tgz",
+      "tarballSha256": "77e8012e24c7b4c69132cc8a11b9b047267c6ccdea8724e700f4c20cdc87cb4e",
+      "version": "1.0.34-dev.20261208.gd9e6d6ebb2f3.t1316"
+    },
+    {
+      "integrity": "sha512-6x9HyWwo4TGNN/8ulNg1BNCdzm+nC50U6wA+Pfh6oxdtklsZNgbdiH4xSEoKlvs9pxrPWpMKm9FnMPDD0r+UFg==",
+      "name": "@org.metadatacenter/cedar-embeddable-editor",
+      "repository": "cedar-embeddable-editor",
+      "revision": "f8dd3344cc061815861a1f8e6814ecdb77ee374e",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-embeddable-editor/-/cedar-embeddable-editor-2.0.43-dev.20261208.gf8dd3344cc06.t1316.tgz",
+      "tarballSha256": "e88b544bb98bddb72c378a80cbf345938515a696fa26ff1300ee676f05f3895c",
+      "version": "2.0.43-dev.20261208.gf8dd3344cc06.t1316"
+    },
+    {
+      "integrity": "sha512-ER7f7s8GJ76whZDJGAHkDB1vFmSK65nxsapN45plTu9+F75h/LEENoPKGH7tzWVu2maKtxdj4+N6eEPszeu8wA==",
+      "name": "@org.metadatacenter/cedar-design-tokens",
+      "repository": "cedar-design-tokens",
+      "revision": "3582026c98ba57b7baa03c7ddf86d34430bbcc7e",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-design-tokens/-/cedar-design-tokens-0.1.0-dev.20261208.g3582026c98ba.t1316.tgz",
+      "tarballSha256": "93893ceb5460ffe9bad53b6e5ead1901794951c063df4004a5e3f4c144d23251",
+      "version": "0.1.0-dev.20261208.g3582026c98ba.t1316"
+    },
+    {
+      "integrity": "sha512-bCrs4bQtMMSbNPrWuUcqvrxaFbjwZMFnfI52z14WJyY4XyOl/MZiaIUYn5mBw5pgtUf4/4y63qoWs9d8lSmQaw==",
+      "name": "@org.metadatacenter/cedar-embeddable-term-picker",
+      "repository": "cedar-embeddable-term-picker",
+      "revision": "3544bcbd1940415e8548300c40ddcc80805827b2",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-embeddable-term-picker/-/cedar-embeddable-term-picker-1.0.3-dev.20261208.g3544bcbd1940.t1316.tgz",
+      "tarballSha256": "458511b5e0fc5f816ca0eb713ee0fb1894eade3efbdc5f4555151fb84c4cab80",
+      "version": "1.0.3-dev.20261208.g3544bcbd1940.t1316"
+    },
+    {
+      "integrity": "sha512-a+H5EuKivWFvb+71WcCsL2MLg3yf2PqFTc9WN++s4K06kZqvCeKa1BVClUMVg+l6ZbdULysEcrCB6RdiCqyO3A==",
+      "name": "@org.metadatacenter/cedar-embeddable-designer",
+      "repository": "cedar-embeddable-designer",
+      "revision": "a9559a54885a6946f35e7619ab5ef557312ad4ab",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-embeddable-designer/-/cedar-embeddable-designer-1.0.3-dev.20261208.ga9559a54885a.t1316.tgz",
+      "tarballSha256": "08969bf2fa6182ac7a5aad2963061816c0ebed05356c71b03b5adcffa75b750e",
+      "version": "1.0.3-dev.20261208.ga9559a54885a.t1316"
+    },
+    {
+      "integrity": "sha512-97n8xZFHkeoDoN7E+qyB0ZrzB97/1fD0yoAhnHLlk4xz2ytOlquHJcAWs+ucaPmyt7oE0hNi1ocS25s0Hp9ERg==",
+      "name": "cedar-template-editor",
+      "repository": "cedar-template-editor",
+      "revision": "0a3e0e8b4749c45dbc4e1799d92009d6d9f7a20e",
+      "shrinkwrapSha256": "d49cd6e111d021647ac95cd77b6229299ef9290b20370842f9f3ae1caaf0e735",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-template-editor/-/cedar-template-editor-3.0.2-dev.20261208.g0a3e0e8b4749.t1316.p4.tgz",
+      "tarballSha256": "2698213f5c9d3b28879714c81597563a1aecc57d0150274f908a16b33bbbca8c",
+      "version": "3.0.2-dev.20261208.g0a3e0e8b4749.t1316.p4"
+    },
+    {
+      "integrity": "sha512-HOahMII7SR+ZTG9FdzOAzAFoYSYP8O2OCF3L25hPp11eIG6iDbyhbqLLG4mNbY8CEPOg3xsUTi9F2ouPch3Hzg==",
+      "name": "cedar-workspace",
+      "repository": "cedar-workspace",
+      "revision": "f529b2c4da94e081c1d54e0d98cadffde2f3896f",
+      "shrinkwrapSha256": "fbe166d7cb25cdc4bf4f1fd6df8abaff2e24973bee9073f52ca08602a119a1d0",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-workspace/-/cedar-workspace-3.0.2-dev.20261208.gf529b2c4da94.t1316.p4.tgz",
+      "tarballSha256": "6c6c94b874b8c9375e784e2e6ba9a2a13b7e4ef44b79a0da9524929595f81601",
+      "version": "3.0.2-dev.20261208.gf529b2c4da94.t1316.p4"
+    },
+    {
+      "integrity": "sha512-1Sq/8KZIdlIX1nMAvARkutOowFH1HWEi+k42j2qA/iggO/jF1z5XjWpaX+x3lnfzrXtDZ5UVtQlvrPed9ForNA==",
+      "name": "cedar-template-designer",
+      "repository": "cedar-template-designer",
+      "revision": "098f4264f397f502259bad5081d50ce96e213331",
+      "shrinkwrapSha256": "9ce780f6f710b37fc7f5f497842d6c8ad891b4fc94f19a2a55b187d53c4123c6",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-template-designer/-/cedar-template-designer-3.0.2-dev.20261208.g098f4264f397.t1316.p4.tgz",
+      "tarballSha256": "05e19c74195e65167c3e0bddf9be7407c0ab50d43a62dd2efe550672c2e055f1",
+      "version": "3.0.2-dev.20261208.g098f4264f397.t1316.p4"
+    },
+    {
+      "integrity": "sha512-x0q5t+j5987hb/e7yP9A7r7tnFph95unGo8M8tXJDFYHeaHVDm5aLrmVTtUDVZJyyolKHP6oaIae4r19TVto9w==",
+      "name": "cedar-openview-dist",
+      "repository": "cedar-openview",
+      "revision": "1b8db94245dad3378b0ab371badbff0e58f9c8b5",
+      "shrinkwrapSha256": "6edf2a615b0dac1b0aad616b6315c3c33bd16aa7e60a72c3bb39070844604f45",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-openview-dist/-/cedar-openview-dist-3.0.2-dev.20261208.g1b8db94245da.t1316.p4.tgz",
+      "tarballSha256": "5b9c044d04e353dd6a5a314dc42db9e8801905dd33d625ae3d17efc62f8c1bb1",
+      "version": "3.0.2-dev.20261208.g1b8db94245da.t1316.p4"
+    },
+    {
+      "integrity": "sha512-unanqR+t8jswXMtRcMJ+gG1LNUioZ3tUjZ0agSTFC5q4dvNr7w3MqeyJMBfRAecBijvNTTnwmUYGJHQM9ghr+A==",
+      "name": "cedar-content-distribution",
+      "repository": "cedar-content-distribution",
+      "revision": "2943664fdf35d49307e36123091ddbf6c8ef088d",
+      "shrinkwrapSha256": "643cb6281dd8ff03961289240b4de00ec4bd72165c332c0fbd1dc5339ae97f15",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-content-distribution/-/cedar-content-distribution-3.0.2-dev.20261207.g2943664fdf35.t042001.p3.tgz",
+      "tarballSha256": "0f601ecb0aa7429ed16203d22acdc4eab4ecb7185463d3b99d3029a83fa75280",
+      "version": "3.0.2-dev.20261207.g2943664fdf35.t042001.p3"
+    },
+    {
+      "integrity": "sha512-DtHqWhar/nfweDe+6RU0Zpdn6eJbCCoaQBjltis4pgScB7lNqrWZiceNnnhHH1PzYF023e4v9JyXeC9hv0WCbg==",
+      "name": "cedar-monitoring-dist",
+      "repository": "cedar-monitoring",
+      "revision": "fccacbcf003662034a81af1bdae2bfc30112fa34",
+      "shrinkwrapSha256": "c3802ef291a4c63b63fab601b137a50707ae40830cfb060f0c4b34afd403b624",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-monitoring-dist/-/cedar-monitoring-dist-3.0.2-dev.20261208.gfccacbcf0036.t1316.p4.tgz",
+      "tarballSha256": "0079c01b996602796468b8f181e8efb2e228961616456fdc38348ea8f475b95e",
+      "version": "3.0.2-dev.20261208.gfccacbcf0036.t1316.p4"
+    },
+    {
+      "integrity": "sha512-C60UBH3a1HI7hS2h+l+BJZnSUdyU4Zdt2hmvCOE54S6Dq9TylqeEAbIUC/fJNGyf8OS3CBq/tr22Q97YVOFp9A==",
+      "name": "cedar-bridging-dist",
+      "repository": "cedar-bridging",
+      "revision": "e280cd5b3d67f1f40b494f90a429e7b3cfcfed10",
+      "shrinkwrapSha256": "825f88146d1bc0256cfac9231df9417c777d3f207d71ffb15a58a64e0af5ffde",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/cedar-bridging-dist/-/cedar-bridging-dist-3.0.2-dev.20261208.ge280cd5b3d67.t1316.p4.tgz",
+      "tarballSha256": "7b05c95edbb00830c1db3704f6c987b6968fddf93f083e2f84c266f23380d458",
+      "version": "3.0.2-dev.20261208.ge280cd5b3d67.t1316.p4"
+    }
+  ],
+  "plan": "npm/trains/3.0.2-dev.20261208.1316.json",
+  "planSha256": "3a7ce3cf970f1ab138cfc0edb9cd7f78f184bb256b10fdee94b87c1836de4820",
+  "retainedPackages": [
+    {
+      "integrity": "sha512-2qrWbcnM0K6cij2ku7w8mOGEzEjLVMLkhh5dDq3tubLLpCLueSkbCb3kAw3SMBxxCrPSR6XlXdUbE3Xo6G5bbg==",
+      "name": "@org.metadatacenter/cedar-model-typescript-library",
+      "repository": "cedar-model-typescript-library",
+      "revision": "d9e6d6ebb2f3542a660073eae2eba22087341399",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar-releases/@org.metadatacenter/cedar-model-typescript-library/-/cedar-model-typescript-library-1.0.34-dev.20261208.gd9e6d6ebb2f3.t1316.tgz",
+      "tarballSha256": "77e8012e24c7b4c69132cc8a11b9b047267c6ccdea8724e700f4c20cdc87cb4e",
+      "version": "1.0.34-dev.20261208.gd9e6d6ebb2f3.t1316"
+    },
+    {
+      "integrity": "sha512-ER7f7s8GJ76whZDJGAHkDB1vFmSK65nxsapN45plTu9+F75h/LEENoPKGH7tzWVu2maKtxdj4+N6eEPszeu8wA==",
+      "name": "@org.metadatacenter/cedar-design-tokens",
+      "repository": "cedar-design-tokens",
+      "revision": "3582026c98ba57b7baa03c7ddf86d34430bbcc7e",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar-releases/@org.metadatacenter/cedar-design-tokens/-/cedar-design-tokens-0.1.0-dev.20261208.g3582026c98ba.t1316.tgz",
+      "tarballSha256": "93893ceb5460ffe9bad53b6e5ead1901794951c063df4004a5e3f4c144d23251",
+      "version": "0.1.0-dev.20261208.g3582026c98ba.t1316"
+    },
+    {
+      "integrity": "sha512-bCrs4bQtMMSbNPrWuUcqvrxaFbjwZMFnfI52z14WJyY4XyOl/MZiaIUYn5mBw5pgtUf4/4y63qoWs9d8lSmQaw==",
+      "name": "@org.metadatacenter/cedar-embeddable-term-picker",
+      "repository": "cedar-embeddable-term-picker",
+      "revision": "3544bcbd1940415e8548300c40ddcc80805827b2",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar-releases/@org.metadatacenter/cedar-embeddable-term-picker/-/cedar-embeddable-term-picker-1.0.3-dev.20261208.g3544bcbd1940.t1316.tgz",
+      "tarballSha256": "458511b5e0fc5f816ca0eb713ee0fb1894eade3efbdc5f4555151fb84c4cab80",
+      "version": "1.0.3-dev.20261208.g3544bcbd1940.t1316"
+    },
+    {
+      "integrity": "sha512-a+H5EuKivWFvb+71WcCsL2MLg3yf2PqFTc9WN++s4K06kZqvCeKa1BVClUMVg+l6ZbdULysEcrCB6RdiCqyO3A==",
+      "name": "@org.metadatacenter/cedar-embeddable-designer",
+      "repository": "cedar-embeddable-designer",
+      "revision": "a9559a54885a6946f35e7619ab5ef557312ad4ab",
+      "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar-releases/@org.metadatacenter/cedar-embeddable-designer/-/cedar-embeddable-designer-1.0.3-dev.20261208.ga9559a54885a.t1316.tgz",
+      "tarballSha256": "08969bf2fa6182ac7a5aad2963061816c0ebed05356c71b03b5adcffa75b750e",
+      "version": "1.0.3-dev.20261208.ga9559a54885a.t1316"
+    }
+  ],
+  "retainedRegistry": "https://nexus.bmir.stanford.edu/repository/npm-cedar-releases/",
+  "schemaVersion": 1,
+  "sourceManifestSha256": "20196a7887d0a2af4dfa641767a9f9ceeb0e4e6db428ced0a99954910eb2dbe8",
+  "version": "3.0.2-dev.20261208.1316"
+}
