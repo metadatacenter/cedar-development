@@ -1292,8 +1292,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     jobs.
   - **Broader compile-time null-safety (`-Pnullaway`) and Java property tests.** Extend
     `-Pnullaway`, package by package and with JSpecify `@Nullable` annotations, to the packages it
-    does not yet check. Start with `cedar-terminology-server` (`org.metadatacenter.terms.search`)
-    and the rest of `cedar-artifact-library`. List each clean package in its
+    does not yet check. Start with `cedar-microservice-libraries`, which every server builds on,
+    then `cedar-artifact-server` and `cedar-resource-server`. List each clean package in its
     repository's `nullaway.annotated.packages` property, and add a repository new to the check to the
     NullAway step of `cedar-project/.github/workflows/error-prone.yml`. Add seeded shrinking
     property tests (`CEDAR_FUZZ_SEED` / `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML
