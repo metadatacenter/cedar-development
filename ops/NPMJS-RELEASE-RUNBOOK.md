@@ -402,8 +402,9 @@ the public version (for example, `2.0.4-dev…` versus `2.0.3`); version-name si
 evidence and is deliberately not a prerequisite for running the proof.
 
 CED and CETP are proved by the same rules, with three differences. Their bundles carry no load trace
-and embed no `package.json`, so none of the embedded policies above applies. A CED bundle reports
-its version as one quoted literal, and a CETP bundle reports none. The proof is directional:
+and embed no `package.json`, so none of the embedded policies above applies. Both CED and CETP
+bundles report their version as one quoted literal (`cedarEmbeddableDesignerVersion` /
+`cedarEmbeddableTermPickerVersion`). The proof is directional:
 replacing that literal in the train's bundle with the public version must reproduce the public
 bundle byte for byte. A short version such as `0.1.0` also occurs inside unrelated strings of the
 bundle, so the proof never searches the public bundle for it. Each bundle manifest records

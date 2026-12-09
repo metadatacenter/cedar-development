@@ -1,0 +1,61 @@
+name: Build acceptance harness image
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - ops/build/acceptance-harness.Dockerfile
+      - ops/build/acceptance_harness.py
+      - ops/e2e/package.json
+      - ops/e2e/package-lock.json
+      - .github/workflows/acceptance-harness-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cedar-development-acceptance-harness-image
+  cancel-in-progress: false
+
+env:
+  CEDAR_DOCKER_REGISTRY_HOST: nexus.bmir.stanford.edu
+  CEDAR_BASE_IMAGE_PREFIX: nexus.bmir.stanford.edu/docker-cedar-internal
+
+jobs:
+  build:
+    name: Build and push acceptance harness image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+      BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+
+    steps:
+      - name: Check out cedar-development
+        uses: actions/checkout@v7
+        with:
+          path: cedar-development
+
+      - name: Check out cedar-cli requirements
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-cli
+          ref: develop
+          path: cedar-cli
+          sparse-checkout: requirements.txt
+
+      - name: Authenticate to the Nexus Docker registry
+        run: |
+          test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable to cedar-development'; exit 1; }
+          test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable to cedar-development'; exit 1; }
+          printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST" \
+            --username "$BMIR_NEXUS_USERNAME" --password-stdin
+
+      - name: Ensure and push pre-baked acceptance harness image
+        run: |
+          python3 cedar-development/ops/build/acceptance_harness.py ensure \
+            --cedar-home "$GITHUB_WORKSPACE" \
+            --dockerfile cedar-development/ops/build/acceptance-harness.Dockerfile \
+            --push

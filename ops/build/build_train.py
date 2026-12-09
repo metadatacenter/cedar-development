@@ -747,26 +747,41 @@ def _captured_local_ci(workspace: Path) -> tuple[str, frozenset]:
     return str(registry.get("statusContext") or "cedar/local-ci"), frozenset(registry["repositories"])
 
 
-def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> None:
+def _frontend_repositories(frontend_config: dict) -> list[str]:
+    repositories: set[str] = set()
+    for section in ("model", "cee"):
+        repo = (frontend_config.get(section) or {}).get("repository")
+        if repo:
+            repositories.add(repo)
+    for section in ("components", "frontends", "additionalCeeConsumers", "surfaces"):
+        for item in frontend_config.get(section, []):
+            repo = item.get("repository")
+            if repo:
+                repositories.add(repo)
+    return sorted(repositories)
+
+
+def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> dict:
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not token:
         raise RuntimeError("GH_TOKEN is required for exact-source CI preflight")
     policy = policy or _captured_ci_policy(workspace)
     local_ci_passed = getattr(policy, "local_ci_passed", None)
     status_context, locally_covered = _captured_local_ci(workspace)
+
     def inspect_repository(item):
         repository, revision = item
         failures = []
         workflow_root = workspace / repository / ".github" / "workflows"
         if not workflow_root.is_dir() or not any(path.is_file() for path in workflow_root.iterdir()):
             print(f"CI advisory: {repository} has no workflow contract; train gates its outputs.")
-            return failures
+            return repository, "advisory", failures
         # A passing local CI run answers as a green Actions run does. Its record stays on the
         # machine that made it, so this runner reads the commit status that run posted.
         if (local_ci_passed is not None and repository in locally_covered
                 and local_ci_passed(repository, revision, status_context)):
             print(f"CI: {repository} {revision[:8]} passed local CI ({status_context} status)")
-            return failures
+            return repository, "local-ci", failures
         try:
             probe = policy.probe_exact_commit(
                 repository,
@@ -775,7 +790,7 @@ def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> None:
             )
         except policy.GithubCIProbeError as error:
             failures.append(str(error))
-            return failures
+            return repository, "failed", failures
         runs = list(probe.runs)
         develop_runs = getattr(policy, "develop_runs", None)
         finished_runs = getattr(policy, "finished_runs", None)
@@ -790,7 +805,7 @@ def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> None:
                 failures.append(
                     f"{repository}: every CI run for {revision[:8]} was cancelled; rerun it" if ran
                     else f"{repository}: no CI run for {revision[:8]} after bounded indexing grace")
-                return failures
+                return repository, "failed", failures
             # Each workflow answers for itself: one whose every run was cancelled is not passed
             # by another that finished beside it.
             unanswered_workflows = getattr(policy, "unanswered_workflows", None)
@@ -811,7 +826,7 @@ def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> None:
             if not runs:
                 failures.append(
                     f"{repository}: no CI run for {revision[:8]} after bounded indexing grace")
-                return failures
+                return repository, "failed", failures
         for name, run_record in policy.latest_runs_by_name(runs).items():
             status = run_record.get("status")
             conclusion = run_record.get("conclusion")
@@ -823,12 +838,19 @@ def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> None:
                 failures.append(
                     f"{repository}: {name} concluded "
                     f"{conclusion or 'without a result'}{suffix}")
-        return failures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        failures = [failure for result in pool.map(inspect_repository,
-                    sorted(source.get("repositories", {}).items())) for failure in result]
+        return repository, ("failed" if failures else "actions"), failures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(inspect_repository, sorted(source.get("repositories", {}).items())))
+    failures = [failure for _, _, result in outcomes for failure in result]
     if failures:
         raise RuntimeError("train source CI is not settled: " + "; ".join(failures))
+    return {
+        "statusContext": status_context,
+        "localCiRepositories": sorted(repo for repo, kind, _ in outcomes if kind == "local-ci"),
+        "actionsRepositories": sorted(repo for repo, kind, _ in outcomes if kind == "actions"),
+        "advisoryRepositories": sorted(repo for repo, kind, _ in outcomes if kind == "advisory"),
+    }
 
 
 def publication_preflight(args: argparse.Namespace) -> None:
@@ -837,14 +859,30 @@ def publication_preflight(args: argparse.Namespace) -> None:
     if not source_path.is_file():
         raise RuntimeError(f"train {version} has no captured source manifest")
     source = load_config(source_path)
+    frontend_config = load_config(args.frontend_config)
     summary = validate_configuration(
         load_config(args.config),
-        load_config(args.frontend_config),
+        frontend_config,
         load_config(args.docker_config),
         args.workspace,
         source.get("sourceVersion"),
     )
-    _github_ci_preflight(source, args.workspace)
+    ci_summary = _github_ci_preflight(source, args.workspace)
+    frontend_repos = _frontend_repositories(frontend_config)
+    local_ci_set = set(ci_summary["localCiRepositories"])
+    checked_frontend_repos = [
+        repo for repo in frontend_repos
+        if repo in source.get("repositories", {})
+        and (args.workspace / repo / ".github" / "workflows").is_dir()
+        and any(p.is_file() for p in (args.workspace / repo / ".github" / "workflows").iterdir())
+    ]
+    missing_local_ci = [repo for repo in checked_frontend_repos if repo not in local_ci_set]
+    ci_summary["frontendRepositories"] = checked_frontend_repos
+    ci_summary["frontendMissingLocalCi"] = missing_local_ci
+    ci_summary["frontendCertifiedLocally"] = bool(checked_frontend_repos) and not missing_local_ci
+    ci_summary_path = getattr(args, "ci_summary", None)
+    if ci_summary_path is not None:
+        write_json(ci_summary_path, ci_summary)
 
     publication_target_preflight()
     print(
@@ -852,6 +890,7 @@ def publication_preflight(args: argparse.Namespace) -> None:
         f"{summary['repositories']} repositories, {summary['mavenRepositories']} Maven, "
         f"{summary['frontends']} frontends, {summary['images']} Docker images, "
         f"{summary['auditBaselines']} reviewed npm lock baselines; "
+        f"frontendCertifiedLocally={ci_summary['frontendCertifiedLocally']}; "
         "source CI and all publication credentials are settled."
     )
 
@@ -885,7 +924,7 @@ def build(args: argparse.Namespace) -> None:
     version = validate_train(args.version)
     local_repository = args.workspace / ".m2" / "repository"
     local_repository.mkdir(parents=True, exist_ok=True)
-    threads = getattr(args, "threads", 2)
+    threads = getattr(args, "threads", 4)
     if not 1 <= threads <= 8:
         raise ValueError("Maven threads must be between 1 and 8")
     for phase in config["phases"]:
@@ -1165,6 +1204,11 @@ def parser() -> argparse.ArgumentParser:
     preflight_parser.add_argument("--state", type=Path, required=True)
     preflight_parser.add_argument("--frontend-config", type=Path, default=DEFAULT_FRONTEND_CONFIG)
     preflight_parser.add_argument("--docker-config", type=Path, default=DEFAULT_DOCKER_CONFIG)
+    preflight_parser.add_argument(
+        "--ci-summary",
+        type=Path,
+        help="Optional JSON file recording local-CI vs Actions attestation counts",
+    )
     preflight_parser.set_defaults(handler=publication_preflight)
 
     local_parser = commands.add_parser(
@@ -1191,7 +1235,7 @@ def parser() -> argparse.ArgumentParser:
         "--resume", action="store_true",
         help="Check each destination before uploading, because some may already be there",
     )
-    build_parser.add_argument("--threads", type=int, choices=range(1, 9), default=2)
+    build_parser.add_argument("--threads", type=int, choices=range(1, 9), default=4)
     build_parser.set_defaults(handler=build)
 
     complete_parser = commands.add_parser("complete")

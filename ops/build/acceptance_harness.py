@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Manage and invoke the pre-baked Docker acceptance harness image.
+
+Computes a deterministic content tag from the Dockerfile, cedar-cli requirements, and ops/e2e
+lockfile. Pulls from Nexus (docker-cedar-internal) when present, or self-bootstraps by building
+from the pinned Playwright base image (optionally pushing back to Nexus on miss).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+DEFAULT_DOCKERFILE = ROOT / "acceptance-harness.Dockerfile"
+DEFAULT_PREFIX = "nexus.bmir.stanford.edu/docker-cedar-internal"
+IMAGE_NAME = "cedar-acceptance-harness"
+
+PASSTHROUGH_ENV = (
+    "CEDAR_HOME",
+    "CEDAR_TRAIN_VERSION",
+    "TRAIN_VERSION",
+    "CEDAR_IMAGE_PREFIX",
+    "CEDAR_BASE_IMAGE_PREFIX",
+    "CEDAR_KEYCLOAK_BASE",
+    "CEDAR_DOCKER_REGISTRY_HOST",
+    "NPM_CONFIG_STRICT_ALLOW_SCRIPTS",
+    "GITHUB_WORKSPACE",
+    "GITHUB_REPOSITORY",
+    "GITHUB_SHA",
+    "RUNNER_TEMP",
+    "CI",
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "BMIR_NEXUS_USERNAME",
+    "BMIR_NEXUS_PASSWORD",
+)
+
+
+def base_playwright_version(dockerfile: Path) -> str:
+    text = dockerfile.read_text(encoding="utf-8")
+    match = re.search(r"mcr\.microsoft\.com/playwright:(v[0-9]+\.[0-9]+\.[0-9]+)-", text)
+    if not match:
+        raise ValueError(f"cannot determine Playwright base tag from {dockerfile}")
+    return match.group(1)
+
+
+def compute_tag(
+    dockerfile: Path,
+    requirements: Path,
+    e2e_package: Path,
+    e2e_lock: Path,
+) -> str:
+    digest = hashlib.sha256()
+    for label, path in (
+        ("dockerfile", dockerfile),
+        ("requirements.txt", requirements),
+        ("package.json", e2e_package),
+        ("package-lock.json", e2e_lock),
+    ):
+        digest.update(label.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return f"{base_playwright_version(dockerfile)}-{digest.hexdigest()[:12]}"
+
+
+def input_paths(cedar_home: Path, dockerfile: Path) -> tuple[Path, Path, Path, Path]:
+    requirements = cedar_home / "cedar-cli" / "requirements.txt"
+    e2e_root = cedar_home / "cedar-development" / "ops" / "e2e"
+    return (
+        dockerfile,
+        requirements,
+        e2e_root / "package.json",
+        e2e_root / "package-lock.json",
+    )
+
+
+def image_reference(prefix: str, tag: str) -> str:
+    return f"{prefix.rstrip('/')}/{IMAGE_NAME}:{tag}"
+
+
+def docker_exists(reference: str) -> bool:
+    result = subprocess.run(
+        ["docker", "image", "inspect", reference],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def build_image(
+    reference: str,
+    dockerfile: Path,
+    requirements: Path,
+    e2e_package: Path,
+    e2e_lock: Path,
+) -> None:
+    with tempfile.TemporaryDirectory(prefix="cedar-harness-ctx-") as tmp:
+        ctx = Path(tmp)
+        shutil.copy2(dockerfile, ctx / "Dockerfile")
+        shutil.copy2(requirements, ctx / "requirements.txt")
+        shutil.copy2(e2e_package, ctx / "package.json")
+        shutil.copy2(e2e_lock, ctx / "package-lock.json")
+        subprocess.run(["docker", "build", "-t", reference, str(ctx)], check=True)
+
+
+def link_harness_envs(cedar_home: Path) -> None:
+    """Point cedar-cli/.venv and ops/e2e/node_modules at the pre-baked container paths."""
+    pairs = (
+        (cedar_home / "cedar-cli" / ".venv", Path("/opt/cedar-harness/cli-venv")),
+        (
+            cedar_home / "cedar-development" / "ops" / "e2e" / "node_modules",
+            Path("/opt/cedar-harness/e2e/node_modules"),
+        ),
+    )
+    for link_path, target in pairs:
+        if not link_path.parent.is_dir():
+            continue
+        if link_path.is_symlink() and os.readlink(link_path) == str(target):
+            continue
+        if link_path.is_symlink() or link_path.is_file():
+            link_path.unlink()
+        elif link_path.is_dir():
+            shutil.rmtree(link_path)
+        link_path.symlink_to(target)
+
+
+def cmd_tag(args: argparse.Namespace) -> int:
+    files = input_paths(args.cedar_home, args.dockerfile)
+    tag = compute_tag(*files)
+    print(image_reference(args.prefix, tag) if args.full else tag)
+    return 0
+
+
+def cmd_ensure(args: argparse.Namespace) -> int:
+    files = input_paths(args.cedar_home, args.dockerfile)
+    tag = compute_tag(*files)
+    ref = image_reference(args.prefix, tag)
+    if docker_exists(ref):
+        print(f"Acceptance harness already present: {ref}", flush=True)
+    else:
+        pulled = subprocess.run(["docker", "pull", ref], check=False).returncode == 0
+        if pulled:
+            print(f"Pulled pre-baked acceptance harness: {ref}", flush=True)
+        else:
+            print(f"Pre-baked acceptance harness {ref} unavailable; building locally.", flush=True)
+            build_image(ref, *files)
+            if args.push:
+                pushed = subprocess.run(["docker", "push", ref], check=False).returncode == 0
+                if pushed:
+                    print(f"Pushed acceptance harness: {ref}", flush=True)
+                else:
+                    print(
+                        f"WARNING: could not push {ref}; continuing with local image.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+    if args.link:
+        link_harness_envs(args.cedar_home)
+    if args.output_env:
+        with args.output_env.open("a", encoding="utf-8") as handle:
+            handle.write(f"CEDAR_ACCEPTANCE_HARNESS_IMAGE={ref}\n")
+    print(ref)
+    return 0
+
+
+def docker_run_command(
+    *,
+    image: str,
+    cedar_home: Path,
+    command: list[str],
+    workdir: Path | None = None,
+    mounts: list[Path] | None = None,
+    env: dict[str, str] | None = None,
+    socket_path: Path = Path("/var/run/docker.sock"),
+    hosts_path: Path = Path("/etc/hosts"),
+    docker_config_dir: Path | None = None,
+    harness_home: Path | None = None,
+    uid: int | None = None,
+    gid: int | None = None,
+    socket_gid: int | None = None,
+    interactive: bool = False,
+) -> list[str]:
+    source_env = env if env is not None else os.environ
+    mount_roots: list[Path] = []
+    candidates = [cedar_home]
+    for key in ("GITHUB_WORKSPACE", "RUNNER_TEMP"):
+        value = source_env.get(key)
+        if value:
+            candidates.append(Path(value))
+    if mounts:
+        candidates.extend(mounts)
+    resolved = sorted({p.resolve() for p in candidates}, key=lambda p: len(p.parts))
+    for path in resolved:
+        if any(path == parent or path.is_relative_to(parent) for parent in mount_roots):
+            continue
+        mount_roots.append(path)
+
+    run_cmd = ["docker", "run", "--rm"]
+    if interactive:
+        run_cmd.append("-i")
+    run_cmd.extend(["--network", "host", "--ipc=host"])
+    if uid is not None and gid is not None:
+        run_cmd.extend(["--user", f"{uid}:{gid}"])
+    if socket_gid is not None:
+        run_cmd.extend(["--group-add", str(socket_gid)])
+    if socket_path.exists():
+        run_cmd.extend(["-v", f"{socket_path}:{socket_path}"])
+    if hosts_path.exists():
+        run_cmd.extend(["-v", f"{hosts_path}:{hosts_path}:ro"])
+    for path in mount_roots:
+        run_cmd.extend(["-v", f"{path}:{path}"])
+    if docker_config_dir is not None and docker_config_dir.is_dir():
+        run_cmd.extend(["-v", f"{docker_config_dir}:/tmp/cedar-docker-config:ro"])
+        run_cmd.extend(["-e", "DOCKER_CONFIG=/tmp/cedar-docker-config"])
+    if harness_home is not None:
+        run_cmd.extend(["-e", f"HOME={harness_home}"])
+    for key in PASSTHROUGH_ENV:
+        if key in source_env:
+            run_cmd.extend(["-e", key])
+    if workdir is not None:
+        run_cmd.extend(["-w", str(workdir.resolve())])
+    run_cmd.append(image)
+    run_cmd.extend(command)
+    return run_cmd
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    command = list(args.exec_command)
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        raise ValueError("no command passed to acceptance_harness.py run")
+    image = args.image or os.environ.get("CEDAR_ACCEPTANCE_HARNESS_IMAGE", "")
+    if not image:
+        raise ValueError("--image or CEDAR_ACCEPTANCE_HARNESS_IMAGE is required")
+    socket_path = Path("/var/run/docker.sock")
+    socket_gid = None
+    if socket_path.exists():
+        socket_gid = socket_path.stat().st_gid
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    harness_home = (
+        Path(runner_temp).resolve() / "cedar-harness-home"
+        if runner_temp
+        else args.cedar_home.resolve() / ".cedar-harness-home"
+    )
+    harness_home.mkdir(parents=True, exist_ok=True)
+    docker_cfg = Path.home() / ".docker"
+    docker_cmd = docker_run_command(
+        image=image,
+        cedar_home=args.cedar_home,
+        command=command,
+        workdir=args.workdir or Path.cwd(),
+        mounts=args.mount or [],
+        docker_config_dir=docker_cfg if docker_cfg.is_dir() else None,
+        harness_home=harness_home,
+        uid=os.getuid(),
+        gid=os.getgid(),
+        socket_gid=socket_gid,
+        interactive=not sys.stdin.isatty(),
+    )
+    return subprocess.run(docker_cmd, check=False).returncode
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="subcommand", required=True)
+
+    for name in ("tag", "ensure"):
+        sp = sub.add_parser(name)
+        sp.add_argument("--cedar-home", type=Path, required=True)
+        sp.add_argument("--dockerfile", type=Path, default=DEFAULT_DOCKERFILE)
+        sp.add_argument(
+            "--prefix",
+            default=os.environ.get("CEDAR_BASE_IMAGE_PREFIX") or DEFAULT_PREFIX,
+        )
+        if name == "tag":
+            sp.add_argument("--full", action="store_true")
+            sp.set_defaults(handler=cmd_tag)
+        else:
+            sp.add_argument("--push", action="store_true")
+            sp.add_argument("--link", action="store_true")
+            sp.add_argument("--output-env", type=Path)
+            sp.set_defaults(handler=cmd_ensure)
+
+    rp = sub.add_parser("run")
+    rp.add_argument("--image", default="")
+    rp.add_argument("--cedar-home", type=Path, required=True)
+    rp.add_argument("--workdir", type=Path)
+    rp.add_argument("--mount", type=Path, action="append")
+    rp.add_argument("exec_command", nargs=argparse.REMAINDER)
+    rp.set_defaults(handler=cmd_run)
+    return p
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    try:
+        return args.handler(args)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

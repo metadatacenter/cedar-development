@@ -333,7 +333,7 @@ available to resume. Older ledgers without this policy retain serial integration
 The release runs these phases, each verifying its work before the next begins:
 
 1. Clone every train source commit into isolated workspaces. Pin the public CEE version in all
-   seven frontend consumer manifests and lockfiles, and the public CED and CETP versions in the
+   eight frontend consumer manifests and lockfiles, and the public CED and CETP versions in the
    Template Designer, their one consumer. The design-token pins follow the train's verified package
    graph, at the copies the train retained in `npm-cedar-releases`. So does every pin of the model
    library in the applications, because the train built each of them against the model it
@@ -380,7 +380,7 @@ The release runs these phases, each verifying its work before the next begins:
    contains the commit.
 7. Upload the exact locally validated Maven release bytes to Nexus, accepting an existing immutable
    path only when its bytes match, and verify the required artifact inventory.
-8. Pack the nine stable npm surfaces from the exact integrated commits, record `gitHead`,
+8. Pack the eight stable npm surfaces from the exact integrated commits, record `gitHead`,
    and retain explicitly declared runtime assets that npm normally excludes. OpenView's packaged
    `node_modules` assets therefore include the exact CEE and Web Components files committed in its
    release distribution. The model-library demo's ignored `dist` is copied only from its
@@ -407,8 +407,8 @@ those builds find what they are looking for.
 Integration writes the prepared tree to `main`. Replaced main-only content remains reachable
 through the integration commit's first parent; restoring it requires a commit on `develop`.
 
-The stable npm surfaces are Template Editor, Workspace, Template Designer, the TypeScript model
-library demo, OpenView, Content Distribution, Monitoring, Bridging, and the Angular CEE demo.
+The stable npm surfaces are Template Editor, Workspace, Template Designer, OpenView, Content
+Distribution, Monitoring, Bridging, and the Angular CEE demo.
 
 <a id="what-a-release-costs"></a>
 

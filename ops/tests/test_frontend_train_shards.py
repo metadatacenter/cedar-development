@@ -108,10 +108,15 @@ class DistributedEvidenceTest(unittest.TestCase):
     def test_workflow_requires_all_lanes_and_workspace_before_frontend_publication(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         self.assertIn("lane: ['1', '2', '3', '4', visual]", workflow)
-        self.assertIn('needs: [publish-cee, publish-picker, publish-ced, prepare-workspace, prepare-consumers, check-host]', workflow)
+        self.assertIn(
+            'needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, prepare-consumers, prepare-host, check-host]',
+            workflow,
+        )
         self.assertIn('--verified-workspace "$RUNNER_TEMP/workspace-prepared"', workflow)
         self.assertIn('pattern: ced-result-*', workflow)
-        self.assertIn('needs: check-ced', workflow)
+        self.assertIn('needs: [capture-source, prepare-ced, check-ced]', workflow)
+        self.assertIn('full_verify:', workflow)
+        self.assertIn("skip_frontend_browser_tests == 'true'", workflow)
 
     def test_independent_matrix_covers_every_eligible_release_repository(self):
         config = train.load_json(train.DEFAULT_CONFIG)
@@ -121,9 +126,10 @@ class DistributedEvidenceTest(unittest.TestCase):
         import re
         actual = re.search(r'repository: \[(.*?)\]', job).group(1).split(', ')
         self.assertEqual(expected, sorted(actual))
-        self.assertIn('needs: [publish-cee, publish-picker]', job)
+        self.assertIn('needs: [capture-source, publish-cee, publish-picker]', job)
         self.assertNotIn('needs: publish-ced', job)
         self.assertIn('prepare-consumer --repository', job)
+        self.assertIn("matrix.repository != 'cedar-content-distribution'", job)
         component = next(c for c in config['components'] if c['repository'] == shards.CED)
         component['consumers'].append({'repository': expected[0]})
         with self.assertRaisesRegex(RuntimeError, 'depends on CED'):
@@ -169,9 +175,10 @@ class DistributedEvidenceTest(unittest.TestCase):
         prepared = shards.host_preparation_config(config)
         self.assertEqual(before, config)
         browser = ['env', 'CEDAR_REQUIRE_SHARED_EDITORS=1', 'npm', 'run', 'test:browser']
+        install = shards.host_browser_install(config)
         original = train.frontend_inventory.commands(config, shards.HOST)
         moved = train.frontend_inventory.commands(prepared, shards.HOST)
-        self.assertEqual([c for c in original if c != browser], moved)
+        self.assertEqual([c for c in original if c not in (browser, install)], moved)
         self.assertEqual((browser, {'CEDAR_REQUIRE_SHARED_EDITORS': '1'}),
                          shards.host_browser_command(config))
         row = next(s for s in config['surfaces'] if s['repository'] == shards.HOST)
@@ -264,13 +271,46 @@ class DistributedEvidenceTest(unittest.TestCase):
     def test_host_workflow_joins_shards_before_assembling_frontends(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         host = workflow.split('  check-host:', 1)[1].split('  publish-frontends:', 1)[0]
-        self.assertIn('needs: prepare-host', host)
+        self.assertIn('needs: [capture-source, prepare-host]', host)
         self.assertIn("lane: ['1', '2', '3', '4']", host)
         publish = workflow.split('  publish-frontends:', 1)[1].split('  record-backend-plan:', 1)[0]
         self.assertIn('check-host]', publish)
         self.assertIn('pattern: host-result-*', publish)
         self.assertIn('--verified-host', publish)
         self.assertNotIn('playwright', publish)
+
+    def test_skip_browser_certification_is_fail_closed(self):
+        root = self.args.workspace / shards.HOST / 'app'
+        root.mkdir(parents=True)
+        (root / 'index.html').write_text('built')
+        self.args.verified_host = self.args.artifact
+        self.args.host_results = self.args.results
+        # Missing receipt flag still demands shards even when --skip-browser-tests is passed.
+        self.args.skip_browser_tests = True
+        receipt = {'data': {'appSha256': train.path_sha256(root), 'result': [{}, []]}}
+        with patch.object(shards, 'restore', return_value=receipt), \
+             patch.object(shards, 'require_results') as results:
+            shards.restore_host(self.args, self.plan)
+            results.assert_called_once()
+        # Both flag AND receipt marker allow skipping shards while still checking app hash.
+        receipt['data']['browserSkippedCertifiedLocally'] = True
+        with patch.object(shards, 'restore', return_value=receipt), \
+             patch.object(shards, 'require_results') as results:
+            self.assertEqual([{}, []], shards.restore_host(self.args, self.plan))
+            results.assert_not_called()
+        # Without --skip-browser-tests, receipt marker alone cannot bypass shards.
+        self.args.skip_browser_tests = False
+        with patch.object(shards, 'restore', return_value=receipt), \
+             patch.object(shards, 'require_results') as results:
+            shards.restore_host(self.args, self.plan)
+            results.assert_called_once()
+
+    def test_prepare_ced_is_decoupled_from_cee_and_picker_publication(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
+        prep = workflow.split('  prepare-ced:', 1)[1].split('  check-ced:', 1)[0]
+        self.assertIn('needs: [capture-source, publish-model]', prep)
+        check = workflow.split('  check-ced:', 1)[1].split('  publish-ced:', 1)[0]
+        self.assertIn('needs: [capture-source, prepare-ced, publish-cee, publish-picker]', check)
 
     def test_cee_requires_all_four_shards_including_declared_skips(self):
         receipt = self.candidate()
@@ -287,6 +327,6 @@ class DistributedEvidenceTest(unittest.TestCase):
     def test_cee_publication_waits_for_shards(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         publish = workflow.split('  publish-cee:', 1)[1].split('  publish-picker:', 1)[0]
-        self.assertIn('needs: check-cee', publish)
+        self.assertIn('needs: [capture-source, prepare-cee, check-cee]', publish)
         self.assertIn('pattern: cee-result-*', publish)
         self.assertIn('frontend_train_shards.py publish-cee', publish)
