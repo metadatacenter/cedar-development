@@ -259,6 +259,247 @@
     "CEDAR_TEMPLATE_EDITOR_NPM_VERSION": "3.0.3-dev.20261209.g034e5fc5cb78.t0848.p4",
     "CEDAR_WORKSPACE_NPM_VERSION": "3.0.3-dev.20261209.g83132319abdf.t0848.p4"
   },
+  "frontendPreparation": {
+    "builds": [
+      {
+        "frontend": "designer",
+        "output": "app/components",
+        "repository": "cedar-template-designer",
+        "sha256": "47c9d9b496c798b9b2da9a006c08f8e8769b652dd8b177042f2a317785e4ca62"
+      },
+      {
+        "frontend": "designer",
+        "output": "app/host",
+        "repository": "cedar-template-designer",
+        "sha256": "65218aabb685db69bc5b13d814f67472bdfcbce57d2980692855d0540eed037c"
+      },
+      {
+        "frontend": "openview",
+        "output": "cedar-openview-dist",
+        "repository": "cedar-openview",
+        "sha256": "eb80f9a4c42eccc7f1b2e629e9184df7a02ce254b5ba412288a3a05d1307c7f4"
+      },
+      {
+        "frontend": "monitoring",
+        "output": "cedar-monitoring-dist",
+        "repository": "cedar-monitoring",
+        "sha256": "77fb8984aea1a45a05b22658253bb7e13f32aa6875b8c6eb794a74e2f6bfc6a1"
+      },
+      {
+        "frontend": "bridging",
+        "output": "cedar-bridging-dist",
+        "repository": "cedar-bridging",
+        "sha256": "aaf4e6f18c69cbc5894130046eae72d3e82e16a9d05275badc1a4ad4e60d323b"
+      }
+    ],
+    "ceeVersion": "2.0.45-dev.20261209.g664791913236.t0848",
+    "componentConsumers": [
+      {
+        "dependency": "@org.metadatacenter/cedar-design-tokens",
+        "lock": "package-lock.json",
+        "lockSha256": "562fd2df0115cbe0b4857fba77e9e9c312a83201c20f8b0671a7fc8fd638bd3f",
+        "manifest": "package.json",
+        "manifestSha256": "f7dd8aed09be0cbccda60b6a1d166d4d01e238ccec0db9d9b5991707c2dacc70",
+        "name": "@org.metadatacenter/cedar-design-tokens",
+        "repository": "cedar-workspace",
+        "version": "0.1.0-dev.20261209.ge732bf6397bc.t0848"
+      },
+      {
+        "dependency": "@org.metadatacenter/cedar-design-tokens",
+        "lock": "cedar-monitoring-src/package-lock.json",
+        "lockSha256": "78f4ea8365e04db6be4f5cbe98f492edf4b2a64325f596a87cf17cac00ad1e47",
+        "manifest": "cedar-monitoring-src/package.json",
+        "manifestSha256": "cbc6a6124518e50ff699ad28555ba817e6dd4605f181ba1bc329de3fb48f59f9",
+        "name": "@org.metadatacenter/cedar-design-tokens",
+        "repository": "cedar-monitoring",
+        "version": "0.1.0-dev.20261209.ge732bf6397bc.t0848"
+      },
+      {
+        "dependency": "@org.metadatacenter/cedar-design-tokens",
+        "lock": "cedar-bridging-src/package-lock.json",
+        "lockSha256": "0c44757104e6ee4ee120a687cf0683937ea50f8d8379e1fe3e333a50e66712b3",
+        "manifest": "cedar-bridging-src/package.json",
+        "manifestSha256": "e79a8bb6c25d69a5217af8a703ef4bc696789967eb22b11f651b64ccd552e03a",
+        "name": "@org.metadatacenter/cedar-design-tokens",
+        "repository": "cedar-bridging",
+        "version": "0.1.0-dev.20261209.ge732bf6397bc.t0848"
+      },
+      {
+        "dependency": "@org.metadatacenter/cedar-design-tokens",
+        "lock": "cedar-openview-src/package-lock.json",
+        "lockSha256": "3d923d2fd294d791e608c2810d2c7973eaf00b1ca0a55ee9ba105382db25ddbc",
+        "manifest": "cedar-openview-src/package.json",
+        "manifestSha256": "42cbe2433d78fbc544d014ba7eeb305ab23f3211fff051145b46320aa2f28151",
+        "name": "@org.metadatacenter/cedar-design-tokens",
+        "repository": "cedar-openview",
+        "version": "0.1.0-dev.20261209.ge732bf6397bc.t0848"
+      },
+      {
+        "dependency": "@org.metadatacenter/cedar-design-tokens",
+        "lock": "package-lock.json",
+        "lockSha256": "7241572309aa47a96ef1ed0dece54ef48a25f820cec83009b9f3af4825edb51c",
+        "manifest": "package.json",
+        "manifestSha256": "548ec10c4baf7bd05ba0dec43f46eaef2c3d0e1f9e58552263d0fd8ae2a4cdd0",
+        "name": "@org.metadatacenter/cedar-design-tokens",
+        "repository": "cedar-template-designer",
+        "restageCommand": [
+          "npm",
+          "run",
+          "prepare:components"
+        ],
+        "version": "0.1.0-dev.20261209.ge732bf6397bc.t0848"
+      },
+      {
+        "dependency": "@org.metadatacenter/cedar-design-tokens",
+        "lock": "package-lock.json",
+        "lockSha256": "40ab20b019cb8384694ac50b108059c08311654f92c1805c6f4e64114cc7ea36",
+        "manifest": "package.json",
+        "manifestSha256": "bfb0baa2e58c528e59c789e1865478675f9ee3d70b73fc1988f159699240d923",
+        "name": "@org.metadatacenter/cedar-design-tokens",
+        "repository": "cedar-template-editor",
+        "version": "0.1.0-dev.20261209.ge732bf6397bc.t0848"
+      },
+      {
+        "dependency": "cedar-embeddable-term-picker",
+        "lock": "package-lock.json",
+        "lockSha256": "7241572309aa47a96ef1ed0dece54ef48a25f820cec83009b9f3af4825edb51c",
+        "manifest": "package.json",
+        "manifestSha256": "548ec10c4baf7bd05ba0dec43f46eaef2c3d0e1f9e58552263d0fd8ae2a4cdd0",
+        "name": "@org.metadatacenter/cedar-embeddable-term-picker",
+        "repository": "cedar-template-designer",
+        "restageCommand": [
+          "npm",
+          "run",
+          "prepare:components"
+        ],
+        "version": "1.0.6-dev.20261209.g5fd042ae5369.t0848"
+      },
+      {
+        "dependency": "cedar-embeddable-designer",
+        "lock": "package-lock.json",
+        "lockSha256": "7241572309aa47a96ef1ed0dece54ef48a25f820cec83009b9f3af4825edb51c",
+        "manifest": "package.json",
+        "manifestSha256": "548ec10c4baf7bd05ba0dec43f46eaef2c3d0e1f9e58552263d0fd8ae2a4cdd0",
+        "name": "@org.metadatacenter/cedar-embeddable-designer",
+        "repository": "cedar-template-designer",
+        "restageCommand": [
+          "npm",
+          "run",
+          "prepare:components"
+        ],
+        "version": "1.0.6-dev.20261209.gdd5847a4b449.t0848"
+      }
+    ],
+    "consumers": [
+      {
+        "label": "main",
+        "lock": "package-lock.json",
+        "lockSha256": "40ab20b019cb8384694ac50b108059c08311654f92c1805c6f4e64114cc7ea36",
+        "manifest": "package.json",
+        "manifestSha256": "bfb0baa2e58c528e59c789e1865478675f9ee3d70b73fc1988f159699240d923",
+        "publishedFrontend": "main",
+        "repository": "cedar-template-editor",
+        "revision": "034e5fc5cb78b5c52782cab05ca070302baa65cb"
+      },
+      {
+        "label": "workspace",
+        "lock": "package-lock.json",
+        "lockSha256": "562fd2df0115cbe0b4857fba77e9e9c312a83201c20f8b0671a7fc8fd638bd3f",
+        "manifest": "package.json",
+        "manifestSha256": "f7dd8aed09be0cbccda60b6a1d166d4d01e238ccec0db9d9b5991707c2dacc70",
+        "publishedFrontend": "workspace",
+        "repository": "cedar-workspace",
+        "revision": "83132319abdf6320693be1e64518e5f274747aa7"
+      },
+      {
+        "label": "designer",
+        "lock": "package-lock.json",
+        "lockSha256": "7241572309aa47a96ef1ed0dece54ef48a25f820cec83009b9f3af4825edb51c",
+        "manifest": "package.json",
+        "manifestSha256": "548ec10c4baf7bd05ba0dec43f46eaef2c3d0e1f9e58552263d0fd8ae2a4cdd0",
+        "publishedFrontend": "designer",
+        "repository": "cedar-template-designer",
+        "revision": "0f6800a61055f45c1d981a5aba76d19a518f21a5"
+      },
+      {
+        "label": "openview",
+        "lock": "cedar-openview-src/package-lock.json",
+        "lockSha256": "3d923d2fd294d791e608c2810d2c7973eaf00b1ca0a55ee9ba105382db25ddbc",
+        "manifest": "cedar-openview-src/package.json",
+        "manifestSha256": "42cbe2433d78fbc544d014ba7eeb305ab23f3211fff051145b46320aa2f28151",
+        "publishedFrontend": "openview",
+        "repository": "cedar-openview",
+        "revision": "ac2c946e98aac44f325e4144fa6ff9effeead810"
+      },
+      {
+        "label": "bridging",
+        "lock": "cedar-bridging-src/package-lock.json",
+        "lockSha256": "0c44757104e6ee4ee120a687cf0683937ea50f8d8379e1fe3e333a50e66712b3",
+        "manifest": "cedar-bridging-src/package.json",
+        "manifestSha256": "e79a8bb6c25d69a5217af8a703ef4bc696789967eb22b11f651b64ccd552e03a",
+        "publishedFrontend": "bridging",
+        "repository": "cedar-bridging",
+        "revision": "29d353229530898545c421fb715e5d5920103798"
+      },
+      {
+        "ceeVersion": "2.0.45-dev.20261209.g664791913236.t0848",
+        "label": "angular-demo",
+        "lock": "cedar-cee-demo-angular-src/package-lock.json",
+        "lockSha256": "b7db07eddb6ba9f7901b87aa5da83ab651031dbf16dbe0aad58ad77689c4f6fc",
+        "manifest": "cedar-cee-demo-angular-src/package.json",
+        "manifestSha256": "521ef092baeb36cc529824728913febeee3a955bf1c630156b5c96429cc3befb",
+        "repository": "cedar-component-demo",
+        "revision": "3d3b745f81cad3bb3755c4434ff831d6eb44f6d8"
+      },
+      {
+        "ceeVersion": "2.0.45-dev.20261209.g664791913236.t0848",
+        "label": "ember-demo",
+        "lock": "cedar-cee-demo-ember-src/package-lock.json",
+        "lockSha256": "f54cefe22972583cd090462d985677dbf6cbc49304ef64f29b9a57369bfffd5b",
+        "manifest": "cedar-cee-demo-ember-src/package.json",
+        "manifestSha256": "ff6d09fcdb593fbde5514ac04b163f6736a4cd9dedfe3d7748ceaa89f781c2eb",
+        "repository": "cedar-component-demo",
+        "revision": "3d3b745f81cad3bb3755c4434ff831d6eb44f6d8"
+      },
+      {
+        "ceeVersion": "2.0.45-dev.20261209.g664791913236.t0848",
+        "label": "react-demo",
+        "lock": "cedar-cee-demo-react/package-lock.json",
+        "lockSha256": "8f7217c97ee7989420c3756720777e5d2aa021f942a151144160c002d353cf96",
+        "manifest": "cedar-cee-demo-react/package.json",
+        "manifestSha256": "07756499a9013ae093f1d622c7c494d13a7ad7c8d38f4af373667cbedf63dcfd",
+        "repository": "cedar-component-demo",
+        "revision": "3d3b745f81cad3bb3755c4434ff831d6eb44f6d8"
+      }
+    ],
+    "overlays": {
+      "bridging": [
+        "cedar-bridging-dist"
+      ],
+      "content": [],
+      "designer": [
+        "app/components",
+        "app/host",
+        "package-lock.json",
+        "package.json"
+      ],
+      "main": [
+        "package-lock.json",
+        "package.json"
+      ],
+      "monitoring": [
+        "cedar-monitoring-dist"
+      ],
+      "openview": [
+        "cedar-openview-dist"
+      ],
+      "workspace": [
+        "package-lock.json",
+        "package.json"
+      ]
+    },
+    "preparedAt": "2026-12-09T09:38:17.585525+00:00"
+  },
   "frontends": [
     {
       "ceeVersion": "2.0.45-dev.20261209.g664791913236.t0848",
