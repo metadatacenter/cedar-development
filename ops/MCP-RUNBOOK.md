@@ -94,8 +94,15 @@ server's name/version and does not verify the destination deployment.
 ```bash
 mvn test              # unit tests: in-process, no browser, no network, no CEDAR server
 mvn verify            # + the end-to-end IT: spawns the shaded jar and speaks real JSON-RPC over stdio
+mvn -Pnullaway clean compile   # the three Java servers: compile-time null-safety
 uv run pytest         # bioportal-term-mcp, against recorded BioPortal answers
 ```
+
+The Java servers do not inherit `cedar-parent`, so each carries its own copy of the parent's
+`nullaway` profile. The profile checks the packages its `nullaway.annotated.packages` property
+lists, and CI runs it before `mvn verify`. A value that may be null and reaches code that requires
+one fails the compile. Declare it with JSpecify's `@Nullable` where null can genuinely occur, and
+otherwise guard it.
 
 No suite needs a key or a server. `bioportal-term-mcp` replays answers recorded from BioPortal,
 which `tests/record_bioportal_answers.py` records again when BioPortal's shapes are in question.
