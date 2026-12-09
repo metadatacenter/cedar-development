@@ -45,8 +45,8 @@ export class Fixtures {
     return id;
   }
   async folder(alias, parent) {
-    return this.create(alias, 'folders', { folderId: parent, name: `${this.scope || 'SearchCorpus'} ${alias}`,
-      description: this.scope });
+    return this.create(alias, 'folders', { folderId: parent, 'schema:name': `${this.scope || 'SearchCorpus'} ${alias}`,
+      'schema:description': this.scope });
   }
   async permissions(alias, { direct, group, everybody } = {}) {
     const body = { owner: { '@id': this.owner },

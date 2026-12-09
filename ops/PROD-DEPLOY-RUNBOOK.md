@@ -159,17 +159,17 @@ use `bash "$CEDAR_HOME/cedar-cli/cli.sh" <args>`; the CLI loads its selected pro
 ### Neo4j Lock Acquisition Limit
 
 Neo4j lets a transaction wait for a lock without limit unless `db.lock.acquisition.timeout` is set.
-The workstation and the Docker image set it to 30 seconds. Staging and production do not. Add this
-line to the host's `neo4j.conf`:
+Every environment sets it to 30 seconds. On a new host, add this line to `neo4j.conf`:
 
 ```
 db.lock.acquisition.timeout=30s
 ```
 
-On staging the file is `/etc/neo4j/neo4j.conf`, from the Debian package, and on 2026-11-10 it had
-no such line. Staging is provisioned by Puppet. If Puppet manages that file, the line belongs in
-the Puppet configuration, or the next run removes it. Neo4j reads the setting at start, so restart it
-while the microservices are stopped, during the deployment's outage. Then confirm, with the
+On staging and production the file is `/etc/neo4j/neo4j.conf`, from the Debian package. Staging has
+carried the line since 2026-11-18 and production since 2026-12-07. Both hosts are provisioned by
+Puppet. If Puppet manages that file, the line belongs in the Puppet configuration, or the next run
+removes it. Neo4j reads the setting at start, so restart it while the microservices are stopped,
+during the deployment's outage. Then confirm, with the
 connection command from
 [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand):
 

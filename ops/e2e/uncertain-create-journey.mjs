@@ -614,7 +614,7 @@ const ACTIONS = {
     sourceCollection: "templates",
     async source({user, folderId, label}) {
       const id = await createIn(user, folderId, "templates", artifactBody("template", label));
-      const published = await call(user.auth, 'PATCH', publicationPath(id), { newVersion: "1.0.0"});
+      const published = await call(user.auth, 'PATCH', publicationPath(id), { newVersion: "1.0.0"}, { headers: { 'If-Match': '*' } });
       assert.ok([200, 201].includes(published.status), published.text.slice(0, 600));
       return id;
     },
@@ -781,7 +781,7 @@ export async function uncertainVersionJourney(args) {
           keep(created, "templates", attempt.draftId);
           if (outcome === "committed") {
             const response = await route.fetch();
-            assert.equal(response.status(), 200, await response.text());
+            assert.equal(response.status(), 201, await response.text());
           }
         } catch (error) { failure = error; }
         await route.abort("failed");
@@ -830,7 +830,7 @@ export async function uncertainVersionJourney(args) {
         assert.equal(await versionsOf(user, templateId), 1);
         await read(user, draftPath, 404);
         const response = await createNewDraft(page);
-        assert.equal(response.status(), 200, await response.text());
+        assert.equal(response.status(), 201, await response.text());
         assert.equal(draftIdSent(response.request()), attempt.draftId, "Save sends the same draft identity");
         assert.equal((await response.json())["@id"], attempt.draftId);
         await page.waitForURL(url => editAddress(url, "templates", attempt.draftId));

@@ -1,4 +1,5 @@
 import { withAuthentication } from "../auth-activity.mjs";
+import { liveToken, signIn } from "../keycloak-session.mjs";
 // Shared harness for the REST-level end-to-end suites.
 //
 // The suites drive the real stack over HTTP with no browser. Everything they need is here:
@@ -40,7 +41,6 @@ export const WORKER = env.CEDAR_WORKER_BASE
 const KEYCLOAK = env.CEDAR_KEYCLOAK_BASE
   ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
 const REALM = env.CEDAR_KEYCLOAK_REALM ?? 'CEDAR';
-const CLIENT = env.CEDAR_KEYCLOAK_CLIENT ?? 'cedar-angular-app';
 
 // The local stack serves self-signed leaves from the CEDAR CA.
 env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
@@ -137,14 +137,12 @@ export function summary(order = [...suiteStates.keys()]) {
 
 // ── authentication ──────────────────────────────────────────────────────────
 
-async function token(login, password) {
-  const res = await fetch(`${KEYCLOAK}/realms/${REALM}/protocol/openid-connect/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'password', client_id: CLIENT, username: login, password }),
-  });
-  if (!res.ok) throw new Error(`Keycloak refused ${login}: ${res.status} ${await res.text()}`);
-  return (await res.json()).access_token;
+/**
+ * A test user's access token, from a password grant through the development realm's test client.
+ * Suites keep this token for the whole run; `call` sends its renewed form once it nears expiry.
+ */
+function token(login, password) {
+  return signIn({ keycloak: KEYCLOAK, realm: REALM, username: login, password });
 }
 
 /**
@@ -205,14 +203,24 @@ export function authHeader(auth) {
  * Authorization header outright, which is how the authentication audit sends malformed credentials.
  */
 export async function call(auth, method, path, body, opts = {}) {
-  const headers = auth ? { Authorization: authHeader(auth) } : {};
+  const live = auth ? await liveToken(auth) : auth;
+  const headers = live ? { Authorization: authHeader(live) } : {};
   const internalArtifact = opts.base === ARTIFACT_SERVER && opts.artifactService !== false;
   if (internalArtifact) {
     const key = env.CEDAR_ARTIFACT_SERVICE_API_KEY;
     if (!key) throw new Error('Artifact contract probes require CEDAR_ARTIFACT_SERVICE_API_KEY');
     headers['X-CEDAR-Artifact-Service-Key'] = key;
   }
-  if (body !== undefined) headers['Content-Type'] = opts.contentType ?? 'application/json';
+  if (body !== undefined) {
+    const pathname = path.split('?')[0];
+    const defaultMergePatch =
+      method === 'PATCH' &&
+      !pathname.startsWith('/users/') &&
+      !pathname.endsWith('/permissions') &&
+      !pathname.endsWith('/publication') &&
+      !pathname.endsWith('/annotations');
+    headers['Content-Type'] = opts.contentType ?? (defaultMergePatch ? 'application/merge-patch+json' : 'application/json');
+  }
   if (opts.accept) headers['Accept'] = opts.accept;
   Object.assign(headers, opts.headers ?? {});
   for (const [k, v] of Object.entries(headers)) if (v === undefined) delete headers[k];
@@ -366,7 +374,7 @@ export async function specialFolder(auth, parentId, name) {
   if (!env.CEDAR_NEO4J_HOST || !user || !password) {
     return { unconfigured: 'the environment names no Neo4j host and credentials' };
   }
-  const made = await call(auth, 'POST', '/folders', { folderId: parentId, name, description: 'Created by the REST suites' });
+  const made = await call(auth, 'POST', '/folders', { folderId: parentId, 'schema:name': name, 'schema:description': 'Created by the REST suites' });
   if (made.status !== 201) return { failed: `the folder could not be created: ${made.status}` };
   const id = made.body['@id'];
   cleanup('folder', `/folders/${enc(id)}`, name);

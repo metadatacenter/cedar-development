@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { observerIdentity } from './observer.mjs';
 import { withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, maintenanceChecks } from './maintenance.mjs';
 import { corpus, definitions, materialize, byAlias } from './corpus.mjs';
 import { queries, expectedAliases, journeyScenarios } from './queries.mjs';
 import { contentMatrix, accessMatrix, pagingMatrix, protocolMatrix, plan, validateInventory } from './matrix.mjs';
 import { exactResults, assertNoDisclosure, assertSearchLinks, scopedQuery, searchPath, converge, walkSearch, resultMetadata, resultAuthority, deletedFixturesStayUnsearchable } from './assertions.mjs';
-import { parseOptions, main } from './runner.mjs';
+import { parseOptions, main, defaultReportPath } from './runner.mjs';
 import { Fixtures } from './fixtures.mjs';
 import { completion, recorder, runRest } from './suite.mjs';
 import { checkpointWriter } from './execution.mjs';
@@ -302,12 +303,23 @@ test('missing, duplicated, failed or unplanned cells cannot certify an implement
   assert.equal(completion(report, ['one']).complete, false);
 });
 
+test('a live run keeps its ledger under the CEDAR home unless --report names another place', () => {
+  const home = resolve(fileURLToPath(new URL('../../../../../', import.meta.url)));
+  const ledger = /^\/.+\/\.cedar\/reports\/search\/[0-9a-f-]{36}\.json$/;
+  assert.match(defaultReportPath(home), ledger);
+  assert.ok(defaultReportPath(home).startsWith(join(home, '.cedar/reports/search') + '/'));
+  assert.notEqual(defaultReportPath(home), defaultReportPath(home));
+  assert.match(parseOptions(['--live']).reportPath, ledger);
+  assert.equal(parseOptions(['--live', '--report=named.json']).reportPath, resolve('named.json'));
+  assert.equal(parseOptions(['--plan']).reportPath, undefined);
+});
+
 test('offline modes cannot call live execution, even with mixed or misspelled flags', async t => {
   let live = 0;
   t.mock.method(console, 'log', () => {});
   assert.equal(await main([], { executeLive: async () => { live++; } }), 0);
   assert.equal(await main(['--plan', '--tier=all'], { executeLive: async () => { live++; } }), 0);
-  for (const flags of [['--live', '--plan'], ['--live', '--check'], ['--live', '--validate'], ['--live'], ['--lve'], ['--tier=no']])
+  for (const flags of [['--live', '--plan'], ['--live', '--check'], ['--live', '--validate'], ['--lve'], ['--tier=no']])
     assert.throws(() => parseOptions(flags));
   assert.equal(live, 0);
   assert.equal(plan().status, 'OFFLINE_PLAN_NOT_EXECUTED');

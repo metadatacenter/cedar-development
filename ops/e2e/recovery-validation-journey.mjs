@@ -323,7 +323,7 @@ export async function unresolvedVersionJourney(args) {
           keep(created, "templates", draftId);
           if (committed) {
             const response = await route.fetch();
-            assert.equal(response.status(), 200, await response.text());
+            assert.equal(response.status(), 201, await response.text());
           }
         } catch (error) { failure = error; }
         return route.abort("failed");
@@ -356,7 +356,7 @@ export async function unresolvedVersionJourney(args) {
         assert.equal(changed.status, 200, changed.text.slice(0, 600));
       }
       if (outcome === "published-source") {
-        const published = await call(user.auth, 'PATCH', publicationPath(templateId), { newVersion: "0.0.1"});
+        const published = await call(user.auth, 'PATCH', publicationPath(templateId), { newVersion: "0.0.1"}, { headers: { 'If-Match': '*' } });
         assert.equal(published.status, 200, published.text.slice(0, 600));
       }
       const sourceBefore = await read(sourcePath);

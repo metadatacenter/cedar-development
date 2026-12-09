@@ -188,10 +188,74 @@ class NativeProcessSafetyTest(unittest.TestCase):
             stub.write_text('#!/bin/bash\necho "$*" >> "' + str(calls) + '"\n'
                             '[ "$1" = stop ] && exit 1\nexit 0\n')
             stub.chmod(0o755)
-            result = self.run_library(f'SCRIPT_PATH="{stub}"; restart_services group user')
+            result = self.run_library(
+                f'restart_blocker() {{ return 1; }}; SCRIPT_PATH="{stub}"; restart_services group user')
 
             self.assertEqual(1, result.returncode, result.stderr)
             self.assertEqual(["stop group user", "start group user"],
+                             calls.read_text().splitlines())
+
+    @staticmethod
+    def _recording_controller(directory):
+        """A controller that records each call and succeeds, and the file it records them in."""
+        calls = Path(directory) / "calls"
+        stub = Path(directory) / "controller"
+        stub.write_text('#!/bin/bash\necho "$*" >> "' + str(calls) + '"\nexit 0\n')
+        stub.chmod(0o755)
+        return stub, calls
+
+    @staticmethod
+    def _stale_frontend(root, repository):
+        """A frontend checkout whose lockfile moved after its dependencies were installed."""
+        checkout = Path(root) / repository
+        (checkout / "node_modules").mkdir(parents=True)
+        installed = checkout / "node_modules" / ".package-lock.json"
+        installed.write_text("{}", encoding="utf-8")
+        lock = checkout / "package-lock.json"
+        lock.write_text("{}", encoding="utf-8")
+        os.utime(installed, (time.time() - 60, time.time() - 60))
+        return checkout
+
+    def test_restart_leaves_running_a_service_start_would_refuse(self):
+        """A restart stopped a service, and its start then refused it for a reason the stop could not change."""
+        with tempfile.TemporaryDirectory() as directory:
+            stub, calls = self._recording_controller(directory)
+            base = Path(directory) / "cedar-group-server" / "cedar-group-server-application"
+            (base / "target").mkdir(parents=True)
+            (base / "target" / "cedar-group-server-application-2.9.3-SNAPSHOT.jar").touch()
+            (base / "src" / "main" / "resources").mkdir(parents=True)
+            (base / "src" / "main" / "resources" / "config.yml").touch()
+            result = self.run_library(f'SCRIPT_PATH="{stub}"; restart_services group user',
+                                      CEDAR_HOME=directory)
+
+            self.assertEqual(1, result.returncode, result.stderr)
+            self.assertEqual(["stop group", "start group"], calls.read_text().splitlines())
+            self.assertIn("user: NOT RESTARTED, left running. JAR MISSING", result.stderr)
+
+    def test_restart_leaves_running_a_frontend_whose_lockfile_moved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stub, calls = self._recording_controller(directory)
+            self._stale_frontend(directory, "cedar-workspace")
+            result = self.run_library(f'SCRIPT_PATH="{stub}"; restart_services ui-workspace',
+                                      CEDAR_HOME=directory)
+
+            self.assertEqual(1, result.returncode, result.stderr)
+            # Nothing is stopped, and stop is not called without names, which would stop every service.
+            self.assertFalse(calls.exists())
+            self.assertIn("ui-workspace: NOT RESTARTED, left running. node_modules is older",
+                          result.stderr)
+            self.assertIn("--refresh-dependencies", result.stderr)
+
+    def test_restart_with_a_refresh_restarts_a_frontend_whose_lockfile_moved(self):
+        """The start installs the dependencies, so the restart goes ahead."""
+        with tempfile.TemporaryDirectory() as directory:
+            stub, calls = self._recording_controller(directory)
+            self._stale_frontend(directory, "cedar-workspace")
+            result = self.run_library(f'SCRIPT_PATH="{stub}"; restart_services ui-workspace',
+                                      CEDAR_HOME=directory, CEDAR_REFRESH_STALE_DEPENDENCIES="1")
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(["stop ui-workspace", "start ui-workspace"],
                              calls.read_text().splitlines())
 
     @staticmethod
@@ -235,6 +299,24 @@ class NativeProcessSafetyTest(unittest.TestCase):
 
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("current STALE", result.stdout.strip())
+
+    def test_workspace_verifies_host_fonts_bundle_without_standalone_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self._cee_frontend(directory, "cedar-workspace", "2.0.6", "2.0.6")
+            checkout = Path(directory) / "cedar-workspace"
+            module = checkout / "node_modules" / "cedar-embeddable-editor"
+            served_dir = checkout / "app" / "third_party_components" / "cedar-embeddable-editor"
+            (module / "cedar-embeddable-editor.host-fonts.js").write_text("// host-fonts 2.0.6\n", encoding="utf-8")
+            (served_dir / "cedar-embeddable-editor.js").unlink()
+            (served_dir / "cedar-embeddable-editor.host-fonts.js").write_text("// host-fonts 2.0.6\n", encoding="utf-8")
+            current = self.run_library('binary_of ui-workspace 1', CEDAR_HOME=directory)
+            (served_dir / "cedar-embeddable-editor.host-fonts.js").write_text("// host-fonts 2.0.5\n", encoding="utf-8")
+            stale = self.run_library('binary_of ui-workspace 1', CEDAR_HOME=directory)
+
+        self.assertEqual(0, current.returncode, current.stderr)
+        self.assertEqual("current", current.stdout.strip())
+        self.assertEqual(0, stale.returncode, stale.stderr)
+        self.assertEqual("STALE", stale.stdout.strip())
 
     def test_only_the_frontends_that_embed_the_editor_are_asked_about_it(self):
         result = self.run_library(

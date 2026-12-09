@@ -16,7 +16,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
   // grantee may move into, so the second user holds Editor on this destination throughout.
   const destinationName = `Sharing Move Destination ${RUN}`;
   const destination = await call(user1.auth, 'POST', '/folders',
-      { folderId, name: destinationName, description: 'Created by the REST suites' });
+      { folderId, 'schema:name': destinationName, 'schema:description': 'Created by the REST suites' });
   let destinationId;
   if (checkStatus(destination, 201, 'a move destination is created')) {
     destinationId = destination.body['@id'];
@@ -38,7 +38,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
   for (const role of ['viewer', 'editor', 'manager']) {
     const folderName = `Shared ${role} ${RUN}`;
     const made = await call(user1.auth, 'POST', '/folders',
-        { folderId: homeFolderId, name: folderName, description: 'Created by the REST suites' });
+        { folderId: homeFolderId, 'schema:name': folderName, 'schema:description': 'Created by the REST suites' });
     if (!checkStatus(made, 201, `${role}: folder created to share`)) continue;
     const id = made.body['@id'];
     const at = `/folders/${enc(id)}`;
@@ -70,7 +70,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
     // Viewer can read would pass just as well if Viewer had quietly become Editor.
     checkStatus(await call(user2.auth, 'GET', at), 200, `${role}: the second user can read it`);
     const write = await mutate(user2.auth, 'PUT', at,
-        { name: `${folderName} renamed by the grantee`, description: 'attempt' });
+        { 'schema:name': `${folderName} renamed by the grantee`, 'schema:description': 'attempt' });
     if (role === 'viewer') {
       checkStatus(write, 403, 'viewer: the grantee cannot rename it');
     } else {
@@ -163,7 +163,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
 
   const folderName = `Share Rejections ${RUN}`;
   const made = await call(user1.auth, 'POST', '/folders',
-      { folderId: homeFolderId, name: folderName, description: 'Created by the REST suites' });
+      { folderId: homeFolderId, 'schema:name': folderName, 'schema:description': 'Created by the REST suites' });
   if (checkStatus(made, 201, 'folder created for the rejection cases')) {
     const at = `/folders/${enc(made.body['@id'])}/permissions`;
     cleanup('folder', `/folders/${enc(made.body['@id'])}`, folderName);

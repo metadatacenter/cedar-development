@@ -118,7 +118,7 @@ try {
       "DELETE",
       "/api-keys/",
       () => key().getByRole("button", { name: "Delete", exact: true }).click(),
-      200,
+      204,
     );
     await key().waitFor({ state: "detached" });
     await page.getByRole("link", { name: "Back to Workspace", exact: true }).click();

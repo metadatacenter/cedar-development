@@ -23,7 +23,7 @@ async function expectRefusedOutcome(response, status, errorKey) {
 }
 async function folder(user, parent, suffix) {
   const response = await expectStatus(await call(user.auth, 'POST', '/folders', {
-    folderId: parent, name: `Recursive delete ${suffix} ${RUN}`, description: 'Recursive deletion smoke fixture',
+    folderId: parent, 'schema:name': `Recursive delete ${suffix} ${RUN}`, 'schema:description': 'Recursive deletion smoke fixture',
   }), 201);
   const id = response.body['@id'];
   created.push({auth: user.auth, path: `/folders/${enc(id)}`});

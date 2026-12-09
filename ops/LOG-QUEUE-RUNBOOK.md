@@ -1,7 +1,8 @@
 # Runbook — the app-log queue is growing
 
-**Symptom:** the monitoring **Queue Counts** page shows *App Log* climbing and not coming back down.
-An unchecked backlog can exhaust Redis capacity and affect search permissions and caching.
+**Symptom:** the monitoring **Queue Counts** page shows *App Log* climbing and not coming back down,
+or holding at its ceiling. The ceiling keeps the backlog from exhausting Redis, which search
+permissions and caching share, at the cost of the log messages it sheds.
 
 Historical capacity measurements are in [LOG-PIPELINE-CAPACITY.md](LOG-PIPELINE-CAPACITY.md).
 The current queue protocol and replay guarantees are in the
@@ -15,6 +16,7 @@ The current queue protocol and replay guarantees are in the
 | Permission work produces a surge | [Permission cascades](#2--permission-cascades) |
 | No database progress | [Consumer diagnosis](#4--if-the-consumer-really-is-dead) |
 | Messages are parked | [Dead letters](#4b--dead-lettered-log-messages), [dependency outages](#dependency-outages-and-dead-letters) |
+| Queue holds at its ceiling, or messages are shed | [Shed messages](#4c--shed-messages) |
 | Redis refuses writes | [MISCONF](#misconf-redis-refusing-writes), [host capacity](#6--check-host-capacity-and-access) |
 
 Run shell diagnostics with this host's native profile loaded; `cedarcli` loads the profile for its
@@ -251,6 +253,66 @@ awk '/^ERROR \[/{ts=substr($0,8,16)}
 use the literal path (`/srv/cedar` on prod).
 
 Investigate any renewed growth after recovery.
+
+---
+
+## 4C · Shed Messages
+
+The application log queue stops at a ceiling, so a period in which the stack logs faster than the
+worker writes cannot grow Redis without limit. A service that finds the queue full drops the
+message it was about to add and adds one to a counter in Redis. The check and the push are one
+Redis script, so services enqueueing at once never take the queue past the ceiling. The newest
+message is dropped rather than the oldest, because a request's filter START is the oldest of its
+fragments, and its later fragments merge into the row that START creates. The dead-letter queue has
+a ceiling of its own. A message the worker cannot write while that queue is full is dropped and
+counted the same way.
+
+| Variable | Read by | Default |
+| --- | --- | --- |
+| `CEDAR_LOG_QUEUE_MAX_PENDING` | every service, when it enqueues | 500,000 messages |
+| `CEDAR_LOG_QUEUE_MAX_DEAD_LETTER` | the worker, when it parks a message | 50,000 messages |
+
+An unset or malformed value leaves the default in place and logs a warning, so a mistyped value
+cannot stop a service from starting. A message averaged 1.6 KB in the 2026-08-31 backlog, so the
+pending default holds the log to about 800 MB of Redis.
+
+Two counters record the drops of every service. Monitor's `/redis/queue-counts` reports them as
+`appLogShed` and `appLogDeadLetterShed`. The **Queue Counts** page does not show them. From the
+shell:
+
+```bash
+redis-cli GET CEDAR-QUEUE-app-log-shed
+redis-cli GET CEDAR-QUEUE-app-log-dead-letter-shed
+```
+
+A counter that does not exist reads as zero, and nothing resets one, so compare two readings to
+get a rate. Each service also logs a warning on its first shed message and on every 10,000th after
+it. A pending queue that holds at its ceiling while the shed counter climbs means the worker is
+writing as fast as it can and the stack is logging faster.
+
+Shedding is separate from the older drop on the enqueue path. A service that cannot borrow a Redis
+connection within 100 ms still drops the message and counts it only in its own log, as "could not be
+enqueued". Both mechanisms remain.
+
+A shed message leaves its request incomplete. A request row with no `requestTime` lost its filter
+START, and one with no `endTime` lost its END. Live aggregation takes only rows that have both, and
+the prune deletes only aggregated rows. These rows therefore stay in `log_request` until someone
+removes them, and the hourly rollups do not count their requests. This query counts them, and it
+reads the whole table:
+
+```sql
+SELECT SUM(requestTime IS NULL) AS no_start, SUM(endTime IS NULL) AS no_end FROM log_request;
+```
+
+A soak at 50 virtual users on the native stack on 2026-12-07 shows the scale. The queue grew by
+about 2,850 messages a second, reached its ceiling within three minutes and held there. From then
+on the services shed about 2,700 messages a second against a worker that drains about 2,450, so
+about half the log was lost. Redis peaked at 527 MB, nothing was dead-lettered, and the worker
+stayed healthy throughout. Once the load stopped, the worker emptied the 484,817 messages left in
+198 seconds. An earlier 30-minute run of the same soak, made before the worker claimed and
+acknowledged a batch with one Redis call each, drained about 1,300 messages a second and shed 5.5
+million. It added 400,016 request rows, 67,630 of them without `requestTime` and 126,980 without
+`endTime`.
 
 ---
 

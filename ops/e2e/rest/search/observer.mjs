@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { withAuthentication } from '../../auth-activity.mjs';
+import { TEST_CLIENT, signIn } from '../../keycloak-session.mjs';
 
 // One reusable local test identity, like test1/test2. Its credentials are never part of a report.
 // Do not reset the password of an existing account unless our private receipt owns that identity.
@@ -65,7 +66,8 @@ export async function observerIdentity({ env = process.env, fetchImpl = fetch, a
     }
     assert.equal(receipt.realm, realm, 'Observer receipt belongs to another realm');
     assert.equal(receipt.keycloak, keycloak, 'Observer receipt belongs to another Keycloak deployment');
-    const auth = await token(realm, env.CEDAR_KEYCLOAK_CLIENT ?? 'cedar-angular-app', receipt.username, receipt.password);
+    const auth = await signIn({ keycloak, realm, username: receipt.username, password: receipt.password,
+      client: env.CEDAR_KEYCLOAK_CLIENT ?? TEST_CLIENT, fetchImpl });
     const subject = JSON.parse(Buffer.from(auth.split('.')[1], 'base64url').toString()).sub;
     assert.equal(subject, receipt.subject);
     for (let attempt = 0; attempt < 20; attempt++) {

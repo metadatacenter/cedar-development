@@ -44,6 +44,31 @@ jobs:
           ref: develop
           path: cedar-cli
 
+      # The profile check holds every variable the profiles export to a reader: the configuration
+      # library's variable registry, cedarcli, and the Docker image and compose sources. It refuses to
+      # run without them rather than find no reader for anything.
+      - name: Check out the environment variable registry
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-config-library
+          ref: develop
+          path: cedar-config-library
+          sparse-checkout: src/main/java/org/metadatacenter/config/environment
+
+      - name: Check out the Docker image sources
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-docker-build
+          ref: develop
+          path: cedar-docker-build
+
+      - name: Check out the Docker compose sources
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-docker-deploy
+          ref: develop
+          path: cedar-docker-deploy
+
       # The configurator reads tools; the source-backed UI inventory also checks real app anchors.
       - name: Check out Workspace configuration and inventory contracts
         uses: actions/checkout@v7

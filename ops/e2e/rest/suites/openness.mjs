@@ -32,7 +32,7 @@ export async function run({ user1, user2, folderId }) {
   // A folder of its own, so making things open here cannot widen anything the other suites rely on.
   const holderName = `Openness ${RUN}`;
   const holder = await call(auth, 'POST', '/folders',
-      { folderId, name: holderName, description: 'Created by the REST suites' });
+      { folderId, 'schema:name': holderName, 'schema:description': 'Created by the REST suites' });
   if (!checkStatus(holder, 201, 'a folder is created to hold the open artifacts')) return {};
   const holderId = holder.body['@id'];
   cleanup('folder', `/folders/${enc(holderId)}`, holderName);
@@ -95,7 +95,7 @@ export async function run({ user1, user2, folderId }) {
   // everything beneath it, which is worth pinning deliberately.
   const nestedName = `Openness Inherited ${RUN}`;
   const nested = await call(auth, 'POST', '/folders',
-      { folderId: holderId, name: nestedName, description: 'Created by the REST suites' });
+      { folderId: holderId, 'schema:name': nestedName, 'schema:description': 'Created by the REST suites' });
   if (checkStatus(nested, 201, 'a folder is created to be made open')) {
     const nestedId = nested.body['@id'];
     cleanup('folder', `/folders/${enc(nestedId)}`, nestedName);
@@ -138,7 +138,7 @@ export async function run({ user1, user2, folderId }) {
   for (const level of ['Subtree top', 'Subtree middle', 'Subtree leaf']) {
     const label = `${level} ${RUN}`;
     const made = await call(auth, 'POST', '/folders',
-        { folderId: parentId, name: label, description: 'Created by the REST suites' });
+        { folderId: parentId, 'schema:name': label, 'schema:description': 'Created by the REST suites' });
     if (!checkStatus(made, 201, `${level.toLowerCase()} folder created`)) break;
     parentId = made.body['@id'];
     branch.push({ label, id: parentId });
@@ -304,7 +304,7 @@ export async function run({ user1, user2, folderId }) {
   }
   const editedFolderName = `Openness Edited Folder ${RUN}`;
   const editedFolder = await call(auth, 'POST', '/folders',
-      { folderId: holderId, name: editedFolderName, description: 'Created by the REST suites' });
+      { folderId: holderId, 'schema:name': editedFolderName, 'schema:description': 'Created by the REST suites' });
   if (checkStatus(editedFolder, 201, 'folder: a folder is created for an Editor')) {
     const id = editedFolder.body['@id'];
     const at = `/folders/${enc(id)}`;

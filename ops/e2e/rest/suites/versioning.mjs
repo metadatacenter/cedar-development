@@ -18,7 +18,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
   check((await call(auth, 'GET', at)).body?.['bibo:status'] === 'bibo:draft',
       'a new template is a draft', 'it was not');
 
-  const publish = await call(auth, 'PATCH', publicationPath(id), { newVersion: '1.0.0' });
+  const publish = await call(auth, 'PATCH', publicationPath(id), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
   if (checkStatus(publish, [200, 201], 'template published')) {
     const after = await call(auth, 'GET', at);
     check(after.body?.['bibo:status'] === 'bibo:published', 'publishing set the status to published',
@@ -60,9 +60,9 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
   if (second.status === 201) {
     const sid = second.body['@id'];
     cleanup('template', `/templates/${enc(sid)}`, `Republish Probe ${RUN}`);
-    checkStatus(await call(auth, 'PATCH', publicationPath(sid), { newVersion: '1.0.0' }),
+    checkStatus(await call(auth, 'PATCH', publicationPath(sid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }),
         [200, 201], 'the probe template is published once');
-    const again = await call(auth, 'PATCH', publicationPath(sid), { newVersion: '1.0.1' });
+    const again = await call(auth, 'PATCH', publicationPath(sid), { newVersion: '1.0.1' }, { headers: { 'If-Match': '*' } });
     checkStatus(again, 400, 're-publishing an already-published artifact is refused');
   }
 
@@ -76,9 +76,9 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
     const gat = `/templates/${enc(gid)}`;
     cleanup('template', gat, guardName);
 
-    checkStatus(await call(auth, 'PATCH', publicationPath(gid), { newVersion: 'not-a-version' }), 400,
+    checkStatus(await call(auth, 'PATCH', publicationPath(gid), { newVersion: 'not-a-version' }, { headers: { 'If-Match': '*' } }), 400,
         'a malformed publication version is refused');
-    checkStatus(await call(auth, 'PATCH', publicationPath(gid), { newVersion: '0.0.0' }), 400,
+    checkStatus(await call(auth, 'PATCH', publicationPath(gid), { newVersion: '0.0.0' }, { headers: { 'If-Match': '*' } }), 400,
         'a publication version below the current draft is refused');
     const stillDraft = await call(auth, 'GET', gat);
     check(stillDraft.body?.['bibo:status'] === 'bibo:draft'
@@ -86,7 +86,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
         'failed publication attempts leave the draft and version unchanged',
         `status ${stillDraft.body?.['bibo:status']}, version ${stillDraft.body?.['pav:version']}`);
 
-    if (checkStatus(await call(auth, 'PATCH', publicationPath(gid), { newVersion: '1.0.0' }), [200, 201], 'the next valid version publishes')) {
+    if (checkStatus(await call(auth, 'PATCH', publicationPath(gid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }), [200, 201], 'the next valid version publishes')) {
       for (const newVersion of ['1.0.0', '0.9.9']) {
         checkStatus(await call(auth, 'POST', '/command/create-draft-artifact',
             { '@id': gid, folderId, newVersion, propagateSharing: false }), 400,
@@ -133,11 +133,11 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
       // The former owner still owns the folder the template sits in, so they can still read it, and
       // the command refuses them under the rule that only an owner publishes. An operation only the
       // owner may perform answers 403 to anyone else, whatever role they hold, with the rule's own key.
-      const formerOwner = await call(auth, 'PATCH', publicationPath(tid), { newVersion: '1.0.0' });
+      const formerOwner = await call(auth, 'PATCH', publicationPath(tid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
       check(formerOwner.status === 403 && formerOwner.body?.errorKey === 'versioningOnlyByOwner',
           'the former owner can no longer publish it',
           `expected 403 versioningOnlyByOwner, got ${formerOwner.status}: ${(formerOwner.text ?? '').slice(0, 300)}`);
-      checkStatus(await call(user2.auth, 'PATCH', publicationPath(tid), { newVersion: '1.0.0' }), [200, 201],
+      checkStatus(await call(user2.auth, 'PATCH', publicationPath(tid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }), [200, 201],
           'the new owner can publish it');
       checkStatus(await mutate(user2.auth, 'PATCH', `${tat}/permissions`, {
         newOwnerId: user1.profile['@id'],
@@ -163,7 +163,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
           {headers: {'If-Match': original.headers.get('etag')}}), 400,
       `${kind}: ordinary editing cannot change ${Object.keys(change)[0]}`);
     }
-    if (!checkStatus(await call(auth, 'PATCH', publicationPath(a), { newVersion: '1.0.0'}), 200,
+    if (!checkStatus(await call(auth, 'PATCH', publicationPath(a), { newVersion: '1.0.0'}, { headers: { 'If-Match': '*' } }), 200,
         `${kind}: publish root`)) continue;
     const next = await call(auth, 'POST', '/command/create-draft-artifact',
         {'@id': a, folderId, newVersion: '2.0.0', propagateSharing: false});
@@ -180,7 +180,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
         `${kind}: following draft Location retrieves its identifier, status, version and predecessor`,
         `status ${located.status}: ${JSON.stringify(located.body ?? {}).slice(0, 200)}`);
 
-    checkStatus(await call(auth, 'PATCH', publicationPath(b), { newVersion: '2.0.0'}), 200,
+    checkStatus(await call(auth, 'PATCH', publicationPath(b), { newVersion: '2.0.0'}, { headers: { 'If-Match': '*' } }), 200,
         `${kind}: publish second version`);
     const copied = await call(auth, 'POST', '/command/copy-artifact-to-folder',
         {'@id': b, targetFolderId: folderId, nameTemplate: `Independent${kind}${RUN.replace(/[^0-9]/g, '')}`});
@@ -224,7 +224,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
     });
     check(results.done, `${kind}: Latest search contains exactly the surviving release and draft`, JSON.stringify(results.ids));
     // Reconnecting a published successor is a system-maintained history update, not a content edit.
-    checkStatus(await call(auth, 'PATCH', publicationPath(c), { newVersion: '3.0.0'}), 200,
+    checkStatus(await call(auth, 'PATCH', publicationPath(c), { newVersion: '3.0.0'}, { headers: { 'If-Match': '*' } }), 200,
         `${kind}: publish the surviving draft`);
     const publishedBefore = (await call(auth, 'GET', at(c))).body;
     checkStatus(await mutate(auth, 'DELETE', at(a)), [202, 204], `${kind}: delete the first version`);
@@ -329,11 +329,11 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
     if (checkStatus(draftSource, 201, 'create-draft-artifact: a template is created to draft')) {
       const sourceId = draftSource.body['@id'];
       cleanup('template', `/templates/${enc(sourceId)}`, draftSourceName);
-      if (checkStatus(await call(auth, 'PATCH', publicationPath(sourceId), { newVersion: '1.0.0' }),
+      if (checkStatus(await call(auth, 'PATCH', publicationPath(sourceId), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } }),
           [200, 201], 'create-draft-artifact: and published')) {
         const request = { '@id': sourceId, folderId, newVersion: '1.0.1', propagateSharing: false };
         const taken = await call(auth, 'POST', '/command/create-draft-artifact', { ...request, draftId: occupantId });
-        if (checkStatus(taken, 412, 'create-draft-artifact: a draftId another artifact holds is refused')) {
+        if (checkStatus(taken, 409, 'create-draft-artifact: a draftId another artifact holds is refused')) {
           check((taken.text ?? '').includes('nodeAlreadyPresent'),
               'create-draft-artifact: and the refusal says the identity is already present',
               `body was ${(taken.text ?? '').slice(0, 200)}`);
@@ -363,7 +363,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
           // already has a successor. A client therefore reads the repeat as "check again", never as
           // a failure.
           const repeated = await call(auth, 'POST', '/command/create-draft-artifact', { ...request, draftId });
-          if (checkStatus(repeated, 412, 'create-draft-artifact: a repeated request is refused')) {
+          if (checkStatus(repeated, 409, 'create-draft-artifact: a repeated request is refused')) {
             check((repeated.text ?? '').includes('nodeAlreadyPresent'),
                 'create-draft-artifact: and the refusal of the repeat says the identity is already present',
                 `body was ${(repeated.text ?? '').slice(0, 200)}`);
@@ -391,7 +391,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
           { headers: { 'If-Match': etag } });
 
       const taken = await send(occupantId);
-      if (checkStatus(taken, 412,
+      if (checkStatus(taken, 409,
           'publish-create-draft-template: a draftId another artifact holds is refused before publishing')) {
         check((taken.text ?? '').includes('nodeAlreadyPresent'),
             'publish-create-draft-template: and the refusal says the identity is already present',
@@ -430,7 +430,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
       const draftId = mintId('templates');
       cleanup('template', `/templates/${enc(draftId)}`, `${pcdSourceName} draft`);
       const created = await send(draftId);
-      if (checkStatus(created, 200, 'publish-create-draft-template: the draft is created under the supplied draftId')) {
+      if (checkStatus(created, 201, 'publish-create-draft-template: the draft is created under the supplied draftId')) {
         check(created.body?.['@id'] === draftId, 'publish-create-draft-template: and the reply names that identity',
             `the reply named ${created.body?.['@id']}`);
         const stored = await call(auth, 'GET', `/templates/${enc(draftId)}`);
@@ -492,7 +492,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
         `${versionsAfterRefusal} versions; the draft identity answered ${successor.status}`);
 
     const corrected = await call(auth, 'POST', command, { template: opened.body, draftId }, { headers: { 'If-Match': etag } });
-    if (checkStatus(corrected, 200, 'an invalid definition: the corrected definition with the same If-Match is accepted')) {
+    if (checkStatus(corrected, 201, 'an invalid definition: the corrected definition with the same If-Match is accepted')) {
       const stored = await call(auth, 'GET', `/templates/${enc(draftId)}`);
       const versionsAfterRetry = await versionsOf(sourceId);
       check(corrected.body?.['@id'] === draftId && stored.body?.['pav:previousVersion'] === sourceId
@@ -511,7 +511,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
   // refused before the source is published. The second user owns the folder and controls the grant.
   const parentName = `Viewer Parent ${RUN}`;
   const parent = await call(user2.auth, 'POST', '/folders', { folderId: user2.profile.homeFolderId,
-    name: parentName, description: `Created by the REST suites (${RUN})` });
+    'schema:name': parentName, 'schema:description': `Created by the REST suites (${RUN})` });
   if (checkStatus(parent, 201, 'a parent the owner may not create in: the second user creates a folder')) {
     const parentId = parent.body['@id'];
     const parentAt = `/folders/${enc(parentId)}`;
@@ -556,7 +556,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
           const send = () => call(auth, 'POST', command, { template: opened.body, draftId },
               { headers: { 'If-Match': opened.headers.get('etag') } });
           const retried = await send();
-          if (checkStatus(retried, 200, 'a parent the owner may not create in: once the grant is back, the same request is accepted')) {
+          if (checkStatus(retried, 201, 'a parent the owner may not create in: once the grant is back, the same request is accepted')) {
             const stored = await call(auth, 'GET', `/templates/${enc(draftId)}`);
             const versionsAfterRetry = await versionsOf(ownedId);
             check(retried.body?.['@id'] === draftId && stored.body?.['pav:previousVersion'] === ownedId
@@ -587,7 +587,7 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
   if (checkStatus(cloneSource, 201, 'a template is created to clone instances from')) {
     const cloneId = cloneSource.body['@id'];
     cleanup('template', `/templates/${enc(cloneId)}`, cloneName);
-    const published = await call(auth, 'PATCH', publicationPath(cloneId), { newVersion: '1.0.0' });
+    const published = await call(auth, 'PATCH', publicationPath(cloneId), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
 
     if (checkStatus(published, [200, 201], 'the template to clone from is published')) {
       for (let i = 1; i <= INSTANCES; i++) {

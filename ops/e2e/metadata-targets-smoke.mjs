@@ -34,7 +34,7 @@ for(const profile of ['chromium','webkit-touch']){
   const {page}=session;page.on('dialog',d=>d.accept());
   served[profile]=await session.servedEvidence();
   await settledDashboard(page,RESOURCE,()=>session.login());
-  const folder=await session.put('folders',{folderId:session.user.profile.homeFolderId,name:'UI review clipping probe',description:'Temporary clipping diagnosis'});
+  const folder=await session.put('folders',{folderId:session.user.profile.homeFolderId,'schema:name':'UI review clipping probe','schema:description':'Temporary clipping diagnosis'});
   const f=await richFixture(session,folder,'UI review clipping probe');
   for(const width of [1440,375]){
    await page.setViewportSize({width,height:width===1440?1000:667});

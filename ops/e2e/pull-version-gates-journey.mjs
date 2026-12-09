@@ -83,7 +83,7 @@ async function releases(auth, folderId, label, versions, own) {
       ids.push(drafted.body["@id"]);
       own(drafted.body["@id"]);
     }
-    const published = await call(auth, 'PATCH', publicationPath(ids.at(-1)), { newVersion: version});
+    const published = await call(auth, 'PATCH', publicationPath(ids.at(-1)), { newVersion: version }, { headers: { 'If-Match': '*' } });
     assert.equal(published.status, 200, published.text);
   }
   return ids;
@@ -123,7 +123,7 @@ export async function sourceAccessJourney(ctx) {
   const {folderId, read, create} = await setup(ctx, "version source access");
   const {user2} = await actors();
   const home = await call(user2.auth, "POST", "/folders", {
-    folderId: user2.profile.homeFolderId, name: name + " version source owner folder", description: "Temporary journey fixtures",
+    folderId: user2.profile.homeFolderId, 'schema:name': name + " version source owner folder", 'schema:description': "Temporary journey fixtures",
   });
   assert.equal(home.status, 201, home.text.slice(0, 600));
   const ownerFolder = home.body["@id"];

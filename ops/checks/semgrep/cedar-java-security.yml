@@ -1,0 +1,106 @@
+rules:
+  - id: cedar-dynamic-regex-compile
+    languages: [java]
+    severity: WARNING
+    message: >
+      Compiling a non-literal regex with Pattern.compile risks ReDoS on untrusted or authored
+      patterns. Route authored value patterns through the work-limited regex compiler, or annotate
+      constant/trusted patterns with nosemgrep.
+    patterns:
+      - pattern: Pattern.compile($REGEX, ...)
+      - pattern-not: Pattern.compile("...", ...)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/target/**"
+        - "**/BoundedRegex*.java"
+
+  - id: cedar-http-redirect-following
+    languages: [java]
+    severity: ERROR
+    message: >
+      Authenticated internal relays and ProxyUtil calls must never follow HTTP redirects
+      automatically (BACKEND-RUNBOOK.md). Use Redirect.NEVER, or annotate explicit unauthenticated
+      external-authority adapters with nosemgrep.
+    pattern-either:
+      - pattern: HttpClient.Redirect.ALWAYS
+      - pattern: HttpClient.Redirect.NORMAL
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/target/**"
+
+  - id: cedar-xml-parser-without-xxe-hardening
+    languages: [java]
+    severity: ERROR
+    message: >
+      XML parser factory created without disabling DOCTYPE/external entities in the same scope.
+      Set disallow-doctype-decl=true (or SUPPORT_DTD=false for XMLInputFactory) to prevent XXE.
+    patterns:
+      - pattern-either:
+          - pattern: DocumentBuilderFactory.newInstance(...)
+          - pattern: SAXParserFactory.newInstance(...)
+          - pattern: XMLInputFactory.newInstance(...)
+          - pattern: TransformerFactory.newInstance(...)
+      - pattern-not-inside: |
+          $F = DocumentBuilderFactory.newInstance(...);
+          ...
+          $F.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      - pattern-not-inside: |
+          $F = SAXParserFactory.newInstance(...);
+          ...
+          $F.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      - pattern-not-inside: |
+          $F = XMLInputFactory.newInstance(...);
+          ...
+          $F.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/target/**"
+
+  - id: cedar-process-execution
+    languages: [java]
+    severity: WARNING
+    message: >
+      Subprocess execution in server code requires security review to ensure no caller-supplied
+      arguments reach the command line. Keep host inspection isolated in HostInspector.
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: new ProcessBuilder(...)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/target/**"
+        - "**/HostInspector.java"
+
+  - id: cedar-jackson-default-typing
+    languages: [java]
+    severity: ERROR
+    message: >
+      Jackson polymorphic default typing enables unsafe deserialization gadgets. Never enable
+      default typing on ObjectMapper.
+    pattern-either:
+      - pattern: $MAPPER.enableDefaultTyping(...)
+      - pattern: $MAPPER.activateDefaultTyping(...)
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/target/**"
+
+  - id: cedar-default-charset-io
+    languages: [java]
+    severity: WARNING
+    message: >
+      Implicit platform default charset risks corrupting UTF-8 metadata and logs across JVM
+      locales. Pass StandardCharsets.UTF_8 explicitly.
+    pattern-either:
+      - pattern: new FileWriter($F)
+      - pattern: new FileReader($F)
+      - pattern: new InputStreamReader($IS)
+      - pattern: new OutputStreamWriter($OS)
+      - pattern: $STR.getBytes()
+    paths:
+      exclude:
+        - "**/src/test/**"
+        - "**/target/**"

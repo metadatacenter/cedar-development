@@ -244,7 +244,10 @@ npm's debug logs, and available `test-results`, `playwright-report`, `surefire-r
 `failsafe-reports`, and `coverage` files under
 `$CEDAR_HOME/.cedar/build-reports/failures/`. The failure prints the exact directory.
 npm writes its debug logs into a directory the build owns, outside the copied repository, and a
-bundle keeps them under `npm-logs/`. Each bundle is capped at 250 MiB of copied files;
+bundle keeps them under `npm-logs/`. The command log and the task cache's configuration and
+pending results also stay outside the copy, in the build's `build-state/` directory. A check that
+reads the whole copy, such as `prettier --check .`, therefore reads only the repository's files.
+Each bundle is capped at 250 MiB of copied files;
 `manifest.json` lists retained files and files omitted for size. Within the cap, named
 Playwright traces, screenshots and error contexts are copied before temporary recordings, so the
 cap cannot discard the failure's own evidence. Dependencies, Git metadata and symlinks are
@@ -418,13 +421,13 @@ and only packaging writes `dist/`. In the reactor, `npm run build` first produce
 its consumers receive. The gate's packaging stage rebuilds `dist/`, and that rebuild must
 match the package already given out byte for byte.
 
-The designer's `test:ci` overlaps unit, lint, types, import-boundary, packaging and conformance
-checks. Its Angular unit tests and distribution build remain ordered because they share a cache.
-The unit stage, in the gate and in CI, is `npm run test:unit:ci`: the unit tests with coverage of
-`src/app`, spec files, `.testing.ts` helpers and the development host left out. `angular.json`
-holds the floors they must clear, each a whole number just under what the suite measured on
-2026-11-15: statements 82%, branches 76%, functions 83% and lines 84%. A change that lowers one
-below its floor fails the stage.
+The designer's `test:ci` overlaps unit, lint, formatting, types, import-boundary, packaging and
+conformance checks. Its Angular unit tests and distribution build remain ordered because they
+share a cache. The unit stage, in the gate and in CI, is `npm run test:unit:ci`: the unit tests
+with coverage of `src/app`, spec files, `.testing.ts` helpers and the development host left out.
+`angular.json` holds the floors they must clear, each a whole number just under what the suite
+measured on 2026-11-15: statements 82%, branches 76%, functions 83% and lines 84%. A change that
+lowers one below its floor fails the stage.
 The short container pixel gate then takes two workers when the budget is at least six, one
 otherwise. After it passes, the browser suite receives the full worker budget. Playwright fixes
 its worker count at startup: the earlier simultaneous split left two workers unused for most of
@@ -821,8 +824,23 @@ run `npm run build` in `cedar-workspace` after changing `src/`. `npm run build:d
 in develop mode; server mode exits after assembly. Workspace no longer uses Gulp or live reload.
 `cedarcli build frontends` runs its Angular build in an isolated checkout;
 `cedarcli build split-frontends` retains the explicit native deployment path. Angular builds outside the served tree;
-assets are copied before the entry document is atomically replaced. The root index loads
-`app/workspace-build/index.html` for every route. Unknown routes return to the dashboard.
+assets are copied before the entry document is atomically replaced. Staging keeps the assets of
+the build it replaces, so a page opened before the swap can still load that build's lazy chunks,
+and removes every older file. It records each build's files in
+`app/workspace-build/staged-files.json` for the next staging, and a tree with no record loses
+nothing on its first staging. Staging also publishes the build's entry document as
+`app/index.html`, which a server returns for every route. Unknown routes return to the dashboard.
+
+The entry document carries Workspace's Content Security Policy in a `meta` element of
+`src/index.html`, so every host that serves the static tree applies it without server
+configuration. Scripts may come from Workspace's own origin and from Google Analytics, which a
+deployment may configure. No inline script or event handler runs, so markup that reaches the page
+cannot run script of its own. CEE evaluates field patterns in a worker it starts from a `blob:`
+address and has no other way to evaluate them, so the policy allows `worker-src blob:`. The build
+inlines no critical CSS, whose loader would be an inline script. Workspace's body is empty until
+the application starts, so that CSS would have nothing to paint early. Keycloak's silent sign-in
+check loads `silent-check-sso.html` in a frame, and its script is a file of its own,
+`silent-check-sso.js`, so a policy delivered as a header can refuse inline scripts there as well.
 The AngularJS shell, controllers, services, templates, styles and Karma harness are removed.
 Bower vendors, legacy icon fonts, RequireJS and obsolete npm build/test dependencies are
 also removed. The Keycloak adapter and bundle are plain JavaScript used by Angular.
@@ -1964,11 +1982,14 @@ install script, and the train holds them to it as it holds every other registere
 The legacy Template Editor, whose npm dependencies are frozen, is separate from that result,
 and its baseline records the findings its frozen tree carries.
 
-The affected modern tool trees override only `minimatch@>=7 <11.0.1` to 11.0.5; the model
-library and Ember demo also override `glob@>=9 <14.0.2` to 14.0.4. These remove
-GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 while leaving unaffected older API majors in place.
-The full frontend checks and all three consumer demos passed with these selections. Remove
-the overrides when their upstream consumers select patched versions themselves.
+The modern tool trees lift `minimatch` to 11.0.10, which fixes GHSA-3924-r96c-gp9w and every
+advisory before it. CEE, CETP, CED and the TypeScript model library override
+`minimatch@>=7 <11.0.10`, and the Ember and React demos override `minimatch@>=7 <11.0.8`, both
+to 11.0.10. Workspace and the Angular demo carry no `minimatch` override, because their trees
+resolve 11.0.10 without one. The model library also overrides `glob@>=9 <14.0.6`
+to 14.0.6, and the Ember demo overrides it to 14.0.7. Each override leaves unaffected older API
+majors in place. Remove an override when its upstream consumers select a patched version
+themselves.
 
 This toolchain passed the full frontend reactor, all three framework consumer demos,
 local deployment, served-bundle verification and whole-stack smoke on 2026-10-29.
@@ -5053,6 +5074,7 @@ legacy provenance and remaining lifecycle work are in the
 | `npm test` | unit tests, through the Angular CLI's Vitest builder |
 | `npm run test:boundaries` | properties of the source no type can express: its import rules, and `autocomplete="off"` on every text box |
 | `npm run test:packaging` | the publish-channel rule, under `node --test` |
+| `npm run format:check` | Prettier's formatting of every file `.prettierignore` leaves in |
 | `npm run test:conformance` | authored artifacts and negative controls against the real Java validator/reader and TypeScript validators/readers; requires Java 17 and Maven |
 | `npm run test:browser` | builds the distribution, then drives it in a real browser |
 | `npm run test:browser:prebuilt` | the browser suite, refusing a bundle that is not the code |
@@ -6909,7 +6931,7 @@ comparison has two points: the pull-request or push base, and the fixed referenc
 | Component | Budgeted against the base | Budgeted against the fixed reference |
 |---|---|---|
 | CEE | readiness, blocking time, CLS | readiness, blocking time, CLS |
-| CED | readiness, blocking time, CLS | none |
+| CED | readiness, blocking time, CLS | readiness, blocking time, CLS |
 | Designer and equivalent CEF | readiness | readiness |
 
 A regression in a budgeted metric fails the job with an error annotation. Any other regression is
@@ -6926,13 +6948,16 @@ zero-width fix removes. Review both once the Designer's component pin carries th
 further 14 daily controls exist.
 
 Identical-input controls measure noise, not the distance between a current build and the fixed
-reference. CED's comparison against the reference stays advisory because current CED is slower
-than its 2026-11-08 reference on warm loads of the large document. In 8 of the 11 pushes up to
-2026-11-27, readiness rose 150 to 250 ms against limits of 145 to 220 ms, and blocking time also
-exceeded its limit in 8. Its base comparison passed throughout. CEE's budgeted rows stayed below
-70% of their limits against both points in its last 8 pushes. In the Designer's latest run,
-readiness of the equivalent CED page with the large document reached 79% of its reference limit,
-the same CED slowdown seen through the host.
+reference. CED's comparison against the reference was advisory until 2026-12-07, because CED had
+become slower than its 2026-11-08 reference on warm loads of the large document. In 8 of the 11
+pushes up to 2026-11-27, readiness rose 150 to 250 ms against limits of 145 to 220 ms, and
+blocking time also exceeded its limit in 8. CED's large-template validation and rendering work of
+2026-12-06 removed that slowdown. In the five pushes from `8d330401` to `ac527acb`, every reference
+row stayed within tolerance: warm large-document readiness ran 79 to 171 ms faster than the
+reference and cold readiness 315 to 560 ms faster. The comparison now blocks. CEE's budgeted
+rows stayed below 70% of their limits against both points in its last 8 pushes. The Designer
+inherited the CED slowdown through its component pin, and its readiness against the reference
+recovers only when that pin carries the CED fix.
 
 This measures standalone rendering, not sign-in, production latency, host integration, field
 INP or Lighthouse TBT. Bare CED uses fallback summaries; it cannot substitute for the

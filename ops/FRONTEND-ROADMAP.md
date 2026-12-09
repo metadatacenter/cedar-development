@@ -154,17 +154,39 @@ diagnostic or recovery button, banner or file picker on ordinary editing screens
 Any confirmed defect should lead to a generation or validation fix and a regression test; verify
 that the fallback preserves work while the rejected write remains blocked.
 
+### 7. Add Undo and Redo History to CED
+
+Add bounded undo and redo history to `<cedar-embeddable-designer>` and
+`<cedar-embeddable-field-designer>` so authors can reverse accidental structural or settings edits
+(such as deleting an element subtree, detaching a linked artifact or clearing controlled-term
+constraints) without discarding unsaved work.
+
+`EditorSession` already stores immutable `ContainerDraft` snapshots reconciled at one command
+boundary, so history can wrap session transitions alongside the session's linked-key/name/description
+tracking (`automaticKeys`, `linkedNames`, `linkedDescriptions`). Coalesce rapid text edits on the
+same control into one history entry, clear held invalid control drafts when stepping history, reset
+the stack on `loadArtifact`, `newArtifact` and `restoreDraft`, and respect read-only and published
+locks.
+
+Agree these before implementing:
+
+- whether CED exposes undo/redo controls in its own surface, host-callable element methods and
+  state (`undo()`, `redo()`, `canUndo`, `canRedo`), or both
+- how `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` defer to native text-input undo when focus is
+  inside an `<input>` or `<textarea>`
+- whether undo/redo history persists in `captureDraft()` / `restoreDraft()` or starts fresh on
+  draft recovery
+
+Verify with unit, fuzz and browser tests covering structural deletes, moves, replacements,
+validation reconciliation, keyboard focus and screen-reader announcements, keeping the standalone
+bundle within its size budget.
+
 ## Testing
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 7. Calibrate Browser Performance Gates
+### 8. Calibrate Browser Performance Gates
 
-- Find why CED is slower than its fixed reference (`7fe0c264`, 2026-11-08) on warm loads of the
-  100-field document. On most pushes since, readiness and blocking time have exceeded their
-  reference limits by up to about 25%, so its reference comparison stays advisory. Fix the
-  slowdown, or advance the reference through a reviewed change if it is an accepted cost, then
-  make CED's reference comparison blocking in `ops/e2e/frontend-perf/budgets.mjs`.
 - Decide whether Designer blocking time and CLS become budgets, as the
   [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
   Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown
@@ -173,7 +195,7 @@ that the fallback preserves work while the rejected write remains blocked.
 - Characterize backend and authentication variability in the hosted CI 17-scenario
   full-stack sweep before considering timing enforcement. Exclude legacy applications.
 
-### 8. Resolve the Remaining Intermittent Browser Timing Failures
+### 9. Resolve the Remaining Intermittent Browser Timing Failures
 
 - Capture correlated browser responsiveness, server request/event-loop timings, and host/container
   CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
@@ -204,7 +226,7 @@ The frontend runbook links the retained evidence and the instrumented reproducti
 
 <a id="accessibility"></a>
 
-### 9. Complete Accessibility Verification
+### 10. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -249,7 +271,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 10. Resolve Metadata Editor Target-Size Findings
+### 11. Resolve Metadata Editor Target-Size Findings
 
 Investigate and resolve the 11 grouped axe `target-size` findings (16 occurrences) in the
 Metadata Editor capture at
@@ -278,7 +300,7 @@ regressions, rerun the affected captures and inspect the ordinary editing screen
 only when every group has a verified fix or a documented, justified measurement disposition and
 the conformance evidence is updated. Retain the original screenshots, checks and review answers.
 
-### 11. Agree the Remaining Presentation Choices
+### 12. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -307,7 +329,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 12. Extend Meaningful State Coverage and Reviewer Calibration
+### 13. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
@@ -334,7 +356,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 <a id="chrome-automation-authentication"></a>
 
-### 13. Restore Automated Staging Sign-In in Chrome
+### 14. Restore Automated Staging Sign-In in Chrome
 
 Resolve the **unfixed** staging sign-in failure when Browser Use controls Chrome navigation from
 the start. Workspace reports “Sign-in failed. Please reload.” Normal Chrome navigation followed
@@ -399,7 +421,7 @@ Local evidence and the unsent escalation package are under
 bundles or credential entry. Keep cookies, tokens and unrelated session data out of any additional
 capture. Stop the probe's temporary server and close diagnostic tabs afterward.
 
-### 14. Finish Frontend Cache Delivery
+### 15. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -485,7 +507,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 15. Take the Held Frontend Dependency Upgrades
+### 16. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream
@@ -557,10 +579,9 @@ trial. The figures were measured on 2026-11-25.
 **Retire the legacy Keycloak browser adapters.**
 
 - **keycloak-angular 22 and keycloak-js 26** in Bridging and Monitoring, and the adapter that
-  Workspace, the Template Designer host and the legacy Template Editor load from
-  `app/scripts/keycloak/`. The installed keycloak-angular 13.1.0 declares Angular 15 as its peer
+  the Template Designer host and the legacy Template Editor load from `app/scripts/keycloak/`. The installed keycloak-angular 13.1.0 declares Angular 15 as its peer
   and is forced onto Angular 22 through `overrides`, the only override either application still
-  carries. The other three load one identical copy of keycloak-js 21, committed in March 2023
+  carries. The other two load one identical copy of keycloak-js 21, committed in March 2023
   outside npm, so neither `npm outdated` nor `npm audit` sees it. Replace the vendored UMD integration
   with the supported module build and update Bridging and Monitoring's initialization. Remove the
   nonce/session-state compatibility mappers and `exclude.issuer.from.auth.response` from the realm

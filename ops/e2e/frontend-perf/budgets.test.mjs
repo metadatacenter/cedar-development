@@ -8,7 +8,7 @@ const comparison = (rows, extra={}) => ({complete:true, selected:1, attempts:[{r
 test('every measured component has an explicit budget decision', () => {
   assert.deepEqual(Object.keys(enforced).sort(), ['ced','cee','designer']);
   assert.deepEqual([...enforced.designer.base], ['readyMs']);
-  assert.deepEqual([...enforced.ced.reference], []);
+  assert.deepEqual([...enforced.ced.reference], ['readyMs','blockingOver50Ms','cls']);
   assert.throws(() => blockingRegressions('workspace', {}), /No budget decision/);
 });
 
@@ -37,11 +37,11 @@ test('only the selected attempt decides', () => {
   assert.deepEqual(blockingRegressions('cee', {baseline:retried}), []);
 });
 
-test("CED's fixed reference is advisory while its base comparison blocks", () => {
-  const regressed = comparison([row('readyMs','regression-warning')]);
-  assert.deepEqual(blockingRegressions('ced', {baseline:comparison([]), reference:regressed}), []);
-  assert.equal(blockingRegressions('ced', {baseline:regressed, reference:comparison([])}).length, 1);
-  assert.equal(blockingRegressions('cee', {baseline:comparison([]), reference:regressed}).length, 1);
+test("CED's fixed reference blocks as its base comparison does", () => {
+  const regressed = comparison([row('readyMs','regression-warning'), row('blockingOver50Ms','regression-warning'), row('cls','regression-warning')]);
+  const found = blockingRegressions('ced', {baseline:comparison([]), reference:regressed});
+  assert.deepEqual(found.map(r => [r.comparison, r.metric]), [['reference','readyMs'], ['reference','blockingOver50Ms'], ['reference','cls']]);
+  assert.equal(blockingRegressions('ced', {baseline:regressed, reference:comparison([])}).length, 3);
 });
 
 test('an unknown comparison point has no budget decision', () => {

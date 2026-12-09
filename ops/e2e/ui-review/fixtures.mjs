@@ -47,7 +47,7 @@ export async function corpusTemplate(number, name) {
 }
 export async function metadataFixtures(session) {
   const name='UI review '+randomUUID().slice(0,8);
-  const folder=await session.put('folders',{folderId:session.user.profile.homeFolderId,name,description:'Temporary independent UI review'});
+  const folder=await session.put('folders',{folderId:session.user.profile.homeFolderId,'schema:name':name,'schema:description':'Temporary independent UI review'});
   const measurement=container('Measurement',{Code:field('Code'),[longLabel]:repeat(field(longLabel))},'element');
   const sample=container('Sample',{Name:field('Name'),Measurements:repeat(measurement)},'element');
   // Subject is required, so a new record saved without it shows the editor's validation warning.
@@ -89,7 +89,7 @@ export async function metadataFixtures(session) {
   return {folder,templateId,emptyTemplateId,minimumTemplateId,tooFew,records,editable,failing,corpus};
 }
 export async function workspaceFixtures(session) {
-  const folder=(name,parent)=>session.put('folders',{name,folderId:parent,description:'Temporary independent UI review'});
+  const folder=(name,parent)=>session.put('folders',{'schema:name':name,folderId:parent,'schema:description':'Temporary independent UI review'});
   const rootName='UI review '+randomUUID().slice(0,8);
   const root=await folder(rootName,session.user.profile.homeFolderId);
   const parent=await folder('Research programme with a long descriptive name for international longitudinal sample collection',root);
@@ -134,8 +134,8 @@ export async function makeOpen(session, collection, id) {
 }
 export async function openviewFixtures(session) {
   const name = 'UI review ' + randomUUID().slice(0, 8);
-  const folder = await session.put('folders', {folderId: session.user.profile.homeFolderId, name, description: 'Temporary independent UI review'});
-  const empty = await session.put('folders', {folderId: folder, name: 'Empty public collection', description: 'Temporary independent UI review'});
+  const folder = await session.put('folders', {folderId: session.user.profile.homeFolderId, 'schema:name': name, 'schema:description': 'Temporary independent UI review'});
+  const empty = await session.put('folders', {folderId: folder, 'schema:name': 'Empty public collection', 'schema:description': 'Temporary independent UI review'});
   const sampleFields = {Name: field('Name'), [longLabel]: repeat(field(longLabel))};
   const template = await session.put('templates', container(name + ' open study', {Subject: field('Subject', {required: true}),
     [longLabel]: field(longLabel), Tags: repeat(field('Tags')), Samples: repeat(container('Sample', sampleFields, 'element'))}), folder);
@@ -149,7 +149,7 @@ export async function openviewFixtures(session) {
   const fieldTypes = await session.put('templates', await corpusTemplate(CORPUS_TEMPLATES.fieldTypes, name + ' open field types'), folder);
   // An open folder opens what it holds, so the template the review leaves closed sits in a folder of
   // its own, beside the open one.
-  const closedFolder = await session.put('folders', {folderId: session.user.profile.homeFolderId, name: name + ' closed', description: 'Temporary independent UI review'});
+  const closedFolder = await session.put('folders', {folderId: session.user.profile.homeFolderId, 'schema:name': name + ' closed', 'schema:description': 'Temporary independent UI review'});
   const closed = await session.put('templates', container(name + ' closed form', {Name: field('Name')}), closedFolder);
   for (const [collection, id] of [['templates', template], ['template-instances', record], ['template-elements', element],
     ['template-fields', single], ['templates', fieldTypes], ['folders', empty], ['folders', folder]]) await makeOpen(session, collection, id);

@@ -211,7 +211,7 @@ try {
   // made by REST, since the folder-ui journey checks Workspace's own folder dialogs.
   step = enter("fixtures");
   const root = await call(user1.auth, "POST", "/folders", {
-    folderId: user1.profile.homeFolderId, name: names.folder, description: "Temporary journey",
+    folderId: user1.profile.homeFolderId, 'schema:name': names.folder, 'schema:description': "Temporary journey",
   });
   assert.equal(root.status, 201, root.text);
   folderId = root.body["@id"];

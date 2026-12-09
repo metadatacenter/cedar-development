@@ -76,7 +76,7 @@ export async function run({ user1, folderId }) {
   const pid = created.body['@id'];
   cleanup('template', `/templates/${enc(pid)}`, template['schema:name']);
 
-  const published = await call(auth, 'PATCH', publicationPath(pid), { newVersion: '1.0.0' });
+  const published = await call(auth, 'PATCH', publicationPath(pid), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
   if (!checkStatus(published, [200, 201], 'it publishes (the injected version fields pass validation)')) {
     return;
   }

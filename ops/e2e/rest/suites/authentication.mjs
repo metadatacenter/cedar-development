@@ -165,9 +165,10 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
 
         const deleted = await call(auth, 'DELETE', `${keysPath}/${enc(throwawayKeyId)}`, undefined,
             { base: USER_SERVER });
-        if (check(deleted.status === 200, 'the key is deleted by management id',
-            `expected 200, got ${deleted.status}: ${(deleted.text ?? '').slice(0, 200)}`)) {
-          check(!deleted.body?.apiKeys?.some(key => key.id === throwawayKeyId),
+        if (check(deleted.status === 204, 'the key is deleted by management id',
+            `expected 204, got ${deleted.status}: ${(deleted.text ?? '').slice(0, 200)}`)) {
+          const afterDelete = await call(auth, 'GET', `/users/${enc(userId)}`, undefined, { base: USER_SERVER });
+          check(afterDelete.status === 200 && !afterDelete.body?.apiKeys?.some(key => key.id === throwawayKeyId),
               'the deleted management id is absent from the stored profile',
               'the user server returned the supposedly deleted key');
           throwawayKeyId = undefined;
@@ -209,14 +210,14 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
   // is still cleaned up.
   const parentName = `Authentication Throwaway ${RUN}`;
   const parent = await call(auth, 'POST', '/folders',
-      { folderId, name: parentName, description: 'Created by the REST suites' });
+      { folderId, 'schema:name': parentName, 'schema:description': 'Created by the REST suites' });
   if (check(parent.status === 201, 'a throwaway parent folder is created', `it could not be created: ${parent.status}`)) {
     const parentId = parent.body['@id'];
     cleanup('folder', `/folders/${enc(parentId)}`, parentName);
 
     const childName = `Written With A Bad Signature ${RUN}`;
     const forgedWrite = await call(null, 'POST', '/folders',
-        { folderId: parentId, name: childName, description: 'created with a corrupted-signature token' },
+        { folderId: parentId, 'schema:name': childName, 'schema:description': 'created with a corrupted-signature token' },
         { headers: { Authorization: `Bearer ${tampered}` } });
     if (forgedWrite.status === 201) cleanup('folder', `/folders/${enc(forgedWrite.body['@id'])}`, childName);
     check(forgedWrite.status === 401, 'a corrupted-signature token cannot create a folder',
@@ -267,7 +268,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
   // signed token still must not reach another user's private things. Proved against a throwaway.
   const privateName = `Authentication Private ${RUN}`;
   const mine = await call(auth, 'POST', '/folders',
-      { folderId, name: privateName, description: 'Created by the REST suites' });
+      { folderId, 'schema:name': privateName, 'schema:description': 'Created by the REST suites' });
   if (check(mine.status === 201, 'a private folder is created', `it could not be created: ${mine.status}`)) {
     const at = `/folders/${enc(mine.body['@id'])}`;
     cleanup('folder', at, privateName);

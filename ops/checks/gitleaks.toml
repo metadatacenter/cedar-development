@@ -1,0 +1,15 @@
+title = "CEDAR gitleaks secret scanning configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exclude synthetic test fixtures and non-secret corpus files"
+paths = [
+  '''cedar-test-artifacts/''',
+  '''/src/test/''',
+  '''\.spec\.(ts|js|mjs|cjs)$''',
+  '''\.test\.(ts|js|mjs|cjs)$''',
+  '''ops/checks/semgrep/''',
+  '''package-lock\.json$''',
+]

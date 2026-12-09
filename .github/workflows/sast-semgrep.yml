@@ -1,0 +1,100 @@
+name: Semgrep SAST (CEDAR Invariants)
+
+on:
+  schedule:
+    - cron: "47 6 * * 1"
+  workflow_dispatch:
+  push:
+    branches:
+      - develop
+    paths:
+      - "ops/checks/semgrep/**"
+      - "ops/checks/test_semgrep_rules.py"
+      - ".github/workflows/sast-semgrep.yml"
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - "ops/checks/semgrep/**"
+      - "ops/checks/test_semgrep_rules.py"
+      - ".github/workflows/sast-semgrep.yml"
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: sast-semgrep-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    name: Validate and run CEDAR Semgrep rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out cedar-development
+        uses: actions/checkout@v7
+        with:
+          path: cedar-development
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+
+      - name: Check out Java and frontend target repositories
+        run: |
+          set -euo pipefail
+          for repo in \
+            cedar-model-validation-library \
+            cedar-artifact-library \
+            cedar-microservice-libraries \
+            cedar-artifact-server \
+            cedar-resource-server \
+            cedar-terminology-server \
+            cedar-openview-server \
+            cedar-repo-server \
+            cedar-bridge-server \
+            cedar-monitor-server \
+            cedar-worker-server \
+            cedar-user-server \
+            cedar-group-server \
+            cedar-messaging-server \
+            cedar-cadsr-tools \
+            cedar-embeddable-editor \
+            cedar-embeddable-designer \
+            cedar-embeddable-term-picker \
+            cedar-model-typescript-library \
+            cedar-workspace \
+            cedar-template-designer \
+            cedar-openview \
+            cedar-monitoring \
+            cedar-bridging; do
+            git clone --depth 1 --branch develop "https://github.com/metadatacenter/${repo}.git" "${repo}"
+          done
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep
+        run: python -m pip install --quiet semgrep
+
+      - name: Test CEDAR Semgrep rules against fixtures
+        run: semgrep --test --metrics=off cedar-development/ops/checks/semgrep
+
+      - name: Scan CEDAR estate and emit SARIF
+        run: |
+          semgrep scan \
+            --config cedar-development/ops/checks/semgrep \
+            --exclude "cedar-development/ops/checks/semgrep" \
+            --sarif --output semgrep.sarif \
+            --metrics=off \
+            --no-error \
+            .
+          test -s semgrep.sarif
+
+      - name: Upload Semgrep SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep.sarif
+          category: "semgrep-cedar-invariants"

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { env } from 'node:process';
+import { liveToken, signIn } from '../keycloak-session.mjs';
 
 export const HOST = env.CEDAR_HOST ?? 'metadatacenter.orgx';
 export const RESOURCE = env.CEDAR_RESOURCE_BASE ?? `https://resource.${HOST}`;
@@ -9,7 +10,6 @@ export const GROUP_SERVER = env.CEDAR_GROUP_BASE ?? `https://group.${HOST}`;
 export const KEYCLOAK = env.CEDAR_KEYCLOAK_BASE
   ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
 export const REALM = env.CEDAR_KEYCLOAK_REALM ?? 'CEDAR';
-export const CLIENT = env.CEDAR_KEYCLOAK_CLIENT ?? 'cedar-angular-app';
 export const PERF_PREFIX = 'CEDAR REST PERF';
 
 // Native development uses locally issued leaves from the CEDAR CA. This harness refuses remote
@@ -113,7 +113,8 @@ export function assertSafeTargets({ allowRemote = env.CEDAR_PERF_ALLOW_REMOTE ==
 }
 
 export async function request(token, method, path, body, { base = RESOURCE, headers = {} } = {}) {
-  const requestHeaders = token ? { Authorization: authHeader(token) } : {};
+  const live = token ? await liveToken(token) : token;
+  const requestHeaders = live ? { Authorization: authHeader(live) } : {};
   if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
   Object.assign(requestHeaders, headers);
   const response = await fetch(`${base}${path}`, {
@@ -127,19 +128,9 @@ export async function request(token, method, path, body, { base = RESOURCE, head
   return { status: response.status, body: json, text, headers: response.headers };
 }
 
-export async function userToken(username, password) {
-  const response = await fetch(`${KEYCLOAK}/realms/${REALM}/protocol/openid-connect/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'password',
-      client_id: CLIENT,
-      username,
-      password,
-    }),
-  });
-  if (!response.ok) throw new Error(`Keycloak refused ${username}: ${response.status} ${await response.text()}`);
-  return (await response.json()).access_token;
+/** A performance user's access token; `request` renews it before it expires. */
+export function userToken(username, password) {
+  return signIn({ keycloak: KEYCLOAK, realm: REALM, username, password });
 }
 
 export async function userProfile(token, { attempts = 12, delayMs = 1000 } = {}) {

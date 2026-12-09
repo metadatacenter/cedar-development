@@ -122,8 +122,8 @@ JDBC-batch inserts under IDENTITY** — it must execute each INSERT immediately 
 generated key. That is precisely the frame sampled 21 times out of 30.
 
 Batching the consumer loop collapses the BEGIN/COMMIT round-trips, but leaves one round-trip per
-row. Real insert batching requires a different ID strategy, which is a migration on existing
-AUTO_INCREMENT tables.
+row. A native multi-row `INSERT` avoids that limit without changing the ID strategy, and the
+consumer now writes each batch that way.
 
 ### Why the 7.25 ms matters
 
@@ -174,14 +174,10 @@ happening.
    filter should go live on prod **after** a run that confirms the cache is working, not before —
    once no row is written, nobody can measure the thing the cache was built for. Re-running that
    analysis later needs `CEDAR_LOG_CYPHER_EXCLUDED_METHODS=none` for the duration.
-3. **Batch the log consumer** — claim N messages, one session, one commit.
-4. **Drop the redundant SELECT.** `findByLocalRequestId` then update could be a single
-   `UPDATE … WHERE localRequestId = ?`, removing a round-trip from two-thirds of messages.
-5. **Move off `GenerationType.IDENTITY`** if real insert batching is wanted (see §3).
-6. **`HANDLING_RETRY_DELAY_MILLIS = 1000` → ~50.** Not firing today, but a silent one-second stall per
+3. **`HANDLING_RETRY_DELAY_MILLIS = 1000` → ~50.** Not firing today, but a silent one-second stall per
    transient failure, with **no log line on non-final attempts**, is a landmine.
-7. **Investigate the 7.25 ms statement round-trip** (§3).
-8. **Give the consumer a retry budget that survives a restart.** `MAX_HANDLING_ATTEMPTS = 3` at
+4. **Investigate the 7.25 ms statement round-trip** (§3).
+5. **Give the consumer a retry budget that survives a restart.** `MAX_HANDLING_ATTEMPTS = 3` at
    `HANDLING_RETRY_DELAY_MILLIS = 1000` is ~3 seconds. Prod's 54 dead-lettered messages on
    2026-09-14 were that and nothing more: the log DB was unreachable 18:15-18:55 while
    `cedr-prd-db-01` was resized, and everything consumed in the window parked. A restart takes
@@ -189,7 +185,7 @@ happening.
    shorter delay (the earlier plan) but a distinction — a message the DB rejects is bad and should
    park at once; a message that could not reach the DB should wait and be retried. See
    `LOG-QUEUE-RUNBOOK.md` §4b, which now records how this was established.
-9. **Health-check cards show `Error: 500` and no detail.** Dropwizard's admin endpoint names the
+6. **Health-check cards show `Error: 500` and no detail.** Dropwizard's admin endpoint names the
    failing check and its message; the UI discards it. Every card also carries
    `[routerLink]="'/health-checks'"` — the page it is already on — so cards look clickable, hover as
    if clickable, and do nothing. Diagnosing a red card currently means curling an admin port by hand.

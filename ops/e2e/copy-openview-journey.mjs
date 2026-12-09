@@ -19,7 +19,7 @@ export async function copyOpenViewJourney(args) {
   assert.equal(made.status, 201, made.text);
   created.push({ collection: "templates", id: made.body["@id"] });
   const moved = await call(user.auth, "POST", "/folders",
-    { folderId, name: names.destination, description: "Isolated temporary journey fixtures" });
+    { folderId, "schema:name": names.destination, "schema:description": "Isolated temporary journey fixtures" });
   assert.equal(moved.status, 201, moved.text);
   const destination = moved.body["@id"];
   created.push({ collection: "folders", id: destination });
@@ -32,7 +32,7 @@ export async function copyOpenViewJourney(args) {
   await listed(page, base, folderId, names.copy);
   await menu(page, names.copy, "Move");
   await modal(page).locator("cedar-folder-list").getByRole("button", { name: names.destination, exact: true }).click();
-  await save(page, write, "POST", "/command/move-resource-to-folder", 201, true);
+  await save(page, write, "POST", "/command/move-resource-to-folder", 200, true);
   await listed(page, base, destination, names.copy);
   pass("copy-move", "Copy and conditional move through folder picker");
 

@@ -269,19 +269,20 @@ export async function run({ user1, user2, admin, folderId }) {
     cleanup('template', `/templates/${enc(did)}`, doiName);
     const doi = 'https://doi.org/10.1234/cedar-rest-suite';
 
-    checkStatus(await call(auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi }),
+    const withWildcard = { headers: { 'If-Match': '*' } };
+    checkStatus(await call(auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi }, withWildcard),
         200, 'the owner sets the DOI');
-    checkStatus(await call(auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi }),
+    checkStatus(await call(auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi }, withWildcard),
         200, 'and setting the same DOI again is idempotent');
 
-    const altered = await call(auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi: 'https://doi.org/10.9999/changed' });
+    const altered = await call(auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi: 'https://doi.org/10.9999/changed' }, withWildcard);
     if (checkStatus(altered, 400, 'but changing it to a different DOI is refused')) {
       check((altered.text ?? '').includes('doiCanNotBeAltered'),
           'and the body says the DOI cannot be altered',
           `body was ${(altered.text ?? '').slice(0, 200)}`);
     }
 
-    checkStatus(await call(user2.auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi: 'https://doi.org/10.5555/outsider' }),
+    checkStatus(await call(user2.auth, 'PATCH', `/templates/${enc(did)}/annotations`, { doi: 'https://doi.org/10.5555/outsider' }, withWildcard),
         403, 'and a user with no write access to the artifact cannot set a DOI');
 
     // The command was /command/annotations/doi until it took the flat name.
@@ -297,7 +298,7 @@ export async function run({ user1, user2, admin, folderId }) {
   // what the folder holds is exact.
   const suppliedName = `Supplied Identities ${RUN}`;
   const supplied = await call(auth, 'POST', '/folders',
-      { folderId, name: suppliedName, description: `Created by the REST suites (${RUN})` });
+      { folderId, 'schema:name': suppliedName, 'schema:description': `Created by the REST suites (${RUN})` });
   if (checkStatus(supplied, 201, 'a folder is created for creates under a supplied identity')) {
     const suppliedId = supplied.body['@id'];
     const inFolder = `?folder_id=${enc(suppliedId)}`;

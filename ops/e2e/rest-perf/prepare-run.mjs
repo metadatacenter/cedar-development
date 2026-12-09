@@ -102,8 +102,8 @@ async function createFolder(actor, parentId, label) {
   const name = `${PERF_PREFIX} ${label} ${id}`;
   const response = await request(actor.token, 'POST', '/folders', {
     folderId: parentId,
-    name,
-    description: `${PERF_PREFIX} fixture for ${id}`,
+    'schema:name': name,
+    'schema:description': `${PERF_PREFIX} fixture for ${id}`,
   });
   if (response.status !== 201) throw new Error(`${actor.username}: create ${label}: ${response.status} ${response.text}`);
   const folderId = response.body['@id'];

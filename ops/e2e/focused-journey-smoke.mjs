@@ -190,8 +190,8 @@ async function setUp(user1) {
   step = enter("setup");
   const folder = await call(user1.auth, "POST", "/folders", {
     folderId: user1.profile.homeFolderId,
-    name,
-    description: "Temporary journey",
+    'schema:name': name,
+    'schema:description': "Temporary journey",
   });
   assert.equal(folder.status, 201, folder.text);
   rootId = folder.body["@id"];

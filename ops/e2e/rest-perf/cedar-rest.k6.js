@@ -22,7 +22,8 @@ const terminologyServer = __ENV.CEDAR_TERMINOLOGY_BASE || manifest.target.termin
 const openViewServer = __ENV.CEDAR_OPENVIEW_BASE || manifest.target.openView || 'http://localhost:9013';
 const keycloak = __ENV.CEDAR_KEYCLOAK_BASE || 'http://127.0.0.1:8080';
 const realm = __ENV.CEDAR_KEYCLOAK_REALM || 'CEDAR';
-const client = __ENV.CEDAR_KEYCLOAK_CLIENT || 'cedar-angular-app';
+// The development realm's test client; CEDAR's web client refuses password grants.
+const client = __ENV.CEDAR_KEYCLOAK_CLIENT || 'cedar-e2e';
 const configuredVus = Number(__ENV.CEDAR_PERF_VUS || (profile === 'soak' ? 50 : profile === 'permissions' ? 1 : 10));
 const configuredDuration = __ENV.CEDAR_PERF_DURATION;
 const contentionWidth = Math.min(Number(__ENV.CEDAR_PERF_CONTENTION_WIDTH || 20), manifest.actors.length);
@@ -1094,10 +1095,8 @@ function changeCategoryAclAs(data, actorIndex, category, operation, expectedStat
 }
 
 function classifyArtifactAs(data, actorIndex, category, artifact, attach, operation, expectedStatus) {
-  const command = attach ? 'attach-categories' : 'detach-category';
-  const body = attach
-    ? { artifactId: artifact.id, categoryIds: [category.id] }
-    : { artifactId: artifact.id, categoryId: category.id };
+  const command = attach ? 'attach-categories' : 'detach-categories';
+  const body = { artifactId: artifact.id, categoryIds: [category.id] };
   const response = cedar(data, actorIndex, 'POST', `/command/${command}`, body,
       operation, {}, resource, [expectedStatus]);
   return accepted(response, [expectedStatus], `${operation} returns ${expectedStatus}`);
@@ -2322,10 +2321,8 @@ function terminologyCall(data, index, method, path, body, operation) {
 
 function integratedSearch(data, index, acronym, inputText, operation) {
   return terminologyCall(data, index, 'POST', '/bioportal/integrated-search', {
-    parameterObject: {
-      valueConstraints: { ontologies: [ontologyConstraint(acronym)], branches: [], classes: [], valueSets: [] },
-      inputText,
-    },
+    valueConstraints: { ontologies: [ontologyConstraint(acronym)], branches: [], classes: [], valueSets: [] },
+    inputText,
     limit: 25,
     offset: 0,
   }, operation);
@@ -2585,7 +2582,8 @@ function lifecycleCommand(data, index, command, body, operation, statuses) {
   const publication = command === 'publish-artifact';
   const response = cedar(data, index, publication ? 'PATCH' : 'POST',
     publication ? `/templates/${encodeURIComponent(body['@id'])}/publication` : `/command/${command}`,
-    publication ? {newVersion: body.newVersion} : body, operation);
+    publication ? {newVersion: body.newVersion} : body, operation,
+    publication ? { 'If-Match': '*' } : {});
   return accepted(response, statuses, `${operation} succeeds`) ? response : null;
 }
 
@@ -2611,7 +2609,7 @@ export function lifecycle(data) {
   const description = `${manifest.prefix} bounded lifecycle fixture for ${manifest.runId}`;
 
   const folder = cedar(data, index, 'POST', '/folders',
-      { folderId: actor.rootFolderId, name: label, description }, 'lifecycle folder POST');
+      { folderId: actor.rootFolderId, 'schema:name': label, 'schema:description': description }, 'lifecycle folder POST');
   if (!accepted(folder, [201], 'lifecycle folder POST succeeds')) return;
   const folderId = folder.json()?.['@id'];
   const inFolder = `folder_id=${encodeURIComponent(folderId)}`;

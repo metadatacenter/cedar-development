@@ -11,7 +11,7 @@ export async function run({ user1, homeFolderId }) {
 
   const mk = async (parent, name) => {
     const res = await call(auth, 'POST', '/folders',
-        { folderId: parent, name, description: `Created by the REST suites (${RUN})` });
+        { folderId: parent, 'schema:name': name, 'schema:description': `Created by the REST suites (${RUN})` });
     return res;
   };
 
@@ -62,7 +62,7 @@ export async function run({ user1, homeFolderId }) {
   // Replace both mutable properties through PUT, and confirm it took.
   const renamed = `${parentName} renamed`;
   const put = await mutate(auth, 'PUT', parentAt,
-      { name: renamed, description: 'renamed by the REST suites' });
+      { 'schema:name': renamed, 'schema:description': 'renamed by the REST suites' });
   if (checkStatus(put, 200, 'folder renamed')) {
     const after = await call(auth, 'GET', parentAt);
     check(after.body?.['schema:name'] === renamed, 'the rename is visible on a fresh read',
@@ -243,8 +243,8 @@ export async function run({ user1, homeFolderId }) {
   const suppliedAt = `/folders/${enc(suppliedId)}`;
   // Registered before the request: what to delete does not depend on the reply.
   cleanup('folder', suppliedAt, suppliedName);
-  const suppliedBody = { '@id': suppliedId, folderId: parentId, name: suppliedName,
-    description: `Created by the REST suites (${RUN})` };
+  const suppliedBody = { '@id': suppliedId, folderId: parentId, 'schema:name': suppliedName,
+    'schema:description': `Created by the REST suites (${RUN})` };
   const suppliedFolder = await call(auth, 'PUT', suppliedAt, suppliedBody);
   if (checkStatus(suppliedFolder, 201, 'an unconditional PUT creates a folder under the supplied identity')) {
     check(suppliedFolder.body?.['@id'] === suppliedId, 'and the reply names that identity',
@@ -297,7 +297,7 @@ export async function run({ user1, homeFolderId }) {
           `${stored.status}, derived from ${stored.body?.['pav:derivedFrom']}`);
 
       const repeated = await call(auth, 'POST', '/command/copy-artifact-to-folder', copyRequest);
-      if (checkStatus(repeated, 412, 'a repeated copy to the same identity is refused')) {
+      if (checkStatus(repeated, 409, 'a repeated copy to the same identity is refused')) {
         check((repeated.text ?? '').includes('nodeAlreadyPresent'),
             'and the refusal says the copy identity is already present',
             `body was ${(repeated.text ?? '').slice(0, 200)}`);
@@ -318,7 +318,7 @@ export async function run({ user1, homeFolderId }) {
       const before = await call(auth, 'GET', occupantAt);
       const refused = await call(auth, 'POST', '/command/copy-artifact-to-folder',
           { ...copyRequest, nameTemplate: `${copyName} onto an occupied identity`, copyId: occupantId });
-      if (checkStatus(refused, 412, 'a copy to an identity another artifact holds is refused')) {
+      if (checkStatus(refused, 409, 'a copy to an identity another artifact holds is refused')) {
         check((refused.text ?? '').includes('nodeAlreadyPresent'),
             'and the refusal says the occupied identity is already present',
             `body was ${(refused.text ?? '').slice(0, 200)}`);

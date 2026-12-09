@@ -8,15 +8,15 @@ roadmaps stay here; executable files and their inputs live with the workflow the
 | --- | --- |
 | [build](build/) | Java, frontend and Docker train controllers, build inventories, packaging and publication helpers. Called by `cedarcli` and build/train CI. |
 | [runtime](runtime/) | Native service control, frontend readiness and reactor selection, plus local nginx setup helpers. The controller is called by `cedarcli native` and local builds. |
-| [checks](checks/) | Environment, dependency, configuration and version checks; canonical CI environment block and local-CI registry. Called by CLI checks and repository CI; dependency-order analysis is a manual diagnostic. |
+| [checks](checks/) | Environment, dependency, configuration, version, Semgrep SAST (`semgrep/`) and secret-scanning (`gitleaks.toml`) checks; canonical CI environment block and local-CI registry. Called by CLI checks and repository CI; dependency-order analysis is a manual diagnostic. |
 | [release](release/) | Public CEE release propagation, called by the CLI release workflow. |
-| [testing](testing/) | Test reporters, performance-retention configuration and manual visual-baseline review. Used by CI and the test harnesses. |
+| [testing](testing/) | Test reporters, performance-retention configuration, manual visual-baseline review, and the Schemathesis (`cedar_openapi_fuzz.py`) and Jazzer (`cedar_java_fuzz.py`) fuzzing harnesses. Used by CI and the test harnesses. |
 | [tests](tests/) | Cross-cutting tooling and policy tests. Tests tightly coupled to an audit, check or helper also live beside it. |
 | [e2e](e2e/) | REST, browser, search, performance and UI-review harnesses, fixtures and evidence handling. Called by `cedarcli test` and CI. |
 | [artifacts](artifacts/) | Stored-artifact inventories, snapshots, validation, conversion and source-preservation audits. Corpus verdict generation is called by the CLI concordance check; the other audits are operator-invoked. |
 | [artifacts/bridges](artifacts/bridges/) | Java and Node subprocess adapters used by the Python audits. These are implementation files, not separate operator commands. |
 | [repairs](repairs/) | Guarded artifact repair transforms, planners and their safety tests. Manually invoked after an audit identifies the target population. |
-| [terminology](terminology/) | Ingest/harvest drivers, label coverage, differential testing and benchmarking. Most are manual tools; `terminology_fixture.py` supplies the train and whole-stack CI fixture. |
+| [terminology](terminology/) | Ingest/harvest drivers, searchable-release audits, isolated refresh/promotion bundles, reviewed source-identity repair and pin checks, label coverage, differential testing and benchmarking. Most are manual tools; `terminology_fixture.py` supplies the train and whole-stack CI fixture. |
 | [logging](logging/) | Manually run log-database profiling queries. |
 | [cron](cron/) | The scheduled production caDSR update and instance-sharing jobs. |
 | [rdf-comparison](rdf-comparison/) | Manual comparison of Java and CEE RDF exports. |

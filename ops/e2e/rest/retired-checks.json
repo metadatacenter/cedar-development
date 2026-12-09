@@ -732,6 +732,18 @@
       "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
       "name": "the hierarchy of a DOID class answers",
       "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
+    },
+    {
+      "suite": "apidocs",
+      "section": "apidocs: each API server serves a valid, populated OpenAPI 3 spec",
+      "name": "user: it documents the real API (/users/{id}/api-keys is present)",
+      "reason": "Renamed when the user API-key path template parameter was standardized from {id} to {user_id} (/users/{user_id}/api-keys). The same check runs under the updated path name."
+    },
+    {
+      "suite": "administration",
+      "section": "administration: null bodies and unsupported message media types are client errors",
+      "name": "/command/update-inclusions-subgraph: a literal null body is refused with the error envelope",
+      "reason": "Renamed when the resource command path was singularized from /command/update-inclusions-subgraph to /command/update-inclusion-subgraph. The same check runs under the singular path name."
     }
   ]
 }

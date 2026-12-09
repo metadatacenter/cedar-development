@@ -104,7 +104,7 @@ export async function partialVersionDefinitionJourney(args) {
   await page.locator("#server-issues").waitFor({state: "hidden"});
   await saveEnabled(page);
   const accepted = await createNewDraft(page);
-  assert.equal(accepted.status(), 200, await accepted.text());
+  assert.equal(accepted.status(), 201, await accepted.text());
   const successorId = (await accepted.json())["@id"];
   assert.equal(successorId, draftIdOf(accepted), "the successor has the identity the request named");
   keep(created, "templates", successorId);
@@ -131,7 +131,7 @@ export async function partialVersionDraftJourney(args) {
   const {page, designer, user, name, pass} = args;
   const {user2} = await actors();
   const parent = await call(user2.auth, "POST", "/folders", {
-    folderId: user2.profile.homeFolderId, name: name + " partial version owner folder", description: "Temporary journey fixtures",
+    folderId: user2.profile.homeFolderId, 'schema:name': name + " partial version owner folder", 'schema:description': "Temporary journey fixtures",
   });
   assert.equal(parent.status, 201, parent.text.slice(0, 600));
   const folderId = parent.body["@id"], folderPath = "/folders/" + enc(folderId);
@@ -202,7 +202,7 @@ export async function partialVersionDraftJourney(args) {
     await saveEnabled(page);
     await designerShows(page);
     const accepted = await createNewDraft(page);
-    assert.equal(accepted.status(), 200, await accepted.text());
+    assert.equal(accepted.status(), 201, await accepted.text());
     const successorId = (await accepted.json())["@id"];
     assert.equal(successorId, draftIdOf(accepted), "the successor has the identity the request named");
     own("templates", successorId);

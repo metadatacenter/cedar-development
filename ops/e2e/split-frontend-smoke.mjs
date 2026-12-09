@@ -156,15 +156,18 @@ async function expectCorsRejected(label, origin, method) {
 
 console.log('Split frontend preview contract');
 
-await expectText('Workspace dashboard shell', `${workspace}/dashboard`, '/workspace-build/index.html');
-await expectText('Workspace CEE route shell', `${workspace}/instances/create/example`,
-  '/workspace-build/index.html');
-await expectText('Workspace bootstrap', `${workspace}/workspace-build/index.html`, '<cedar-workspace');
-await expectText('Workspace pinned CEE bundle',
-  `${workspace}/third_party_components/cedar-embeddable-editor/cedar-embeddable-editor.js`,
-  'cedar-embeddable-editor', 1_000_000);
-await expectText('Workspace auth origin', `${workspace}/config/version.js`,
+// Workspace serves its build's entry document at every route and in the build's directory.
+await expectText('Workspace dashboard shell', `${workspace}/dashboard`, '<cedar-workspace');
+await expectText('Workspace CEE route shell', `${workspace}/instances/create/example`, '<cedar-workspace');
+await expectText('Workspace build entry', `${workspace}/workspace-build/index.html`, '<cedar-workspace');
+const workspaceVersion = await expectText('Workspace auth origin', `${workspace}/config/version.js`,
   `window.cedarAuthUrl = "${auth}"`);
+const workspaceCeeBundle = /window\.cedarCeeHostFonts\s*=\s*true\b/.test(workspaceVersion)
+  ? 'cedar-embeddable-editor.host-fonts.js'
+  : 'cedar-embeddable-editor.js';
+await expectText('Workspace pinned CEE bundle',
+  `${workspace}/third_party_components/cedar-embeddable-editor/${workspaceCeeBundle}`,
+  'cedar-embeddable-editor', 1_000_000);
 
 await expectText('Designer create shell', `${designer}/templates/create`, '<main id="editor"');
 await expectText('Designer CED host', `${designer}/scripts/host.mjs`, 'cedar-embeddable-designer');

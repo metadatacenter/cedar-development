@@ -10,7 +10,7 @@ import {artifactBody, call, enc, RESOURCE} from "./rest/lib.mjs";
 export async function uncertainMoveJourney({page, base, user, folderId, name, created, pass}) {
   folderId = await journeyFolder({user, folderId, name, created}, "uncertain moves");
   const target = await call(user.auth, "POST", "/folders", {
-    folderId, name: name + " uncertain move target", description: "Temporary journey destination",
+    folderId, 'schema:name': name + " uncertain move target", 'schema:description': "Temporary journey destination",
   });
   assert.equal(target.status, 201, target.text);
   const targetId = target.body["@id"];
@@ -42,7 +42,7 @@ export async function uncertainMoveJourney({page, base, user, folderId, name, cr
       assert.ok(id, "only this journey's artifacts may be moved");
       assert.ok(request.headers()["if-match"]);
       const response = await route.fetch();
-      assert.equal(response.status(), 201, await response.text());
+      assert.equal(response.status(), 200, await response.text());
       attempts.push(id);
       if (id === ids[1]) return await route.abort("connectionclosed");
       await route.fulfill({response});

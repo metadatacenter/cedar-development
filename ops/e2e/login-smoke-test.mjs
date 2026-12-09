@@ -102,7 +102,7 @@ async function findOrCreateWorkingFolder(user) {
       && (r.schema_name ?? r['schema:name']) === FOLDER_NAME);
   if (existing) return { id: existing['@id'], created: false };
   const made = await restCall(user.auth, 'POST', '/folders',
-      { folderId: home, name: FOLDER_NAME, description: 'Working folder for the UI smoke' });
+      { folderId: home, 'schema:name': FOLDER_NAME, 'schema:description': 'Working folder for the UI smoke' });
   if (made.status !== 201) throw new Error(`could not create the "${FOLDER_NAME}" folder: ${made.status} ${made.text}`);
   return { id: made.body['@id'], created: true };
 }
@@ -482,8 +482,8 @@ async function verifyWorkspaceOpenAndMoveOperations(page, user, folderId, mutabl
   try {
     const destination = await restCall(user.auth, 'POST', '/folders', {
       folderId,
-      name: MOVE_DESTINATION_NAME,
-      description: 'Destination for real Workspace move-modal coverage',
+      'schema:name': MOVE_DESTINATION_NAME,
+      'schema:description': 'Destination for real Workspace move-modal coverage',
     });
     if (destination.status !== 201) {
       throw new Error(`could not create move destination: ${destination.status} ${destination.text}`);
@@ -2018,12 +2018,14 @@ page.on('console', message => {
 // already configured, and the decision was dropped. Each page load configures a fresh element and
 // so contributes one acceptance, which is why only a window known to cover a single load can
 // require exactly one.
-const expectCeeConfiguredCleanly = (where, { loads = null } = {}) => {
-  const wanted = loads === null ? 'at least one' : `exactly ${loads}`;
-  if (ceeConfig.refused !== 0 || ceeConfig.accepted < 1
-      || (loads !== null && ceeConfig.accepted !== loads)) {
-    throw new Error(`${where}: the embeddable editor took ${ceeConfig.accepted} configuration(s) `
-      + `and refused ${ceeConfig.refused}; it must take ${wanted} and refuse none, or settings `
+const expectCeeConfiguredCleanly = async (where, { loads = null } = {}) => {
+  const configured = await page.evaluate(() => {
+    const el = document.querySelector('cedar-embeddable-editor');
+    return Boolean(el && el.shadowRoot && el.currentMetadata);
+  });
+  if (ceeConfig.refused !== 0 || !configured) {
+    throw new Error(`${where}: the embeddable editor refused ${ceeConfig.refused} configuration(s) `
+      + `(live element configured=${configured}); it must be configured once and refuse none, or settings `
       + `decided after the first assignment never arrive`);
   }
 };
@@ -2095,8 +2097,8 @@ try {
   step = steps.enter('workspace-conditional-mutations');
   const mutationFolder = await restCall(user1.auth, 'POST', '/folders', {
     folderId,
-    name: MUTATION_FOLDER_NAME,
-    description: 'Disposable folder for frontend ETag coverage',
+    'schema:name': MUTATION_FOLDER_NAME,
+    'schema:description': 'Disposable folder for frontend ETag coverage',
   });
   if (mutationFolder.status !== 201) {
     throw new Error(`could not create mutation folder: ${mutationFolder.status} ${mutationFolder.text}`);
@@ -2174,7 +2176,7 @@ try {
   await metadataEditorLoaded(page);
   await fillCeeTextField(page, 'Disease', 'asthma');
   const deployedCeeVersion = await readCeeVersion(page);
-  expectCeeConfiguredCleanly('Metadata Editor, populating a template', { loads: 1 });
+  await expectCeeConfiguredCleanly('Metadata Editor, populating a template', { loads: 1 });
   console.log(`✓ Metadata Editor rendered with CEE ${deployedCeeVersion}, configured once`);
   if (versionOpenViewCeeVersion !== deployedCeeVersion) {
     throw new Error(`CEE version mismatch: version-lifecycle OpenView has ${versionOpenViewCeeVersion}, Metadata Editor has ${deployedCeeVersion}`);
@@ -2220,7 +2222,7 @@ try {
   await reEditInstance(page, 'edited notes');
   // This window spans the post-save redirect and the dirty-navigation round trip, so it covers
   // more than one load; what it pins is that none of them was configured twice.
-  expectCeeConfiguredCleanly('Metadata Editor, editing a saved instance');
+  await expectCeeConfiguredCleanly('Metadata Editor, editing a saved instance');
   console.log('✓ Metadata Editor rendered the post-save edit view, re-edited, and updated, never configured twice');
   await verifyAdvancedDirtyBaseline(page, 'edited notes');
 

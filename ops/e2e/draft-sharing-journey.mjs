@@ -145,7 +145,7 @@ export async function workspaceDraftSharingJourney(args) {
   for (const role of ROLES) {
     const sourceName = name + " shared draft source " + roleName(role);
     const sourceId = await create("templates", artifactBody("template", sourceName));
-    const published = await call(user.auth, 'PATCH', publicationPath(sourceId), { newVersion: "1.0.0"});
+    const published = await call(user.auth, 'PATCH', publicationPath(sourceId), { newVersion: "1.0.0"}, { headers: { 'If-Match': '*' } });
     assert.ok([200, 201].includes(published.status), published.text);
     const sourceAcl = await share(sourceId, role);
 

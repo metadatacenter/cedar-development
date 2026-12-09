@@ -48,7 +48,7 @@ test('user summaries retain numeric timestamps and nullable reserved properties'
   const summary = { lastUpdatedOnTS: 1796230000000, createdOnTS: 1796230000000,
     'schema:description': null, 'schema:identifier': null, sourceHash: null };
   assert.equal(responseContractProblem('users', answer({ users: [summary] })), null);
-  assert.match(responseContractProblem('users', answer({ users: [{ ...summary, lastUpdatedOnTS: '1796230000000' }] })), /number/);
+  assert.match(responseContractProblem('users', answer({ users: [{ ...summary, lastUpdatedOnTS: '1796230000000' }] })), /integer/);
 });
 
 test('profile preferences can have no selected folder or modified-date filter', () => {

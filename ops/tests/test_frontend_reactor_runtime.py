@@ -50,6 +50,35 @@ class ReactorRuntimeTest(unittest.TestCase):
     def test_verified_reactor_install_is_current(self):
         self.assertTrue(module.current(self.home, self.frontend))
 
+    def test_workspace_verifies_host_fonts_bundle_when_installed_package_provides_it(self):
+        archive_bytes = io.BytesIO()
+        standalone = b'standalone reactor bundle'
+        hosted = b'host-fonts reactor bundle'
+        with tarfile.open(fileobj=archive_bytes, mode='w:gz') as archive:
+            for name, payload in [
+                ('package/cedar-embeddable-editor.js', standalone),
+                ('package/cedar-embeddable-editor.host-fonts.js', hosted),
+            ]:
+                member = tarfile.TarInfo(name)
+                member.size = len(payload)
+                archive.addfile(member, io.BytesIO(payload))
+        packed = archive_bytes.getvalue()
+        digest = hashlib.sha256(packed).hexdigest()
+        self.artifact = self.home / '.reactor/artifacts' / (digest + '.tgz')
+        self.write(self.artifact, packed)
+        self.write(self.home / '.reactor/runtime.json', json.dumps({'packages': {'cedar-embeddable-editor': digest}}).encode())
+        self.entry = {'resolved': 'file:../.reactor/artifacts/' + self.artifact.name}
+        self.lock()
+        self.write(self.installed, standalone)
+        hosted_installed = self.installed.with_name('cedar-embeddable-editor.host-fonts.js')
+        hosted_served = self.served.with_name('cedar-embeddable-editor.host-fonts.js')
+        self.write(hosted_installed, hosted)
+        self.served.unlink()
+        self.write(hosted_served, hosted)
+        self.assertTrue(module.current(self.home, self.frontend))
+        hosted_served.write_bytes(b'old host-fonts bundle')
+        self.assertFalse(module.current(self.home, self.frontend))
+
     def test_changed_served_or_installed_bundle_is_stale(self):
         for path in [self.installed, self.served]:
             original = path.read_bytes()

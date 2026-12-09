@@ -109,6 +109,32 @@ CA and therefore leave the flag unset. Never set it in staging or production; en
 truststore contains the Keycloak issuer CA, leave the flag absent or `false`, and exercise both token
 verification and one admin operation after deployment.
 
+### A Configuration Entry Nothing Reads
+
+A setting that nothing reads configures nothing, and an operator who finds it believes it takes
+effect. Every place a CEDAR setting can be written is therefore held to a reader, at startup or in a
+build.
+
+A service refuses to start when its configuration holds an entry that binds to no property. This
+applies to each server's own `config.yml`, which Dropwizard reads strictly, and to the shared
+`cedar-main.yml` and `cedar-search.json`, which `CedarConfig` reads strictly as well. A system
+property can override an entry of either file: `-Dcedar.config.<path>=<value>` sets the entry of
+`cedar-main.yml` at that path, so `-Dcedar.config.host=example.org` replaces `host`, and
+`-Dcedar.search.<path>=<value>` sets one of `cedar-search.json`. An override of a path that binds to
+nothing stops the service too. The properties a service reads directly, such as the terminology
+server's `-Dcedar.terminology.*` limits, fall outside both prefixes and never reach the
+configuration. Inside `cedar-search.json`, the index settings and mappings are OpenSearch's own
+format, and OpenSearch refuses an unknown setting or mapping parameter when it creates the index.
+
+The environment is checked in the build. `ops/checks/check_profile_env.py` fails on any variable the
+profiles under `bin/templates` and `bin/util/set-env-generic.sh` export, commented-out ones
+included, that neither the `CedarEnvironmentVariable` registry, cedarcli, the Docker image and compose
+sources nor a cedar-development script reads. The tooling CI runs it through its suite in
+`ops/tests`. `ops/checks/check_docker_env.py` holds each container's environment to the same rule.
+The Template Editor, the Workspace, the Template Designer host and OpenView each have a test that
+fails on a configuration key, a `version.js` global or a key of an embedded component's
+configuration that nothing reads.
+
 ## Bring-Up Sequence
 
 ```bash
@@ -247,8 +273,11 @@ reuse the invalid graph after a restart even though the completed lock install b
 
 A start refuses a frontend whose `node_modules` predates its `package-lock.json`, because that
 checkout launches with an error naming a missing builder rather than npm, after which the launcher
-waits out its whole readiness budget for a process that died at once. `--refresh-dependencies`
-installs past it instead of handing the command back:
+waits out its whole readiness budget for a process that died at once. A restart makes the same
+check before it stops anything. A frontend it would refuse keeps running its previous process, as
+does a microservice with no jar or configuration, and the restart reports it and fails. Stopping
+it first turned the refusal into an outage. `--refresh-dependencies` installs past the check
+instead of handing the command back:
 
 ```bash
 cedarcli native start --refresh-dependencies frontends
@@ -852,12 +881,15 @@ property so the HTTP suites cover search, property lists and property children.
 
 The 2026-12-03 staging check found `/bioportal/property-search?q=title` and
 `/bioportal/ontologies/RO/properties` returning nginx's static `{"error":"Bad Gateway","code":502}`
-with an ETag. The local application returned its structured CEDAR error instead. Both versioned
-nginx global includes set `proxy_intercept_errors off`; the staging vhost also defines
-`error_page 502 /errors/502.json`. A live upstream 502 should retain its body with interception off.
-Inspect the active Puppet-managed server/location configuration and any intervening proxy for an
-override before changing it; the checked-in staging mirror alone does not establish the active
-setting. Keep the correction in the Puppet source that owns that proxy, not a manual host edit.
+with an ETag. The local application returned its structured CEDAR error instead. Every CEDAR vhost
+answers a 502 with `/errors/502.json`, and the global include on both hosts,
+`/etc/nginx/sites-enabled/cedar-global-settings.inc.conf`, set `proxy_intercept_errors on`, so that
+body replaced a 502 the service sent. The versioned includes, in the Docker image and under
+`os-mirror`, already set it `off`. On 2026-12-07 the include on staging and on production was
+changed to `off` by hand and nginx reloaded, with the previous file kept as
+`/root/cedar-global-settings.inc.conf.bak-20261207`. No vhost sets the directive again. A live
+upstream 502 now keeps its body. Both hosts are provisioned by Puppet. If Puppet manages that
+include, the change belongs in the Puppet configuration, or the next run sets it back to `on`.
 
 The same check found HTTP `apiDocs` links on staging's terminology, user, repo and artifact roots,
 and HTTPS links on resource and monitor. Local loopback requests supplying `X-Forwarded-Proto:
@@ -926,7 +958,7 @@ is explicit, so a turn that cannot take the lock fails its callers and their job
 relay.
 
 The workstation's `$CEDAR_NEO4J_HOME/conf/neo4j.conf` and the `cedar-infra-neo4j` image carry the
-setting. Staging and production do not, and the [production runbook](PROD-DEPLOY-RUNBOOK.md#neo4j-lock-acquisition-limit)
+setting, and so do staging and production, where the [production runbook](PROD-DEPLOY-RUNBOOK.md#neo4j-lock-acquisition-limit)
 gives the step. The Community edition reads the setting at start, so a change takes a restart of
 Neo4j. Check a running server with:
 
@@ -1198,14 +1230,20 @@ All three consumers use a claim/acknowledge protocol. A claim atomically moves t
 processing list is restored ahead of newer messages in FIFO order. Each handler retries three times
 before atomically moving the raw message to `<queue>-dead-letter`.
 
-The application-log consumer claims the first message and up to 199 more that are already waiting,
-and writes them in one transaction. A failed batch is rolled back and its messages are then handled
-one at a time, each with its three attempts, so one unwritable message is dead-lettered alone. A
-message delivered twice finds its receipt already processed, in a batch as on its own. Measured on
-the native stack on 2026-11-10 against the backlog one minute of the quick REST profile leaves, the
-consumer drained 186 messages a second before batching and about 1,460 after. A request still logs
-about a dozen messages, so sustained load outruns even that: the 50-user soak enqueues about
-120,000 a minute.
+The application-log consumer claims the first message, then claims up to 199 more that are already
+waiting with one Redis script, and writes them in one transaction. The transaction takes the same
+handful of statements whatever the batch holds. One multi-row upsert creates the batch's receipts,
+and a locking read returns them. Another upsert and locking read fetch the request rows its
+messages touch. One multi-row statement each then writes the request rows, the Cypher rows and the
+receipts. A statement that would exceed 4 MB is split. One more script acknowledges the whole
+batch. A failed batch is rolled back and its messages are then handled one at a time, each with its
+three attempts, so one unwritable message is dead-lettered alone. A message delivered twice finds
+its receipt already processed, in a batch as on its own.
+
+On the native stack on 2026-12-07 the consumer drained about 2,450 messages a second from a full
+queue. A request logs about a dozen messages, so sustained load still outruns it: the 50-user soak
+produces about twice that. The queue therefore stops at a ceiling and counts what it sheds, as the
+[log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes.
 
 Queue transfers check the types of all participating Redis keys before changing them and append to
 the destination before removing the source. Lua excludes other clients, but does not roll back an
@@ -4755,8 +4793,12 @@ once, and the longest wait for the authentication lock was 3.8 seconds, against 
 drives the REST API directly (timings below), and reaches what no unit suite can: the artifact
 write path (which proxies, so the per-service suites cannot follow it), publish and create-draft,
 whether the graph and the artifact server agree, and the things a real running stack does that an
-embedded one cannot. It authenticates through Keycloak's password grant using the credentials already
-in the profile, so there are no API keys to keep. Run one suite with `npm run smoke:rest -- <name>`;
+embedded one cannot. It signs in with a password grant through `cedar-e2e`, the development realm's
+client for test scripts, using the credentials already in the profile, so there are no API keys to
+keep. CEDAR's web client, `cedar-angular-app`, accepts only the browser's authorization-code flow
+with PKCE. Access tokens last five minutes, so the tier renews each user's token shortly before it
+expires. A realm created before the test client existed gets it, with the web client's restrictions
+and the realm's lifetimes, from `cedarcli dev keycloak-realm`. Run one suite with `npm run smoke:rest -- <name>`;
 the suites are `addressing`, `administration`, `apidocs`, `artifacts`, `authentication`, `bodies`,
 `categories`, `contract`, `deletion`, `download`, `error-reports`, `errors`, `finding`, `folders`,
 `freeze`, `group-sharing`, `groups`, `inclusion`, `mcp`, `messaging`, `negotiation`, `openness`,
@@ -5303,7 +5345,7 @@ cd "$CEDAR_HOME/cedar-development/ops/e2e"
 
 Every performance command first ensures the 50-identity pool exists. This idempotent phase creates
 `restperf-001@test.com` through `restperf-050@test.com`, assigns the normal realm role, performs a real
-`cedar-angular-app` password grant, and waits until CEDAR has created each user, Everybody membership
+password grant through `cedar-e2e`, and waits until CEDAR has created each user, Everybody membership
 and home folder. It also repairs a fresh install or system reset and resets the pool to the supplied
 password. The phase completes before fixture setup and k6 measurement. `test1@test.com` and
 `test2@test.com` remain smoke identities and receive no performance-fixture grants. The generated
@@ -5546,10 +5588,20 @@ production size the same writes move the statistics by less than a percent.
 During the soak on the first fixed build, one save waited on the lifecycle lock inside Neo4j for
 24 minutes with no other transaction open, and its request never returned. Terminating the
 transaction did not release it and Neo4j could not stop until its process was killed. Recovery
-replayed 3,033 transactions and the graph was intact. The workstation and the Docker image have
-since been given a 30-second limit on a lock wait, which
-[When a Graph Write Waits for a Lock](#when-a-graph-write-waits-for-a-lock) describes. The
-[backend roadmap](BACKEND-ROADMAP.md) records what remains, with the thread dumps' location.
+replayed 3,033 transactions and the graph was intact. The thread dumps are in
+`$CEDAR_HOME/.cedar/audits/2026-11-10-neo4j-stuck-lock/`. Every environment has since been given a
+30-second limit on a lock wait, which
+[When a Graph Write Waits for a Lock](#when-a-graph-write-waits-for-a-lock) describes. Whether
+Neo4j 5.26.0 has a defect that fifty writers on one node expose is not established, and neither is
+whether the limit would have ended that wait. If such a wait recurs with the limit set, the lock
+manager is at fault and the limit is not the remedy.
+
+On 2026-11-22 eight 30-minute soaks ran on 5.26.32, the version staging and production run, on the
+same JVM and settings. They completed 2.58 million iterations with no graph transaction open longer
+than 60 seconds and no lock wait reaching the limit. The run is in
+`$CEDAR_HOME/.cedar/audits/2026-11-22-neo4j-5.26.32-soak/`. This does not show that 5.26.32 fixes
+the defect: if the wait struck one 5.26.0 soak in seven, eight clean runs would still occur by
+chance about three times in ten. It does show that the wait is not routine on that version.
 
 The soak ran once more that morning with the limit in force and the terminology changes deployed,
 after a macOS update had restarted the machine. It completed 765,803 requests with no failed
@@ -5744,7 +5796,11 @@ which held the earlier payload now runs the accepted one. `npm run smoke:fronten
 waits for Monitoring and Bridging to render content only their own components produce, failing on the
 console errors an application cannot run through. That distinction is the point: the Angular 22 upgrade
 left OpenView building clean and dying at bootstrap with an injector error, which every gate then in
-place reported as green.
+place reported as green. Monitoring's dashboard needs `MONITOR_READ`, which the ordinary test users
+lack, so the smoke opens it as the local Monitor test account that the frontend runbook's paired
+performance checks describe. It reads that account from `CEDAR_PERF_MONITOR_LOGIN` and
+`CEDAR_PERF_MONITOR_PASSWORD`, or from `$CEDAR_HOME/.cedar/secrets/frontend-perf-monitor.json`, and
+fails when neither holds one. The ordinary test user must then reach Monitoring's no-access page.
 
 Two reusable helpers live in `cedar-test-support-library` and are the right starting point for new
 work. `RouteSurface` reflects over a server's JAX-RS classes and asserts every route answers a given
@@ -6041,8 +6097,7 @@ Enumeration took 4.1 seconds. Across 306 batches, permissions took 10.7 seconds 
 2.6 seconds and parents 3.8 seconds. Their median batch times were 34.7, 8.2 and 12.2 ms. The 305,028
 document-build events had a 1.27 ms median and 3.55 ms p95; these overlap on eight workers, so their
 491 seconds of summed duration is not wall time. The 306 serial bulk writes instead took 537.3
-seconds, about 86% of the complete rebuild, with a 411 ms median and 3,637 ms p95. Further rebuild
-work therefore needs to investigate OpenSearch bulk writes, especially field payloads.
+seconds, about 86% of the complete rebuild, with a 411 ms median and 3,637 ms p95.
 
 | Resource type | Documents | Span between first and last document event | Documents/second |
 |---|---:|---:|---:|
@@ -6056,12 +6111,32 @@ Each type occupies a contiguous identifier range. These spans include intervenin
 exclude any final bulk after that type's last document event; use the complete job duration for
 overall throughput. The logging backlog peaked at 385,445 records during the fast instance range.
 Compact JSON source bodies total 356.3 MB for fields and 539.1 MB for instances, excluding bulk
-action metadata; field possible values occupy 22.6 MB. Total source bytes alone therefore do not
-explain the field-heavy write cost. `indexed-payload-by-type.json` retains these offline counts.
+action metadata; field possible values occupy 22.6 MB, so the bytes written do not account for the
+field-heavy cost. `indexed-payload-by-type.json` retains these offline counts.
 Graph-backed tests compare batched ACLs, categories and parents with the scalar readers, including
 moves, membership changes, revocation and deletion. The rebuild suite also verifies that a move
 and revocation after a batch reads its graph facts survive that batch's create-only bulk, alongside
 its existing create/save/delete races. The full Java build passed with those tests.
+
+The field cost came from analysis rather than from the documents. `summaryText` was analyzed with an
+ngram tokenizer of 2 to 20 characters, and without `token_chars` it cut every substring of the whole
+text, spaces included, at about 19 terms a character. A field's summary includes its description, so
+a field produced about 4,700 terms against about 690 for an instance, and every field bulk of 1,000
+documents took about 3.5 seconds from the first batch to the last. No query read those terms. Search
+reads the summary only through `summaryText.raw`, which the standard analyzer indexes. The mapping in
+`cedar-config-library` therefore keeps `summaryText` in the source and leaves it out of the index, and
+the ngram tokenizer and its analyzers are gone with it. `CedarConfigTest` holds that shape.
+
+A rebuild of the same large store on 2026-12-07, with the same eight workers and thousand-document
+bulk, took 135 seconds against 628. The 306 bulk writes took 39.1 seconds in total, against 537.3,
+with a 133 ms median and 167 ms p95. The 142 field bulks took 14.1 seconds, a 0.10 s median, against
+487 seconds before. The promoted index occupies 405 MB, against 4 GB. Its 305,028 documents match the
+index it replaced: 288,098 are byte-identical, and the other 16,930 differ only in the order in which
+their `PossibleValues` sets serialize. All 84 searches of a fixed set, by text, phrase, wildcard and
+hyphenated code, for fields alone and for all four schema and instance types, returned the same total
+and the same first 100 identifiers before and after. The live search smoke passed on the native store.
+The document streams, both search records, the flight recording, the phase attribution and the scripts
+that produced them are under `$CEDAR_HOME/.cedar/reports/summary-text-mapping-20261207/`.
 
 The finding profile also found a defect that only size exposes. A deep-search walk keeps its
 OpenSearch point in time open between requests and releases it on its last page. On the native
@@ -6695,12 +6770,15 @@ November 30 proof is `.cedar/reports/signin-theme-20261130/final-confirmed/resul
 The retained `before` evidence reproduces the three original findings, and desktop control geometry
 and video-panel width match before/after at 1440 pixels in both profiles.
 
-Do not switch it to `keycloak.v2` as part of this upgrade. Both realm seeds restore
+Do not switch it to `keycloak.v2` as part of this upgrade. The native realm seed restores
 `nonce` and `session_state` for the three browser clients while the legacy JavaScript adapters remain.
-Both seeds also exclude `iss` from authentication responses for those legacy adapters, preventing
-a failed silent sign-in from contaminating the next redirect URI; token issuer validation remains
-enabled. Existing realms need those settings added separately: importing an updated seed does not
-update one. Retire the compatibility settings with the browser-adapter upgrade in the frontend roadmap.
+It also excludes `iss` from authentication responses for those legacy adapters, preventing
+a failed silent sign-in from contaminating the next redirect URI. Token issuer validation remains
+enabled. The Docker realm seed has none of these settings. Its image runs Keycloak 22.0.4, as
+production does. That version still puts both claims in its tokens and has neither mapper type.
+The settings return with the image's move to 26.8.2. Existing realms need those settings added
+separately: importing an updated seed does not update one. Retire the compatibility settings with
+the browser-adapter upgrade in the frontend roadmap.
 Pin `hostname=https://auth.${CEDAR_HOST}` so direct HTTP and proxied browser requests produce the
 same HTTPS issuer. Use `proxy-headers=xforwarded` in place of the removed `proxy=reencrypt` option, keeping the existing
 HTTP setting appropriate to nginx's upstream. The image manifest pins the distribution and SHA-256.

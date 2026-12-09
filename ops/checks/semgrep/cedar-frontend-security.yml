@@ -1,0 +1,58 @@
+rules:
+  - id: cedar-angular-bypass-security-trust
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Bypassing Angular DomSanitizer exposes the application to DOM XSS. Render structured text
+      or vetted components instead, or document the trust boundary with nosemgrep.
+    pattern-either:
+      - pattern: $S.bypassSecurityTrustHtml(...)
+      - pattern: $S.bypassSecurityTrustScript(...)
+      - pattern: $S.bypassSecurityTrustUrl(...)
+      - pattern: $S.bypassSecurityTrustResourceUrl(...)
+    paths:
+      exclude:
+        - "**/node_modules/**"
+        - "**/dist/**"
+        - "**/harness/**"
+        - "**/visual/**"
+        - "**/browser/**"
+        - "**/*.spec.*"
+        - "**/*.test.*"
+
+  - id: cedar-dom-innerhtml-sink
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >
+      Direct innerHTML/outerHTML assignment is a DOM XSS sink. Prefer textContent or framework
+      template bindings.
+    pattern-either:
+      - pattern: $EL.innerHTML = $VAL
+      - pattern: $EL.outerHTML = $VAL
+    paths:
+      exclude:
+        - "**/node_modules/**"
+        - "**/dist/**"
+        - "**/harness/**"
+        - "**/visual/**"
+        - "**/browser/**"
+        - "**/*.spec.*"
+        - "**/*.test.*"
+
+  - id: cedar-insecure-tls-override
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Disabling TLS certificate verification via NODE_TLS_REJECT_UNAUTHORIZED must stay restricted
+      to local self-signed smoke harnesses, never application or library source.
+    pattern-regex: "NODE_TLS_REJECT_UNAUTHORIZED"
+    paths:
+      exclude:
+        - "**/node_modules/**"
+        - "**/dist/**"
+        - "**/harness/**"
+        - "**/visual/**"
+        - "**/browser/**"
+        - "**/*.spec.*"
+        - "**/*.test.*"
+        - "**/ops/e2e/**"

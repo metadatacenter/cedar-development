@@ -45,10 +45,8 @@ const branch = version => ({ acronym: ACRONYM, uri: BRANCH.iri, maxDepth: 0, ...
 /** The labels the terminology server offers for a search of the branch, at a release or the newest. */
 async function offered(inputText, version) {
   const reply = await call(null, "POST", "/bioportal/integrated-search", {
-    parameterObject: {
-      inputText,
-      valueConstraints: { ontologies: [], valueSets: [], classes: [], branches: [branch(version)], actions: [] },
-    },
+    inputText,
+    valueConstraints: { ontologies: [], valueSets: [], classes: [], branches: [branch(version)], actions: [] },
     limit: 50,
     offset: 0,
   }, { base: TERMINOLOGY });
@@ -81,7 +79,7 @@ async function storeDistinguishesReleases() {
 async function suggestionsFor(page, field, text) {
   const answer = page.waitForResponse(response => response.request().method() === "POST"
     && new URL(response.url()).pathname.endsWith("/bioportal/integrated-search")
-    && response.request().postDataJSON()?.parameterObject?.inputText === text);
+    && response.request().postDataJSON()?.inputText === text);
   await field.fill(text);
   const answered = new Set((await (await answer).json()).collection.map(term => term.prefLabel));
   const options = page.getByRole("option");
@@ -181,7 +179,7 @@ export async function pinnedBranchJourney(args) {
 
   // Publishing freezes every unpinned constraint at the current release. A constraint the author
   // pinned already names a release, and publishing must leave it at that one.
-  const published = await call(user.auth, 'PATCH', publicationPath(templateId), { newVersion: "1.0.0" });
+  const published = await call(user.auth, 'PATCH', publicationPath(templateId), { newVersion: "1.0.0" }, { headers: { 'If-Match': '*' } });
   assert.ok([200, 201].includes(published.status), published.text);
   const frozen = (await call(user.auth, "GET", "/templates/" + enc(templateId))).body;
   assert.equal(frozen["bibo:status"], "bibo:published");
@@ -208,7 +206,7 @@ async function offersPinnedBranch(page, field) {
   const searches = [];
   const observe = request => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/bioportal/integrated-search"))
-      searches.push(request.postDataJSON()?.parameterObject);
+      searches.push(request.postDataJSON());
   };
   page.on("request", observe);
   try {

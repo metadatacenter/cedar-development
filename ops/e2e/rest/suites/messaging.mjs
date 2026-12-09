@@ -38,13 +38,16 @@ export async function run({ user1, user2 }) {
   suite('messaging: only the recipient changes a message');
 
   const at = `/messages/${enc(message.id)}`;
-  checkStatus(await call(user1.auth, 'PATCH', at, { notificationStatus: 'notified' }, asPatch), [403, 404],
+  const fetched = await call(user2.auth, 'GET', at, undefined, onMessaging);
+  const etag = fetched.headers.get('etag') ?? '*';
+  const asConditionalPatch = { ...asPatch, headers: { 'If-Match': etag } };
+  checkStatus(await call(user1.auth, 'PATCH', at, { notificationStatus: 'notified' }, { ...asPatch, headers: { 'If-Match': '*' } }), [403, 404],
       'the sender cannot change the recipient\'s message');
   check((await listed(user2.auth))?.[0]?.notificationStatus === 'notnotified', 'and the refusal changed nothing',
       'the message was marked notified');
-  checkStatus(await call(user2.auth, 'PATCH', at, { readStatus: 'read' }, asPatch), 400,
+  checkStatus(await call(user2.auth, 'PATCH', at, { readStatus: 'read' }, asConditionalPatch), 400,
       'the recipient cannot change anything but the notification state');
-  if (checkStatus(await call(user2.auth, 'PATCH', at, { notificationStatus: 'notified' }, asPatch), 200,
+  if (checkStatus(await call(user2.auth, 'PATCH', at, { notificationStatus: 'notified' }, asConditionalPatch), 200,
       'the recipient marks it notified')) {
     check((await listed(user2.auth))?.[0]?.notificationStatus === 'notified', 'and the change is stored',
         'the message is not marked notified');
