@@ -4506,14 +4506,17 @@ and a random run suffix. Its result records the engine and version. Both additio
 existing general lanes, authentication lock, fixture ledger, deadlines and cleanup; they add no
 lanes or separate pool of processes.
 
-`journey-engines.mjs` also selects twelve independent journeys for all three engines: account
+`journey-engines.mjs` also selects fourteen independent journeys for all three engines: account
 switching, tab isolation, sign-in permission changes, draft recovery, metadata and Designer
 navigation, metadata and repeated-answer keyboard editing, Designer keyboard editing, Workspace
-folder and selection keyboard navigation, and metadata return context. Their additional 24 units
-are named `key@firefox` and `key@webkit`; each retains its canonical scenario inventory,
-authentication declaration and account-preference mutex. Results and failure evidence retain the
-engine, version and canonical journey key. The default tier has 118 units including the core chain,
-still in six lanes. The one-lane plan includes the same engine variants.
+folder and selection keyboard navigation, the Workspace type filter, metadata return context, and
+saving a Designer child as a reusable draft. The type filter is among them because Safari moves
+focus out of its popover when a checkbox in it is pressed, and journeys run on macOS, where WebKit
+does the same. Their additional 28 units are named `key@firefox` and `key@webkit`; each retains its
+canonical scenario inventory, authentication declaration and account-preference mutex. Results and
+failure evidence retain the engine, version and canonical journey key. The default tier has 121
+units including the core chain, still in six lanes. The one-lane plan includes the same engine
+variants.
 
 To reproduce one variant, run `npm run smoke:journey -- account-switch@webkit` from `ops/e2e`.
 The focused runner also accepts `--browser=firefox|webkit` with ordinary journey keys. Its worker

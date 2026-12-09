@@ -8211,6 +8211,15 @@ order. Focus retention is checked under keyboard activation, separately from Saf
 not to focus buttons on pointer clicks. The row-reordering test exercises both activation paths. Reviewed undecided axe
 results are scoped to macOS where Linux WebKit already resolves them; new findings still fail.
 
+WebKit on Linux focuses a button, checkbox or radio button that a pointer presses, as Chromium and
+Firefox do. Safari on macOS focuses none of them and moves focus to the nearest focusable element
+around the pressed control, or to the page. Hosted CI and the reactor run Workspace's suite in a
+Linux container, so a popover that closes when focus leaves it can pass there and fail in Safari.
+Workspace's shared `page` fixture in `browser/tests/fixtures.mjs` therefore gives WebKit on Linux
+Safari's pointer focus for those controls. Links and draggable elements keep the engine's own,
+because suppressing it would also suppress dragging. The page still sees a press nobody cancelled,
+so Workspace's own Safari compensation in `focus-return.ts` runs as it does in Safari.
+
 The expansion exposed a real CED interaction defect: opening or closing term details recentered the
 default-term dialog between clicks, so Firefox and WebKit could miss double-click selection. The
 approved fix preserves its initial position while open and constrains subsequent growth to the
