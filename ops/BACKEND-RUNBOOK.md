@@ -1408,6 +1408,12 @@ each page starts strictly after the preceding page's last identifier. It neither
 pages nor repeats their count query. The initial count is a progress estimate; an empty page ends
 the scan. A create behind the cursor reaches the destination through mirroring.
 
+A graph artifact whose document the artifact server does not hold is left out of the new index, and
+the rebuild logs how many it left out and which. A live write indexes such an artifact without its
+content, because a deletion in flight passes through that state. Delete an artifact the rebuild
+reports through the resource server, which removes its graph node and search document when the
+artifact server no longer holds the document.
+
 Each thousand-resource batch reads full materialized permissions, category ancestor identifiers and
 parent folder identifiers in three bounded graph transactions. The ACL includes inherited everybody
 permissions, named roles and group members; it is not the current caller's access map. Separate
