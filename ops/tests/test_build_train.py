@@ -3,6 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'artifacts'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 
+import argparse
 import hashlib
 import io
 import importlib.util
@@ -832,3 +833,65 @@ class LockBaselineReportTest(unittest.TestCase):
                 summary = build_train._github_ci_preflight(source, workspace, policy=policy)
             self.assertEqual(["repo-local"], summary["localCiRepositories"])
             self.assertEqual(["repo-actions"], summary["actionsRepositories"])
+
+    def test_publication_preflight_emits_per_repo_frontend_skip_map(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "ws"
+            state = root / "state"
+            version = "3.0.3-dev.20261209.1158"
+            for repo in ("cedar-workspace", "cedar-bridging", "cedar-model-typescript-library"):
+                wf = workspace / repo / ".github" / "workflows"
+                wf.mkdir(parents=True)
+                (wf / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+            cfg_build = root / "build.json"
+            cfg_build.write_text("{}", encoding="utf-8")
+            cfg_fe = root / "fe.json"
+            cfg_fe.write_text(json.dumps({
+                "model": {"repository": "cedar-model-typescript-library"},
+                "frontends": [{"repository": "cedar-workspace"}, {"repository": "cedar-bridging"}],
+            }), encoding="utf-8")
+            cfg_docker = root / "docker.json"
+            cfg_docker.write_text("{}", encoding="utf-8")
+            (state / "trains").mkdir(parents=True)
+            (state / "trains" / f"{version}.json").write_text(json.dumps({
+                "version": version,
+                "sourceVersion": "3.0.3-SNAPSHOT",
+                "repositories": {
+                    "cedar-model-typescript-library": "1" * 40,
+                    "cedar-workspace": "2" * 40,
+                    "cedar-bridging": "3" * 40,
+                },
+            }), encoding="utf-8")
+            ci_summary_out = root / "summary.json"
+            fake_ci = {
+                "statusContext": "cedar/local-ci",
+                "localCiRepositories": ["cedar-model-typescript-library"],
+                "actionsRepositories": ["cedar-workspace"],
+                "advisoryRepositories": [],
+            }
+            args = argparse.Namespace(
+                version=version,
+                workspace=workspace,
+                state=state,
+                config=cfg_build,
+                frontend_config=cfg_fe,
+                docker_config=cfg_docker,
+                ci_summary=ci_summary_out,
+            )
+            with patch.object(build_train, "validate_configuration", return_value={
+                "repositories": 3, "mavenRepositories": 0, "frontends": 2, "images": 0, "auditBaselines": 0,
+            }), patch.object(build_train, "_github_ci_preflight", return_value=fake_ci), \
+                 patch.object(build_train, "publication_target_preflight"), \
+                 patch("builtins.print"):
+                build_train.publication_preflight(args)
+            written = json.loads(ci_summary_out.read_text(encoding="utf-8"))
+            self.assertFalse(written["frontendCertifiedLocally"])
+            self.assertEqual(
+                {
+                    "cedar-bridging": False,
+                    "cedar-model-typescript-library": True,
+                    "cedar-workspace": True,
+                },
+                written["frontendSkipBrowserRepos"],
+            )

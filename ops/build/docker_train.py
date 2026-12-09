@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -44,7 +45,8 @@ FRONTEND_IMAGES = (
 
 
 def run(arguments: list[str], cwd: Path | None = None, capture: bool = False,
-        check: bool = True, environment: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        check: bool = True, environment: dict[str, str] | None = None,
+        timeout: float | None = None) -> subprocess.CompletedProcess:
     print("+", " ".join(arguments), f"(in {cwd})" if cwd else "", flush=True)
     result = subprocess.run(
         arguments,
@@ -53,6 +55,7 @@ def run(arguments: list[str], cwd: Path | None = None, capture: bool = False,
         capture_output=capture,
         check=False,
         env=environment,
+        timeout=timeout,
     )
     if check and result.returncode:
         if capture:
@@ -66,6 +69,33 @@ def run(arguments: list[str], cwd: Path | None = None, capture: bool = False,
             f"{' '.join(arguments)}"
         )
     return result
+
+
+def docker_transfer(action: str, reference: str, *, attempts: int = 3,
+                    timeout_seconds: float = 900, backoff_seconds: float = 5.0,
+                    environment: dict[str, str] | None = None,
+                    runner=None, sleeper=time.sleep) -> None:
+    """Pull or push an OCI reference with bounded timeout and exponential backoff."""
+    exec_run = runner or run
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            exec_run(["docker", action, reference], environment=environment, timeout=timeout_seconds)
+            return
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            last_error = error
+            if action == "pull":
+                exec_run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
+            if attempt >= attempts:
+                break
+            delay = backoff_seconds * (2 ** (attempt - 1))
+            print(
+                f"Retrying docker {action} {reference} in {delay:g}s "
+                f"(attempt {attempt}/{attempts} failed: {error})",
+                flush=True,
+            )
+            sleeper(delay)
+    raise RuntimeError(f"docker {action} {reference} failed after {attempts} attempt(s): {last_error}")
 
 
 def load_json(path: Path) -> dict:
@@ -387,7 +417,7 @@ def publish_image(args: argparse.Namespace) -> None:
     reference = reference_for(config, args.image, version)
 
     if remote_exists(reference):
-        run(["docker", "pull", reference])
+        docker_transfer("pull", reference)
         verify_labels(reference, inspect_image(reference), expected)
         verify_embedded_manifest(args.image, reference, frontend_hash)
         print(f"Verified already-published image {reference}.")
@@ -422,8 +452,8 @@ def publish_image(args: argparse.Namespace) -> None:
     ], environment=environment)
     verify_labels(reference, inspect_image(reference), expected)
     verify_embedded_manifest(args.image, reference, frontend_hash)
-    run(["docker", "push", reference])
-    run(["docker", "pull", reference])
+    docker_transfer("push", reference)
+    docker_transfer("pull", reference)
     verify_labels(reference, inspect_image(reference), expected)
     verify_embedded_manifest(args.image, reference, frontend_hash)
     print(f"Published and verified {reference}.")
@@ -477,7 +507,7 @@ def verify(args: argparse.Namespace) -> None:
         run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
         verified_ok = False
         try:
-            run(["docker", "pull", reference])
+            docker_transfer("pull", reference)
             inspected = inspect_image(reference)
             verify_labels(reference, inspected, expected_labels(image, version, source_hash, frontend_hash,
                           backend_hash if image not in FRONTEND_IMAGES else None))
@@ -537,6 +567,15 @@ def verify(args: argparse.Namespace) -> None:
     print(f"Docker train {version} is complete with {len(verified)} immutable image digests.")
 
 
+def pull_command(args: argparse.Namespace) -> None:
+    docker_transfer(
+        "pull",
+        args.reference,
+        attempts=args.attempts,
+        timeout_seconds=args.timeout,
+    )
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -579,6 +618,12 @@ def parser() -> argparse.ArgumentParser:
         help="Retain the 25 verified runtime images on the daemon for subsequent acceptance checks",
     )
     verify_parser.set_defaults(handler=verify)
+
+    pull_parser = commands.add_parser("pull")
+    pull_parser.add_argument("reference")
+    pull_parser.add_argument("--attempts", type=int, default=3)
+    pull_parser.add_argument("--timeout", type=float, default=900)
+    pull_parser.set_defaults(handler=pull_command)
     return result
 
 

@@ -14,12 +14,14 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: cedar-development-acceptance-harness-image
   cancel-in-progress: false
 
 env:
+  CEDAR_ACCEPTANCE_HARNESS_PREFIX: ghcr.io/metadatacenter
   CEDAR_DOCKER_REGISTRY_HOST: nexus.bmir.stanford.edu
   CEDAR_BASE_IMAGE_PREFIX: nexus.bmir.stanford.edu/docker-cedar-internal
 
@@ -46,16 +48,28 @@ jobs:
           path: cedar-cli
           sparse-checkout: requirements.txt
 
-      - name: Authenticate to the Nexus Docker registry
+      - name: Authenticate to GitHub Container Registry
         run: |
-          test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable to cedar-development'; exit 1; }
-          test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable to cedar-development'; exit 1; }
-          printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST" \
-            --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          printf '%s' "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
+            --username "${{ github.actor }}" --password-stdin
+
+      - name: Authenticate to Nexus mirror when credentials exist
+        run: |
+          if [ -n "$BMIR_NEXUS_USERNAME" ] && [ -n "$BMIR_NEXUS_PASSWORD" ]; then
+            printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST" \
+              --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          fi
 
       - name: Ensure and push pre-baked acceptance harness image
         run: |
+          mirror=()
+          if [ -n "$BMIR_NEXUS_USERNAME" ] && [ -n "$BMIR_NEXUS_PASSWORD" ]; then
+            mirror=(--mirror-prefix "$CEDAR_BASE_IMAGE_PREFIX")
+          fi
           python3 cedar-development/ops/build/acceptance_harness.py ensure \
             --cedar-home "$GITHUB_WORKSPACE" \
             --dockerfile cedar-development/ops/build/acceptance-harness.Dockerfile \
-            --push
+            --prefix "$CEDAR_ACCEPTANCE_HARNESS_PREFIX" \
+            --publish-only \
+            --push \
+            "${mirror[@]}"

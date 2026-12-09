@@ -248,9 +248,11 @@ def verify_published_candidate(plan, expected, package):
     return verified
 
 
-def _browser_certified_locally(args, receipt) -> bool:
+def _browser_certified_locally(args, receipt, flag_name='skip_browser_tests') -> bool:
+    explicit = getattr(args, flag_name, None)
+    enabled = bool(getattr(args, 'skip_browser_tests', False)) if explicit is None else bool(explicit)
     return bool(
-        getattr(args, 'skip_browser_tests', False)
+        enabled
         and receipt.get('data', {}).get('browserSkippedCertifiedLocally') is True
     )
 
@@ -366,16 +368,87 @@ def publish_cee(args):
     train.record_library_completion(args.state, 'cee', plan, expected, verified)
 
 
+def workspace_browser_command(config):
+    """The single visual Playwright command Workspace's gate declares."""
+    row = next(s for s in config['surfaces'] if s['repository'] == WORKSPACE)
+    visual = ['npm', 'run', 'test:visual']
+    matches = [cmd for cmd in row['verify'] if cmd == visual]
+    if len(matches) != 1:
+        raise RuntimeError('Workspace gate recipe changed; update distributed coverage')
+    return visual
+
+
+def workspace_preparation_config(config):
+    prepared = copy.deepcopy(config)
+    row = next(s for s in prepared['surfaces'] if s['repository'] == WORKSPACE)
+    visual = workspace_browser_command(prepared)
+    row['verify'].remove(visual)
+    return prepared
+
+
+def _workspace_checksum(root: Path) -> str:
+    return f"{train.path_sha256(root / '.workspace-build')}|{train.path_sha256(root / 'app')}"
+
+
 def prepare_workspace(args):
+    plan, source, config = context(args)
+    root, _ = train.repository_root(args.workspace, source, WORKSPACE)
+    train.assert_clean_repository(root, WORKSPACE)
+    skip_browser = bool(getattr(args, 'skip_browser_tests', False))
+    result = train.prepare_repository(args, plan, workspace_preparation_config(config), WORKSPACE)
+    if skip_browser:
+        browser = []
+    else:
+        env = environment(args, plan, WORKSPACE)
+        train.run_command(['npm', '--prefix', 'browser', 'ci'], root, env)
+        browser = inventory(root, env, 'browser')
+    data = {
+        'result': result,
+        'workspaceSha256': _workspace_checksum(root),
+        'browser': browser,
+        'visual': [],
+    }
+    if skip_browser:
+        data['browserSkippedCertifiedLocally'] = True
+    archive_candidate(args, plan, WORKSPACE, data)
+
+
+def check_workspace(args):
     plan, _, config = context(args)
-    result = train.prepare_repository(args, plan, config, WORKSPACE)
-    archive_candidate(args, plan, WORKSPACE, {'result': result})
+    receipt = restore(args, plan, WORKSPACE)
+    root = args.workspace / WORKSPACE
+    shard = int(args.lane)
+    if not 1 <= shard <= SHARDS:
+        raise ValueError('Invalid Workspace shard')
+    env = environment(args, plan, WORKSPACE)
+    train.run_command(['npm', 'ci'], root, env)
+    train.run_command(['npm', '--prefix', 'browser', 'ci'], root, env)
+    expected = inventory(root, env, 'browser', [f'--shard={shard}/{SHARDS}'])
+    host_report_config(root / 'browser')
+    report = root / 'browser/train-report.json'
+    report.unlink(missing_ok=True)
+    visual = workspace_browser_command(config)
+    train.run_command([*visual, '--', f'--shard={shard}/{SHARDS}', '--config=train-report.config.mjs'], root, env)
+    completed = test_inventory(train.load_json(report))
+    if sorted(completed) != expected or any(t.get('status') not in {'expected', 'skipped', 'flaky'} for t in completed.values()):
+        raise RuntimeError('Workspace shard did not complete its entire test inventory')
+    if _workspace_checksum(root) != receipt['data']['workspaceSha256']:
+        raise RuntimeError('Tests changed the Workspace candidate')
+    train.write_json(args.results / f'workspace-{args.lane}.json', {
+        **identity(args, plan), 'archiveSha256': receipt['archiveSha256'],
+        'lane': args.lane, 'tests': expected})
 
 
 def restore_workspace(args, plan):
     local = argparse.Namespace(**vars(args))
     local.artifact = args.verified_workspace
+    local.results = getattr(args, 'workspace_results', None)
     receipt = restore(local, plan, WORKSPACE)
+    if not _browser_certified_locally(args, receipt, 'skip_workspace_browser_tests'):
+        require_results(local, plan, receipt, 'workspace', [str(i) for i in range(1, SHARDS + 1)])
+    expected_sha = receipt['data'].get('workspaceSha256')
+    if expected_sha and _workspace_checksum(args.workspace / WORKSPACE) != expected_sha:
+        raise RuntimeError('Restored Workspace differs from tested candidate')
     return receipt['data']['result']
 
 
@@ -522,7 +595,7 @@ def restore_host(args, plan):
     local.artifact = args.verified_host
     local.results = args.host_results
     receipt = restore(local, plan, HOST)
-    if not _browser_certified_locally(args, receipt):
+    if not _browser_certified_locally(args, receipt, 'skip_host_browser_tests'):
         require_results(local, plan, receipt, 'host', [str(i) for i in range(1, SHARDS + 1)])
     if train.path_sha256(args.workspace / HOST / 'app') != receipt['data']['appSha256']:
         raise RuntimeError('Restored Designer host differs from tested candidate')
@@ -532,8 +605,8 @@ def restore_host(args, plan):
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('command', choices=['prepare-ced', 'check-ced', 'publish-ced', 'prepare-workspace',
-                                       'prepare-cee', 'check-cee', 'publish-cee', 'prepare-consumer',
-                                       'prepare-host', 'check-host'])
+                                       'check-workspace', 'prepare-cee', 'check-cee', 'publish-cee',
+                                       'prepare-consumer', 'prepare-host', 'check-host'])
     p.add_argument('--version', required=True)
     p.add_argument('--workspace', type=Path, required=True)
     p.add_argument('--state', type=Path, required=True)

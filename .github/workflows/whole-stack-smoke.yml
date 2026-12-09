@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: cedar-development-whole-stack-smoke
@@ -57,12 +58,16 @@ jobs:
           echo "TRAIN_VERSION=$version" >> "$GITHUB_ENV"
           echo "CEDAR_TRAIN_VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Authenticate to the Nexus Docker registry
+      - name: Authenticate to the Nexus and GitHub Container registries
         run: |
           test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable to cedar-development'; exit 1; }
           test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable to cedar-development'; exit 1; }
           printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST" \
             --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          if [ -n "${{ secrets.GITHUB_TOKEN }}" ]; then
+            printf '%s' "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
+              --username "${{ github.actor }}" --password-stdin || true
+          fi
 
       - name: Check out the captured acceptance tooling
         run: python3 controller/ops/build/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"

@@ -209,6 +209,11 @@ export function recordCreate(created, method, url, status, body) {
   recordFixture(created, fixture);
 }
 
+function isIgnorableRouteError(error) {
+  const message = error?.message || "";
+  return /Route is already handled|Target page, context or browser has been closed/i.test(message);
+}
+
 /**
  * Passes every POST and PUT that a context's pages send to a folder, an artifact or a command through
  * the runner, which records each create in its cleanup list even when the page never reads the reply.
@@ -220,13 +225,20 @@ export async function captureCreates(context, created, bodies = new Map()) {
   await context.route("**/*", async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (!["POST", "PUT"].includes(request.method()) ||
-        !/^\/(folders|templates|template-elements|template-fields|template-instances|command\/)/.test(path))
-      return route.continue();
+        !/^\/(folders|templates|template-elements|template-fields|template-instances|command\/)/.test(path)) {
+      try {
+        return await route.continue();
+      } catch (error) {
+        if (isIgnorableRouteError(error)) return;
+        throw error;
+      }
+    }
     let response;
     try {
       response = await route.fetch();
     } catch (error) {
       if (createAttempt(request)) recordFixture(created, fixtureAt(request.url()));
+      if (isIgnorableRouteError(error)) return;
       throw error;
     }
     let body;
@@ -235,7 +247,11 @@ export async function captureCreates(context, created, bodies = new Map()) {
     } catch {}
     bodies.set(request.method() + " " + request.url(), body);
     recordCreate(created, request.method(), request.url(), response.status(), body);
-    await route.fulfill({ response });
+    try {
+      await route.fulfill({ response });
+    } catch (error) {
+      if (!isIgnorableRouteError(error)) throw error;
+    }
   });
   return bodies;
 }

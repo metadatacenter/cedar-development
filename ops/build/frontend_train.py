@@ -589,9 +589,11 @@ def assembly_commands(config: dict, repository: str, directory: str = ".") -> li
 def publish_model(args: argparse.Namespace) -> None:
     plan = load_json(args.state / "npm" / "trains" / f"{validate_train(args.version)}.json")
     skip_browser = bool(getattr(args, "skip_browser_tests", False))
+    tokens_flag = getattr(args, "skip_tokens_browser_tests", None)
+    skip_tokens = skip_browser if tokens_flag is None else bool(tokens_flag)
     for component in plan.get('components', []):
         if component['id'] == 'tokens':
-            publish_component(args, plan, component, skip_browser_tests=skip_browser)
+            publish_component(args, plan, component, skip_browser_tests=skip_tokens)
     expected = plan["model"]
     if existing_verified_package(plan["registry"], expected):
         verified = verify_record(plan["registry"], expected)
@@ -1298,6 +1300,7 @@ def parser() -> argparse.ArgumentParser:
     model.add_argument("--workspace", type=Path, required=True)
     model.add_argument("--state", type=Path, required=True)
     model.add_argument("--skip-browser-tests", action="store_true")
+    model.add_argument("--skip-tokens-browser-tests", action=argparse.BooleanOptionalAction, default=None)
     model.set_defaults(handler=publish_model)
     cee = commands.add_parser("publish-cee")
     cee.add_argument("--version", required=True)
@@ -1319,10 +1322,13 @@ def parser() -> argparse.ArgumentParser:
     prepare.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     prepare.add_argument("--workers", type=int, choices=range(1, 17), default=4)
     prepare.add_argument("--verified-workspace", type=Path)
+    prepare.add_argument("--workspace-results", type=Path)
     prepare.add_argument("--verified-consumers", type=Path)
     prepare.add_argument("--verified-host", type=Path)
     prepare.add_argument("--host-results", type=Path)
     prepare.add_argument("--skip-browser-tests", action="store_true")
+    prepare.add_argument("--skip-workspace-browser-tests", action=argparse.BooleanOptionalAction, default=None)
+    prepare.add_argument("--skip-host-browser-tests", action=argparse.BooleanOptionalAction, default=None)
     prepare.set_defaults(handler=prepare_frontends)
     publish = commands.add_parser("publish-frontends")
     publish.add_argument("--version", required=True)

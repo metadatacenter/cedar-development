@@ -19,7 +19,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DOCKERFILE = ROOT / "acceptance-harness.Dockerfile"
-DEFAULT_PREFIX = "nexus.bmir.stanford.edu/docker-cedar-internal"
+DEFAULT_PREFIX = "ghcr.io/metadatacenter"
+DEFAULT_NEXUS_PREFIX = "nexus.bmir.stanford.edu/docker-cedar-internal"
 IMAGE_NAME = "cedar-acceptance-harness"
 
 PASSTHROUGH_ENV = (
@@ -111,6 +112,37 @@ def docker_exists(reference: str) -> bool:
     return result.returncode == 0
 
 
+def remote_manifest_exists(reference: str, *, timeout: float = 30) -> bool:
+    """Fast remote manifest probe (~1-2s) avoiding multi-GB pulls just to check existence."""
+    try:
+        result = subprocess.run(
+            ["docker", "manifest", "inspect", reference],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=timeout,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _docker_transfer(action: str, reference: str, *, attempts: int = 3, timeout: float = 600) -> bool:
+    import time
+    for attempt in range(1, attempts + 1):
+        try:
+            result = subprocess.run(["docker", action, reference], check=False, timeout=timeout)
+            if result.returncode == 0:
+                return True
+        except subprocess.TimeoutExpired:
+            pass
+        if action == "pull":
+            subprocess.run(["docker", "image", "rm", "--force", reference], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if attempt < attempts:
+            time.sleep(5 * (2 ** (attempt - 1)))
+    return False
+
+
 def build_image(
     reference: str,
     dockerfile: Path,
@@ -165,18 +197,50 @@ def cmd_ensure(args: argparse.Namespace) -> int:
     files = input_paths(args.cedar_home, args.dockerfile)
     tag = compute_tag(*files)
     ref = image_reference(args.prefix, tag)
-    if docker_exists(ref):
+    fallback_prefix = getattr(args, "fallback_prefix", "") or ""
+    mirror_prefix = getattr(args, "mirror_prefix", "") or ""
+    publish_only = bool(getattr(args, "publish_only", False)) or (
+        bool(args.push) and not bool(args.link) and not args.output_env
+    )
+    if publish_only:
+        if remote_manifest_exists(ref):
+            print(f"Acceptance harness already published: {ref}", flush=True)
+        else:
+            print(f"Acceptance harness {ref} absent from registry; building.", flush=True)
+            build_image(ref, *files)
+            if _docker_transfer("push", ref):
+                print(f"Pushed acceptance harness: {ref}", flush=True)
+            else:
+                print(
+                    f"WARNING: could not push {ref}; continuing with local image.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        if mirror_prefix and mirror_prefix != args.prefix:
+            mirror_ref = image_reference(mirror_prefix, tag)
+            if not remote_manifest_exists(mirror_ref):
+                if not docker_exists(ref):
+                    if not (remote_manifest_exists(ref) and _docker_transfer("pull", ref)):
+                        build_image(ref, *files)
+                subprocess.run(["docker", "tag", ref, mirror_ref], check=True)
+                _docker_transfer("push", mirror_ref)
+    elif docker_exists(ref):
         print(f"Acceptance harness already present: {ref}", flush=True)
     else:
-        pulled = subprocess.run(["docker", "pull", ref], check=False).returncode == 0
-        if pulled:
+        pulled = remote_manifest_exists(ref) and _docker_transfer("pull", ref)
+        if not pulled and fallback_prefix and fallback_prefix != args.prefix:
+            fallback_ref = image_reference(fallback_prefix, tag)
+            if remote_manifest_exists(fallback_ref) and _docker_transfer("pull", fallback_ref):
+                subprocess.run(["docker", "tag", fallback_ref, ref], check=True)
+                pulled = True
+                print(f"Pulled pre-baked acceptance harness from fallback: {fallback_ref}", flush=True)
+        elif pulled:
             print(f"Pulled pre-baked acceptance harness: {ref}", flush=True)
-        else:
+        if not pulled:
             print(f"Pre-baked acceptance harness {ref} unavailable; building locally.", flush=True)
             build_image(ref, *files)
             if args.push:
-                pushed = subprocess.run(["docker", "push", ref], check=False).returncode == 0
-                if pushed:
+                if _docker_transfer("push", ref):
                     print(f"Pushed acceptance harness: {ref}", flush=True)
                 else:
                     print(
@@ -305,13 +369,21 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--dockerfile", type=Path, default=DEFAULT_DOCKERFILE)
         sp.add_argument(
             "--prefix",
-            default=os.environ.get("CEDAR_BASE_IMAGE_PREFIX") or DEFAULT_PREFIX,
+            default=os.environ.get("CEDAR_ACCEPTANCE_HARNESS_PREFIX") or DEFAULT_PREFIX,
+        )
+        sp.add_argument(
+            "--fallback-prefix",
+            default=os.environ.get("CEDAR_ACCEPTANCE_HARNESS_FALLBACK_PREFIX")
+            or os.environ.get("CEDAR_BASE_IMAGE_PREFIX")
+            or DEFAULT_NEXUS_PREFIX,
         )
         if name == "tag":
             sp.add_argument("--full", action="store_true")
             sp.set_defaults(handler=cmd_tag)
         else:
             sp.add_argument("--push", action="store_true")
+            sp.add_argument("--publish-only", action="store_true")
+            sp.add_argument("--mirror-prefix", default="")
             sp.add_argument("--link", action="store_true")
             sp.add_argument("--output-env", type=Path)
             sp.set_defaults(handler=cmd_ensure)
