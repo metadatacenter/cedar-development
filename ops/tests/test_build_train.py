@@ -802,3 +802,33 @@ class LockBaselineReportTest(unittest.TestCase):
         self.assertTrue(message.startswith("npm dependency graph changed for model"))
         self.assertIn("Review npm audit and update the digest", message)
         self.assertNotIn("\n", message)
+
+    def test_build_parser_defaults_to_four_maven_threads(self):
+        parsed = build_train.parser().parse_args([
+            "build", "--version", "3.0.2-dev.20261208.1200", "--workspace", "/tmp/ws",
+        ])
+        self.assertEqual(4, parsed.threads)
+
+    def test_preflight_summary_records_local_ci_vs_actions_attestation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            for repo in ("repo-local", "repo-actions"):
+                wf = workspace / repo / ".github" / "workflows"
+                wf.mkdir(parents=True)
+                (wf / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+            reg = workspace / "cedar-development" / "ops" / "checks" / "local-ci.json"
+            reg.parent.mkdir(parents=True)
+            reg.write_text(json.dumps({
+                "statusContext": "cedar/local-ci",
+                "repositories": {"repo-local": {}, "repo-actions": {}},
+            }), encoding="utf-8")
+            policy = FakeCIPolicy([{
+                "name": "CI", "status": "completed", "conclusion": "success",
+                "path": ".github/workflows/ci.yml",
+            }])
+            policy.local_ci_passed = lambda repo, rev, ctx: repo == "repo-local"
+            source = {"repositories": {"repo-local": "a" * 40, "repo-actions": "b" * 40}}
+            with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False), patch("builtins.print"):
+                summary = build_train._github_ci_preflight(source, workspace, policy=policy)
+            self.assertEqual(["repo-local"], summary["localCiRepositories"])
+            self.assertEqual(["repo-actions"], summary["actionsRepositories"])

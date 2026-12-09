@@ -129,6 +129,13 @@
     },
     "cedar-development": {
       "jobs": {
+        "acceptance-harness-image.yml:build": {
+          "uncovered": "builds and pushes the linux/amd64 pre-baked acceptance harness image to Nexus; GitHub answers for pushes that touch its Dockerfile or e2e lockfile"
+        },
+        "release-tooling-ci.yml:changes": {},
+        "release-tooling-ci.yml:baseline": {
+          "linux": "runs on Ubuntu with Python 3.12 from the runner image tool cache, matching release-tooling-ci.yml:test"
+        },
         "release-tooling-ci.yml:test": {
           "linux": "the Ubuntu leg tests the controllers under GNU tools and Linux Chromium; none of it depends on the processor, so arm64 Ubuntu answers for GitHub's x86_64 runner"
         },

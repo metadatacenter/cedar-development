@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      full_verify:
+        description: Re-run every per-repo frontend browser and visual shard even when exact-SHA local CI statuses passed
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -32,6 +37,8 @@ jobs:
   capture-source:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      skip_frontend_browser_tests: ${{ steps.preflight.outputs.skip_frontend_browser_tests }}
     env:
       BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
       BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
@@ -88,13 +95,24 @@ jobs:
             --state "$TRAIN_STATE"
 
       - name: Preflight every train source and publication target
+        id: preflight
         env:
           GH_TOKEN: ${{ github.token }}
+          FULL_VERIFY: ${{ inputs.full_verify }}
         run: |
+          summary="$RUNNER_TEMP/ci-summary.json"
           python3 controller/ops/build/build_train.py preflight \
             --version "$TRAIN_VERSION" \
             --workspace "$TRAIN_WORKSPACE" \
-            --state "$TRAIN_STATE"
+            --state "$TRAIN_STATE" \
+            --ci-summary "$summary"
+          certified=$(python3 -c 'import json, sys; print("true" if json.load(open(sys.argv[1])).get("frontendCertifiedLocally") else "false")' "$summary")
+          if [ "$FULL_VERIFY" != "true" ] && [ "$certified" = "true" ]; then
+            echo "skip_frontend_browser_tests=true" >> "$GITHUB_OUTPUT"
+            echo "All frontend repositories passed exact-SHA local CI; skipping duplicate remote browser/visual shards."
+          else
+            echo "skip_frontend_browser_tests=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Record the source manifest before publication
         run: |
@@ -286,10 +304,15 @@ jobs:
 
       - name: Gate, build, publish, and verify the captured TypeScript model
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train.py publish-model \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
-            --state build-trains
+            --state build-trains \
+            "${args[@]}"
 
       - name: Record the verified model artifact
         run: |
@@ -301,7 +324,7 @@ jobs:
 
   prepare-cee:
     name: Build CEE candidate and run non-browser checks
-    needs: publish-model
+    needs: [capture-source, publish-model]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -368,9 +391,13 @@ jobs:
 
       - name: Build CEE candidate and run non-browser checks
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py prepare-cee \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: cee-candidate
@@ -380,7 +407,8 @@ jobs:
 
   check-cee:
     name: CEE browser and visual shard ${{ matrix.lane }}
-    needs: prepare-cee
+    needs: [capture-source, prepare-cee]
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -467,7 +495,8 @@ jobs:
 
   publish-cee:
     name: npm 2/3 · verify CEE coverage and publish tested candidate
-    needs: check-cee
+    needs: [capture-source, prepare-cee, check-cee]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-cee.result == 'success' && (needs.check-cee.result == 'success' || (needs.check-cee.result == 'skipped' && needs.capture-source.outputs.skip_frontend_browser_tests == 'true')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -537,15 +566,20 @@ jobs:
           name: cee-candidate
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@v5
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
         with:
           pattern: cee-result-*
           merge-multiple: true
           path: ${{ runner.temp }}/results
       - name: npm 2/3 · verify CEE coverage and publish tested candidate
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py publish-cee \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
 
       - name: Record the verified CEE artifact
         run: |
@@ -557,7 +591,7 @@ jobs:
 
   publish-picker:
     name: npm · publish term picker alongside CEE
-    needs: publish-model
+    needs: [capture-source, publish-model]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
@@ -623,10 +657,15 @@ jobs:
           # A trace of each failed browser test is the evidence the next failure needs.
           CEDAR_TEST_TRACE: 'on'
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train.py publish-picker \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
-            --state build-trains
+            --state build-trains \
+            "${args[@]}"
 
       - name: Keep the failed browser tests' traces
         if: failure()
@@ -647,7 +686,7 @@ jobs:
 
   prepare-ced:
     name: Build CED candidate and run non-browser checks
-    needs: [publish-cee, publish-picker]
+    needs: [capture-source, publish-model]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -714,9 +753,13 @@ jobs:
 
       - name: Build CED candidate and run non-browser checks
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py prepare-ced \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: ced-candidate
@@ -726,7 +769,8 @@ jobs:
 
   check-ced:
     name: CED browser shard ${{ matrix.lane }}
-    needs: prepare-ced
+    needs: [capture-source, prepare-ced, publish-cee, publish-picker]
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -813,7 +857,8 @@ jobs:
 
   publish-ced:
     name: Verify CED coverage and publish tested candidate
-    needs: check-ced
+    needs: [capture-source, prepare-ced, check-ced]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-ced.result == 'success' && (needs.check-ced.result == 'success' || (needs.check-ced.result == 'skipped' && needs.capture-source.outputs.skip_frontend_browser_tests == 'true')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -883,19 +928,24 @@ jobs:
           name: ced-candidate
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@v5
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
         with:
           pattern: ced-result-*
           merge-multiple: true
           path: ${{ runner.temp }}/results
       - name: Verify CED coverage and publish tested candidate
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py publish-ced \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
 
   prepare-workspace:
     name: Verify and build Workspace on its own runner
-    needs: [publish-cee, publish-picker]
+    needs: [capture-source, publish-cee, publish-picker]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -962,9 +1012,13 @@ jobs:
 
       - name: Verify and build Workspace on its own runner
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py prepare-workspace \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: workspace-prepared
@@ -974,7 +1028,7 @@ jobs:
 
   prepare-consumers:
     name: Verify consumer ${{ matrix.repository }}
-    needs: [publish-cee, publish-picker]
+    needs: [capture-source, publish-cee, publish-picker]
     strategy:
       fail-fast: false
       matrix:
@@ -1046,6 +1100,7 @@ jobs:
       # The component visual baselines are pinned to Linux ARM64. Use the
       # captured picker's Chromium for legacy Karma suites on this runner too.
       - name: Select the captured Chromium for consumer tests
+        if: ${{ matrix.repository != 'cedar-content-distribution' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
         run: |
           browser="$RUNNER_TEMP/CEDAR/cedar-embeddable-term-picker/browser"
           npm --prefix "$browser" ci
@@ -1064,9 +1119,13 @@ jobs:
 
       - name: Run every consumer gate and production build
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py prepare-consumer --repository "${{ matrix.repository }}" \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: consumer-${{ matrix.repository }}
@@ -1076,7 +1135,7 @@ jobs:
 
   prepare-host:
     name: Prepare Designer host and run non-browser gates
-    needs: [publish-cee, publish-picker, publish-ced]
+    needs: [capture-source, publish-cee, publish-picker, publish-ced]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1143,9 +1202,13 @@ jobs:
 
       - name: Prepare Designer host and run non-browser gates
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train_shards.py prepare-host \
             --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
-            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results" "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: host-candidate
@@ -1155,7 +1218,8 @@ jobs:
 
   check-host:
     name: Designer host browser shard ${{ matrix.lane }}
-    needs: prepare-host
+    needs: [capture-source, prepare-host]
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -1230,6 +1294,14 @@ jobs:
           restore-keys: |
             train-npm-v1-${{ runner.os }}-${{ runner.arch }}-designer-host-
 
+      - name: Cache Java oracle Maven dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: train-host-oracle-m2-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/tools/conformance/pom.xml') }}
+          restore-keys: |
+            train-host-oracle-m2-v1-${{ runner.os }}-${{ runner.arch }}-
+
       - uses: actions/download-artifact@v5
         with:
           name: host-candidate
@@ -1248,7 +1320,8 @@ jobs:
 
   publish-frontends:
     name: npm 3/3 · wire consumers and publish frontends
-    needs: [publish-cee, publish-picker, publish-ced, prepare-workspace, prepare-consumers, check-host]
+    needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, prepare-consumers, prepare-host, check-host]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.publish-ced.result == 'success' && needs.prepare-workspace.result == 'success' && needs.prepare-consumers.result == 'success' && needs.prepare-host.result == 'success' && (needs.check-host.result == 'success' || (needs.check-host.result == 'skipped' && needs.capture-source.outputs.skip_frontend_browser_tests == 'true')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1328,6 +1401,7 @@ jobs:
           name: host-candidate
           path: ${{ runner.temp }}/host-candidate
       - uses: actions/download-artifact@v5
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
         with:
           pattern: host-result-*
           merge-multiple: true
@@ -1335,12 +1409,17 @@ jobs:
 
       - name: Verify and assemble every tested consumer
         run: |
+          args=()
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+            args+=(--skip-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train.py prepare-frontends --verified-workspace "$RUNNER_TEMP/workspace-prepared" \
             --verified-consumers "$RUNNER_TEMP/verified-consumers" \
             --verified-host "$RUNNER_TEMP/host-candidate" --host-results "$RUNNER_TEMP/host-results" \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
-            --state build-trains
+            --state build-trains \
+            "${args[@]}"
 
       - name: Check deployment configuration against the assembled frontend payloads
         run: |
@@ -1634,57 +1713,51 @@ jobs:
         run: |
           python3 controller/ops/build/docker_train.py verify \
             --version "$TRAIN_VERSION" \
-            --state build-trains
+            --state build-trains \
+            --keep-runtime-images
 
       - name: Check out the captured acceptance tooling
         run: python3 controller/ops/build/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.1
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install the captured CLI and browser harness
+      - name: Prepare the pre-baked acceptance harness image
         run: |
-          python -m venv "$CEDAR_HOME/cedar-cli/.venv"
-          "$CEDAR_HOME/cedar-cli/.venv/bin/pip" install -r "$CEDAR_HOME/cedar-cli/requirements.txt"
-          cd "$CEDAR_HOME/cedar-development/ops/e2e"
-          npm ci
-          # The split tier's journey self-tests launch Firefox and WebKit as well as Chromium.
-          npx playwright install --with-deps chromium firefox webkit
+          python3 controller/ops/build/acceptance_harness.py ensure \
+            --cedar-home "$CEDAR_HOME" \
+            --dockerfile controller/ops/build/acceptance-harness.Dockerfile \
+            --push \
+            --link \
+            --output-env "$GITHUB_ENV"
 
       - name: Verify production and non-production configuration of the same UI payloads
         run: |
           for application in openview monitoring bridging; do
             image="$CEDAR_IMAGE_PREFIX/cedar-frontend-$application:$TRAIN_VERSION"
-            docker pull "$image"
-            python "$CEDAR_HOME/cedar-docker-build/tests/check_angular_image.py" "$image"
+            docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+            python3 "$CEDAR_HOME/cedar-docker-build/tests/check_angular_image.py" "$image"
           done
 
       - name: Verify modern frontend JavaScript module responses
         run: |
           for application in workspace template-designer openview monitoring bridging content; do
             image="$CEDAR_IMAGE_PREFIX/cedar-frontend-$application:$TRAIN_VERSION"
-            docker pull "$image"
-            python "$CEDAR_HOME/cedar-docker-build/tests/check_frontend_modules.py" "$image"
+            docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+            python3 "$CEDAR_HOME/cedar-docker-build/tests/check_frontend_modules.py" "$image"
           done
 
       - name: Initialize an empty installation without compatibility mounts
         run: |
-          python "$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py" initialize --candidate-state "$GITHUB_WORKSPACE/build-trains"
-          bash "$CEDAR_HOME/cedar-cli/cli.sh" mode docker
-          bash "$CEDAR_HOME/cedar-cli/cli.sh" env artifact-key init
-          bash "$CEDAR_HOME/cedar-cli/cli.sh" docker setup one-time-setup
           sudo sysctl -w vm.max_map_count=262144
-          python - <<'PYTHON' | sudo tee -a /etc/hosts > /dev/null
+          python3 - <<'PYTHON' | sudo tee -a /etc/hosts > /dev/null
           names='auth resource user group messaging monitor bridge terminology open openview workspace designer monitoring bridging content cedar shared artifact worker repo'.split()
           print('127.0.0.1 '+' '.join(n+'.metadatacenter.orgx' for n in names))
           PYTHON
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash -euo pipefail -c '
+              python3 "$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py" initialize --candidate-state "$GITHUB_WORKSPACE/build-trains"
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" mode docker
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" env artifact-key init
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" docker setup one-time-setup
+            '
 
       # The pinned-branch journey pins a terminology release, and an empty store holds none. This
       # store holds the two small OBOREL releases the journey compares, and nothing else.
@@ -1692,22 +1765,33 @@ jobs:
         run: python3 "$CEDAR_HOME/cedar-development/ops/terminology/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
 
       - name: Start the verified candidate from empty volumes
-        run: bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull missing --timeout 600
 
       - name: Capture deployment identity and provision the read-only monitor
         run: |
-          helper="$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py"
-          python "$helper" assets --candidate-state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/acceptance-inputs"
-          python "$helper" monitor-account --candidate-state "$GITHUB_WORKSPACE/build-trains"
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash -euo pipefail -c '
+              helper="$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py"
+              python3 "$helper" assets --candidate-state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/acceptance-inputs"
+              python3 "$helper" monitor-account --candidate-state "$GITHUB_WORKSPACE/build-trains"
+            '
 
       - name: Check real deployed pages and standalone components with real APIs and SSO
-        run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test frontend-performance --samples 1 --profiles normal --deployment-manifest "$RUNNER_TEMP/acceptance-inputs/manifest.json" --output "$RUNNER_TEMP/docker-acceptance"
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash "$CEDAR_HOME/cedar-cli/cli.sh" test frontend-performance --samples 1 --profiles normal --deployment-manifest "$RUNNER_TEMP/acceptance-inputs/manifest.json" --output "$RUNNER_TEMP/docker-acceptance"
 
       - name: Check out the sources the smoke tiers read beside the stack
-        run: python controller/ops/build/docker_acceptance.py smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings controller/ops/build/maven-train-settings.xml
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml"
 
       - name: Run every whole-stack smoke tier against the candidate
-        run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
       # A failed tier writes its detail to a log under the smoke-gate reports. Print each log's
       # tail here, where the runner masks registered secrets, rather than uploading the files.
       - name: Show the failed smoke tiers' output
@@ -1722,10 +1806,11 @@ jobs:
 
       - name: Record required fresh-stack acceptance
         run: |
-          "$CEDAR_HOME/cedar-cli/.venv/bin/python" controller/ops/build/docker_acceptance.py record \
-            --state "$GITHUB_WORKSPACE/build-trains" \
-            --report "$RUNNER_TEMP/docker-acceptance/report.json" \
-            --smoke-report "$CEDAR_HOME/cedar-development/ops/e2e/reports/smoke-gate/latest.json"
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            /opt/cedar-harness/cli-venv/bin/python "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" record \
+              --state "$GITHUB_WORKSPACE/build-trains" \
+              --report "$RUNNER_TEMP/docker-acceptance/report.json" \
+              --smoke-report "$CEDAR_HOME/cedar-development/ops/e2e/reports/smoke-gate/latest.json"
 
       - name: Advance the completed Docker-train pointer
         run: |
@@ -1751,13 +1836,14 @@ jobs:
         run: |
           helper="$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py"
           if [ -f "$helper" ]; then
-            python "$helper" diagnostics --candidate-state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/acceptance-diagnostics"
+            python3 "$helper" diagnostics --candidate-state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/acceptance-diagnostics"
           fi
       - name: Stop the ephemeral acceptance stack
         if: always()
         run: |
-          if [ -f "$CEDAR_HOME/.cedar/mode" ] || [ -d "$CEDAR_HOME/cedar-cli/.venv" ]; then
-            bash "$CEDAR_HOME/cedar-cli/cli.sh" docker stop all
+          if [ -n "${CEDAR_ACCEPTANCE_HARNESS_IMAGE:-}" ] && [ -f "$CEDAR_HOME/.cedar/mode" ]; then
+            python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" docker stop all
           fi
       - uses: actions/upload-artifact@v7
         if: always()

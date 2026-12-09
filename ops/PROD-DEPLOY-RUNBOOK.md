@@ -488,6 +488,72 @@ ssh youruser@<prod-log-db-host>        # if refused from prod, hop from the stag
 # run the release's log-DB migration queries here.
 ```
 
+#### Neo4j Legacy Role Relationship Migration
+
+Run this once per environment **only after** deploying CEDAR 3.0.3 or later (which writes canonical
+`VIEWER_ROLE`, `CLASSIFIER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE` relationships while still reading
+legacy `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and `CANWRITECATEGORY`). Do not patch Neo4j while
+any older release is running against that graph, or it will write legacy grants again.
+
+The migration touches only those four legacy relationship types and modifies no nodes, so no offline
+Neo4j dump is needed. Take a read-only export of every legacy grant immediately beforehand and write
+it to `/srv` (not to the 4 GB `/var` volume):
+
+```bash
+cypher-shell -a bolt://localhost:7687 -u neo4j --format plain \
+  "MATCH (p)-[r:CANREAD|CANWRITE|CANATTACHCATEGORY|CANWRITECATEGORY]->(t)
+   RETURN type(r) AS relType, p._id AS sourceId, t._id AS targetId,
+          labels(p) AS sourceLabels, labels(t) AS targetLabels, properties(r) AS props
+   ORDER BY relType, sourceId, targetId;" \
+  > "/srv/cedar-neo4j-legacy-grants-$(date +%F).tsv"
+```
+
+Record the pre-migration relationship counts and any overlap where the same `(p, t)` pair already
+holds both the legacy and canonical relationship:
+
+```cypher
+MATCH ()-[r:CANREAD|CANWRITE|CANATTACHCATEGORY|CANWRITECATEGORY|VIEWER_ROLE|CLASSIFIER_ROLE|EDITOR_ROLE|MANAGER_ROLE]->()
+RETURN type(r) AS relType, count(r) AS count
+ORDER BY relType;
+
+MATCH (p)-[r:CANREAD|CANWRITE|CANATTACHCATEGORY|CANWRITECATEGORY]->(t)
+WITH type(r) AS legacyType,
+     CASE type(r)
+       WHEN 'CANREAD' THEN EXISTS { (p)-[:VIEWER_ROLE]->(t) }
+       WHEN 'CANWRITE' THEN EXISTS { (p)-[:MANAGER_ROLE]->(t) }
+       WHEN 'CANATTACHCATEGORY' THEN EXISTS { (p)-[:CLASSIFIER_ROLE]->(t) }
+       WHEN 'CANWRITECATEGORY' THEN EXISTS { (p)-[:MANAGER_ROLE]->(t) }
+     END AS alreadyCanonical
+RETURN legacyType, count(*) AS total,
+       sum(CASE WHEN alreadyCanonical THEN 1 ELSE 0 END) AS alreadyCanonical
+ORDER BY legacyType;
+```
+
+In `cypher-shell`, rehearse the patch first by ending with `:rollback`, then run it for real and
+finish with `:commit` only after the post-patch counts match (`CANREAD`, `CANWRITE`,
+`CANATTACHCATEGORY` and `CANWRITECATEGORY` all zero; `VIEWER_ROLE` increased by
+`CANREAD.total - CANREAD.alreadyCanonical`; `CLASSIFIER_ROLE` increased by
+`CANATTACHCATEGORY.total - CANATTACHCATEGORY.alreadyCanonical`; `MANAGER_ROLE` increased by
+`(CANWRITE.total - CANWRITE.alreadyCanonical) + (CANWRITECATEGORY.total - CANWRITECATEGORY.alreadyCanonical)`;
+`EDITOR_ROLE` unchanged). Keep the open transaction to seconds because it locks the endpoint nodes:
+
+```cypher
+:begin
+MATCH (p)-[r:CANREAD]->(t) MERGE (p)-[:VIEWER_ROLE]->(t) DELETE r;
+MATCH (p)-[r:CANWRITE]->(t) MERGE (p)-[:MANAGER_ROLE]->(t) DELETE r;
+MATCH (p)-[r:CANATTACHCATEGORY]->(t) MERGE (p)-[:CLASSIFIER_ROLE]->(t) DELETE r;
+MATCH (p)-[r:CANWRITECATEGORY]->(t) MERGE (p)-[:MANAGER_ROLE]->(t) DELETE r;
+MATCH ()-[r:CANREAD|CANWRITE|CANATTACHCATEGORY|CANWRITECATEGORY|VIEWER_ROLE|CLASSIFIER_ROLE|EDITOR_ROLE|MANAGER_ROLE]->()
+RETURN type(r) AS relType, count(r) AS count
+ORDER BY relType;
+-- :rollback   (for rehearsal) or :commit (when counts match)
+```
+
+After `:commit`, regenerate the search index from Neo4j (time the staging rebuild first; a
+production-sized copy of ~305k resources took ~48 minutes, while search keeps serving the old index
+until the rebuild finishes). Verify final role counts and representative direct, group and inherited
+access paths for artifacts, folders and categories.
+
 ### 8 · Start Java, Then Bounce nginx
 ```bash
 cedarcli native start microservices    # end of the downtime window

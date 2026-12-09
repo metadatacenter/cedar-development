@@ -67,8 +67,10 @@ class HostedStackTest(unittest.TestCase):
             with patch.dict(os.environ,env,clear=True), patch.object(ci.urllib.request,'urlopen') as download, patch('builtins.print'):
                 with patch.object(ci.subprocess,'check_output',side_effect=['','existing-volume']):
                     with self.assertRaisesRegex(ValueError,'no existing'):ci.initialize(home,state)
+                with patch.object(ci.subprocess,'check_output',side_effect=['abc123\t1\ndef456\t','']):
+                    with self.assertRaisesRegex(ValueError,'no existing'):ci.initialize(home,state)
                 self.assertFalse((home/'set-env-internal.sh').exists())
-                with patch.object(ci.subprocess,'check_output',return_value=''):ci.initialize(home,state)
+                with patch.object(ci.subprocess,'check_output',side_effect=['abc123\t1','']):ci.initialize(home,state)
                 download.assert_not_called()
             self.assertFalse((home/'.cedar/cedar-admin-tool.jar').exists())
             self.assertFalse((deploy/'cedar-frontend/docker-compose.override.yml').exists())

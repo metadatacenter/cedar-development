@@ -297,6 +297,45 @@ class DockerTrainTest(unittest.TestCase):
         final = workflow.split('  verify-docker-train:', 1)[1]
         self.assertIn('needs: [record-docker-plan, java-base, microservice-base, infrastructure, microservices, frontends]', final)
         self.assertIn('Pull and verify all 27 core images', final)
+        self.assertIn('--keep-runtime-images', final)
+        self.assertIn('--pull missing', final)
+
+    def test_verify_keep_runtime_images_retains_only_runtime_images(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            source_hash = self.make_state(state)
+            args = argparse.Namespace(
+                config=docker_train.DEFAULT_CONFIG, version=VERSION, state=state,
+                keep_runtime_images=True,
+            )
+            docker_train.record_backend_plan(args)
+            docker_train.record_plan(args)
+            backend_hash = docker_train.backend_plan_hash(docker_train.load_json(args.config), VERSION, state)
+            frontend_hash = self.frontend_hash(source_hash)
+
+            def inspected(reference):
+                image = reference.rsplit('/', 1)[1].split(':')[0]
+                labels = docker_train.expected_labels(
+                    image, VERSION, source_hash, frontend_hash,
+                    backend_hash if image not in docker_train.FRONTEND_IMAGES else None,
+                )
+                return {
+                    'Config': {'Labels': labels},
+                    'RepoDigests': [reference.rsplit(':', 1)[0] + '@sha256:' + 'c' * 64],
+                    'Os': 'linux', 'Architecture': 'amd64',
+                }
+
+            with patch.object(docker_train, 'inspect_image', side_effect=inspected), \
+                 patch.object(docker_train, 'run') as run:
+                run.return_value.stdout = frontend_hash + '  manifest\n'
+                docker_train.verify(args)
+            removed = [c.args[0][-1].rsplit('/', 1)[1].split(':')[0]
+                       for c in run.call_args_list if c.args[0][:3] == ['docker', 'image', 'rm']]
+            # Every image is removed once BEFORE pull (27); only the 2 base images are removed AFTER.
+            self.assertEqual(29, len(removed))
+            self.assertEqual(2, removed.count('cedar-java'))
+            self.assertEqual(2, removed.count('cedar-microservice'))
+            self.assertEqual(1, removed.count('cedar-server-repo'))
 
 
 

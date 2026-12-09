@@ -97,12 +97,28 @@ def inventory(root, environment, directory, extra=()):
     return sorted(test_inventory(json.loads(result.stdout)))
 
 
-def environment(args, plan, repository):
+def environment(args, plan, repository, *, include_integration=True):
     config = train.load_json(args.config)
-    env = train.verification_environment(config, plan, repository, args.workspace)
+    env = train.verification_environment(
+        config, plan, repository, args.workspace,
+        include_integration=include_integration,
+    )
     env.update(CI='1', CEDAR_TEST_WORKERS=str(args.workers),
                VITEST_MAX_WORKERS=str(args.workers), NG_BUILD_MAX_WORKERS=str(args.workers))
     return env
+
+
+def _integration_list_env(config, repository, env):
+    """Mark declared integration inputs truthy for Playwright --list before sibling tarballs publish."""
+    row = next(
+        (r for r in frontend_inventory.surfaces(config)
+         if (r['repository'], r['directory']) == (repository, '.')),
+        {},
+    )
+    listed = dict(env)
+    for item in row.get('integrationInputs', []):
+        listed.setdefault(item['variable'], '/dev/null')
+    return listed
 
 
 def prepare_ced(args):
@@ -115,21 +131,40 @@ def prepare_ced(args):
     train.stamp_package_version(root, component['version'])
     train.wire_components(args, plan, CED)
     train.wire_model(args, plan, CED, config)
-    env = environment(args, plan, CED)
-    commands = frontend_inventory.commands(config, CED)
-    if commands.count(['npm', 'run', 'test:ci']) != 1:
-        raise RuntimeError('CED gate recipe changed; update distributed coverage')
-    for command in commands:
-        train.run_command(['node', 'scripts/test-gate.mjs', 'prepare']
-                          if command == ['npm', 'run', 'test:ci'] else command, root, env)
+    skip_browser = bool(getattr(args, 'skip_browser_tests', False))
+    # CED preparation runs before sibling bundles publish; real CEF_BUNDLE/PICKER_BUNDLE
+    # tarballs are fetched and verified inside check_ced when browser shards run.
+    env = environment(args, plan, CED, include_integration=False)
+    if skip_browser:
+        for command in train.assembly_commands(config, CED):
+            train.run_command(command, root, env)
+        train.run_command(component['distCommand'], root, env)
+        browser, visual = [], []
+    else:
+        commands = frontend_inventory.commands(config, CED)
+        if commands.count(['npm', 'run', 'test:ci']) != 1:
+            raise RuntimeError('CED gate recipe changed; update distributed coverage')
+        for command in commands:
+            if train.is_playwright_install(command):
+                continue
+            train.run_command(['node', 'scripts/test-gate.mjs', 'prepare']
+                              if command == ['npm', 'run', 'test:ci'] else command, root, env)
+        list_env = _integration_list_env(config, CED, env)
+        browser = inventory(root, list_env, 'browser')
+        visual = inventory(root, {**list_env, 'CED_VISUAL': '1'}, 'browser', ['visual.spec.ts'])
     package = root / component['stagedPackage']
     built = train.load_json(package / 'package.json')
     if (built['name'], built['version']) != (component['name'], component['version']):
         raise RuntimeError('CED candidate has wrong identity')
-    browser = inventory(root, env, 'browser')
-    visual = inventory(root, {**env, 'CED_VISUAL': '1'}, 'browser', ['visual.spec.ts'])
-    archive_candidate(args, plan, CED, {'packageSha256': train.path_sha256(package),
-        'packagePath': component['stagedPackage'], 'browser': browser, 'visual': visual})
+    data = {
+        'packageSha256': train.path_sha256(package),
+        'packagePath': component['stagedPackage'],
+        'browser': browser,
+        'visual': visual,
+    }
+    if skip_browser:
+        data['browserSkippedCertifiedLocally'] = True
+    archive_candidate(args, plan, CED, data)
 
 
 def check_ced(args):
@@ -213,10 +248,18 @@ def verify_published_candidate(plan, expected, package):
     return verified
 
 
+def _browser_certified_locally(args, receipt) -> bool:
+    return bool(
+        getattr(args, 'skip_browser_tests', False)
+        and receipt.get('data', {}).get('browserSkippedCertifiedLocally') is True
+    )
+
+
 def publish_ced(args):
     plan, _, _ = context(args)
     receipt = restore(args, plan, CED)
-    require_results(args, plan, receipt)
+    if not _browser_certified_locally(args, receipt):
+        require_results(args, plan, receipt)
     component = next(c for c in plan['components'] if c['repository'] == CED)
     package = args.workspace / CED / receipt['data']['packagePath']
     if train.path_sha256(package) != receipt['data']['packageSha256']:
@@ -243,23 +286,42 @@ def prepare_cee(args):
             plan['model']['name'], plan['model']['version'])
         train.require_exact_alias(root / consumer['manifest'], root / consumer['lock'],
             dependency, plan['model']['name'], plan['model']['version'])
+    skip_browser = bool(getattr(args, 'skip_browser_tests', False))
     env = environment(args, plan, CEE)
-    commands = frontend_inventory.commands(config, CEE)
-    if commands.count(['npm', 'run', 'test:ci:prebuilt']) != 1:
-        raise RuntimeError('CEE gate recipe changed; update distributed coverage')
-    for command in commands:
-        train.run_command(['npm', 'run', 'test:ci:nonvisual:prebuilt']
-            if command == ['npm', 'run', 'test:ci:prebuilt'] else command, root, env)
-    train.run_command(['npm', 'run', 'audit:prod'], root, env)
-    train.run_command(['npm', '--prefix', 'visual', 'run', 'fixtures'], root, env)
+    if skip_browser:
+        for command in train.assembly_commands(config, CEE):
+            if command == ['npm', '--prefix', 'harness', 'ci']:
+                continue
+            train.run_command(command, root, env)
+        train.run_command(['npm', 'run', 'audit:prod'], root, env)
+        public_sha = ''
+        browser = []
+    else:
+        commands = frontend_inventory.commands(config, CEE)
+        if commands.count(['npm', 'run', 'test:ci:prebuilt']) != 1:
+            raise RuntimeError('CEE gate recipe changed; update distributed coverage')
+        for command in commands:
+            train.run_command(['npm', 'run', 'test:ci:nonvisual:prebuilt']
+                if command == ['npm', 'run', 'test:ci:prebuilt'] else command, root, env)
+        train.run_command(['npm', 'run', 'audit:prod'], root, env)
+        train.run_command(['npm', '--prefix', 'visual', 'run', 'fixtures'], root, env)
+        public_sha = train.path_sha256(root / 'visual/public')
+        browser = inventory(root, env, 'visual')
     package_path = 'dist-npm/cedar-embeddable-editor'
     package = root / package_path
     built = train.load_json(package / 'package.json')
     if (built['name'], built['version']) != (expected['name'], expected['version']):
         raise RuntimeError('CEE candidate has wrong identity')
-    archive_candidate(args, plan, CEE, {'packageSha256': train.path_sha256(package),
-        'packagePath': package_path, 'publicSha256': train.path_sha256(root / 'visual/public'),
-        'browser': inventory(root, env, 'visual'), 'visual': []})
+    data = {
+        'packageSha256': train.path_sha256(package),
+        'packagePath': package_path,
+        'publicSha256': public_sha,
+        'browser': browser,
+        'visual': [],
+    }
+    if skip_browser:
+        data['browserSkippedCertifiedLocally'] = True
+    archive_candidate(args, plan, CEE, data)
 
 
 def check_cee(args):
@@ -292,7 +354,8 @@ def check_cee(args):
 def publish_cee(args):
     plan, _, _ = context(args)
     receipt = restore(args, plan, CEE)
-    require_results(args, plan, receipt, prefix='cee', lanes=[str(i) for i in range(1, SHARDS + 1)])
+    if not _browser_certified_locally(args, receipt):
+        require_results(args, plan, receipt, prefix='cee', lanes=[str(i) for i in range(1, SHARDS + 1)])
     expected = plan['cee']
     package = args.workspace / CEE / receipt['data']['packagePath']
     if train.path_sha256(package) != receipt['data']['packageSha256']:
@@ -378,6 +441,9 @@ def host_preparation_config(config):
     row = next(s for s in prepared['surfaces'] if s['repository'] == HOST)
     command, _ = host_browser_command(prepared)
     row['verify'].remove(command)
+    # Browser binaries are installed inside each check-host shard; prepare-host only lists tests.
+    install = host_browser_install(prepared)
+    row['setup'].remove(install)
     return prepared
 
 
@@ -385,11 +451,22 @@ def prepare_host(args):
     plan, source, config = context(args)
     root, _ = train.repository_root(args.workspace, source, HOST)
     train.assert_clean_repository(root, HOST)
+    skip_browser = bool(getattr(args, 'skip_browser_tests', False))
     result = train.prepare_repository(args, plan, host_preparation_config(config), HOST)
-    env = {**environment(args, plan, HOST), **host_browser_command(config)[1]}
-    archive_candidate(args, plan, HOST, {'result': result,
+    if skip_browser:
+        browser = []
+    else:
+        env = {**environment(args, plan, HOST), **host_browser_command(config)[1]}
+        browser = inventory(root, env, 'browser')
+    data = {
+        'result': result,
         'appSha256': train.path_sha256(root / 'app'),
-        'browser': inventory(root, env, 'browser'), 'visual': []})
+        'browser': browser,
+        'visual': [],
+    }
+    if skip_browser:
+        data['browserSkippedCertifiedLocally'] = True
+    archive_candidate(args, plan, HOST, data)
 
 
 def host_report_config(directory):
@@ -445,7 +522,8 @@ def restore_host(args, plan):
     local.artifact = args.verified_host
     local.results = args.host_results
     receipt = restore(local, plan, HOST)
-    require_results(local, plan, receipt, 'host', [str(i) for i in range(1, SHARDS + 1)])
+    if not _browser_certified_locally(args, receipt):
+        require_results(local, plan, receipt, 'host', [str(i) for i in range(1, SHARDS + 1)])
     if train.path_sha256(args.workspace / HOST / 'app') != receipt['data']['appSha256']:
         raise RuntimeError('Restored Designer host differs from tested candidate')
     return receipt['data']['result']
@@ -465,6 +543,7 @@ def parser():
     p.add_argument('--repository')
     p.add_argument('--workers', type=int, default=4, choices=range(1, 17))
     p.add_argument('--config', type=Path, default=train.DEFAULT_CONFIG)
+    p.add_argument('--skip-browser-tests', action='store_true')
     return p
 
 

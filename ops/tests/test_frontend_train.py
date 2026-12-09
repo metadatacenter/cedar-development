@@ -1121,8 +1121,8 @@ class FrontendTrainTest(unittest.TestCase):
         self.assertIn("  publish-model:", workflow)
         self.assertIn("  publish-cee:", workflow)
         self.assertIn("  publish-frontends:", workflow)
-        self.assertIn("needs: publish-model", workflow)
-        self.assertIn("needs: [publish-cee, publish-picker]", workflow)
+        self.assertIn("needs: [capture-source, publish-model]", workflow)
+        self.assertIn("needs: [capture-source, publish-cee, publish-picker]", workflow)
         self.assertNotIn("  publish-npm:", workflow)
 
     def test_completion_includes_verified_runtime_packages(self):

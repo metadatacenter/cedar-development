@@ -528,11 +528,70 @@ def record_library_completion(state: Path, stage: str, plan: dict,
     })
 
 
+def is_playwright_install(command: list[str]) -> bool:
+    return bool(command) and command[0].endswith("playwright") and "install" in command
+
+
+def is_browser_package_install(command: list[str]) -> bool:
+    return command in (
+        ["npm", "--prefix", "browser", "ci"],
+        ["npm", "--prefix", "../browser", "ci"],
+    )
+
+
+def _strip_env_prefix(command: list[str]) -> list[str]:
+    if not command or command[0] != "env":
+        return command
+    index = 1
+    while index < len(command) and "=" in command[index] and not command[index].startswith("-"):
+        index += 1
+    return command[index:]
+
+
+_SKIPPED_BROWSER_TEST_COMMANDS = {
+    ("npm", "test"),
+    ("npm", "test", "--", "--watch=false"),
+    ("npm", "run", "test"),
+    ("npm", "run", "test:ember"),
+    ("npm", "run", "test:visual"),
+    ("npm", "run", "test:browser"),
+    ("npm", "run", "test:ci"),
+    ("npm", "run", "test:ci:prebuilt"),
+    ("npm", "run", "test:ci:nonvisual:prebuilt"),
+    ("npm", "--prefix", "browser", "test"),
+    ("npm", "--prefix", "../browser", "test"),
+}
+
+
+def assembly_commands(config: dict, repository: str, directory: str = ".") -> list[list[str]]:
+    """Return clean-checkout install, build/package, and payload commands without browser suites."""
+    row = next(
+        (r for r in frontend_inventory.surfaces(config)
+         if (r["repository"], r["directory"]) == (repository, directory)),
+        None,
+    )
+    if row is None:
+        raise ValueError(f"frontend verification coverage missing: {repository}/{directory}")
+    setup = [
+        cmd for cmd in row["setup"]
+        if not is_playwright_install(cmd) and not is_browser_package_install(cmd)
+    ]
+    package = list(row.get("package", []))
+    verify = [
+        cmd for cmd in row["verify"]
+        if tuple(_strip_env_prefix(cmd)) not in _SKIPPED_BROWSER_TEST_COMMANDS
+    ]
+    build = row.get("build") or []
+    extra_build = [build] if build and build not in package and build not in verify else []
+    return setup + package + verify + extra_build + frontend_inventory.payload_commands(row)
+
+
 def publish_model(args: argparse.Namespace) -> None:
     plan = load_json(args.state / "npm" / "trains" / f"{validate_train(args.version)}.json")
+    skip_browser = bool(getattr(args, "skip_browser_tests", False))
     for component in plan.get('components', []):
         if component['id'] == 'tokens':
-            publish_component(args, plan, component)
+            publish_component(args, plan, component, skip_browser_tests=skip_browser)
     expected = plan["model"]
     if existing_verified_package(plan["registry"], expected):
         verified = verify_record(plan["registry"], expected)
@@ -547,7 +606,13 @@ def publish_model(args: argparse.Namespace) -> None:
     published = load_json(root / "package-dist.json")
     if published.get("name") != expected["name"]:
         raise RuntimeError("TypeScript model published manifest has the wrong scoped name")
-    for command in frontend_inventory.commands(load_json(args.config), expected['repository']):
+    config = load_json(args.config)
+    commands = (
+        assembly_commands(config, expected["repository"])
+        if skip_browser
+        else frontend_inventory.commands(config, expected["repository"])
+    )
+    for command in commands:
         run_command(command, root)
     built = load_json(root / "dist" / "package.json")
     if built.get("name") != expected["name"] or built.get("version") != expected["version"]:
@@ -686,13 +751,16 @@ def wire_model(args, plan, repository, config):
     return changes
 
 
-def verification_environment(config, plan, repository, workspace, directory='.'):
+def verification_environment(config, plan, repository, workspace, directory='.', *,
+                             include_integration=True):
     row = next(r for r in frontend_inventory.surfaces(config) if (r['repository'],r['directory']) == (repository,directory))
     environment = dict(os.environ)
     for key, value in row.get('verificationDefaults', {}).items():
         environment.setdefault(key, value)
     environment['CEDAR_VERSION'] = plan['version']
     environment['CEDAR_VERSION_MODIFIER'] = ''
+    if not include_integration:
+        return environment
     packages = [plan.get('cee', {}), *plan.get('components', [])]
     for item in row.get('integrationInputs', []):
         package = next((p for p in packages if p.get('repository') == item['repository']), None)
@@ -717,7 +785,7 @@ def verification_environment(config, plan, repository, workspace, directory='.')
     return environment
 
 
-def publish_component(args, plan, component):
+def publish_component(args, plan, component, *, skip_browser_tests=False):
     if existing_verified_package(plan['registry'], component):
         verify_record(plan['registry'], component)
         return
@@ -730,8 +798,10 @@ def publish_component(args, plan, component):
     wire_components(args, plan, component['repository'])
     config = load_json(args.config)
     wire_model(args, plan, component['repository'], config)
+    skip = skip_browser_tests or bool(getattr(args, 'skip_browser_tests', False))
     staged = verify_component_package(config, plan, component, root, args.workspace,
-                                      getattr(args, 'workers', 4))
+                                      getattr(args, 'workers', 4),
+                                      skip_browser_tests=skip)
     run_command(['npm', 'publish', str(staged), '--tag', 'dev', '--registry', plan['registry']], root)
     verify_record(plan['registry'], component)
 
@@ -740,12 +810,16 @@ def publish_picker(args: argparse.Namespace) -> None:
     """Publish the token-dependent picker independently of the CEE gate."""
     plan = load_json(args.state / "npm" / "trains" / f"{validate_train(args.version)}.json")
     picker = next(component for component in plan['components'] if component['id'] == 'cetp')
-    publish_component(args, plan, picker)
+    if getattr(args, 'skip_browser_tests', False):
+        publish_component(args, plan, picker, skip_browser_tests=True)
+    else:
+        publish_component(args, plan, picker)
     verified = verify_record(plan['registry'], picker)
     record_library_completion(args.state, 'picker', plan, picker, verified)
 
 
-def verify_component_package(config, plan, component, root, workspace, workers=4):
+def verify_component_package(config, plan, component, root, workspace, workers=4, *,
+                             skip_browser_tests=False):
     staged = root / component['stagedPackage']
     reuse = component.get('verificationBuildsPackage', False)
     if reuse:
@@ -754,20 +828,30 @@ def verify_component_package(config, plan, component, root, workspace, workers=4
             raise RuntimeError('Verification output must be a directory inside the component checkout')
         if staged.exists():
             shutil.rmtree(staged)
-    environment = verification_environment(config, plan, component['repository'], workspace)
+    environment = (
+        verification_environment(config, plan, component['repository'], workspace, include_integration=False)
+        if skip_browser_tests
+        else verification_environment(config, plan, component['repository'], workspace)
+    )
     for variable in ('CEDAR_TEST_WORKERS', 'VITEST_MAX_WORKERS', 'NG_BUILD_MAX_WORKERS'):
         environment[variable] = str(workers)
-    for command in frontend_inventory.commands(config, component['repository']):
-        run_command(command, root, environment)
-    if not reuse:
+    if skip_browser_tests:
+        for command in assembly_commands(config, component['repository']):
+            run_command(command, root, environment)
         run_command(component['distCommand'], root, environment)
+    else:
+        for command in frontend_inventory.commands(config, component['repository']):
+            run_command(command, root, environment)
+        if not reuse:
+            run_command(component['distCommand'], root, environment)
     built = load_json(staged / 'package.json')
     if built.get('name') != component['name'] or built.get('version') != component['version']:
         raise RuntimeError('Built component does not have its train identity')
     return staged
 
 
-def verify_surfaces(config, plan, workspace, jobs=2, workers=4, *, repositories=None):
+def verify_surfaces(config, plan, workspace, jobs=2, workers=4, *, repositories=None,
+                    skip_browser_tests=False):
     if not 1 <= jobs <= 4 or not 1 <= workers <= 16:
         raise ValueError("Frontend jobs must be 1–4 and workers 1–16")
     groups = {}
@@ -777,7 +861,11 @@ def verify_surfaces(config, plan, workspace, jobs=2, workers=4, *, repositories=
         if not surface.get('release') or (repositories is not None and surface['repository'] not in repositories):
             continue
         repository, directory = surface['repository'], surface['directory']
-        environment = verification_environment(config, plan, repository, workspace, directory)
+        environment = (
+            verification_environment(config, plan, repository, workspace, directory, include_integration=False)
+            if skip_browser_tests
+            else verification_environment(config, plan, repository, workspace, directory)
+        )
         for variable in ('CEDAR_TEST_WORKERS', 'VITEST_MAX_WORKERS', 'NG_BUILD_MAX_WORKERS'):
             environment[variable] = str(workers)
         groups.setdefault(repository, []).append((surface, environment))
@@ -786,7 +874,12 @@ def verify_surfaces(config, plan, workspace, jobs=2, workers=4, *, repositories=
         started = time.monotonic()
         for surface, environment in group:
             repository, directory = surface['repository'], surface['directory']
-            for command in frontend_inventory.commands(config, repository, directory):
+            commands = (
+                assembly_commands(config, repository, directory)
+                if skip_browser_tests
+                else frontend_inventory.commands(config, repository, directory)
+            )
+            for command in commands:
                 run_command(command, workspace / repository / directory, environment)
         print(f"Frontend {repository}: {time.monotonic() - started:.2f}s", flush=True)
 
@@ -932,7 +1025,11 @@ def prepare_repository(args, plan, config, repository):
     # Each repository has exclusive ownership of its installs and outputs. Only its own
     # producers block it; unrelated applications can run while the designer is tested.
     clear_verified_outputs(frontends, args.workspace, config)
-    verify_surfaces(config, plan, args.workspace, 1, workers, repositories={repository})
+    verify_surfaces(
+        config, plan, args.workspace, 1, workers,
+        repositories={repository},
+        skip_browser_tests=bool(getattr(args, 'skip_browser_tests', False)),
+    )
     build_prepared_frontends(frontends, args.workspace, 1, workers)
     return overlays, wiring
 
@@ -1200,6 +1297,7 @@ def parser() -> argparse.ArgumentParser:
     model.add_argument("--version", required=True)
     model.add_argument("--workspace", type=Path, required=True)
     model.add_argument("--state", type=Path, required=True)
+    model.add_argument("--skip-browser-tests", action="store_true")
     model.set_defaults(handler=publish_model)
     cee = commands.add_parser("publish-cee")
     cee.add_argument("--version", required=True)
@@ -1212,6 +1310,7 @@ def parser() -> argparse.ArgumentParser:
     picker.add_argument("--workspace", type=Path, required=True)
     picker.add_argument("--state", type=Path, required=True)
     picker.add_argument("--workers", type=int, choices=range(1, 17), default=4)
+    picker.add_argument("--skip-browser-tests", action="store_true")
     picker.set_defaults(handler=publish_picker)
     prepare = commands.add_parser("prepare-frontends")
     prepare.add_argument("--version", required=True)
@@ -1223,6 +1322,7 @@ def parser() -> argparse.ArgumentParser:
     prepare.add_argument("--verified-consumers", type=Path)
     prepare.add_argument("--verified-host", type=Path)
     prepare.add_argument("--host-results", type=Path)
+    prepare.add_argument("--skip-browser-tests", action="store_true")
     prepare.set_defaults(handler=prepare_frontends)
     publish = commands.add_parser("publish-frontends")
     publish.add_argument("--version", required=True)

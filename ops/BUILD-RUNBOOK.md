@@ -50,7 +50,9 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 The Nexus hosted Maven repository must be named `cedar-maven-dev`, use the **Release** version
 policy, and have **Disable redeploy** selected. The two Docker hosted repositories are
 `docker-cedar`, for the 25 runtime images, and `docker-cedar-internal`, for the two Java base
-images. Both use HTTPS path-based routing and **Disable redeploy**. Anonymous read access is
+images and the pre-baked `cedar-acceptance-harness` image used by `verify-docker-train` and
+`whole-stack-smoke` (built automatically via `.github/workflows/acceptance-harness-image.yml` or
+self-bootstrapped on pull miss). Both use HTTPS path-based routing and **Disable redeploy**. Anonymous read access is
 sufficient for deployments; the GitHub Actions account needs write and read access.
 
 The `cedar-development` repository needs access to the existing organization secrets
@@ -110,13 +112,19 @@ dispatch preflight refuses otherwise. `cedarcli check ci --dispatch-stale-contra
 of each contract no run covers yet; dispatch the train once they pass.
 
 Dispatch requires the [qualifying smoke evidence](TESTING-RUNBOOK.md#ci-trains-and-release-evidence)
-for exactly the captured heads and committed inventories. `cedarcli test e2e` records all four
-tiers, including search, under `ops/e2e/reports/smoke-gate/`. The testing runbook owns the
+for exactly the captured heads and committed inventories, unless `--skip-local-smoke` is passed to
+rely on the clean-room empty-volume Docker smoke run by `verify-docker-train`. `cedarcli test e2e`
+records all four tiers, including search, under `ops/e2e/reports/smoke-gate/`, and
+`cedarcli build frontends` reuses a matching passing record automatically unless `--force-smoke` is
+given. When every frontend repository carries a passing exact-SHA `cedar/local-ci` commit status,
+`build-train.yml` assembles and verifies clean-checkout builds and payloads without repeating
+per-repo browser/visual shards; pass `--full-verify` (`full_verify=true`) to force every remote
+shard. `verify-docker-train` passes `--keep-runtime-images` so the 25 verified runtime images remain
+loaded for fresh-stack acceptance (`--pull missing`). The testing runbook owns the
 [runtime prerequisites and live-provider boundary](TESTING-RUNBOOK.md#runtime-acceptance).
-No option skips this gate.
 
 The exact-SHA CI probe retries only a short GitHub indexing absence and transient network or
-502/503/504 failures. It names the repository, SHA, attempt, and delay. Pending or red CI,
+500/502/503/504 failures. It names the repository, SHA, attempt, and delay. Pending or red CI,
 401/403, malformed data, and a persistently absent run remain early failures; a pending verdict
 includes the workflow URL rather than waiting through CI. The same captured CLI implementation is
 loaded by hosted preflight, so the local rehearsal and runner cannot disagree about the policy.

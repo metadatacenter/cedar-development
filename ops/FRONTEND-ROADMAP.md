@@ -91,16 +91,23 @@ documenting the properties as supported.
 
 ### 4. Authoring Feedback for Unsupported Markup
 
-Expose CEE's rendering policy to authors in CED's markup input. Configure the input to produce
-supported markup and warn when CEE's
+Expose CEE's rendering policy to authors in CED's markup input, which is a plain text area with
+no preview or sanitization. Configure the input to produce supported markup and warn when CEE's
 sanitization would remove content. Verify the authoring-to-CEE round trip for both supported
 formatting and rejected markup.
 
-Decide whether authoring tools obtain the policy from a public embedding API, built from CEE's
-internal `TEMPLATE_MARKUP_POLICY`, or from a supported description kept in sync with editor
-configuration and tests. Either form must carry every rule the sanitizer enforces, including
-those beyond the tag and attribute allowlists, such as forbidden event handlers and non-raster
-data images.
+CEE exports only `sanitizeTemplateMarkup()`. The allowlists in its `template-markup-policy.ts`
+are private to that module, so authoring tools need new public surface either way. Decide
+whether they obtain the policy from a public embedding API built from the sanitizer's own
+configuration, or from a supported description kept in sync with editor configuration and
+tests. An API built from the configuration cannot drift from the sanitizer, and a description
+can.
+
+Either form must carry every rule the sanitizer enforces beyond its tag, attribute and URL
+allowlists. It drops `ng-*` and `on*` attributes. It removes from `style` each declaration that
+can load an external resource or run script, and each fixed or sticky position, and drops the
+attribute when no declaration remains. It admits `data:` images only for raster types, and it adds
+`rel="noopener noreferrer"` to a link that opens another browsing context.
 
 <a id="ced"></a>
 
@@ -372,18 +379,26 @@ rejects initialization after its default 10-second wait. The identical probe fin
 in the built-in browser, which also reaches staging's normal sign-in form. Authenticated dashboard
 use there remains unverified.
 
-Chrome handles Browser Use's interception correctly. The installed Chrome 157.0.8103.39, headless
-with a clean profile, loads both frames and the same-origin child when a direct DevTools connection
-applies that interception: Document responses paused at the response stage and continued unchanged,
-with iframes auto-attached in flattened mode. The same interception sent through `chrome.debugger`
-by a test extension also loads every frame. That test ran in Chrome for Testing 156.0.8078.4,
+Workspace's own changes leave the check in place. Staging serves the 3.0.1 release, which loads the
+vendored adapter. On `develop`, Workspace signs in with PKCE through keycloak-js 26.2.5 from npm, and
+that release's `check-sso` initialization still loads `3p-cookies/step1.html` and waits the same
+10 seconds for its message.
+
+Chrome handles Browser Use's interception correctly. Chrome 157.0.8103.39, installed at the time,
+headless with a clean profile, loads both frames and the same-origin child when a direct DevTools
+connection applies that interception: Document responses paused at the response stage and continued
+unchanged, with iframes auto-attached in flattened mode. The same interception sent through
+`chrome.debugger` by a test extension also loads every frame. That test ran in Chrome for Testing 156.0.8078.4,
 because branded Chrome no longer loads an unpacked extension from the command line.
 
-That leaves the ChatGPT extension. Version 1.26.1102.11740 is installed, and the Chrome Web Store
-serves nothing newer. The extension's document-response interceptor releases a paused response only
-after `Fetch.continueResponse` succeeds, and it discards any failure of that call without retrying
-or failing the request. One failed or hung continuation therefore leaves its frame at `about:blank`
-and keeps raw CDP refused for the tab, which matches the reproduction.
+That leaves the ChatGPT extension. The reproduction ran under version 1.26.1102.11740. The
+extension's document-response interceptor releases a paused response only after
+`Fetch.continueResponse` succeeds, and it discards any failure of that call without retrying or
+failing the request. One failed or hung continuation therefore leaves its frame at `about:blank`
+and keeps raw CDP refused for the tab, which matches the reproduction. On 2026-12-08 Chrome had
+updated the extension to 1.26.1130.10935 and itself to 158.0.8127.108. The new build's interceptor
+is unchanged in this respect: its event handler still swallows the rejected continuation, and the
+response stays registered as held.
 
 Why the continuation fails is not established. Every recorded stall involves a response that
 arrives late or a frame that a later command inserted. Local frames load within about 45 ms, and the
@@ -404,11 +419,10 @@ state has not been tested.
   local frame also stalls, timing rather than the remote host triggers the failure. Then repeat the
   probe in a fresh Chrome profile with the extension connected, which only the user can set up. Add
   both results to the vendor report.
-- **Retest when a newer extension build arrives.** On 2026-11-09 the Web Store served nothing newer
-  than 1.26.1102.11740. The installed Chrome 157.0.8103.39 was the fully rolled-out Mac stable
-  release, and Chrome 158.0.8127.18 was serving 0.5% of Macs as an early stable release. Neither an
-  available upgrade nor a fix for this failure should be assumed. Coordinate any browser/app restart
-  to preserve existing sessions.
+- **Retest under the current builds.** Repeat the public probe under extension 1.26.1130.10935 and
+  Chrome 158.0.8127.108. Its code predicts the same stall, but no run has confirmed it. Before each
+  later retest, read the installed extension's interceptor for the same silent discard. Coordinate
+  any browser/app restart to preserve existing sessions.
 - **Verify the repair in the original Chrome profile.** First require both remote frames to load
   and send their expected messages in the public probe, then require staging Workspace to
   initialize successfully in a new tab controlled by automation from the start. Preserve normal

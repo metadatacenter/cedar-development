@@ -35,55 +35,22 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the validator running at metadatavalidator.metadatacenter.org reads by `limit` and
   `offset`, and an npmjs release of the term picker reads the envelope, before the release.
 
-- **2. Rename the legacy role relationships in production Neo4j.** The application currently
-  interprets `CANREAD` as Viewer and `CANWRITE` as Manager, so the new permission model can be
-  deployed without changing the stored graph. The category permission model follows the same initial
-  approach: `CANATTACHCATEGORY` stores Classifier grants and `CANWRITECATEGORY` stores Manager grants.
-  Category Viewer and Editor grants already use the canonical `VIEWER_ROLE` and `EDITOR_ROLE` names.
-
-  Neither family writes the canonical names yet. `RelationLabel` resolves four roles to legacy names:
-  Viewer to `CANREAD` and Manager to `CANWRITE` for resources, Classifier to `CANATTACHCATEGORY` and
-  Manager to `CANWRITECATEGORY` for categories. Both `replacePermissions` builders also create the
-  legacy types directly. Before migrating, add `CLASSIFIER_ROLE` as the canonical Classifier
-  relationship. Make the application read both the legacy and the canonical name of each role, and
-  write only the canonical names. Deploy that compatibility code to every environment before changing
-  stored relationships, or a patched graph collects legacy grants again.
-
-  Patch the production graph to rename artifact and folder `CANREAD` relationships to `VIEWER_ROLE`
-  and `CANWRITE` relationships to `MANAGER_ROLE`. In the same migration, rename category
-  `CANATTACHCATEGORY` relationships to `CLASSIFIER_ROLE` and `CANWRITECATEGORY` relationships to
-  `MANAGER_ROLE`. `EDITOR_ROLE` requires no migration for either resource family. Neo4j cannot change
-  a relationship's type, so the patch merges the canonical relationship between the same two nodes
-  and deletes the legacy one. The patch must preserve each grant's endpoints, make no access changes,
-  and be safe to run again. Merging rather than creating keeps a second run from duplicating a grant
-  the application has since written under its canonical name.
+- **2. Migrate the legacy role relationships in staging and production Neo4j, then retire the legacy
+  readers.** Deploy a release carrying the canonical writers (3.0.3 or later) to every environment
+  first, so no running server creates new `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` or
+  `CANWRITECATEGORY` relationships. Then patch each environment's Neo4j graph following
+  [Neo4j Legacy Role Relationship Migration](./PROD-DEPLOY-RUNBOOK.md#neo4j-legacy-role-relationship-migration):
+  export the legacy grants to `/srv` (not to the 4 GB `/var` volume on `cedr-prd-app-05`), rehearse
+  the single-transaction `MERGE` + `DELETE` patch in `cypher-shell` with `:rollback`, apply it with
+  `:commit` once the counts agree, regenerate the search index from Neo4j (timing staging first; a
+  production-sized copy of 305,028 resources took about 48 minutes on the workstation on 2026-11-29,
+  and search keeps serving the old index until the rebuild finishes), and verify the role counts and
+  representative direct, group and inherited access paths for artifacts, folders and categories.
 
   On 2026-10-03 production held 5,220 legacy grants: 1,755 `CANREAD`, 3,464 `CANWRITE`, one
-  `CANWRITECATEGORY` and no `CANATTACHCATEGORY`. That is few enough for one short transaction. The
-  builders create grants without properties, so a grant's type and the `_id` of its two endpoints
-  describe it completely.
+  `CANWRITECATEGORY` and no `CANATTACHCATEGORY`.
 
-  The patch needs no full dump. Production runs Neo4j 5.23.0 Community, which dumps a database only
-  while it is stopped, so a dump would take the graph away from every server for as long as it ran.
-  The patch matches only the four legacy types and touches no node, so a read-only export of every
-  legacy grant, taken immediately before it runs, records everything it can delete. If a committed
-  patch proves wrong, the export says exactly which grants to recreate. Write the export to `/srv`,
-  not to the 4 GB `/var` volume on `cedr-prd-app-05`.
-
-  Apply the patch in a single transaction. In `cypher-shell`, open it with `:begin`, run the patch,
-  compare the relationship counts with those recorded beforehand, and finish with `:commit` or
-  `:rollback`. A failure rolls back the whole patch, and nothing becomes durable until the counts
-  agree. The open transaction locks every endpoint node and blocks writes to them, so keep it to
-  seconds. Ending the same transaction with `:rollback` rehearses the patch against current
-  production data without a copy.
-
-  After applying the patch, regenerate the search index from Neo4j. The rebuild reads every
-  filesystem resource from the folder server, 310,463 of them on 2026-10-03. A copy of production's
-  305,028 took about 48 minutes on the workstation on 2026-11-29, so time a rebuild on staging
-  before choosing a window. Users do not wait for it, because
-  search keeps serving the old index until the new one is complete. Then verify the role counts and
-  representative direct, group and inherited access paths for artifacts, folders and categories.
-  Remove the compatibility interpretation of `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and
+  Remove the compatibility reads of `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and
   `CANWRITECATEGORY` only after every deployed environment has been patched and verified.
 
 ## Features
@@ -670,20 +637,36 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   all of them configurable under `http:` in `cedar-main.yml`. What remains is the part that needed
   data rather than code.
 
-  **The numbers are still arithmetic rather than measurement.** Every response timeout in force is
-  the value the estate ran on before any of it was configurable, carried forward deliberately:
-  choosing one properly needs latency data, and none existed, because no server configured
-  `requestLog` and Dropwizard's default access format records no duration. Each server now logs
-  access lines ending in `%D` to `$CEDAR_HOME/log/<server>/access.log`. Collect a week and set the
-  values from the p99s, per hop where the hops differ. The artifact server's is the one most likely
-  to be wrong, since a large instance write with validation is the plausible outlier, and it already
-  has its own `servers.artifact.timeouts` to take the measured value.
+  **Production's durations show the interactive timeouts are far larger than any hop needs.** Every
+  response timeout in force is still the value the estate ran on before any of it was configurable.
+  Each server logs access lines ending in `%D`, the duration in milliseconds, to
+  `$CEDAR_HOME/log/<server>/access.log` and keeps 30 days. Production's logs for 1–7 December 2026,
+  excluding healthchecks and the uptime monitor, give these durations:
+
+  | Server | Requests | p99 | Max |
+  |---|---|---|---|
+  | Artifact | 20,171 | 21 ms | 1.4 s |
+  | Repo | 6,552 | 75 ms | 166 ms |
+  | User | 7,066 | 20 ms | 129 ms |
+  | Messaging | 17,282 | 12 ms | 2.1 s |
+  | Terminology | 22,660 | 1.1 s | 49 s |
+
+  The artifact server was expected to be the outlier, since a large instance write with validation
+  is the plausible slow case. Its slowest request in the week took 1.4 s, against the 20-second
+  `servers.artifact.timeouts` that exists to take a measured value. Set that override and the
+  interactive response timeout from these figures, with headroom. Then re-measure after a busier
+  period. Production carries about 4,000 resource-server requests a day, which is too few large
+  writes to establish the tail of the write path.
 
   **A hard user-facing bound needs a deadline rather than per-hop values.** Updating an artifact
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
   the sum of whatever each hop is allowed. Only a budget stamped on `CedarRequestContext` and
   decremented across the hops can say that the second call gets what is left of fifteen seconds.
-  Worth doing when a response-time guarantee is promised, not before.
+  Worth doing when a response-time guarantee is promised, not before. The terminology server shows
+  the case a per-hop value cannot bound. In the same week it took 20 s or more on 9 requests, nearly
+  all `POST /bioportal/integrated-search`, and the slowest took 49 s before ending in a 503. That
+  exceeds the 20-second external timeout, so those requests probably made more than one BioPortal
+  call in series. The code has not been checked to confirm it.
 
   **That deadline is also what a lease-timeout retry is waiting for.** A GET repeats once on a
   connect failure or a connection closed before any response, and a PUT or DELETE carrying
@@ -692,6 +675,18 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   pool is saturated by definition, so an immediate repeat queues against the same full pool and
   doubles the wait the call site was promised. With a budget to come out of it becomes safe, and the
   rule can be revisited then.
+
+  **Find why the resource server held searches for minutes until a restart.** From 8 November 2026,
+  the oldest retained log, until the resource server restarted at 20:26 Pacific time on 3 December,
+  an external monitor's `GET /search?resource_types=template&limit=1`, sent about every 5.7
+  minutes, took 150–170 s on every request and returned 200. Its median rose from 154 s on 8
+  November to 167 s on 3 December. Since the restart the same request takes about 220 ms. On 3
+  December an Android webview's 21 `GET /search?q=*&limit=1` requests were each held 5.6 to 10 hours
+  before a 500. Other searches in the period had a p50 of 30 ms and a p99 of 1 s. The steady rise
+  suggests state accumulating in the server, which the restart cleared, but the cause is unknown.
+  Watch that monitor's duration in the access log, and find what accumulates if it climbs again. The
+  10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
+  would.
 
 - **18. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.

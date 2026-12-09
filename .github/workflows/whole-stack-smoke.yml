@@ -67,36 +67,28 @@ jobs:
       - name: Check out the captured acceptance tooling
         run: python3 controller/ops/build/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.1
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install the captured CLI and browser harness
+      - name: Prepare the pre-baked acceptance harness image
         run: |
-          python -m venv "$CEDAR_HOME/cedar-cli/.venv"
-          "$CEDAR_HOME/cedar-cli/.venv/bin/pip" install -r "$CEDAR_HOME/cedar-cli/requirements.txt"
-          cd "$CEDAR_HOME/cedar-development/ops/e2e"
-          npm ci
-          # The split tier's journey self-tests launch Firefox and WebKit as well as Chromium.
-          npx playwright install --with-deps chromium firefox webkit
+          python3 controller/ops/build/acceptance_harness.py ensure \
+            --cedar-home "$CEDAR_HOME" \
+            --dockerfile controller/ops/build/acceptance-harness.Dockerfile \
+            --link \
+            --output-env "$GITHUB_ENV"
 
       - name: Initialize an empty installation without compatibility mounts
         run: |
-          python "$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py" initialize --candidate-state "$GITHUB_WORKSPACE/build-trains"
-          bash "$CEDAR_HOME/cedar-cli/cli.sh" mode docker
-          bash "$CEDAR_HOME/cedar-cli/cli.sh" env artifact-key init
-          bash "$CEDAR_HOME/cedar-cli/cli.sh" docker setup one-time-setup
           sudo sysctl -w vm.max_map_count=262144
-          python - <<'PYTHON' | sudo tee -a /etc/hosts > /dev/null
+          python3 - <<'PYTHON' | sudo tee -a /etc/hosts > /dev/null
           names='auth resource user group messaging monitor bridge terminology open openview workspace designer monitoring bridging content cedar shared artifact worker repo'.split()
           print('127.0.0.1 '+' '.join(n+'.metadatacenter.orgx' for n in names))
           PYTHON
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash -euo pipefail -c '
+              python3 "$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py" initialize --candidate-state "$GITHUB_WORKSPACE/build-trains"
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" mode docker
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" env artifact-key init
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" docker setup one-time-setup
+            '
 
       # The pinned-branch journey pins a terminology release, and an empty store holds none. This
       # store holds the two small OBOREL releases the journey compares, and nothing else.
@@ -104,19 +96,24 @@ jobs:
         run: python3 "$CEDAR_HOME/cedar-development/ops/terminology/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
 
       - name: Start the completed train from empty volumes
-        run: bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
 
       - name: Check out the sources the smoke tiers read beside the stack
-        run: python controller/ops/build/docker_acceptance.py smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings controller/ops/build/maven-train-settings.xml
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml"
 
       - name: Run every whole-stack smoke tier against the train
-        run: bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
 
       - name: Run bounded read-only OpenAPI fuzzing against non-BioPortal services
         run: |
-          python3 -m venv "$RUNNER_TEMP/schemathesis-venv"
-          "$RUNNER_TEMP/schemathesis-venv/bin/pip" install --quiet schemathesis
-          PATH="$RUNNER_TEMP/schemathesis-venv/bin:$PATH" python3 - <<'PY'
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            env PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin" python3 - <<'PY'
           import base64, json, os, subprocess, tempfile, urllib.parse, urllib.request
           from pathlib import Path
 
@@ -184,13 +181,14 @@ jobs:
         run: |
           helper="$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py"
           if [ -f "$helper" ]; then
-            python "$helper" diagnostics --candidate-state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/stack-diagnostics"
+            python3 "$helper" diagnostics --candidate-state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/stack-diagnostics"
           fi
       - name: Stop the ephemeral stack
         if: always()
         run: |
-          if [ -f "$CEDAR_HOME/.cedar/mode" ] || [ -d "$CEDAR_HOME/cedar-cli/.venv" ]; then
-            bash "$CEDAR_HOME/cedar-cli/cli.sh" docker stop all
+          if [ -n "${CEDAR_ACCEPTANCE_HARNESS_IMAGE:-}" ] && [ -f "$CEDAR_HOME/.cedar/mode" ]; then
+            python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" docker stop all
           fi
       - uses: actions/upload-artifact@v7
         if: always()

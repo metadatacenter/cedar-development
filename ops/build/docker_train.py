@@ -468,16 +468,21 @@ def verify(args: argparse.Namespace) -> None:
     if not 1 <= workers <= 8:
         raise ValueError("verification workers must be between 1 and 8")
 
+    keep_runtime = bool(getattr(args, "keep_runtime_images", False))
+    internal_bases = frozenset({"cedar-java", "cedar-microservice"})
+
     def verify_one(image):
         started = time.monotonic()
         reference = reference_for(config, image, version)
         run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
+        verified_ok = False
         try:
             run(["docker", "pull", reference])
             inspected = inspect_image(reference)
             verify_labels(reference, inspected, expected_labels(image, version, source_hash, frontend_hash,
                           backend_hash if image not in FRONTEND_IMAGES else None))
             verify_embedded_manifest(image, reference, frontend_hash)
+            verified_ok = True
             return {
                 "image": image,
                 "reference": reference,
@@ -488,7 +493,8 @@ def verify(args: argparse.Namespace) -> None:
                 "seconds": round(time.monotonic() - started, 3),
             }
         finally:
-            run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
+            if not (keep_runtime and verified_ok and image not in internal_bases):
+                run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
 
     # Each worker owns a distinct image reference. Only the coordinator writes
     # completion/current after every verification succeeds, in plan order.
@@ -567,6 +573,11 @@ def parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--version", required=True)
     verify_parser.add_argument("--state", type=Path, required=True)
     verify_parser.add_argument("--workers", type=int, choices=range(1, 9), default=4)
+    verify_parser.add_argument(
+        "--keep-runtime-images",
+        action="store_true",
+        help="Retain the 25 verified runtime images on the daemon for subsequent acceptance checks",
+    )
     verify_parser.set_defaults(handler=verify)
     return result
 
