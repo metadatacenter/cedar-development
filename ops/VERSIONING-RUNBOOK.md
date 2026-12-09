@@ -1873,8 +1873,8 @@ answers 404 while it reprocesses a CHEBI resubmission. `cedar_picker_compatibili
 31 requests. `cedar_constraint_gate.py` resolved 7,164 distinct targets of the 16 November
 production snapshot on both servers: 4,789 pass on both, 35 resolve only on staging and 2,328 fail on both. The last
 group is mostly ad hoc `cedar.metadatacenter/terms/…` classes and caDSR value sets BioPortal no
-longer serves. The 12 regressions are imported classes and the COGAT relative-IRI defect, described
-as reconciliation issues 13 and 14 in the versioning roadmap. The gate covers every class, branch,
+longer serves. The 12 regressions are eight imported classes, DINTO's `owl:Thing` and three COGAT
+identifiers, described as reconciliation issues 13 and 14 in the versioning roadmap. The gate covers every class, branch,
 ontology and CEDARVS/NLMVS value set, plus a fixed sample of 1,500 of the 12,165 caDSR value sets.
 
 In the browser, the legacy Values picker found UBERON `heart` with an UBERON filter, showed its

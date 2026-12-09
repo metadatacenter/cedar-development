@@ -2452,22 +2452,23 @@ The differential-as-quality-flag approach (serve local by default; goldens flag 
 offenders; re-ingest or defer them) is validated: of ~1,214 held, only ~4 end up deferred for
 quality, and BioPortal stays the fallback exactly where it is genuinely better.
 
-### 13. Production Targets Reachable Only Through Imports  — OPEN (Cutover Decision)
+### 13. Production Targets Reachable Only Through Imports  — OPEN (Deferred to BioPortal)
 
 The paired constraint gate of 2026-12-08 resolved every distinct target of the 16 November
-production snapshot on production and staging. Nine classes and three branch roots that production
-resolves are absent from staging's snapshots of CCONT, CHEAR, HHEARP, NDDO and DINTO. Together they
-are referenced about 16 times. None of them occurs in the retained raw source. Each arrives through
-the source's `owl:imports`, which BioPortal merged into its submission: CCONT imports EFO, which
-supplies OBI `organism`; CHEAR imports COGAT and SIO; HHEARP imports HASCO; NDDO imports its external
-module, which supplies `NCBITaxon_9606`. DINTO's target is `owl:Thing` itself, which BioPortal
+production snapshot on production and staging. Six classes and three branch roots that production
+resolves are absent from staging's snapshots of CCONT, CHEAR, HHEARP, NDDO and DINTO, and templates
+and elements reference them 13 times. None of them occurs in the retained raw source. Eight arrive
+through the source's `owl:imports`, which BioPortal merged into its submission: CCONT imports EFO,
+which supplies OBI `organism`; CHEAR imports COGAT and SIO; HHEARP imports HASCO; NDDO imports its
+external module, which supplies `NCBITaxon_9606`. The ninth is DINTO's `owl:Thing`, which BioPortal
 exposes as a class and CEDAR does not.
 
 In an instance, a failed membership is a quality finding and does not block saving. In a template,
 `controlledTermMembership` does block saving, and the picker's detail view answers 404 for these
-terms. Issue 6 rejected fetching whole import closures. The open choice is between deferring these
-sources to BioPortal, as issue 12 does for sources that serve worse than BioPortal, and resolving
-the specific imports that production constraints depend on.
+terms. These five sources and COGAT (issue 14) are therefore served from BioPortal, as issue 12 does
+for sources that serve worse than BioPortal. Issue 6 rejected fetching whole import closures. The
+open choice is between ingesting only the imported classes that production constraints use and
+leaving these sources on BioPortal. While they stay there, no constraint can pin a version of them.
 
 ### 14. Relative IRIs Resolved Against the Ingest Machine's Path  — LOCAL DEFECT (Open)
 
