@@ -1897,6 +1897,25 @@ python3 ops/terminology/cedar_constraint_gate.py \
 
 It refuses an existing output file, so earlier evidence is never replaced.
 
+The same evening the shared profile's two local lists lost CCONT, CHEAR, COGAT, DINTO, HHEARP and
+NDDO, so staging serves those six from BioPortal. The jar, catalog and index are unchanged. The
+guarded package, with its rollback, is in
+`/srv/cedar/.cedar/terminology-defer-six-20261208/`. The terminology service restarted at 21:21 with
+1,207 local ontologies. Rerun against production, all 12 regressions pass and nothing in the six
+sources fails that passed before. The picker matrix passes its 60 earlier searches. The two rows it
+flags are its new unscoped CURIE search, which still answers HTTP 500 on both servers until the
+`matchType` fix is deployed. All 31 compatibility requests pass.
+
+The full rerun found one regression the first run had hidden. A template named "Test" roots an OBI
+branch at `owl:Thing`, which production answers with all of OBI and staging refuses. In the first run
+production's search answered 503, so the row read as failing on both servers. The gate now reports a
+row as `unavailable` when one server failed with a server error or no response and the other
+answered, and counts it for review. Reclassified, the rerun's only other `unavailable` rows are five
+GSSO, ELD and ITO lookups that production cannot answer because BioPortal returns 502, and that
+staging serves locally. Evidence: `constraint-gate-after-deferral.jsonl`,
+`constraint-gate-six-after-deferral.jsonl`, `picker-matrix-after-deferral.json` and
+`picker-compatibility-after-deferral.json`.
+
 ## Snapshot Branch Search Limits
 
 An empty or omitted `query` with explicitly named sources browses their snapshots. This applies

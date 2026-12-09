@@ -128,8 +128,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   artifacts resolving. A retrieval URL instead gives identifiers nothing stored uses. Fix the ingest,
   re-ingest COGAT, and decide what becomes of the COGAT snapshots that carry workstation paths.
 
-  **Decide whether `owl:Thing` is a selectable term.** BioPortal serves DINTO's `owl:Thing` as a
-  class, and two production artifacts name it. CEDAR's catalog does not hold it as a concept.
+  **Decide whether `owl:Thing` is a selectable term.** BioPortal serves `owl:Thing` as a class of
+  any ontology, and CEDAR's catalog does not hold it as a concept. Two production artifacts name
+  DINTO's `owl:Thing` as a class, which the deferral covers. One template, named "Test", roots an OBI
+  branch at `owl:Thing`, which BioPortal answers with all of OBI and staging refuses. OBI stays local,
+  because deferring it for one test template would cost far more than the template is worth. Either
+  treat a branch rooted at `owl:Thing` as its whole ontology, or accept that this one lookup fails.
 
   **Decide how source comments are displayed.** BioPortal returns some sources' `rdfs:comment` in
   its definition field, for example TRANS's ACAS and GEO's contiguous land mass, and the local

@@ -13,7 +13,9 @@ resolved the way the legacy editors resolve it, on the old and the new server:
 Each row is then classified. `regression` means the old server answered and the new one did not,
 which needs review. `improvement` means the reverse. `bothFail` means the lookup already fails on
 the old server, which predates the new one and needs source or artifact-owner evidence rather than
-a guessed replacement identifier. Neither server is treated as canonical: a difference is a finding
+a guessed replacement identifier. `unavailable` means one server could not answer a check that
+the other did answer, so the two were never compared. A provider failure on the old server can hide
+a regression, so such a row needs review and a later rerun. Neither server is treated as canonical: a difference is a finding
 to classify, not an acceptance criterion. Keys are read into headers only and never stored.
 """
 import argparse
@@ -99,11 +101,21 @@ def summary(result):
     return out
 
 
+def unanswered(result):
+    """A server error or no response, after retries: the server said nothing about the target."""
+    # A membership answer replaces the HTTP status with its verdict string, which is an answer.
+    status = result.get('status', 0) if result is not None else 0
+    return status is None or (isinstance(status, int) and status >= 500)
+
+
 def classify(checks):
     old = all(c['oldPass'] for c in checks)
     new = all(c['newPass'] for c in checks)
     if old and new:
         return 'pass'
+    # A failure both servers share is the provider's on both sides and still compares like with like.
+    if any(unanswered(c.get('old')) != unanswered(c.get('new')) for c in checks):
+        return 'unavailable'
     if old:
         return 'regression'
     if new:
@@ -184,8 +196,8 @@ def main():
                       + ', '.join(f'{k}/{v}={n}' for (k, v), n in sorted(counts.items())), flush=True)
         out.write(json.dumps({'footer': {'finishedUtc': datetime.now(timezone.utc).isoformat(),
             'counts': {f'{k}/{v}': n for (k, v), n in sorted(counts.items())}}}) + '\n')
-    regressions = sum(n for (k, v), n in counts.items() if v in ('regression', 'mixed'))
-    print(f'{regressions} rows need review (regression or mixed)')
+    regressions = sum(n for (k, v), n in counts.items() if v in ('regression', 'mixed', 'unavailable'))
+    print(f'{regressions} rows need review (regression, mixed or unavailable)')
     sys.exit(1 if regressions else 0)
 
 

@@ -2461,7 +2461,8 @@ and elements reference them 13 times. None of them occurs in the retained raw so
 through the source's `owl:imports`, which BioPortal merged into its submission: CCONT imports EFO,
 which supplies OBI `organism`; CHEAR imports COGAT and SIO; HHEARP imports HASCO; NDDO imports its
 external module, which supplies `NCBITaxon_9606`. The ninth is DINTO's `owl:Thing`, which BioPortal
-exposes as a class and CEDAR does not.
+exposes as a class and CEDAR does not. One template also roots an OBI branch at `owl:Thing`, which
+BioPortal answers with all of OBI. The first gate run missed it because production answered 503.
 
 In an instance, a failed membership is a quality finding and does not block saving. In a template,
 `controlledTermMembership` does block saving, and the picker's detail view answers 404 for these
