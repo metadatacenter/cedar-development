@@ -91,16 +91,23 @@ documenting the properties as supported.
 
 ### 4. Authoring Feedback for Unsupported Markup
 
-Expose CEE's rendering policy to authors in CED's markup input. Configure the input to produce
-supported markup and warn when CEE's
+Expose CEE's rendering policy to authors in CED's markup input, which is a plain text area with
+no preview or sanitization. Configure the input to produce supported markup and warn when CEE's
 sanitization would remove content. Verify the authoring-to-CEE round trip for both supported
 formatting and rejected markup.
 
-Decide whether authoring tools obtain the policy from a public embedding API, built from CEE's
-internal `TEMPLATE_MARKUP_POLICY`, or from a supported description kept in sync with editor
-configuration and tests. Either form must carry every rule the sanitizer enforces, including
-those beyond the tag and attribute allowlists, such as forbidden event handlers and non-raster
-data images.
+CEE exports only `sanitizeTemplateMarkup()`. The allowlists in its `template-markup-policy.ts`
+are private to that module, so authoring tools need new public surface either way. Decide
+whether they obtain the policy from a public embedding API built from the sanitizer's own
+configuration, or from a supported description kept in sync with editor configuration and
+tests. An API built from the configuration cannot drift from the sanitizer, and a description
+can.
+
+Either form must carry every rule the sanitizer enforces beyond its tag, attribute and URL
+allowlists. It drops `ng-*` and `on*` attributes. It removes from `style` each declaration that
+can load an external resource or run script, and each fixed or sticky position, and drops the
+attribute when no declaration remains. It admits `data:` images only for raster types, and it adds
+`rel="noopener noreferrer"` to a link that opens another browsing context.
 
 <a id="ced"></a>
 
