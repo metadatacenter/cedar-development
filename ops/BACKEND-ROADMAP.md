@@ -13,48 +13,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Features
 
-- **1. Let an author renumber a draft.** A draft's version is the number its publication will
-  carry. The Workspace asks for it when the draft is created, starting at the next patch and
-  accepting anything higher, and asks again at publication, where it accepts anything no lower.
-  Between the two, nothing can change it. An ordinary update refuses any change to `pav:version`,
-  `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain. A verbatim write replaces
-  the document but updates only the name, description and identifier on the graph node, so it
-  leaves the graph's copy of the version behind. An author who decides partway through a draft that
-  the change is a major one can wait for publication, delete the draft and lose its edits, or have an
-  administrator follow [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand).
-
-  Add a lifecycle command that renumbers the head draft of a series. Under the version lock it
-  refuses anything but a draft with no successor, and requires the new version to exceed the
-  published predecessor's, as creating the draft did. It writes the document's `pav:version`
-  conditionally on the stored body's ETag, keeping a pre-image, then sets the graph node's
-  `pav_version`, restores the document if the graph update fails, and queues the version
-  projection so that search follows. Offer it on a draft in the Workspace, with the version
-  validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
-
-  Close the gap that makes the manual procedure necessary. A verbatim write that changes
-  `pav:version`, `bibo:status` or `pav:previousVersion` should either carry the change to the graph
-  or be refused, so that no route can leave the document and the graph disagreeing about an
-  artifact's lifecycle. Extend `cedarcli check artifact-versioning`, which reads only the graph, to
-  compare each schema artifact's document with its node on those three properties.
-
-  Done when an author can renumber a draft from the Workspace, the document, graph and search
-  agree afterwards, and the command refuses a published artifact, a draft with a successor and a
-  version not above its predecessor's.
-
-- **2. Decide who may read DOI metadata with the repository's DataCite credential.** **Production
-  consequence:** a narrower gate refuses some callers that read today. No data migration.
-
-  The DataCite metadata route (`DataCiteResource.getDOIMetadata`) asks DataCite what it holds for a
-  DOI, and the request carries the deployment's DataCite basic credentials, so DataCite answers for
-  the repository's drafts as well as for public DOIs. The route's only check is `LoggedIn`: any
-  signed-in user can have CEDAR spend that credential on any DOI.
-
-  Decide whether `LoggedIn` is the right gate for a route that spends repository credentials, or
-  whether a caller must hold a right over the artifact the DOI was minted for, or the route should
-  answer public DOIs without the credential. Done when the route enforces the chosen gate, with a
-  test of a caller it refuses.
-
-- **3. Switch production terminology to the SQLite store.** **Production consequence:** after the
+- **1. Switch production terminology to the SQLite store.** **Production consequence:** after the
   switch, the terminology server answers lookups for 1,207 ontologies from its own catalog rather
   than from BioPortal. A term that catalog lacks stops resolving in the pickers and in a template
   save. No stored artifact changes.
@@ -115,6 +74,47 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   until those paths are set. Production promotion needs its own authorization. Done when production
   serves the accepted catalog, and the constraint gate and picker matrix, run against a BioPortal
   baseline taken just before the switch, show no regression.
+
+- **2. Let an author renumber a draft.** A draft's version is the number its publication will
+  carry. The Workspace asks for it when the draft is created, starting at the next patch and
+  accepting anything higher, and asks again at publication, where it accepts anything no lower.
+  Between the two, nothing can change it. An ordinary update refuses any change to `pav:version`,
+  `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain. A verbatim write replaces
+  the document but updates only the name, description and identifier on the graph node, so it
+  leaves the graph's copy of the version behind. An author who decides partway through a draft that
+  the change is a major one can wait for publication, delete the draft and lose its edits, or have an
+  administrator follow [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand).
+
+  Add a lifecycle command that renumbers the head draft of a series. Under the version lock it
+  refuses anything but a draft with no successor, and requires the new version to exceed the
+  published predecessor's, as creating the draft did. It writes the document's `pav:version`
+  conditionally on the stored body's ETag, keeping a pre-image, then sets the graph node's
+  `pav_version`, restores the document if the graph update fails, and queues the version
+  projection so that search follows. Offer it on a draft in the Workspace, with the version
+  validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
+
+  Close the gap that makes the manual procedure necessary. A verbatim write that changes
+  `pav:version`, `bibo:status` or `pav:previousVersion` should either carry the change to the graph
+  or be refused, so that no route can leave the document and the graph disagreeing about an
+  artifact's lifecycle. Extend `cedarcli check artifact-versioning`, which reads only the graph, to
+  compare each schema artifact's document with its node on those three properties.
+
+  Done when an author can renumber a draft from the Workspace, the document, graph and search
+  agree afterwards, and the command refuses a published artifact, a draft with a successor and a
+  version not above its predecessor's.
+
+- **3. Decide who may read DOI metadata with the repository's DataCite credential.** **Production
+  consequence:** a narrower gate refuses some callers that read today. No data migration.
+
+  The DataCite metadata route (`DataCiteResource.getDOIMetadata`) asks DataCite what it holds for a
+  DOI, and the request carries the deployment's DataCite basic credentials, so DataCite answers for
+  the repository's drafts as well as for public DOIs. The route's only check is `LoggedIn`: any
+  signed-in user can have CEDAR spend that credential on any DOI.
+
+  Decide whether `LoggedIn` is the right gate for a route that spends repository credentials, or
+  whether a caller must hold a right over the artifact the DOI was minted for, or the route should
+  answer public DOIs without the credential. Done when the route enforces the chosen gate, with a
+  test of a caller it refuses.
 
 ## Security
 
