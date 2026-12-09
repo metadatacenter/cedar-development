@@ -35,55 +35,22 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the validator running at metadatavalidator.metadatacenter.org reads by `limit` and
   `offset`, and an npmjs release of the term picker reads the envelope, before the release.
 
-- **2. Rename the legacy role relationships in production Neo4j.** The application currently
-  interprets `CANREAD` as Viewer and `CANWRITE` as Manager, so the new permission model can be
-  deployed without changing the stored graph. The category permission model follows the same initial
-  approach: `CANATTACHCATEGORY` stores Classifier grants and `CANWRITECATEGORY` stores Manager grants.
-  Category Viewer and Editor grants already use the canonical `VIEWER_ROLE` and `EDITOR_ROLE` names.
-
-  Neither family writes the canonical names yet. `RelationLabel` resolves four roles to legacy names:
-  Viewer to `CANREAD` and Manager to `CANWRITE` for resources, Classifier to `CANATTACHCATEGORY` and
-  Manager to `CANWRITECATEGORY` for categories. Both `replacePermissions` builders also create the
-  legacy types directly. Before migrating, add `CLASSIFIER_ROLE` as the canonical Classifier
-  relationship. Make the application read both the legacy and the canonical name of each role, and
-  write only the canonical names. Deploy that compatibility code to every environment before changing
-  stored relationships, or a patched graph collects legacy grants again.
-
-  Patch the production graph to rename artifact and folder `CANREAD` relationships to `VIEWER_ROLE`
-  and `CANWRITE` relationships to `MANAGER_ROLE`. In the same migration, rename category
-  `CANATTACHCATEGORY` relationships to `CLASSIFIER_ROLE` and `CANWRITECATEGORY` relationships to
-  `MANAGER_ROLE`. `EDITOR_ROLE` requires no migration for either resource family. Neo4j cannot change
-  a relationship's type, so the patch merges the canonical relationship between the same two nodes
-  and deletes the legacy one. The patch must preserve each grant's endpoints, make no access changes,
-  and be safe to run again. Merging rather than creating keeps a second run from duplicating a grant
-  the application has since written under its canonical name.
+- **2. Migrate the legacy role relationships in staging and production Neo4j, then retire the legacy
+  readers.** Deploy a release carrying the canonical writers (3.0.3 or later) to every environment
+  first, so no running server creates new `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` or
+  `CANWRITECATEGORY` relationships. Then patch each environment's Neo4j graph following
+  [Neo4j Legacy Role Relationship Migration](./PROD-DEPLOY-RUNBOOK.md#neo4j-legacy-role-relationship-migration):
+  export the legacy grants to `/srv` (not to the 4 GB `/var` volume on `cedr-prd-app-05`), rehearse
+  the single-transaction `MERGE` + `DELETE` patch in `cypher-shell` with `:rollback`, apply it with
+  `:commit` once the counts agree, regenerate the search index from Neo4j (timing staging first; a
+  production-sized copy of 305,028 resources took about 48 minutes on the workstation on 2026-11-29,
+  and search keeps serving the old index until the rebuild finishes), and verify the role counts and
+  representative direct, group and inherited access paths for artifacts, folders and categories.
 
   On 2026-10-03 production held 5,220 legacy grants: 1,755 `CANREAD`, 3,464 `CANWRITE`, one
-  `CANWRITECATEGORY` and no `CANATTACHCATEGORY`. That is few enough for one short transaction. The
-  builders create grants without properties, so a grant's type and the `_id` of its two endpoints
-  describe it completely.
+  `CANWRITECATEGORY` and no `CANATTACHCATEGORY`.
 
-  The patch needs no full dump. Production runs Neo4j 5.23.0 Community, which dumps a database only
-  while it is stopped, so a dump would take the graph away from every server for as long as it ran.
-  The patch matches only the four legacy types and touches no node, so a read-only export of every
-  legacy grant, taken immediately before it runs, records everything it can delete. If a committed
-  patch proves wrong, the export says exactly which grants to recreate. Write the export to `/srv`,
-  not to the 4 GB `/var` volume on `cedr-prd-app-05`.
-
-  Apply the patch in a single transaction. In `cypher-shell`, open it with `:begin`, run the patch,
-  compare the relationship counts with those recorded beforehand, and finish with `:commit` or
-  `:rollback`. A failure rolls back the whole patch, and nothing becomes durable until the counts
-  agree. The open transaction locks every endpoint node and blocks writes to them, so keep it to
-  seconds. Ending the same transaction with `:rollback` rehearses the patch against current
-  production data without a copy.
-
-  After applying the patch, regenerate the search index from Neo4j. The rebuild reads every
-  filesystem resource from the folder server, 310,463 of them on 2026-10-03. A copy of production's
-  305,028 took about 48 minutes on the workstation on 2026-11-29, so time a rebuild on staging
-  before choosing a window. Users do not wait for it, because
-  search keeps serving the old index until the new one is complete. Then verify the role counts and
-  representative direct, group and inherited access paths for artifacts, folders and categories.
-  Remove the compatibility interpretation of `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and
+  Remove the compatibility reads of `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and
   `CANWRITECATEGORY` only after every deployed environment has been patched and verified.
 
 ## Features

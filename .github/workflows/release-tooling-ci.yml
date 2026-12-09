@@ -87,6 +87,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: cedar-development
+      - name: Check out Workspace configuration contract
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-workspace
+          ref: develop
+          path: cedar-workspace
+          sparse-checkout: tools
       - name: Set up Python 3.12
         uses: actions/setup-python@v6
         with:
