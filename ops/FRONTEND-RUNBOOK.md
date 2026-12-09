@@ -8213,12 +8213,18 @@ results are scoped to macOS where Linux WebKit already resolves them; new findin
 
 WebKit on Linux focuses a button, checkbox or radio button that a pointer presses, as Chromium and
 Firefox do. Safari on macOS focuses none of them and moves focus to the nearest focusable element
-around the pressed control, or to the page. Hosted CI and the reactor run Workspace's suite in a
-Linux container, so a popover that closes when focus leaves it can pass there and fail in Safari.
-Workspace's shared `page` fixture in `browser/tests/fixtures.mjs` therefore gives WebKit on Linux
-Safari's pointer focus for those controls. Links and draggable elements keep the engine's own,
-because suppressing it would also suppress dragging. The page still sees a press nobody cancelled,
-so Workspace's own Safari compensation in `focus-return.ts` runs as it does in Safari.
+around the pressed control, or to the page. Hosted CI and the reactor run the Workspace and CEE
+browser suites in a Linux container, so a popover that closes when focus leaves it can pass there
+and fail in Safari. Each suite's shared `page` fixture therefore gives WebKit on Linux Safari's
+pointer focus for those controls. Workspace's is in `browser/tests/fixtures.mjs`. CEE's is in
+`visual/tests/support/test.ts`, and CEE's lint requires every visual spec to import `test` from it.
+Links and draggable elements keep the engine's own, because suppressing it would also suppress
+dragging. The page still sees a press nobody cancelled, so Workspace's own Safari compensation in
+`focus-return.ts` runs as it does in Safari. On pointer focus, CEE's emulated WebKit run and a native
+macOS WebKit run agree. The native run also fails ten cases that Linux WebKit passes, from macOS
+keyboard and hit-testing conventions the emulation does not cover: Tab skips links unless
+Option-Tab is pressed, End does not move the caret to the end, and an edge click misses its
+target.
 
 The expansion exposed a real CED interaction defect: opening or closing term details recentered the
 default-term dialog between clicks, so Firefox and WebKit could miss double-click selection. The
