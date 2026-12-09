@@ -6621,8 +6621,8 @@ The first and third alerts are high severity; the second is moderate.
 The low-severity Neo4j log-escaping alert, CVE-2026-1337, lists all versions below 2026.01 in
 GitHub's affected range. Neo4j's [5.26 changelog](https://github.com/neo4j/neo4j/wiki/Neo4j-5.26-changelog)
 explicitly records its backport in 5.26.31; CEDAR's 5.26.32 already contains it. Retain the locked
-server/harness version. The open alert needs advisory-range correction or evidence-based triage,
-not a jump to the newer Neo4j generation.
+server/harness version. Every alert for it was dismissed as inaccurate on 2026-12-09, citing that
+changelog entry. Dismiss a new one the same way rather than moving to the newer Neo4j generation.
 
 ### Mutable Development Snapshots and Immutable Build Trains
 

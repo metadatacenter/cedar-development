@@ -1291,8 +1291,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     the dependency and asserts outbox relays converge with zero Neo4j/Mongo split-brain or stuck
     jobs.
   - **Broader compile-time null-safety (`-Pnullaway`) and Java property tests.** Extend
-    `-Pnullaway`, package by package and with JSpecify `@Nullable` annotations, to the servers it
-    does not yet check. List each clean package in its repository's `nullaway.annotated.packages`
+    `-Pnullaway`, package by package and with JSpecify `@Nullable` annotations, to the eight
+    microservices it does not yet check. By the number of main source files, they are
+    `cedar-bridge-server` (69), `cedar-monitor-server` (27), `cedar-messaging-server` (25),
+    `cedar-worker-server` (18), `cedar-openview-server` (8), `cedar-repo-server` (7),
+    `cedar-user-server` (4) and `cedar-group-server` (4). The four small servers can be taken together.
+    List each clean package in its repository's `nullaway.annotated.packages`
     property, after `${nullaway.microservice.libraries.packages}` from `cedar-parent`, so the server
     relies on what the microservice libraries declare. Add a repository new to the check to the
     NullAway step of `cedar-project/.github/workflows/error-prone.yml`. Add seeded shrinking
