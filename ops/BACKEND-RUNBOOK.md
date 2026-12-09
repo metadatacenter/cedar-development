@@ -671,14 +671,13 @@ is recorded separately; an owner has every Manager capability and alone may tran
 Every endpoint checks the capability required for its operation rather than treating a generic
 write test as authority to perform every mutation.
 
-New resource grants are written under the canonical `VIEWER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE`
+Resource grants are read and written under the canonical `VIEWER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE`
 relationship types (and category grants under `VIEWER_ROLE`, `CLASSIFIER_ROLE`, `EDITOR_ROLE` and
 `MANAGER_ROLE`), including when a new draft propagates sharing from its published predecessor.
-Readers continue to accept legacy `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and `CANWRITECATEGORY`
-relationships until every deployed environment has run the Neo4j grant migration in
-[PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md#neo4j-legacy-role-relationship-migration). The
-search index uses cumulative `viewer`, `editor` and `manager` keys while continuing to read legacy
-`read` and `write` keys until that migration is complete. Newly written grants to the built-in
+The search index reads and writes cumulative `viewer`, `editor` and `manager` keys. Legacy
+`CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and `CANWRITECATEGORY` relationships and legacy search-index
+`read`/`write` keys were migrated on staging and production on 2026-12-09 and their compatibility
+readers have been retired. Newly written grants to the built-in
 **Everyone** group are restricted to Viewer; legacy Everyone-write data remains readable so an
 upgrade cannot silently remove existing access.
 
