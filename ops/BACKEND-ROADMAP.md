@@ -859,8 +859,28 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   | --- | ---: |
   | Indexed artifacts whose typed GET returns 404, including on the final retry | 6: 1 template, 1 element, 4 fields |
 
-  Reconcile the unavailable search/graph entries with the store; the legacy `.net` template also
-  returns 404 under the corresponding `.org` ID.
+  **Reconcile the ten listed artifacts nothing can read.** Search enumerates them, and their typed
+  GET answers 404. They are the template, the element and the four fields in the table above, and
+  four instances. They are the same ten in every production snapshot from 2026-10-24 to
+  2026-11-16, so they are not artifacts deleted during a walk. The template and the instances carry `repo.metadatacenter.net`
+  identifiers, and the template also answers 404 under the corresponding `.org` identifier. They
+  keep every full inventory from reporting `COMPLETE_FOR_KEY`. Read production's Mongo and Neo4j
+  to determine whether each is a stale search or workspace projection or a missing document, repair
+  the projection from the authoritative stores, and rerun the audit. Never delete a store artifact
+  merely because its search entry is inconsistent.
+
+  | Type | Identifier |
+  | --- | --- |
+  | template | `https://repo.metadatacenter.net/templates/5b9615c3-9aac-4a57-bbe6-4af7de3f95a0` |
+  | element | `https://repo.metadatacenter.org/template-elements/4c4d8fc5-6c59-4e02-94f4-edb0bce84d9a` |
+  | field | `https://repo.metadatacenter.org/template-fields/11bb6af6-3c48-4dd9-aa13-31d64f86326c` |
+  | field | `https://repo.metadatacenter.org/template-fields/20896998-f77a-4844-b754-0b5e08d209cd` |
+  | field | `https://repo.metadatacenter.org/template-fields/3beb6ed8-dda1-4a81-b24f-68e75990e244` |
+  | field | `https://repo.metadatacenter.org/template-fields/cb4b1312-78fa-4db8-a8fd-92e63080988a` |
+  | instance | `https://repo.metadatacenter.net/template-instances/2280d2eb-02ca-43a5-94d8-46cf6f713117` |
+  | instance | `https://repo.metadatacenter.net/template-instances/4ece6c6c-a86c-497c-b08a-2030096a1a6f` |
+  | instance | `https://repo.metadatacenter.net/template-instances/65f79b17-5449-4e9d-abc5-a1658e61b3a5` |
+  | instance | `https://repo.metadatacenter.net/template-instances/f3b9a73c-27b0-4cea-b86d-412ca84edd1d` |
 
   **Preserve dependent instances when normalizing twelve draft templates.** Reading these templates
   is supported; canonical rewriting can still strengthen their constraints. Nine leave a
@@ -945,8 +965,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   `requiredValue: true` authoring constraints. This is a missing-content follow-up, separate from
   the remaining pipeline failures; do not invent URLs to satisfy the authoring requirement.
 
-  The four unresolved index entries return 404 even after retry; reconcile the index and store
-  rather than declaring them converted. Investigate already-invalid sources without a pipeline
+  Investigate already-invalid sources without a pipeline
   discrepancy separately from library disagreements. Revalidate against actual templates before
   any source repair. Retained replay evidence is under
   `$CEDAR_HOME/.cedar/audits/2026-09-25-instance-strict-shapes-replay/`; the
@@ -1006,9 +1025,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   section; old residual counts and inferred mappings are not a fresh inventory.
 
   **Rerun the full inventory before claiming a corpus-wide result.** Targeted revalidation measures
-  the reviewed IDs only. Reconcile the four search-enumerated 404 instances and the unresolved
-  template against the authoritative stores, without deleting artifacts on search evidence, and
-  include creations and edits since the last complete walk. Record validator, script and template
+  the reviewed IDs only. Include creations and edits since the last complete walk. Record validator, script and template
   inputs so a verdict is reproducible.
 
   **The schema artifacts that remain cannot be repaired, only decided.** The last full
@@ -1122,13 +1139,6 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   where BioPortal has the real name — so each wants a rule of its own rather than a ride on this one.
   Background work with no deadline of its own. Its value lands at the terminology cutover, which
   means it has to be finished before a second source system is served, not before anything else.
-
-  **Reconcile the inventory boundary.** It persists across every pass and is what keeps a run from
-  reporting `COMPLETE_FOR_KEY`. On 2026-09-16 four instances that search enumerated answered 404
-  from the typed resource endpoint and one template would not resolve at all; no duplicate search
-  rows remained. Determine whether each is a stale search or workspace projection or a missing
-  artifact before changing anything, repair the projection from the authoritative stores, and rerun
-  the audit. Never delete a store artifact merely because its search entry is inconsistent.
 
   **Resolve the remaining CCP and HEAL instance properties.** Five instances of *CCP Digital
   Object* (`62c8b5f2…`) and eight of *UPDATED HEAL Study Core Metadata* (`a91e12b0…`) remain
