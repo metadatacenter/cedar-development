@@ -8224,7 +8224,8 @@ dragging. The page still sees a press nobody cancelled, so Workspace's own Safar
 where its fixture sends a key a spec presses as Safari expects it under the default keyboard
 settings. Tab becomes Option-Tab, because Tab alone moves only between text fields. In a text
 field, Home and End become Command-Left and Command-Right, because Home and End scroll the page
-there. CEE's WebKit run passes natively on macOS and in the Linux container.
+there. Workspace's fixture sends Tab the same way. Both suites' WebKit runs pass natively on macOS
+and in the Linux container.
 
 The expansion exposed a real CED interaction defect: opening or closing term details recentered the
 default-term dialog between clicks, so Firefox and WebKit could miss double-click selection. The
