@@ -43,11 +43,22 @@ class AcceptanceHarnessTest(unittest.TestCase):
             runner_temp = root / "tmp"
             cedar_home.mkdir(parents=True)
             runner_temp.mkdir(parents=True)
+            env = {
+                "GITHUB_ACTIONS": "true",
+                "RUNNER_ENVIRONMENT": "github-hosted",
+                "GITHUB_WORKSPACE": str(ws),
+                "GITHUB_RUN_ID": "12345",
+                "GITHUB_ENV": str(runner_temp / "gh-env"),
+                "CEDAR_PERF_MONITOR_LOGIN": "monitor@test.com",
+                "CEDAR_PERF_MONITOR_PASSWORD": "secret",
+                "RUNNER_TEMP": str(runner_temp),
+                "CEDAR_HOME": str(cedar_home),
+            }
             cmd = acceptance_harness.docker_run_command(
                 image="nexus.example/cedar-acceptance-harness:v1.64.1-abcdef012345",
                 cedar_home=cedar_home,
                 command=["bash", "-c", "echo ok"],
-                env={"GITHUB_WORKSPACE": str(ws), "RUNNER_TEMP": str(runner_temp), "CEDAR_HOME": str(cedar_home)},
+                env=env,
                 socket_path=root / "missing.sock",
                 hosts_path=root / "missing.hosts",
                 uid=1001,
@@ -56,10 +67,22 @@ class AcceptanceHarnessTest(unittest.TestCase):
                 interactive=True,
             )
             self.assertIn("-i", cmd)
+            self.assertIn("--label", cmd)
+            self.assertIn("cedar.acceptance.harness=1", cmd)
             self.assertIn("--network", cmd)
             self.assertIn("--ipc=host", cmd)
             self.assertIn("1001:127", cmd)
             self.assertIn("999", cmd)
+            forwarded = [cmd[i + 1] for i in range(len(cmd) - 1) if cmd[i] == "-e"]
+            for key in (
+                "GITHUB_ACTIONS",
+                "RUNNER_ENVIRONMENT",
+                "GITHUB_RUN_ID",
+                "GITHUB_ENV",
+                "CEDAR_PERF_MONITOR_LOGIN",
+                "CEDAR_PERF_MONITOR_PASSWORD",
+            ):
+                self.assertIn(key, forwarded)
             mounts = [cmd[i + 1] for i in range(len(cmd) - 1) if cmd[i] == "-v"]
             self.assertEqual(
                 sorted([f"{ws.resolve()}:{ws.resolve()}", f"{runner_temp.resolve()}:{runner_temp.resolve()}"]),

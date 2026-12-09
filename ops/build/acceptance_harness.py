@@ -30,16 +30,32 @@ PASSTHROUGH_ENV = (
     "CEDAR_BASE_IMAGE_PREFIX",
     "CEDAR_KEYCLOAK_BASE",
     "CEDAR_DOCKER_REGISTRY_HOST",
+    "CEDAR_PERF_MONITOR_LOGIN",
+    "CEDAR_PERF_MONITOR_PASSWORD",
     "NPM_CONFIG_STRICT_ALLOW_SCRIPTS",
+    "GITHUB_ACTIONS",
     "GITHUB_WORKSPACE",
     "GITHUB_REPOSITORY",
     "GITHUB_SHA",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_ATTEMPT",
+    "GITHUB_ENV",
+    "GITHUB_OUTPUT",
+    "GITHUB_STEP_SUMMARY",
+    "GITHUB_REF",
+    "GITHUB_REF_NAME",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_SERVER_URL",
+    "RUNNER_ENVIRONMENT",
+    "RUNNER_OS",
+    "RUNNER_ARCH",
     "RUNNER_TEMP",
     "CI",
     "NODE_TLS_REJECT_UNAUTHORIZED",
     "BMIR_NEXUS_USERNAME",
     "BMIR_NEXUS_PASSWORD",
 )
+HARNESS_CONTAINER_LABEL = "cedar.acceptance.harness=1"
 
 
 def base_playwright_version(dockerfile: Path) -> str:
@@ -195,6 +211,10 @@ def docker_run_command(
         value = source_env.get(key)
         if value:
             candidates.append(Path(value))
+    for key in ("GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        value = source_env.get(key)
+        if value:
+            candidates.append(Path(value).parent)
     if mounts:
         candidates.extend(mounts)
     resolved = sorted({p.resolve() for p in candidates}, key=lambda p: len(p.parts))
@@ -203,7 +223,7 @@ def docker_run_command(
             continue
         mount_roots.append(path)
 
-    run_cmd = ["docker", "run", "--rm"]
+    run_cmd = ["docker", "run", "--rm", "--label", HARNESS_CONTAINER_LABEL]
     if interactive:
         run_cmd.append("-i")
     run_cmd.extend(["--network", "host", "--ipc=host"])

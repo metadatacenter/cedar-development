@@ -42,9 +42,16 @@ def initialize(home, candidate_state=None):
         if (home/name).exists():
             raise ValueError('Refusing to replace existing installation settings')
     if candidate_state is not None:
-        for arguments in (['docker','ps','-aq'], ['docker','volume','ls','-q']):
-            if subprocess.check_output(arguments, text=True).strip():
-                raise ValueError('Fresh-stack acceptance requires no existing containers or volumes')
+        containers = [
+            line for line in subprocess.check_output(
+                ['docker', 'ps', '-a', '--format', '{{.ID}}\t{{.Label "cedar.acceptance.harness"}}'],
+                text=True,
+            ).splitlines()
+            if line.strip() and not line.endswith('\t1')
+        ]
+        volumes = subprocess.check_output(['docker', 'volume', 'ls', '-q'], text=True).strip()
+        if containers or volumes:
+            raise ValueError('Fresh-stack acceptance requires no existing containers or volumes')
     hidden = {}
     for name in ('set-env-internal.sh', 'set-env-external.sh'):
         text = (home/'cedar-development/bin/templates'/name).read_text()
