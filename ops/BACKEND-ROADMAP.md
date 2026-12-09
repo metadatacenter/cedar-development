@@ -859,15 +859,16 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   | --- | ---: |
   | Indexed artifacts whose typed GET returns 404, including on the final retry | 6: 1 template, 1 element, 4 fields |
 
-  **Reconcile the ten listed artifacts nothing can read.** Search enumerates them, and their typed
-  GET answers 404. They are the template, the element and the four fields in the table above, and
-  four instances. They are the same ten in every production snapshot from 2026-10-24 to
-  2026-11-16, so they are not artifacts deleted during a walk. The template and the instances carry `repo.metadatacenter.net`
-  identifiers, and the template also answers 404 under the corresponding `.org` identifier. They
-  keep every full inventory from reporting `COMPLETE_FOR_KEY`. Read production's Mongo and Neo4j
-  to determine whether each is a stale search or workspace projection or a missing document, repair
-  the projection from the authoritative stores, and rerun the audit. Never delete a store artifact
-  merely because its search entry is inconsistent.
+  **Remove the ten workspace entries whose documents are gone.** Search enumerates them, and their
+  typed GET answers 404. They are the template, the element and the four fields in the table above,
+  and four instances. A read of production's stores on 2026-12-09 settled what they are. Each is a
+  graph node, contained in a folder and owned by a user, with a search document rebuilt from it on
+  2026-12-08. No document for any of them is in Mongo, under its identifier or its UUID, and none is
+  in a revision history. They were last updated between 2016 and 2018, so their content cannot be
+  recovered from the content store. They are the only graph artifacts without a document: all
+  302,538 others have one. Removing each node and its search document, after saving what the node
+  holds, is the repair. It is a production write and waits for a decision. The template and the
+  instances carry `repo.metadatacenter.net` identifiers.
 
   | Type | Identifier |
   | --- | --- |
@@ -882,6 +883,14 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   | instance | `https://repo.metadatacenter.net/template-instances/65f79b17-5449-4e9d-abc5-a1658e61b3a5` |
   | instance | `https://repo.metadatacenter.net/template-instances/f3b9a73c-27b0-4cea-b86d-412ca84edd1d` |
 
+  **Decide what happens to the 467 documents no workspace entry reaches.** The same comparison found
+  467 current documents in Mongo with no graph node: 69 templates, 306 elements, 84 fields and 8
+  instances, none with a revision history. No user can open them, and search never lists them. They
+  span 2016 to June 2026, with 286 elements and fields from 2022, and 15 changed since 2024, so
+  whatever leaves them may still happen. Find which write path leaves a document without its node
+  before deciding whether to attach them to their owners' workspaces or remove them. Both lists and
+  the read-only queries that produced them are under
+  `$CEDAR_HOME/.cedar/audits/2026-12-09-graph-mongo-reconciliation/`.
   **Preserve dependent instances when normalizing twelve draft templates.** Reading these templates
   is supported; canonical rewriting can still strengthen their constraints. Nine leave a
   container's `@context` open to further IRIs without an attribute-value child, which
