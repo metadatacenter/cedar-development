@@ -726,28 +726,19 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **The upgrades that need code or test changes.** Each of these is a change to make rather than a
   version to raise, which is why none of them rode along with a sweep.
 
-  - **json-schema-validator 1.5.9 to 3.0.9.** Two major lines on the library that decides which
-    stored artifacts CEDAR accepts, so a change in validation behaviour is a change to the product.
-    The 3.x line renames the API and reads Jackson 3 trees. The port exists on local, unpushed
-    `trial/networknt-3` branches of `cedar-model-validation-library` and `cedar-artifact-library`.
-    CEDAR's public API stays on Jackson 2, and each tree is copied into Jackson 3 at the validator's
-    boundary. The copy keeps three readings 1.5.9 gave and 3.x does not: message text that begins
-    with the instance location, `required` entries spelled as Jackson 2 text, and a subschema that is
-    not an object read as the empty schema. Stored templates hold a `_content` property whose schema
-    is null, and without the last reading 70 production instances could not be validated at all.
-
-    On 2026-12-09 the 2026-11-16 production snapshot gave the same verdict and the same complete set
-    of findings under both versions for all 302,441 artifacts, and the parity with the TypeScript
-    library held on every one. Both libraries' suites pass, the regenerated meta-schemas match the
-    committed ones and are valid draft-04 under both versions, and the command-line validators print
-    the same output. Landing it still needs `cedar-parent` raised to 3.0.9 in the same train as the
-    two branches. The other two direct users need porting in that train too:
-    `TerminologyLinksContract` in the terminology server and `JsonSchemaValidation` in
-    `cedar-artifact-mcp`. The latter can then drop the 1.x validator it carries only because of
-    this conflict. `CedarModelValidationException` exposes networknt's `Error` in place of
-    `ValidationMessage`, a signature change no server calls today. The server suites and the e2e
-    smoke run decide the rest. The trial did not measure the cost of the tree copy apart from the
-    whole audit, which took 2 minutes 37 seconds against 2 minutes 29 seconds.
+  - **json-schema-validator 3.0.9: push the port and move the artifact MCP onto it.** The port is
+    committed on local `develop` in `cedar-parent`, `cedar-model-validation-library`,
+    `cedar-artifact-library` and `cedar-terminology-server`, and is not pushed. Before pushing, a
+    full `cedarcli build java`, a redeploy and `cedarcli test e2e` must pass on it: the suites of
+    every consumer pass against it in clean checkouts, but the whole-stack smoke has not run. Push the
+    four in that order once the release in progress is over, since each consumer resolves the parent
+    and the validation library as Nexus snapshots. On 2026-12-09 the 2026-11-16 production snapshot gave the
+    same verdict and the same complete set of findings under 1.5.9 and 3.0.9 for all 302,441
+    artifacts. `cedar-artifact-mcp` then moves to the first `cedar-artifact-library` release built
+    from the port: its local `trial/networknt-3` branch drops the private validator, and its pin
+    must name that release before it lands. The trial did not measure the cost of copying each
+    document into Jackson 3 apart from the whole snapshot audit, which took 2 minutes 37 seconds
+    against 2 minutes 29 seconds.
   - **OWLAPI 4.5.9 to 5.5.1.** Ontology semantics, where a behavioural difference does not show up
     in a compile. Even 4.5.29, the newest release on the current line, is more than a patch. It
     replaces the Sesame 2.7.16, Semargl and `jsonld-java-sesame` parsers under all three users with

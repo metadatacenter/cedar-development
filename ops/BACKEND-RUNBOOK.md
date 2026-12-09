@@ -6972,12 +6972,21 @@ names 1.18.8-jdk5. The managed pair is intentional, so that both share one versi
 agent together, and verify a change against the full Java build rather than compile alone. The
 current pairing passed the full `cedarcli build java` at sixteen threads on 2026-11-04 with no failures or errors.
 
-JSON Schema validation uses the maintained networknt validator, not the abandoned java-json-tools
-(FGE) fork. networknt's built-in `uri` and `date-time` formats are stricter than FGE's and would
-reject valid CEDAR data (relative `@id` references, colon-less timezone offsets), so
-`cedar-model-validation-library`'s `FgeCompatFormats` registers FGE-equivalent format checkers on the
-Draft-04 meta-schema to preserve the exact accept boundary. The java-json-tools (FGE) fork is
-otherwise fully removed — no module depends on it.
+JSON Schema validation uses the maintained networknt validator, json-schema-validator 3.0.9, not the
+abandoned java-json-tools (FGE) fork. networknt's built-in `uri` and `date-time` formats are stricter
+than FGE's and would reject valid CEDAR data (relative `@id` references, colon-less timezone offsets),
+so `cedar-model-validation-library`'s `FgeCompatFormats` registers FGE-equivalent format checkers in
+its Draft-04 dialect to preserve the exact accept boundary. No module depends on the FGE fork.
+
+The 3.x validator reads Jackson 3 trees, while CEDAR's documents and every public API stay on Jackson
+2. `Jackson3Trees` copies each document into Jackson 3 at the validator's boundary, node by node, so a
+number keeps its type. A schema's copy is read as json-schema-validator 1.5.9 read the original, in
+two respects. A `required` entry that is not a string is required by its Jackson 2 text. A subschema
+that is not an object is the empty schema, except that `additionalProperties` keeps a boolean and
+reads any other value as `false`. Stored templates hold a `_content` property whose schema is null,
+and 3.x refuses to build such a schema at all. Report messages still begin with the instance
+location, which 3.x no longer prefixes. `Jackson3TreesTest` holds each reading to the verdict 1.5.9
+gave.
 
 The **Jakarta EE 10 framework migration (Dropwizard 5) is complete.** `dropwizard-sundial` had no
 Dropwizard 4 release and remains retired rather than forked: the worker's schedulers are plain
