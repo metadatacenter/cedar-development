@@ -8220,11 +8220,11 @@ pointer focus for those controls. Workspace's is in `browser/tests/fixtures.mjs`
 `visual/tests/support/test.ts`, and CEE's lint requires every visual spec to import `test` from it.
 Links and draggable elements keep the engine's own, because suppressing it would also suppress
 dragging. The page still sees a press nobody cancelled, so Workspace's own Safari compensation in
-`focus-return.ts` runs as it does in Safari. On pointer focus, CEE's emulated WebKit run and a native
-macOS WebKit run agree. The native run also fails ten cases that Linux WebKit passes, from macOS
-keyboard and hit-testing conventions the emulation does not cover: Tab skips links unless
-Option-Tab is pressed, End does not move the caret to the end, and an edge click misses its
-target.
+`focus-return.ts` runs as it does in Safari. CEE's suite also runs natively in WebKit on macOS,
+where its fixture sends a key a spec presses as Safari expects it under the default keyboard
+settings. Tab becomes Option-Tab, because Tab alone moves only between text fields. In a text
+field, Home and End become Command-Left and Command-Right, because Home and End scroll the page
+there. CEE's WebKit run passes natively on macOS and in the Linux container.
 
 The expansion exposed a real CED interaction defect: opening or closing term details recentered the
 default-term dialog between clicks, so Firefox and WebKit could miss double-click selection. The
