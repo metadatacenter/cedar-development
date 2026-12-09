@@ -111,35 +111,7 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 <a id="ced"></a>
 
-### 5. Add Host Restrictions to the CED Embedding Contract
-
-Keep CED responsible for editing, rendering, local validation and host-facing UI
-contracts. The embedding host owns storage, authentication, permissions, server
-validation requests, publishing, version allocation and provenance.
-
-A host cannot bound the field types an author may add. Only the author's own preference filters
-the field types on offer, and the author can lift that filter.
-
-Add an allowed-field-types input to the designer and field designer elements. The type picker, the
-field library sidebar and the field designer's type chooser should then offer only the allowed
-types that the author's preference also shows. Profile and preference settings can narrow the
-host's bound but must not broaden it. Preserve supplied artifact content of a type the host does
-not allow.
-
-Agree these before implementing:
-
-- whether an existing field of a disallowed type stays editable, becomes read-only or appears in
-  the validation report
-- how the Preferences dialog presents a disallowed type
-- whether CED keeps reporting the author's own preference once a bound applies, or reports the
-  state the bound leaves
-
-Add conformance and browser tests for the new input. Cover the bounded pickers and content
-preserved under a bound. CED must never allocate identities or versions when the host replaces the
-artifact or supplies an editable draft. Add a test for the move from read-only published content
-to a host-supplied editable document that asserts this.
-
-### 6. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
+### 5. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
 
 Evaluate a fallback for a document CED considers saveable but the server rejects for a
 structural problem the author cannot repair through Designer controls. Treat this as a possible
@@ -161,7 +133,7 @@ diagnostic or recovery button, banner or file picker on ordinary editing screens
 Any confirmed defect should lead to a generation or validation fix and a regression test; verify
 that the fallback preserves work while the rejected write remains blocked.
 
-### 7. Add Undo and Redo History to CED
+### 6. Add Undo and Redo History to CED
 
 Add bounded undo and redo history to `<cedar-embeddable-designer>` and
 `<cedar-embeddable-field-designer>` so authors can reverse accidental structural or settings edits
@@ -192,7 +164,7 @@ bundle within its size budget.
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 8. Calibrate Browser Performance Gates
+### 7. Calibrate Browser Performance Gates
 
 - Decide whether Designer blocking time and CLS become budgets, as the
   [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
@@ -202,7 +174,7 @@ bundle within its size budget.
 - Characterize backend and authentication variability in the hosted CI 17-scenario
   full-stack sweep before considering timing enforcement. Exclude legacy applications.
 
-### 9. Resolve the Remaining Intermittent Browser Timing Failures
+### 8. Resolve the Remaining Intermittent Browser Timing Failures
 
 - Capture correlated browser responsiveness, server request/event-loop timings, and host/container
   CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
@@ -233,7 +205,7 @@ The frontend runbook links the retained evidence and the instrumented reproducti
 
 <a id="accessibility"></a>
 
-### 10. Complete Accessibility Verification
+### 9. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -278,7 +250,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 11. Resolve Metadata Editor Target-Size Findings
+### 10. Resolve Metadata Editor Target-Size Findings
 
 Investigate and resolve the 11 grouped axe `target-size` findings (16 occurrences) in the
 Metadata Editor capture at
@@ -307,7 +279,7 @@ regressions, rerun the affected captures and inspect the ordinary editing screen
 only when every group has a verified fix or a documented, justified measurement disposition and
 the conformance evidence is updated. Retain the original screenshots, checks and review answers.
 
-### 12. Agree the Remaining Presentation Choices
+### 11. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -336,7 +308,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 13. Extend Meaningful State Coverage and Reviewer Calibration
+### 12. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
@@ -363,7 +335,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 <a id="chrome-automation-authentication"></a>
 
-### 14. Restore Automated Staging Sign-In in Chrome
+### 13. Restore Automated Staging Sign-In in Chrome
 
 Resolve the **unfixed** staging sign-in failure when Browser Use controls Chrome navigation from
 the start. Workspace reports “Sign-in failed. Please reload.” Normal Chrome navigation followed
@@ -435,7 +407,7 @@ Local evidence and the unsent escalation package are under
 bundles or credential entry. Keep cookies, tokens and unrelated session data out of any additional
 capture. Stop the probe's temporary server and close diagnostic tabs afterward.
 
-### 15. Finish Frontend Cache Delivery
+### 14. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -521,7 +493,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 16. Take the Held Frontend Dependency Upgrades
+### 15. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream
