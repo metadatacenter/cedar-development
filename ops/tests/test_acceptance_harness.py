@@ -89,6 +89,22 @@ class AcceptanceHarnessTest(unittest.TestCase):
                 sorted(mounts),
             )
 
+    def test_link_harness_envs_symlinks_and_ages_e2e_lockfile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cli_dir = home / "cedar-cli"
+            e2e_dir = home / "cedar-development" / "ops" / "e2e"
+            cli_dir.mkdir(parents=True)
+            e2e_dir.mkdir(parents=True)
+            lock = e2e_dir / "package-lock.json"
+            lock.write_text('{"lockfileVersion":3}\n', encoding="utf-8")
+
+            acceptance_harness.link_harness_envs(home)
+
+            self.assertEqual(str((cli_dir / ".venv").readlink()), "/opt/cedar-harness/cli-venv")
+            self.assertEqual(str((e2e_dir / "node_modules").readlink()), "/opt/cedar-harness/e2e/node_modules")
+            self.assertEqual(int(lock.stat().st_mtime), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -146,6 +146,12 @@ def link_harness_envs(cedar_home: Path) -> None:
         elif link_path.is_dir():
             shutil.rmtree(link_path)
         link_path.symlink_to(target)
+    # The pre-baked harness image tag hashes ops/e2e/package-lock.json, so the baked
+    # node_modules/.package-lock.json matches it exactly. Reset the freshly checked-out lockfile
+    # mtime so cedarcli test e2e does not try to rewrite the read-only symlinked node_modules.
+    e2e_lock = cedar_home / "cedar-development" / "ops" / "e2e" / "package-lock.json"
+    if e2e_lock.is_file():
+        os.utime(e2e_lock, (1, 1))
 
 
 def cmd_tag(args: argparse.Namespace) -> int:
