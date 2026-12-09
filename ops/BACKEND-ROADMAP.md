@@ -670,20 +670,36 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   all of them configurable under `http:` in `cedar-main.yml`. What remains is the part that needed
   data rather than code.
 
-  **The numbers are still arithmetic rather than measurement.** Every response timeout in force is
-  the value the estate ran on before any of it was configurable, carried forward deliberately:
-  choosing one properly needs latency data, and none existed, because no server configured
-  `requestLog` and Dropwizard's default access format records no duration. Each server now logs
-  access lines ending in `%D` to `$CEDAR_HOME/log/<server>/access.log`. Collect a week and set the
-  values from the p99s, per hop where the hops differ. The artifact server's is the one most likely
-  to be wrong, since a large instance write with validation is the plausible outlier, and it already
-  has its own `servers.artifact.timeouts` to take the measured value.
+  **Production's durations show the interactive timeouts are far larger than any hop needs.** Every
+  response timeout in force is still the value the estate ran on before any of it was configurable.
+  Each server logs access lines ending in `%D`, the duration in milliseconds, to
+  `$CEDAR_HOME/log/<server>/access.log` and keeps 30 days. Production's logs for 1–7 December 2026,
+  excluding healthchecks and the uptime monitor, give these durations:
+
+  | Server | Requests | p99 | Max |
+  |---|---|---|---|
+  | Artifact | 20,171 | 21 ms | 1.4 s |
+  | Repo | 6,552 | 75 ms | 166 ms |
+  | User | 7,066 | 20 ms | 129 ms |
+  | Messaging | 17,282 | 12 ms | 2.1 s |
+  | Terminology | 22,660 | 1.1 s | 49 s |
+
+  The artifact server was expected to be the outlier, since a large instance write with validation
+  is the plausible slow case. Its slowest request in the week took 1.4 s, against the 20-second
+  `servers.artifact.timeouts` that exists to take a measured value. Set that override and the
+  interactive response timeout from these figures, with headroom. Then re-measure after a busier
+  period. Production carries about 4,000 resource-server requests a day, which is too few large
+  writes to establish the tail of the write path.
 
   **A hard user-facing bound needs a deadline rather than per-hop values.** Updating an artifact
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
   the sum of whatever each hop is allowed. Only a budget stamped on `CedarRequestContext` and
   decremented across the hops can say that the second call gets what is left of fifteen seconds.
-  Worth doing when a response-time guarantee is promised, not before.
+  Worth doing when a response-time guarantee is promised, not before. The terminology server shows
+  the case a per-hop value cannot bound. In the same week it took 20 s or more on 9 requests, nearly
+  all `POST /bioportal/integrated-search`, and the slowest took 49 s before ending in a 503. That
+  exceeds the 20-second external timeout, so those requests probably made more than one BioPortal
+  call in series. The code has not been checked to confirm it.
 
   **That deadline is also what a lease-timeout retry is waiting for.** A GET repeats once on a
   connect failure or a connection closed before any response, and a PUT or DELETE carrying
@@ -692,6 +708,18 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   pool is saturated by definition, so an immediate repeat queues against the same full pool and
   doubles the wait the call site was promised. With a budget to come out of it becomes safe, and the
   rule can be revisited then.
+
+  **Find why the resource server held searches for minutes until a restart.** From 8 November 2026,
+  the oldest retained log, until the resource server restarted at 20:26 Pacific time on 3 December,
+  an external monitor's `GET /search?resource_types=template&limit=1`, sent about every 5.7
+  minutes, took 150–170 s on every request and returned 200. Its median rose from 154 s on 8
+  November to 167 s on 3 December. Since the restart the same request takes about 220 ms. On 3
+  December an Android webview's 21 `GET /search?q=*&limit=1` requests were each held 5.6 to 10 hours
+  before a 500. Other searches in the period had a p50 of 30 ms and a p99 of 1 s. The steady rise
+  suggests state accumulating in the server, which the restart cleared, but the cause is unknown.
+  Watch that monitor's duration in the access log, and find what accumulates if it climbs again. The
+  10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
+  would.
 
 - **18. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
