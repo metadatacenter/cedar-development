@@ -2452,6 +2452,39 @@ The differential-as-quality-flag approach (serve local by default; goldens flag 
 offenders; re-ingest or defer them) is validated: of ~1,214 held, only ~4 end up deferred for
 quality, and BioPortal stays the fallback exactly where it is genuinely better.
 
+### 13. Production Targets Reachable Only Through Imports  — OPEN (Cutover Decision)
+
+The paired constraint gate of 2026-12-08 resolved every distinct target of the 16 November
+production snapshot on production and staging. Nine classes and three branch roots that production
+resolves are absent from staging's snapshots of CCONT, CHEAR, HHEARP, NDDO and DINTO. Together they
+are referenced about 16 times. None of them occurs in the retained raw source. Each arrives through
+the source's `owl:imports`, which BioPortal merged into its submission: CCONT imports EFO, which
+supplies OBI `organism`; CHEAR imports COGAT and SIO; HHEARP imports HASCO; NDDO imports its external
+module, which supplies `NCBITaxon_9606`. DINTO's target is `owl:Thing` itself, which BioPortal
+exposes as a class and CEDAR does not.
+
+In an instance, a failed membership is a quality finding and does not block saving. In a template,
+`controlledTermMembership` does block saving, and the picker's detail view answers 404 for these
+terms. Issue 6 rejected fetching whole import closures. The open choice is between deferring these
+sources to BioPortal, as issue 12 does for sources that serve worse than BioPortal, and resolving
+the specific imports that production constraints depend on.
+
+### 14. Relative IRIs Resolved Against the Ingest Machine's Path  — LOCAL DEFECT (Open)
+
+COGAT submission 8 declares its classes with relative IRIs such as `#trm_50b65ef129e23` and has no
+`xml:base`. BioPortal resolved them against its own repository file, producing
+`file:/srv/ncbo/repository/COGAT/8/cogat.owl#trm_50b65ef129e23`, and production artifacts store those
+identifiers. CEDAR's ingest resolved them against the downloaded file's local path, so 4,051 of the
+4,053 concepts in the served COGAT snapshot are identified as
+`file:/Users/martin/CEDAR/cedar-term/prod/snapshots/COGAT/raw/…`. Older COGAT versions carry a
+different path again (`/Users/martin/tmp/…`). An identifier that depends on where a file was
+downloaded is never correct, and a term picked from this snapshot would store a workstation path in
+an artifact. The three production COGAT targets fail on staging for this reason. CARRE's and
+ALLERGYDETECTOR's `file:` IRIs are different: their publishers wrote those paths into the source, so
+they are legitimate source content. Which base relative IRIs should resolve against, BioPortal's
+published identifiers for a BioPortal-distributed submission or a retrieval URL, is a decision that
+must precede re-ingesting COGAT.
+
 ### Gate Outcome Snapshot (2026-07-29, Roots)
 
 - Gated: 1,191 (23 un-gatable, issue #6).

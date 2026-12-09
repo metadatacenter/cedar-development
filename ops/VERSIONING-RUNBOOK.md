@@ -1851,6 +1851,52 @@ immutable first-observed metadata. Neither publisher candidate nor local catalog
 catalog wholesale. Any future promotion must derive from that deployment's own baseline, preserve
 its history/identities, rebuild the affected index slice and rerun live picker checks.
 
+### Release 3.0.2 Staging Acceptance, 2026-12-08
+
+The release redeploy on 2026-12-08 replaced only staging's terminology jar, with
+`cedar-terminology-server-application-3.0.2.jar` (SHA-256
+`e6ad5e7717843da6b8698e98f36107d3490668d793f7875aebeb3eaccf785162`). Its catalog
+(`11b148d2…`) and index (`8c96af58…`) are byte-identical to the verified candidate of the RO/TRANS
+identity deployment above. The service runs with `localOnly=false` and 1,213 local ontologies, and
+other sources route to BioPortal. Staging therefore rehearses exactly the release runtime with the
+reviewed SQLite data. RO still resolves as Radiomics, TRANS as Nurse Transitional, and DCAT, IDO and
+BIBFRAME keep their reviewed latest releases. FLOPO is still the old release.
+
+The 3.0.2 server refuses the withdrawn `parameterObject` integrated-search body with HTTP 400, on
+staging and on production. The CEE bundle both deployments serve sends the flat body, as does every
+caller on `origin/develop`. Only stale local checkouts still contain the old shape.
+
+Three read-only checks compare staging with production. `cedar_picker_matrix.py` passes all 60
+paired searches and all seven membership checks. All 24 of its class lookups resolve on staging.
+Production fails three: the two documented LC-MEDIA additions, and CHEBI_224836, which BioPortal
+answers 404 while it reprocesses a CHEBI resubmission. `cedar_picker_compatibility.py` passes all
+31 requests. `cedar_constraint_gate.py` resolved 7,164 distinct targets of the 16 November
+production snapshot on both servers: 4,789 pass on both, 35 resolve only on staging and 2,328 fail on both. The last
+group is mostly ad hoc `cedar.metadatacenter/terms/…` classes and caDSR value sets BioPortal no
+longer serves. The 12 regressions are imported classes and the COGAT relative-IRI defect, described
+as reconciliation issues 13 and 14 in the versioning roadmap. The gate covers every class, branch,
+ontology and CEDARVS/NLMVS value set, plus a fixed sample of 1,500 of the 12,165 caDSR value sets.
+
+In the browser, the legacy Values picker found UBERON `heart` with an UBERON filter, showed its
+details and tree, and wrote `http://purl.obolibrary.org/obo/UBERON_0000948` with source UBERON into
+the unsaved schema. The draft was discarded and the workspace kept its three artifacts. The same
+picker's default search, which names no source, failed for `UBERON:0000948` with HTTP 500 on staging
+and production alike. BioPortal omits `matchType` from two of its 67 hits, and the search result
+conversion dereferenced it. The fix is committed locally on `develop` and on a branch from
+`release-3.0.2`, where the full terminology suite passes 1,367 tests; it is not deployed. The
+picker matrix now includes this unscoped CURIE search.
+
+Evidence is in `$CEDAR_HOME/.cedar/reports/terminology-staging-303-20261208/`: `picker-matrix.json`,
+`picker-compatibility.json`, `production-usage-matrix.jsonl` and `constraint-gate.jsonl`. Run the gate
+again with:
+
+```bash
+python3 ops/terminology/cedar_constraint_gate.py \
+  --matrix <production-usage-matrix.jsonl> --output <new-report.jsonl> --value-set-sample 1500
+```
+
+It refuses an existing output file, so earlier evidence is never replaced.
+
 ## Snapshot Branch Search Limits
 
 An empty or omitted `query` with explicitly named sources browses their snapshots. This applies
