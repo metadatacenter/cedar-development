@@ -852,45 +852,15 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   These counts cover the flagged subset, not the corpus. An instance clean on both axes at the last
   full walk is not in them, and neither is anything created since.
 
-  **Resolve the remaining schema conversion and source issues.** Outstanding findings from the
-  151,835-schema production inventory freshly re-read on 2026-09-25:
-
-  | Remaining issue | Schema artifacts |
-  | --- | ---: |
-  | Indexed artifacts whose typed GET returns 404, including on the final retry | 6: 1 template, 1 element, 4 fields |
-
-  **Remove the ten workspace entries whose documents are gone.** Search enumerates them, and their
-  typed GET answers 404. They are the template, the element and the four fields in the table above,
-  and four instances. A read of production's stores on 2026-12-09 settled what they are. Each is a
-  graph node, contained in a folder and owned by a user, with a search document rebuilt from it on
-  2026-12-08. No document for any of them is in Mongo, under its identifier or its UUID, and none is
-  in a revision history. They were last updated between 2016 and 2018, so their content cannot be
-  recovered from the content store. They are the only graph artifacts without a document: all
-  302,538 others have one. Removing each node and its search document, after saving what the node
-  holds, is the repair. It is a production write and waits for a decision. The template and the
-  instances carry `repo.metadatacenter.net` identifiers.
-
-  | Type | Identifier |
-  | --- | --- |
-  | template | `https://repo.metadatacenter.net/templates/5b9615c3-9aac-4a57-bbe6-4af7de3f95a0` |
-  | element | `https://repo.metadatacenter.org/template-elements/4c4d8fc5-6c59-4e02-94f4-edb0bce84d9a` |
-  | field | `https://repo.metadatacenter.org/template-fields/11bb6af6-3c48-4dd9-aa13-31d64f86326c` |
-  | field | `https://repo.metadatacenter.org/template-fields/20896998-f77a-4844-b754-0b5e08d209cd` |
-  | field | `https://repo.metadatacenter.org/template-fields/3beb6ed8-dda1-4a81-b24f-68e75990e244` |
-  | field | `https://repo.metadatacenter.org/template-fields/cb4b1312-78fa-4db8-a8fd-92e63080988a` |
-  | instance | `https://repo.metadatacenter.net/template-instances/2280d2eb-02ca-43a5-94d8-46cf6f713117` |
-  | instance | `https://repo.metadatacenter.net/template-instances/4ece6c6c-a86c-497c-b08a-2030096a1a6f` |
-  | instance | `https://repo.metadatacenter.net/template-instances/65f79b17-5449-4e9d-abc5-a1658e61b3a5` |
-  | instance | `https://repo.metadatacenter.net/template-instances/f3b9a73c-27b0-4cea-b86d-412ca84edd1d` |
-
-  **Decide what happens to the 467 documents no workspace entry reaches.** The same comparison found
-  467 current documents in Mongo with no graph node: 69 templates, 306 elements, 84 fields and 8
-  instances, none with a revision history. No user can open them, and search never lists them. They
+  **Decide what happens to the 467 documents no workspace entry reaches.** Comparing every graph
+  artifact with Mongo on 2026-12-09 found 467 current documents with no graph node: 69 templates,
+  306 elements, 84 fields and 8 instances, none with a revision history. No user can open them, and search never lists them. They
   span 2016 to June 2026, with 286 elements and fields from 2022, and 15 changed since 2024, so
   whatever leaves them may still happen. Find which write path leaves a document without its node
   before deciding whether to attach them to their owners' workspaces or remove them. Both lists and
   the read-only queries that produced them are under
   `$CEDAR_HOME/.cedar/audits/2026-12-09-graph-mongo-reconciliation/`.
+
   **Preserve dependent instances when normalizing twelve draft templates.** Reading these templates
   is supported; canonical rewriting can still strengthen their constraints. Nine leave a
   container's `@context` open to further IRIs without an attribute-value child, which
