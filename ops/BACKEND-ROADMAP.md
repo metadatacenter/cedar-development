@@ -1255,7 +1255,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   property routes are gone with the editor.
 
 - **20. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
-  fault injection, and broader null-safety and property coverage.** **Production consequence:** none
+  fault injection, and property coverage.** **Production consequence:** none
   at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
   fuzzing, and ordinary unit/integration suites do not reach.
 
@@ -1278,18 +1278,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     `artifact-server` or `opensearch` for 5–10 seconds during live writes and deletes) that resumes
     the dependency and asserts outbox relays converge with zero Neo4j/Mongo split-brain or stuck
     jobs.
-  - **Broader compile-time null-safety (`-Pnullaway`) and Java property tests.** Extend
-    `-Pnullaway`, package by package and with JSpecify `@Nullable` annotations, to the eight
-    microservices it does not yet check. By the number of main source files, they are
-    `cedar-bridge-server` (69), `cedar-monitor-server` (27), `cedar-messaging-server` (25),
-    `cedar-worker-server` (18), `cedar-openview-server` (8), `cedar-repo-server` (7),
-    `cedar-user-server` (4) and `cedar-group-server` (4). The four small servers can be taken together.
-    List each clean package in its repository's `nullaway.annotated.packages`
-    property, after `${nullaway.microservice.libraries.packages}` from `cedar-parent`, so the server
-    relies on what the microservice libraries declare. Add a repository new to the check to the
-    NullAway step of `cedar-project/.github/workflows/error-prone.yml`. Add seeded shrinking
-    property tests (`CEDAR_FUZZ_SEED` / `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML
-    round-trip invariants; evaluate `jqwik` for JUnit 6 once item 13 moves the build to Java 21.
+  - **Java property tests.** Add seeded shrinking property tests (`CEDAR_FUZZ_SEED` /
+    `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML round-trip invariants; evaluate
+    `jqwik` for JUnit 6 once item 13 moves the build to Java 21.
 
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
