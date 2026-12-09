@@ -1290,11 +1290,13 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     `artifact-server` or `opensearch` for 5–10 seconds during live writes and deletes) that resumes
     the dependency and asserts outbox relays converge with zero Neo4j/Mongo split-brain or stuck
     jobs.
-  - **Broader compile-time null-safety (`-Pnullaway`) and Java property tests.** Expand `-Pnullaway`
-    with JSpecify `@Nullable` annotations package-by-package beyond `cedar-model-validation-library`,
-    starting with `cedar-artifact-library` (`org.metadatacenter.artifacts.model.reader` and
-    `writer`) and `cedar-terminology-server` (`org.metadatacenter.terms.search`), and register each
-    clean package in `cedar-project/.github/workflows/error-prone.yml`. Add seeded shrinking
+  - **Broader compile-time null-safety (`-Pnullaway`) and Java property tests.** Extend
+    `-Pnullaway`, package by package and with JSpecify `@Nullable` annotations, to the packages it
+    does not yet check. Start with `cedar-terminology-server` (`org.metadatacenter.terms.search`)
+    and `cedar-artifact-library`'s `org.metadatacenter.artifacts.model.core`, whose model types the
+    checked reader and renderer packages currently trust as non-null. List each clean package in its
+    repository's `nullaway.annotated.packages` property, and add a repository new to the check to the
+    NullAway step of `cedar-project/.github/workflows/error-prone.yml`. Add seeded shrinking
     property tests (`CEDAR_FUZZ_SEED` / `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML
     round-trip invariants; evaluate `jqwik` for JUnit 6 once item 13 moves the build to Java 21.
 
