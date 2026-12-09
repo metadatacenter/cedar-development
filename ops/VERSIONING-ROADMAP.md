@@ -2487,6 +2487,40 @@ they are legitimate source content. Which base relative IRIs should resolve agai
 published identifiers for a BioPortal-distributed submission or a retrieval URL, is a decision that
 must precede re-ingesting COGAT.
 
+### 15. SKOS Annotation Properties Served as Concepts  — LOCAL DEFECT (Fixed on Staging)
+
+HRAVS is a SKOS vocabulary. Besides its `skos:Concept` value sets and values, the source declares 238
+of its own identifiers as `owl:AnnotationProperty`, each describing a HuBMAP metadata field, such as
+`HRAVS_1000010` with the preferred label `sample_id`. BioPortal does not serve them as classes and
+answers 404 for each. The relation extractor made a concept of every subject with a
+`skos:prefLabel`, so the snapshot of submission 215 held every field as a concept with no parent, and
+staging returned 349 HRAVS roots where BioPortal returns 111. A term picked from them would store a
+property in an artifact as a value.
+
+The defect was not confined to HRAVS. On 2026-12-09, 27 of the 129 SKOS and relation-extracted
+snapshots the local store serves held concepts that their source declares as annotation, object or
+data properties, 1,081 in all. Besides HRAVS, they include GDMT and FDC-GDMT (139 each), DHMO (137),
+HMIS033B (all 66 of its concepts), OPDRE (58) and about twenty VODANA-family vocabularies. BioPortal
+answered 404 for every sampled identifier, no production constraint targets any of them, and every
+one was already stored as a property. AAT was not measured, because its archive cannot be read
+without a named main file.
+
+The extractor now excludes a declared property unless the source also types it `skos:Concept`.
+`PropertyConceptRepairJob` removed these concepts from copies of the 27 served snapshots, changing
+nothing else, and staging has served the copies since 2026-12-09. HRAVS now returns the same 111
+roots and labels on staging as on production. 110 of its 111 value sets return the same members. The
+remaining one, "Sequencing reagent kit" (`HRAVS_1001081`), lacks `HRAVS_0000520` on staging because
+BioPortal received a newer submission on 2026-12-08, which is source evolution rather than a defect.
+The 421 production lookups that use the 27 sources show no regression.
+
+One difference from BioPortal is deliberate. HIVHPVSCHISTOSOM places five districts under "District",
+which its source declares as a property. Locally they are now roots. BioPortal keeps the edge but
+answers 404 for "District", so its tree does not reach them.
+
+What remains: the extractor change and the repair job are not yet committed or released. Until a
+release carries them, production gains the repaired data only through the store a switch copies
+from staging, and an ingest run from a released build still produces the defect.
+
 ### Gate Outcome Snapshot (2026-07-29, Roots)
 
 - Gated: 1,191 (23 un-gatable, issue #6).
