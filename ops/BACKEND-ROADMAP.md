@@ -103,8 +103,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   agree afterwards, and the command refuses a published artifact, a draft with a successor and a
   version not above its predecessor's.
 
-- **3. Decide who may read DOI metadata with the repository's DataCite credential.** **Production
-  consequence:** a narrower gate refuses some callers that read today. No data migration.
+- **3. Decide who may read DOI metadata with the repository's DataCite credential, and add an e2e
+  journey that creates a DOI and a draft DOI.** **Production consequence:** a narrower gate refuses
+  some callers that read today. No data migration. A findable DOI is permanent, so the journey must
+  never reach production DataCite.
 
   The DataCite metadata route (`DataCiteResource.getDOIMetadata`) asks DataCite what it holds for a
   DOI, and the request carries the deployment's DataCite basic credentials, so DataCite answers for
@@ -115,6 +117,14 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   whether a caller must hold a right over the artifact the DOI was minted for, or the route should
   answer public DOIs without the credential. Done when the route enforces the chosen gate, with a
   test of a caller it refuses.
+
+  No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
+  DataCite minting path. The native profile ships placeholder DataCite credentials
+  (`bin/templates/set-env-external.sh`), so a journey can run only against a DataCite test account
+  or against a stand-in for the DataCite API that the bridge server is pointed at. Neither exists.
+  Choose between them, then add the journey to the gated tiers. Done when `cedarcli test e2e` creates
+  a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
+  afterwards.
 
 ## Security
 
@@ -1221,18 +1231,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **19. Add an e2e journey that creates a DOI and a draft DOI.** **Production consequence:** none at
-  runtime. A findable DOI is permanent, so the journey must never reach production DataCite.
-
-  No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
-  DataCite minting path. The native profile ships placeholder DataCite credentials
-  (`bin/templates/set-env-external.sh`), so a journey can run only against a DataCite test account
-  or against a stand-in for the DataCite API that the bridge server is pointed at. Neither exists.
-  Choose between them, then add the journey to the gated tiers. Done when `cedarcli test e2e` creates
-  a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
-  afterwards.
-
-- **20. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **19. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1255,7 +1254,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **21. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
+- **20. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
   fault injection, and broader null-safety and property coverage.** **Production consequence:** none
   at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
   fuzzing, and ordinary unit/integration suites do not reach.
