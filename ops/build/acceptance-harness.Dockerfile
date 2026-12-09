@@ -4,6 +4,8 @@
 # shared-library dependencies are baked in without runtime apt-get or mirror stalls.
 FROM mcr.microsoft.com/playwright:v1.64.1-noble
 
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
 ARG NODE_VERSION=24.22.1
 ARG TARGETARCH
 
