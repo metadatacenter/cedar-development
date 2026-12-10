@@ -151,7 +151,8 @@ It refuses a run when any of the following holds:
 
 ## The Route
 
-The route releases the model first and then CEE, CED and CETP, one package at a time. Each package
+The route releases the model first. Once npmjs serves the model, CEE, CED and CETP advance in
+parallel, each in its own checkout, while the model finishes its remaining stages. Each package
 passes through the stages below, and each stage records the evidence of its outcome in the ledger
 before the next begins.
 
@@ -180,6 +181,9 @@ Through the pull request, the route waits for GitHub to test the commit:
    `cedar/local-ci` status. Where it does not, the stage waits until every workflow run on the
    commit, for the push and for the pull request, has finished green, and every check the pull
    request reports has passed. A run GitHub failed to start is rerun rather than taken for red.
+   Local CI runs for one package at a time, although the packages otherwise advance in parallel,
+   because browser suites running side by side starve each other: on 2026-12-10, CEE's visual
+   suite failed beside CED's and CETP's and passed when run alone.
 7. **merge** merges with a merge commit, refusing if the pull request's head has moved, and proves
    that `origin/main` is that merge commit and holds the gated tree.
 
