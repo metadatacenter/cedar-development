@@ -207,6 +207,18 @@ jobs:
             --source "$RUNNER_TEMP/cedar-maven-dependencies" \
             --destination "$TRAIN_WORKSPACE/.m2/repository"
 
+      - name: Install the Maven wrapper's distribution
+        if: env.MAVEN_ALREADY_COMPLETE != 'true'
+        run: |
+          # The wrapper downloads its distribution once, without retrying, and every
+          # repository's wrapper names the same one. Installing it here with retries
+          # keeps one failed download from Maven Central from failing the train.
+          for attempt in 1 2 3 4 5; do
+            "$TRAIN_WORKSPACE/cedar-parent/mvnw" --version && exit 0
+            sleep $((attempt * 15))
+          done
+          exit 1
+
       - name: Build and publish the Maven train
         if: env.MAVEN_ALREADY_COMPLETE != 'true'
         run: |
