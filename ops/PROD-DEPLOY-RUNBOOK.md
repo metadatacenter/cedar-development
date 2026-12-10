@@ -451,10 +451,15 @@ cache without asking Nexus.
 
 ### 7 · Database Migrations
 
-Inspect the target schema and the release's migration set before restarting services. Hibernate
-schema update runs before Jetty binds: a table-copy alteration or index build on the log database
-can keep both monitor and worker unavailable. Pre-create costly changes explicitly, with their
-algorithm, locking behavior, disk headroom and duration established on a production-sized copy.
+Inspect the target schema and the release's migration set before restarting services. Messaging,
+monitor and worker only validate their schemas at startup, so every table and column a release maps
+has to exist before they start. A service that finds one missing stops before it listens, and its
+log names what is missing. Validation does not check indexes, so a missing index slows queries
+without stopping anything. Run each change by hand, with its algorithm, locking behavior, disk
+headroom and duration established on a production-sized copy. Never export
+`CEDAR_MYSQL_SCHEMA_ACTION=update` on a server to get past a validation failure. Hibernate would
+then run whatever DDL the mappings imply before Jetty binds, and that once kept monitor and worker
+down for the length of a table copy on the log database.
 On staging, first check whether the log schema shares a MySQL instance with app, messaging or
 Keycloak; migration and backfill load then competes with those services. Leave aggregation,
 backfill and pruning disabled until their separate rollout checks pass.
@@ -479,8 +484,7 @@ for the messaging database (`$CEDAR_MESSAGING_MYSQL_DB`). Production has carried
 deployment that has not yet taken that release. On such a deployment, run the duplicate query at the
 top of the file first. It must return no rows, and the file says how to merge any rows it returns
 before running it again. Only then run the `ALTER TABLE`, and finish it before the new messaging
-server starts: that server's Hibernate schema update would otherwise try to add the constraint
-itself.
+server starts.
 **Log DB — on a separate host (no downtime; async worker DB):**
 The log DB may **not be reachable from the prod app host**. Use an approved host with access:
 ```bash
@@ -580,6 +584,8 @@ service nginx start
   `auth.<host>`.
 - `cedarcli check versions --strict` — expected version and modifier, with no checkout behind its
   remote. Matching version strings alone do not prove source freshness.
+- Confirm `CEDAR_MYSQL_SCHEMA_ACTION` is absent or `validate`, so no service can change a schema
+  at startup.
 - Confirm `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS` is absent or `false`. Never use the native-development
   bypass to make a staging or production certificate failure disappear; install the Keycloak issuer
   CA in the JVM truststore and correct the hostname instead.

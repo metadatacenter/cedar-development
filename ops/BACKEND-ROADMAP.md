@@ -428,33 +428,26 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **11. Make database schema evolution an explicit, privileged release operation.** Application
-  startup can change CEDAR's relational schemas today. Monitor, worker and messaging each carry a
-  byte-identical `hibernate.properties` under `src/main/resources` that sets
-  `hibernate.hbm2ddl.auto=update`, nothing in `cedar-main.yml` overrides it, and monitor and worker
-  both register the logging entities against the same log database. A mapping change can therefore
-  become unreviewed DDL before either service binds its connector, with two processes attempting it
-  concurrently. `update` only ever adds. A removed or retyped field leaves its column behind, a rename
-  creates a second column, and a local log database already holds `hibernate_sequence` beside
-  `log_request_SEQ` and `log_cypher_SEQ`, the generator tables of two Hibernate generations. The
-  tests do not exercise that risk: they create a fresh empty MySQL or embedded MariaDB schema and
-  rely on `update` to build it. Schema changes reach production as SQL run by hand. The production
-  runbook says to run a release's migration set, and the one such set that exists,
+- **11. Make database schema evolution an explicit, privileged release operation.** On a server,
+  messaging, monitor and worker validate their relational schemas at startup and change nothing, so
+  schema changes reach production only as SQL run by hand. The production runbook says to run a
+  release's migration set, and the one such set that exists,
   `cedar-logging-operations-library/db-migrations/2026-07-29-log-capture-phase1.sql`, was written
   because `update` adds columns but not reliably their indexes. There is no versioned mechanism and
-  no gate that requires one.
+  no gate that requires one. Years of `update` have also left drift behind: a removed or retyped
+  field leaves its column behind, a rename creates a second column, and a local log database holds
+  `hibernate_sequence` beside `log_request_SEQ` and `log_cypher_SEQ`, the generator tables of two
+  Hibernate generations. The tests do not exercise upgrades. They create a fresh empty MySQL or
+  embedded MariaDB schema and rely on `update` to build it.
 
-  Remove schema-mutation authority from the applications at both layers. Every non-test runtime must
-  use Hibernate `validate` (or no schema action where validation is unsuitable), while disposable
-  test databases opt into `create-drop` explicitly. The setting is already reachable without a code
-  change. Dropwizard copies every entry of a database's `properties` map in `cedar-main.yml` into the
-  Hibernate configuration, and an explicit property beats the classpath default, so one
-  `hibernate.hbm2ddl.auto` entry per database block, driven by a profile variable, can pin `validate`
-  on a server profile while the development profile and the test-support library's environment
-  override keep the value the suites depend on. Changing the shipped file itself would break every
-  messaging, monitor and worker suite. Production application accounts must have no
-  `ALTER`, `CREATE`, `DROP` or `INDEX` grants; a separate migration identity holds DDL authority, so a
-  configuration regression fails at startup rather than rebuilding a live table.
+  **Take the DDL grants away from the application accounts.** Validation stops a service from
+  asking for DDL, but its account can still run it. Production and staging application accounts
+  must hold only `SELECT`, `INSERT`, `UPDATE` and `DELETE` on their schemas, which is all the
+  services use, and a separate migration identity holds DDL authority. A configuration regression
+  then fails at startup rather than rebuilding a live table. Before the release that carries
+  validation reaches staging and production, confirm that each deployment's messaging and log
+  schemas pass it. A schema that has drifted from the mappings fails validation, and the service
+  then refuses to start.
 
   **Widen it past the relational schemas.** Mongo's unique `@id` indexes and Neo4j's index and
   constraint declarations are the same kind of statement: something that has to be true of a store

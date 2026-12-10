@@ -109,6 +109,16 @@ CA and therefore leave the flag unset. Never set it in staging or production; en
 truststore contains the Keycloak issuer CA, leave the flag absent or `false`, and exercise both token
 verification and one admin operation after deployment.
 
+**A server never changes its relational schemas at startup.** Messaging, monitor and worker open the
+messaging and log databases through Hibernate, and `CEDAR_MYSQL_SCHEMA_ACTION` sets the schema action
+Hibernate takes when they start. `cedar-main.yml` defaults it to `validate`. Hibernate then compares
+each mapped table and column with the database and issues no DDL. A mismatch stops the service
+before it listens, and the log names the missing table or column. The native development profile,
+the Docker profile and the test environment set `update`, because they build both schemas from empty
+databases. A staging or production host sets nothing, so a schema change reaches it only as reviewed
+SQL run before the services start, as [Database Migrations](PROD-DEPLOY-RUNBOOK.md#7--database-migrations)
+describes.
+
 ### A Configuration Entry Nothing Reads
 
 A setting that nothing reads configures nothing, and an operator who finds it believes it takes

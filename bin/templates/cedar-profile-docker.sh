@@ -17,6 +17,11 @@ if [ -f "${CEDAR_HOME}/.cedar/secrets/artifact-service.sh" ]; then
 fi
 
 #------------------------------------------------------
+# Every Docker stack boots its MySQL from an empty volume, so Hibernate builds the messaging and log
+# schemas at startup. Without this, cedar-main.yml only validates them and the services refuse to start.
+export CEDAR_MYSQL_SCHEMA_ACTION="update"
+
+#------------------------------------------------------
 # CEDAR network settings
 export CEDAR_NET_GATEWAY=192.168.17.1
 export CEDAR_NET_SUBNET=192.168.17.0

@@ -71,6 +71,9 @@ if [ "$CEDAR_PROFILE" = "develop" ]; then
   export CEDAR_FRONTEND_BEHAVIOR="develop"
   export CEDAR_FRONTEND_TARGET="local"
   export CEDAR_DEV_BUILD_FRONTENDS="true"
+  # A workstation may build its messaging and log schemas from empty databases, so Hibernate may
+  # change them at startup. A server profile sets nothing, and cedar-main.yml then only validates.
+  export CEDAR_MYSQL_SCHEMA_ACTION="update"
   # The host-side e2e suite signs in with these, as the test realm's two fixture users. Only a
   # workstation runs it.
   export CEDAR_FRONTEND_local_USER1_LOGIN="test1@test.com"
