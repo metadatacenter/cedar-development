@@ -297,6 +297,14 @@ first and supplies the locked versions from `cedar-docker-build/bin/cedar-images
 Compose has no `build:` entries. Infrastructure Dockerfiles intentionally have no version defaults;
 `ops/checks/check_version_pairing.py` checks server/client compatibility.
 
+An image whose build fails on a download outside CEDAR is built again, twice at most, after a
+pause of one minute and then three. Such a failure is Maven Central or another download host
+answering 429 or 5xx, a Maven file failing its checksum, or a registry limiting pulls. Docker
+reuses the layers that finished, so another attempt repeats only the failed step. Any other
+failure ends the build at once, as does CEDAR's Nexus answering 429 or 500, because those
+answers mean its daily request budget is spent. The same retry applies to the train's image
+jobs, which run this command.
+
 For one server, build it before staging its image:
 
 ```bash
