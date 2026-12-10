@@ -1,8 +1,8 @@
 {
-  "completedAt": "2026-12-10T01:46:34.883856+00:00",
-  "completion": "npm/completed/3.0.4-dev.20261210.0057.json",
-  "plan": "npm/trains/3.0.4-dev.20261210.0057.json",
-  "planSha256": "96fc8f549e61a28d58b71f886eea4414e7f5c770edc8fbd746ae82ef4ae87106",
+  "completedAt": "2026-12-10T14:41:39.119846+00:00",
+  "completion": "npm/completed/3.0.5-dev.20261210.1418.json",
+  "plan": "npm/trains/3.0.5-dev.20261210.1418.json",
+  "planSha256": "830b1b541f8395321237420fa9f51d234192552d211a4c9b7ce4d9c5c12f1f5b",
   "schemaVersion": 1,
-  "version": "3.0.4-dev.20261210.0057"
+  "version": "3.0.5-dev.20261210.1418"
 }
