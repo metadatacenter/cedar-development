@@ -399,6 +399,11 @@ class DistributedEvidenceTest(unittest.TestCase):
 
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         self.assertIn('frontend_skip_repos:', workflow)
+        # GitHub drops a job output holding a secret's value, and the Nexus username occurs in
+        # every repository name, so the map's keys and every lookup of it drop the prefix.
+        self.assertIn('k.removeprefix("cedar-")', workflow)
+        self.assertNotRegex(workflow, r"frontend_skip_repos\)\['cedar-")
+        self.assertIn('frontend_skip_repos contains the Nexus username', workflow)
         self.assertIn('  check-workspace:', workflow)
         self.assertIn('check-workspace --lane', workflow)
         self.assertIn('pattern: workspace-result-*', workflow)
