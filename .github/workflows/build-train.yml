@@ -1775,11 +1775,24 @@ jobs:
           key: jarfetch-maven-dependency-plugin-3.5.0-maven-3.9.11-eclipse-temurin-17
       - name: Fetch the jar-fetch Maven plugin once
         if: steps.maven-seed.outputs.cache-hit != 'true'
+        # Through Nexus's proxy of Central, as the images' own jar fetch is.
         run: |
           mkdir -p "$CEDAR_DOCKER_MAVEN_SEED/repository"
+          cat > "$RUNNER_TEMP/seed-settings.xml" <<'XML'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>bmir-nexus-central</id>
+                <mirrorOf>central</mirrorOf>
+                <url>https://nexus.bmir.stanford.edu/repository/maven-central/</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$CEDAR_DOCKER_MAVEN_SEED/repository:/seed" maven:3.9.11-eclipse-temurin-17 \
-            mvn -q -B -Dmaven.repo.local=/seed \
+            -v "$CEDAR_DOCKER_MAVEN_SEED/repository:/seed" \
+            -v "$RUNNER_TEMP/seed-settings.xml:/seed-settings.xml:ro" maven:3.9.11-eclipse-temurin-17 \
+            mvn -q -B --settings /seed-settings.xml -Dmaven.repo.local=/seed \
             org.apache.maven.plugins:maven-dependency-plugin:3.5.0:get \
             -Dtransitive=false -Dartifact=junit:junit:4.13.2
       - name: Build and publish ${{ matrix.image }}

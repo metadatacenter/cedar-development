@@ -6319,7 +6319,14 @@ repository asked Nexus 119 times. With Nexus listed first, each of the 1,262 fil
 Central had been preceded by two Nexus misses. The cache step falls back to the newest earlier cache
 when the POMs change, because a release bumps every version twice and an exact-match cache started
 every build from an empty repository. The train's `ops/build/maven-train-settings.xml` and the Docker
-images' `config/m2/settings.xml` list Central first for the same reason. When an upload to Nexus
+images' `config/m2/settings.xml` list Central first for the same reason. The images reach Central
+through Nexus's proxy of it, `repository/maven-central`, because about fifteen of them build at
+once in a train, and Central answered that with 429 and once with a POM that failed its checksum.
+Nexus fetches each file from Central once. An image fetches only its jar and the POMs it descends
+from, which cost about 40 Nexus requests an image, or some 500 a train, measured on 2026-12-10.
+The train's Maven build and each repository's CI still ask Central directly: from an empty
+repository, one server's build fetches about 1,260 files, and through the proxy every repository's
+CI would approach the daily limit on a release day. When an upload to Nexus
 fails with 502 or 403, read the usage figures on the Nexus dashboard before retrying. A retry cannot
 succeed until the 24-hour count falls, and each one adds to it.
 
