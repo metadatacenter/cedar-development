@@ -786,7 +786,7 @@ jobs:
   check-ced:
     name: CED browser shard ${{ matrix.lane }}
     needs: [capture-source, prepare-ced, publish-cee, publish-picker]
-    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] != true }}
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-ced.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -962,6 +962,7 @@ jobs:
   prepare-workspace:
     name: Verify and build Workspace on its own runner
     needs: [capture-source, publish-cee, publish-picker]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1045,7 +1046,7 @@ jobs:
   check-workspace:
     name: Workspace browser and visual shard ${{ matrix.lane }}
     needs: [capture-source, prepare-workspace]
-    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] != true }}
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-workspace.result == 'success' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -1131,6 +1132,7 @@ jobs:
   prepare-consumers:
     name: Verify consumer ${{ matrix.repository }}
     needs: [capture-source, publish-cee, publish-picker]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1238,6 +1240,7 @@ jobs:
   prepare-host:
     name: Prepare Designer host and run non-browser gates
     needs: [capture-source, publish-cee, publish-picker, publish-ced]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.publish-ced.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1321,7 +1324,7 @@ jobs:
   check-host:
     name: Designer host browser shard ${{ matrix.lane }}
     needs: [capture-source, prepare-host]
-    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] != true }}
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-host.result == 'success' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -1631,6 +1634,7 @@ jobs:
 
   record-docker-plan:
     needs: [publish-maven, publish-frontends, record-backend-plan]
+    if: ${{ !cancelled() && needs.publish-maven.result == 'success' && needs.publish-frontends.result == 'success' && needs.record-backend-plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -1774,6 +1778,7 @@ jobs:
 
   frontends:
     needs: record-docker-plan
+    if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1794,6 +1799,7 @@ jobs:
 
   verify-docker-train:
     needs: [record-docker-plan, java-base, microservice-base, infrastructure, microservices, frontends]
+    if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' && needs.java-base.result == 'success' && needs.microservice-base.result == 'success' && needs.infrastructure.result == 'success' && needs.microservices.result == 'success' && needs.frontends.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
