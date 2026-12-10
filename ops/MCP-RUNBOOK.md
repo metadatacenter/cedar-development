@@ -220,9 +220,9 @@ every tool's input schema against JSON Schema 2020-12 when the server starts, an
 arguments against that schema before the handler runs.
 
 `cedar-model-validation-library` on `develop` runs on json-schema-validator 3.0.9, so the conflict
-ends with the first library release built from it. A local `trial/networknt-3` branch of
+ends with 3.0.5, the first library release built from it. The `trial/networknt-3` branch of
 `cedar-artifact-mcp` removes the private validator and leaves validation to the SDK's default. It
-pins `cedar-artifact-library` 3.0.4-SNAPSHOT and must name that first release before it lands.
+pins `cedar-artifact-library` 3.0.5-SNAPSHOT and must name that first release before it lands.
 
 The symptom to recognize: a jar that built cleanly and exits immediately on startup. Read the
 server's stderr — the client hides it.
