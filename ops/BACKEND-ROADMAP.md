@@ -743,7 +743,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     in a compile. Even 4.5.29, the newest release on the current line, is more than a patch. It
     replaces the Sesame 2.7.16, Semargl and `jsonld-java-sesame` parsers under all three users with
     RDF4J 3.7.7. It needs the same testing against ingested ontologies as the major. Renovate has
-    a pull request open for 4.5.29, and it stays unmerged until that testing is done.
+    a pull request open for 4.5.29, and it stays unmerged until that testing is done. OWLAPI is
+    also the only dependency that still brings jsonld-java into CEDAR, to the terminology ingest
+    and the search operations library. The parent's jsonld-java entry and its HttpClient 4 caching
+    pin stay until the move shows whether OWLAPI's new parsers still need them.
   - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
     server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
     `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,
@@ -757,19 +760,6 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   - **Apache POI 5.5.1 to 6.0.0.** The Java 17 minimum fits the estate, but removed APIs and
     changed formula-cell formatting defaults need the Excel and TSV renderers checked against
     representative workbooks before the major moves.
-
-  - **jsonld-java 0.13.6, to be removed from the validation library.** Its newest release dates
-    from November 2023. CEDAR's own code uses one type from it. `JsonLdDocument.asRdf()` in
-    `cedar-model-validation-library` converts through Titanium JSON-LD and reports a failure as
-    jsonld-java's `JsonLdError`, which the artifact and resource servers catch. Replacing that
-    exception changes the signature of a public method in a published library. It also lets the
-    library drop jsonld-java and the HttpClient 4 and caching declarations that exist for it.
-    OWLAPI still brings jsonld-java into the terminology ingest, so the parent's entry stays until
-    OWLAPI moves.
-  - **`org.glassfish:jakarta.json` 2.0.1 to Eclipse Parsson.** That artifact's last release was in
-    March 2021, and the implementation continued as `org.eclipse.parsson:parsson`, now at 1.1.9.
-    Titanium JSON-LD reads and writes through it in `RdfConverter`, so the swap is settled by
-    comparing the RDF the two providers produce for stored instances.
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.15 to
   6.4.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.10.1, the Lucene pin
