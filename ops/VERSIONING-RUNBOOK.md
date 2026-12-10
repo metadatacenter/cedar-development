@@ -1937,6 +1937,34 @@ failed with HTTP 500 on both servers before, now answer on staging with 138,655 
 flagged only because production, on an earlier release, still fails them. `cedar_picker_compatibility.py`
 passes all 31 requests. Evidence is in `$CEDAR_HOME/.cedar/reports/terminology-staging-304-20261209/`.
 
+### Production Switch, 2026-12-09
+
+Production (`cedr-prd-app-07`) has served the SQLite store since 2026-12-09, on release 3.0.4,
+whose jar has the same contents as staging's. The store sits on its own 250 GB volume at
+`/srv/sqlite/cedar-term`, and `/srv/cedar/cedar-term` links to it. `/srv/cedar/set-env-internal.sh`
+names the catalog and index through that link, and the shared profile's lists select 1,207 search
+and 1,206 browse ontologies. The store holds the same catalog (`245676e8…`), index and snapshots
+as staging. Production already held a copy from 2026-10-28, so the switch added only the 206
+snapshots it lacked, 2.2 GB, with the catalog and index, copied directly from staging and checked
+against staging's checksums for all 5,607 files the catalog records.
+
+The guarded package is in `/srv/sqlite/cedar-term/.switch-20261209/`. `prepare.sh` reads only, and
+recorded the profile, catalog and index it found. `deploy.sh` runs as `cedar`, checks that nothing
+changed since, moves the files into place within the volume, appends the two path lines to the
+profile, restarts terminology and confirms the store from the startup log and a search. The previous
+catalog and index are kept as `catalog-switch-before.sqlite` and `search-index-switch-before.sqlite`.
+`rollback.sh` restores the saved profile and restarts terminology on BioPortal, and the store files
+stay in place unread.
+
+A baseline taken just before the switch compared production, still on BioPortal, with staging:
+4,801 targets passed on both, 30 resolved only on staging, 2,327 failed on both, five could not be
+compared because production's BioPortal answered HTTP 502, and one regressed, the accepted OBI
+branch rooted at `owl:Thing`. After the switch, production and staging answer all 7,164 targets
+identically: 4,836 pass on both, 2,328 fail on both, and the picker matrix needs no review. The only
+target production answered before and fails now is that OBI branch. Before the switch, a rebuilt
+local stack with the store enabled passed `cedarcli test e2e` (digest `1804ff2d0049dfd7`). Evidence is
+in `$CEDAR_HOME/.cedar/reports/terminology-prod-switch-20261209/`.
+
 ### Property Concept Repair on Staging, 2026-12-09
 
 Staging runs `cedar-terminology-server-application-3.0.3.jar`. On 2026-12-09 its catalog and index
