@@ -1,0 +1,22 @@
+{
+  "completedAt": "2026-12-10T14:22:17.835369+00:00",
+  "expected": {
+    "name": "@org.metadatacenter/cedar-embeddable-term-picker",
+    "repository": "cedar-embeddable-term-picker",
+    "revision": "4efbdf2c479e371223b95f0c27aee3276921e7bd",
+    "version": "1.0.8-dev.20261210.g4efbdf2c479e.t1418"
+  },
+  "package": {
+    "integrity": "sha512-k4gxL0TFM2URzlst3VFSOXtv6BTjD56QDGNieXETrzuPk/QB+NqUPJ4KOF2coLYIu6uw2/XsgcHtv8DIVMjlxg==",
+    "name": "@org.metadatacenter/cedar-embeddable-term-picker",
+    "repository": "cedar-embeddable-term-picker",
+    "revision": "4efbdf2c479e371223b95f0c27aee3276921e7bd",
+    "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-embeddable-term-picker/-/cedar-embeddable-term-picker-1.0.8-dev.20261210.g4efbdf2c479e.t1418.tgz",
+    "tarballSha256": "627e7da901ceabb3a5929e8f16dfb44ff98f048f44ed240c40047d47adce658b",
+    "version": "1.0.8-dev.20261210.g4efbdf2c479e.t1418"
+  },
+  "schemaVersion": 1,
+  "sourceManifestSha256": "1ac2b061a8eb03a09ca4bd13256755b6f8aa7d4ae1006f71465f91951d4dc497",
+  "stage": "picker",
+  "version": "3.0.5-dev.20261210.1418"
+}
