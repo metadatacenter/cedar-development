@@ -4701,6 +4701,28 @@ An immutable build train runs its captured-source gates, stamps a train-owned ve
 publishes the scoped package before building CEE. See [build trains](BUILD-RUNBOOK.md) and
 [public package releases](NPMJS-RELEASE-RUNBOOK.md) for those separate workflows.
 
+#### Immutable core ownership
+
+Model constructors, factories, builders and readers publish immutable graphs. Nested constraints,
+deployments, annotations, arrays and collection contents are protected at runtime, including when
+JavaScript callers or TypeScript casts bypass `readonly`. Mutable inputs are copied rather than
+frozen in place. Finished immutable children retain their identity when shared by another model.
+
+Use `artifact.withChanges(changes)`, `ModelCopies.withChanges(value, changes)` and
+`container.withChild(child, deployment)` for replacement models. Builders remain mutable and reusable;
+each `build()` publishes a snapshot. An editor that needs imperative updates owns a
+`ModelDrafts.copyOf(model)` and publishes it with `ModelDrafts.finish(draft)`. Scratch containers can
+be created inside the synchronous `ModelDrafts.create(() => ...)` scope. Legacy mutation methods
+operate on drafts and throw on completed models; callers must migrate before adopting this API.
+`InstanceInflater.inflate` and `inflated` both return a completed copy: always use their return value.
+
+CEE keeps instance editing in an owned draft, while parsed template models stay immutable. CED keeps
+its editable designer state separate from cached model snapshots. Reader ordering and validation
+evidence survive copies, and JSON exports remain independent documents. The library's
+`test/ModelImmutability.spec.ts` covers ownership, builder reuse, collection protection, structural
+sharing and pure instance completion. Consumer regressions also cover CED export ownership, CEE
+notice refresh after correction, and CETP marking and source-metadata cache invalidation.
+
 <a id="cee-the-two-channels-and-the-name-that-selects-them"></a>
 
 #### The Two Channels, and the Name That Selects Them
@@ -6856,6 +6878,56 @@ pushed. No visual baseline was changed or runtime deployed. Two resolved source
 allowances were removed, leaving 14 in Monitoring and 59 estate-wide. No design
 decision remains from this review. Evidence is under
 `$CEDAR_HOME/.cedar/audits/2026-11-10-monitoring-tokens/text/`.
+
+## Immutable model and cache verification (2026-12-10)
+
+The immutable TypeScript core and consumer migrations were verified from the working trees in
+frontend graph `721f59ff5cd3d7fad0b344ab32a72c8306ca63b4e461b9785d2028d653fbd4a0`.
+The exact packages are model `cfba1b557a40`, CEE `f82d230f615c`, CED `b720664cfaa9` and
+CETP `f1b4e1f903c5`; full hashes and source identities are retained under
+`$CEDAR_HOME/.cedar/reports/immutable-core-20261210/`. No registry pins or visual baselines changed.
+
+The model gate passed 14,595 tests plus declarations, package consumers, Java defaults, shared-corpus
+JSON/YAML concordance and browser checks. The offline production snapshot audit passed all 302,441
+artifact verdict comparisons, with no validator-accepted read, render or cross-library YAML failures.
+Its exact model package is the one deployed by the reactor. The subsequent Java 3.0.6-SNAPSHOT
+rollover changed only the artifact/validation libraries' POM versions relative to the audited Java
+implementations. The complete current Java build passed before the local services and Keycloak
+listener were refreshed.
+
+The frontend reactor passed the component/consumer gates, all three CEE framework demos, local
+deployment, served-byte verification and whole-stack smoke. Smoke evidence is
+`ops/e2e/reports/smoke-gate/4ceae4a8f41189ac.json`; the completed frontend command is recorded in
+`.cedar/build-reports/frontend-runs/20261210T202645Z-f42b01d6.json` under `CEDAR_HOME`.
+
+After the reactor finished, five sequential alternating baseline/candidate pairs per scenario
+measured the exact pre-change optimized bundles against the deployed candidates. Both 5-field and
+100-field fixtures ran cold and warm under the constrained profile, using Node 24.22.1. All 80
+samples completed; all 24 readiness, blocking-time and CLS assessments were within the existing
+advisory tolerances, with no inconclusive rows or retries of measured comparisons.
+
+| 100-field scenario | Baseline readiness median (ms) | Immutable readiness median (ms) | Paired median increase (ms) |
+|---|---:|---:|---:|
+| CEE cold | 4260.0 | 4282.8 | 23.7 |
+| CEE warm | 500.9 | 509.5 | 11.2 |
+| CED cold | 3495.4 | 3544.7 | 50.6 |
+| CED warm | 633.6 | 638.2 | 2.5 |
+
+The largest paired blocking-time increase was 29 ms (CED cold); CLS was unchanged in every row.
+The measurements preserve the recent gains within the existing tolerances rather than claiming
+zero overhead. Reports, sample metrics, screenshots and frozen inputs are in `performance-cee/`
+and `performance-ced/` beneath the evidence directory. The two earlier Node preflight refusals
+produced no measurements and are retained separately.
+
+The optional automatic UI capture is not a completed independent UI review. Its packet is
+`.cedar/reports/ui-review/automatic/20261210T201017Z-721f59ff` under `CEDAR_HOME`.
+Designer, Field Designer, Workspace and OpenView retain the preceding capture's automatic findings;
+OpenView also retains the same six configuration errors. Metadata Editor reaches two additional
+states and reports 15 target-size groups alongside the five existing Keycloak findings. Several
+affected controls retain their dimensions but move under the sticky warning region at different
+scroll positions and authority-warning responses. No findings were waived. The capture comparison
+is retained in `ui-capture-comparison.json`; fixture isolation, accessibility, target-size assessment
+and the ineffective OpenView configuration remain in the frontend roadmap.
 
 ## Paired standalone performance checks
 

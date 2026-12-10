@@ -230,7 +230,11 @@ and does not exempt that page. Keep justified N/A ratings distinct from missing 
   content, menus and errors. Reduced viewports and one checked screen do not settle whole workflows.
 - Verify each host's real sign-in, password-manager/paste use, session expiry and work-preserving
   recovery. Identity-provider fixtures and functional smoke do not settle accessible authentication
-  or timing; record the real journey and its accessibility outcome.
+  or timing; record the real journey and its accessibility outcome. Resolve the deployed Keycloak
+  findings retained in `ui-review/automatic/20261210T201017Z-721f59ff` under the local reports root:
+  two link-contrast groups at 3.87:1, a missing document language, a 500px page in a 375px viewport,
+  and a video link extending beyond that viewport. Establish whether source or deployment drift
+  causes each finding, preserve the agreed design, and verify the real sign-in/recovery states.
 - Review actual template-authored media, including caption accuracy, transcripts or alternatives,
   audio description, live captions and player keyboard operation. Record the video, language,
   alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media
@@ -252,12 +256,15 @@ justify a complete conformance claim. Remove finished sub-parts from this item a
 
 ### 10. Resolve Metadata Editor Target-Size Findings
 
-Investigate and resolve the 11 grouped axe `target-size` findings (16 occurrences) in the
+Investigate and resolve the 15 grouped axe `target-size` findings (20 occurrences) in the
 Metadata Editor capture at
-`$CEDAR_HOME/.cedar/reports/ui-review/automatic/20261201T213026Z-cc63654e/metadata-editor/capture.json`.
-The findings are identical to the preceding `20261201T005426Z-25241592` capture. Most report
-partially obscured targets, so establish whether each reflects host/component clipping, scroll
-position, insufficient hit area or a capture-measurement problem before choosing a fix.
+`$CEDAR_HOME/.cedar/reports/ui-review/automatic/20261210T201017Z-721f59ff/metadata-editor/capture.json`.
+Retain the earlier `20261201T213026Z-cc63654e` and `20261210T081005Z-27dcd8c7` captures to distinguish
+state coverage, authority-warning responses and scroll placement from a layout regression.
+Several additional 36px controls retain their dimensions but sit 23px higher, under the sticky
+warning region; the later capture also reaches term-cleared states the preceding one did not.
+Most findings report partially obscured targets, so establish whether each reflects host/component
+clipping, scroll position, insufficient hit area or a capture-measurement problem before choosing a fix.
 
 Cover these affected controls and retained states:
 
@@ -267,6 +274,9 @@ Cover these affected controls and retained states:
 - The RRID page link and Clear button in `rich-populated-date-1440`.
 - The PubMed page link and Clear button in `rich-populated-controlled-term-1440`,
   `rich-term-suggestions-1440` and `rich-term-selected-1440`.
+- The ROR link and Clear button in `rich-populated-doi-1440`, PFAS link and Clear button in
+  `rich-populated-number-1440`, and NIH Grant link and Clear button in
+  `rich-populated-rich-text-1440`, `rich-populated-image-1440` and `rich-populated-number-375`.
 - The input and Clear button in `rich-term-cleared-375`; identify their stable accessible names
   before adding regression assertions rather than relying on generated Angular selectors.
 
@@ -310,6 +320,15 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 12. Extend Meaningful State Coverage and Reviewer Calibration
 
+- Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
+  any CEF setting that uses it. The OpenView capture records six console errors because that key
+  applies only to `cedar-embeddable-field`; verify the ordinary template/instance views and recapture
+  them without suppressing configuration errors.
+- Make capture fixture folders unique across viewport and journey runs while preserving the
+  fixture ownership ledger. Duplicate folder names return 409 in Designer and Metadata Editor permission journeys
+  and Workspace publication-refusal journey at 375px, leaving required states uncaptured in
+  `ui-review/automatic/20261210T201017Z-721f59ff` under the local reports root. Rerun those states
+  after correcting fixture isolation; do not delete or reuse folders whose ownership is unknown.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
