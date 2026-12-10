@@ -63,6 +63,25 @@ are likewise incomplete. The command returns nonzero for failed or incomplete ev
 The declaration alone does not prove the bundled model code: executable equivalence requires the
 completed train. It does not dispatch, publish, accept exceptions, or replace `release plan|start`.
 
+### Check Before an Unattended Run
+
+A train and release scheduled to run overnight meet any problem with nobody there to fix it, so
+settle what would stop it before scheduling it:
+
+```bash
+cedarcli check unattended --npm
+```
+
+The check refuses a red head, an uncommitted change or unpushed commit, a checkout off
+`develop`, and missing GitHub or Nexus credentials. With `--npm`, which a run that releases the
+TypeScript model library, CEE, CED or CETP needs, it also refuses a missing npmjs sign-in. It
+reports CI still running and a smoke record that does not cover the current heads, without
+refusing either, because the run waits for CI and runs its own smoke. A checkout behind its
+remote and untracked files pass, because the run pulls before it starts and untracked files do
+not stop a pull.
+
+Run it on the machine that will run the release, as close to the scheduled time as practical.
+
 ### The Plan
 
 Run a read-only plan with six explicit inputs. The CLI owns the immutable manifest under
