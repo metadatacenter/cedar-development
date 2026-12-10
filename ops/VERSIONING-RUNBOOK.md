@@ -1916,6 +1916,27 @@ staging serves locally. Evidence: `constraint-gate-after-deferral.jsonl`,
 `constraint-gate-six-after-deferral.jsonl`, `picker-matrix-after-deferral.json` and
 `picker-compatibility-after-deferral.json`.
 
+### Release 3.0.4 Staging Acceptance, 2026-12-09
+
+The release redeploy replaced staging's terminology jar with
+`cedar-terminology-server-application-3.0.4.jar` (SHA-256 prefix `70c46aada0ba6ff9`). The catalog
+(`245676e8…`) and index are those of the property-concept repair described next. The release's
+shared profile serves CCONT, CHEAR, COGAT, DINTO, HHEARP and NDDO from BioPortal, so the service
+runs with 1,207 local search ontologies, 1,206 browse ontologies and `localOnly=false`.
+
+`cedar_constraint_gate.py` resolved all 7,164 distinct targets of the 16 November production
+snapshot on staging and production. 4,801 pass on both, 30 resolve only on staging and 2,327 fail on
+both. The 12 regressions of the six deferred sources now pass. One regression remains: the OBI branch
+rooted at `owl:Thing` in the template named "Test", which production answers with all of OBI and
+staging refuses. Five rows are `unavailable` because production's BioPortal answered HTTP 502 to a
+GSSO, ELD or ITO search that staging serves locally.
+
+The picker matrix agrees on all 24 class lookups. Staging resolves three that production answers 404:
+the two documented LC-MEDIA additions and CHEBI_224836. The unscoped `UBERON:0000948` searches, which
+failed with HTTP 500 on both servers before, now answer on staging with 138,655 hits. They are
+flagged only because production, on an earlier release, still fails them. `cedar_picker_compatibility.py`
+passes all 31 requests. Evidence is in `$CEDAR_HOME/.cedar/reports/terminology-staging-304-20261209/`.
+
 ### Property Concept Repair on Staging, 2026-12-09
 
 Staging runs `cedar-terminology-server-application-3.0.3.jar`. On 2026-12-09 its catalog and index

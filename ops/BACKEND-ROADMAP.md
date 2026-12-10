@@ -18,11 +18,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   than from BioPortal. A term that catalog lacks stops resolving in the pickers and in a template
   save. No stored artifact changes.
 
-  Staging has rehearsed the switch since 2026-12-08. It runs the release 3.0.2 terminology jar
-  with the reviewed catalog and index, and other sources still route to BioPortal. A paired gate
-  resolved every distinct terminology target of the 16 November production snapshot on both
-  deployments, and the picker checks and a browser selection passed. The
-  [versioning runbook](VERSIONING-RUNBOOK.md#release-302-staging-acceptance-2026-12-08) records that
+  Staging has rehearsed the switch since 2026-12-08. Since 2026-12-09 it runs the release 3.0.4
+  terminology jar with the reviewed catalog and index, and other sources still route to BioPortal.
+  A paired gate resolved every distinct terminology target of the 16 November production snapshot on
+  both deployments. The only regression left is the OBI branch rooted at `owl:Thing` described
+  below, and the picker checks pass. The
+  [versioning runbook](VERSIONING-RUNBOOK.md#release-304-staging-acceptance-2026-12-09) records that
   evidence, and the terminology work itself is in [VERSIONING-ROADMAP.md](VERSIONING-ROADMAP.md).
 
   Five decisions remain open.
@@ -61,11 +62,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   so it can offer a term from a newer upstream release that local detail and membership refuse.
   Define the refresh and fallback policy without losing explicit version resolution.
 
-  The remaining work needs no decision. The unscoped picker search for a CURIE such as
-  `UBERON:0000948` answers HTTP 500 on production and staging today, because BioPortal omits
-  `matchType` from some hits. The fix is committed locally on `cedar-terminology-server`'s `develop`
-  and on a branch from `release-3.0.2`, and is not deployed; it does not depend on the switch.
-  FLOPO's reviewed candidate has to be promoted to staging, and BIBFRAME's publisher release reviewed,
+  The remaining work needs no decision. Production needs release 3.0.4 before the switch: its
+  shared profile keeps the six deferred sources on BioPortal, and it fixes the unscoped picker search
+  for a CURIE such as `UBERON:0000948`, which answers HTTP 500 on production today. FLOPO's reviewed
+  candidate has to be promoted to staging, and BIBFRAME's publisher release reviewed,
   before production takes the catalog. A whole-stack smoke pass with the store enabled is also not
   yet recorded.
 
@@ -450,9 +450,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   already running, because an older engine cannot open existing data files, so this item unblocks
   the persistence migration tracked in the Docker roadmap.
 
-  Production and the image pins disagree. On 2026-11-22 production (`cedr-prd-app-07`) ran the
-  servers below. The pins are those in `cedar-docker-build/bin/cedar-images-base.sh`. MongoDB,
-  Neo4j and nginx are absent because their pins match production.
+  Production and the image pins disagree. On 2026-12-09 production (`cedr-prd-app-07`, Ubuntu
+  24.04.5, kernel 6.8.0) ran the servers below, the same versions as on 2026-11-22, and staging
+  runs the same three behind their pins. The pins are those in
+  `cedar-docker-build/bin/cedar-images-base.sh`. MongoDB 8.0.38 and Neo4j 5.26.32 are absent because
+  their pins match production. nginx is absent because it holds no data: production runs 1.30.8,
+  one patch ahead of its 1.30.7 pin.
 
   | Server     | Production | Image pin | Work                       |
   |------------|------------|-----------|----------------------------|
