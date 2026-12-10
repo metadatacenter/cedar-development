@@ -300,6 +300,35 @@ class DockerTrainTest(unittest.TestCase):
         self.assertIn('--keep-runtime-images', final)
         self.assertIn('--pull missing', final)
 
+    def test_docker_transfer_retries_transient_pull_failures_and_cleans_partial_image(self):
+        calls = []
+        sleeps = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append((list(cmd), kwargs.get('timeout')))
+            if cmd[:2] == ['docker', 'pull'] and len([c for c, _ in calls if c[:2] == ['docker', 'pull']]) == 1:
+                raise RuntimeError('unexpected EOF')
+            return argparse.Namespace(returncode=0, stdout='', stderr='')
+
+        docker_train.docker_transfer(
+            'pull',
+            'nexus.example/img:1',
+            attempts=3,
+            timeout_seconds=120,
+            backoff_seconds=2.0,
+            runner=fake_run,
+            sleeper=sleeps.append,
+        )
+        self.assertEqual([2.0], sleeps)
+        self.assertEqual(
+            [
+                (['docker', 'pull', 'nexus.example/img:1'], 120),
+                (['docker', 'image', 'rm', '--force', 'nexus.example/img:1'], None),
+                (['docker', 'pull', 'nexus.example/img:1'], 120),
+            ],
+            calls,
+        )
+
     def test_verify_keep_runtime_images_retains_only_runtime_images(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)

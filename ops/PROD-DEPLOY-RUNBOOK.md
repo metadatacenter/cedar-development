@@ -490,10 +490,13 @@ ssh youruser@<prod-log-db-host>        # if refused from prod, hop from the stag
 
 #### Neo4j Legacy Role Relationship Migration
 
-Run this once per environment **only after** deploying CEDAR 3.0.3 or later (which writes canonical
-`VIEWER_ROLE`, `CLASSIFIER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE` relationships while still reading
-legacy `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and `CANWRITECATEGORY`). Do not patch Neo4j while
-any older release is running against that graph, or it will write legacy grants again.
+Staging and production completed this migration on 2026-12-09, and releases after CEDAR 3.0.3 no
+longer read legacy `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` or `CANWRITECATEGORY` relationships.
+The procedure below applies only to an older self-hosted deployment upgrading from before 3.0.3:
+deploy 3.0.3 first (which writes canonical `VIEWER_ROLE`, `CLASSIFIER_ROLE`, `EDITOR_ROLE` and
+`MANAGER_ROLE` relationships while still reading the legacy ones), run this migration once while no
+older release is running against that graph, and rebuild the search index before moving to a later
+release.
 
 The migration touches only those four legacy relationship types and modifies no nodes, so no offline
 Neo4j dump is needed. Take a read-only export of every legacy grant immediately beforehand and write

@@ -179,6 +179,11 @@ def main():
         for source in ['', 'NCIT,DOID']:
             cases.append(dict(category='fallback control', source=source, query='melanoma',
                               target=None, mode='type', scope='classes'))
+        # The picker's default search names no source. BioPortal omits matchType from some
+        # hits for this CURIE, which once made both servers answer HTTP 500.
+        for mode, scope in [('type', 'classes'), ('values', 'classes,values')]:
+            cases.append(dict(category='unscoped CURIE', source='', query='UBERON:0000948',
+                              target=None, mode=mode, scope=scope))
     if args.section in ['autocomplete', 'all']:
         for category, source, query, target in PROBES:
             if (source, query) in [('UBERON', 'heart'), ('UBERON', 'cardium'),

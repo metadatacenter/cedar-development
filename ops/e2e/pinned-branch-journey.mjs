@@ -29,7 +29,7 @@ const BRANCH = { iri: OBO + "BFO_0000004", label: "independent continuant" };
 const FIELD = "Entity";
 const RELEASE = {
   id: "70643302a340661a214747cf5745f2e58c7f3d20ad866984b19442e183c84842",
-  effectiveDate: "2025-03-05T18:09:41.000-08:00",
+  effectiveDate: "2025-03-05",
   declaredVersion: "2025-03-05",
 };
 /** In the branch at the pinned release and not at the newest. */

@@ -99,17 +99,54 @@ class DistributedEvidenceTest(unittest.TestCase):
             shards.test_inventory(report)
 
     def test_workspace_restoration_uses_verified_artifact(self):
-        args = argparse.Namespace(**vars(self.args), verified_workspace=self.args.artifact)
-        with patch.object(shards, 'restore', return_value={'data': {'result': [{'workspace': ['dist']}, []]}}) as restore:
+        root = self.args.workspace / shards.WORKSPACE
+        (root / '.workspace-build').mkdir(parents=True)
+        (root / '.workspace-build' / 'bundle.js').write_text('built')
+        (root / 'app').mkdir(parents=True)
+        (root / 'app' / 'index.html').write_text('tested')
+        args = argparse.Namespace(
+            **vars(self.args),
+            verified_workspace=self.args.artifact,
+            workspace_results=self.args.results,
+        )
+        receipt = {
+            'data': {
+                'workspaceSha256': shards._workspace_checksum(root),
+                'result': [{'workspace': ['dist']}, []],
+            }
+        }
+        with patch.object(shards, 'restore', return_value=receipt) as restore, \
+             patch.object(shards, 'require_results') as results:
             result = shards.restore_workspace(args, self.plan)
-        self.assertEqual([{'workspace': ['dist']}, []], result)
-        self.assertEqual(self.args.artifact, restore.call_args.args[0].artifact)
+            self.assertEqual([{'workspace': ['dist']}, []], result)
+            self.assertEqual(self.args.artifact, restore.call_args.args[0].artifact)
+            self.assertEqual(['1', '2', '3', '4'], results.call_args.args[-1])
+            (root / 'app' / 'index.html').write_text('changed')
+            with self.assertRaisesRegex(RuntimeError, 'differs from tested'):
+                shards.restore_workspace(args, self.plan)
+
+        (root / 'app' / 'index.html').write_text('tested')
+        skipped_args = argparse.Namespace(
+            **vars(args),
+            skip_workspace_browser_tests=True,
+        )
+        skipped_receipt = {
+            'data': {
+                'workspaceSha256': shards._workspace_checksum(root),
+                'browserSkippedCertifiedLocally': True,
+                'result': [{'workspace': ['dist']}, []],
+            }
+        }
+        with patch.object(shards, 'restore', return_value=skipped_receipt), \
+             patch.object(shards, 'require_results') as results:
+            self.assertEqual([{'workspace': ['dist']}, []], shards.restore_workspace(skipped_args, self.plan))
+            results.assert_not_called()
 
     def test_workflow_requires_all_lanes_and_workspace_before_frontend_publication(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         self.assertIn("lane: ['1', '2', '3', '4', visual]", workflow)
         self.assertIn(
-            'needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, prepare-consumers, prepare-host, check-host]',
+            'needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, check-workspace, prepare-consumers, prepare-host, check-host]',
             workflow,
         )
         self.assertIn('--verified-workspace "$RUNNER_TEMP/workspace-prepared"', workflow)
@@ -330,3 +367,43 @@ class DistributedEvidenceTest(unittest.TestCase):
         self.assertIn('needs: [capture-source, prepare-cee, check-cee]', publish)
         self.assertIn('pattern: cee-result-*', publish)
         self.assertIn('frontend_train_shards.py publish-cee', publish)
+
+    def test_workspace_shards_and_per_repo_skip_flags_are_fail_closed(self):
+        root = self.args.workspace / shards.WORKSPACE
+        (root / '.workspace-build').mkdir(parents=True)
+        (root / 'app').mkdir(parents=True)
+        (root / '.workspace-build' / 'index.html').write_text('built')
+        (root / 'app' / 'logo.png').write_text('img')
+        self.args.verified_workspace = self.args.artifact
+        self.args.workspace_results = self.args.results
+        receipt = {
+            'data': {
+                'workspaceSha256': shards._workspace_checksum(root),
+                'result': [{}, []],
+                'browserSkippedCertifiedLocally': True,
+            }
+        }
+        self.args.skip_browser_tests = False
+        self.args.skip_workspace_browser_tests = True
+        with patch.object(shards, 'restore', return_value=receipt), \
+             patch.object(shards, 'require_results') as results:
+            self.assertEqual([{}, []], shards.restore_workspace(self.args, self.plan))
+            results.assert_not_called()
+
+        # When skip flag is explicitly False, even with receipt marker, shards are required.
+        self.args.skip_workspace_browser_tests = False
+        with patch.object(shards, 'restore', return_value=receipt), \
+             patch.object(shards, 'require_results') as results:
+            shards.restore_workspace(self.args, self.plan)
+            results.assert_called_once()
+
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
+        self.assertIn('frontend_skip_repos:', workflow)
+        # GitHub drops a job output holding a secret's value, and the Nexus username occurs in
+        # every repository name, so the map's keys and every lookup of it drop the prefix.
+        self.assertIn('k.removeprefix("cedar-")', workflow)
+        self.assertNotRegex(workflow, r"frontend_skip_repos\)\['cedar-")
+        self.assertIn('frontend_skip_repos contains the Nexus username', workflow)
+        self.assertIn('  check-workspace:', workflow)
+        self.assertIn('check-workspace --lane', workflow)
+        self.assertIn('pattern: workspace-result-*', workflow)

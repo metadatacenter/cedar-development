@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  packages: read
 
 concurrency:
   group: cedar-development-build-train
@@ -39,6 +40,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       skip_frontend_browser_tests: ${{ steps.preflight.outputs.skip_frontend_browser_tests }}
+      frontend_skip_repos: ${{ steps.preflight.outputs.frontend_skip_repos }}
     env:
       BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
       BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
@@ -107,12 +109,21 @@ jobs:
             --state "$TRAIN_STATE" \
             --ci-summary "$summary"
           certified=$(python3 -c 'import json, sys; print("true" if json.load(open(sys.argv[1])).get("frontendCertifiedLocally") else "false")' "$summary")
+          skip_repos=$(python3 -c 'import json, os, sys; data = json.load(open(sys.argv[1])).get("frontendSkipBrowserRepos") or {}; full = os.environ.get("FULL_VERIFY") == "true"; print(json.dumps({k.removeprefix("cedar-"): (False if full else bool(v)) for k, v in data.items()}, separators=(",", ":")))' "$summary")
           if [ "$FULL_VERIFY" != "true" ] && [ "$certified" = "true" ]; then
             echo "skip_frontend_browser_tests=true" >> "$GITHUB_OUTPUT"
             echo "All frontend repositories passed exact-SHA local CI; skipping duplicate remote browser/visual shards."
           else
             echo "skip_frontend_browser_tests=false" >> "$GITHUB_OUTPUT"
           fi
+          # GitHub drops a job output that contains a secret this job loads, and the Nexus
+          # username occurs in repository names. The keys carry no "cedar-" prefix for that
+          # reason; refuse here rather than let every consumer read an empty map.
+          if [ -n "$BMIR_NEXUS_USERNAME" ] && [[ "$skip_repos" == *"$BMIR_NEXUS_USERNAME"* ]]; then
+            echo "::error::frontend_skip_repos contains the Nexus username, so GitHub would drop it"
+            exit 1
+          fi
+          echo "frontend_skip_repos=$skip_repos" >> "$GITHUB_OUTPUT"
 
       - name: Record the source manifest before publication
         run: |
@@ -305,8 +316,13 @@ jobs:
       - name: Gate, build, publish, and verify the captured TypeScript model
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['model-typescript-library'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
+          fi
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['design-tokens'] }}" = "true" ]; then
+            args+=(--skip-tokens-browser-tests)
+          else
+            args+=(--no-skip-tokens-browser-tests)
           fi
           python3 controller/ops/build/frontend_train.py publish-model \
             --version "$TRAIN_VERSION" \
@@ -392,7 +408,7 @@ jobs:
       - name: Build CEE candidate and run non-browser checks
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-editor'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py prepare-cee \
@@ -408,7 +424,7 @@ jobs:
   check-cee:
     name: CEE browser and visual shard ${{ matrix.lane }}
     needs: [capture-source, prepare-cee]
-    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-editor'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -496,7 +512,7 @@ jobs:
   publish-cee:
     name: npm 2/3 · verify CEE coverage and publish tested candidate
     needs: [capture-source, prepare-cee, check-cee]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-cee.result == 'success' && (needs.check-cee.result == 'success' || (needs.check-cee.result == 'skipped' && needs.capture-source.outputs.skip_frontend_browser_tests == 'true')) }}
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-cee.result == 'success' && (needs.check-cee.result == 'success' || (needs.check-cee.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-editor'] == true))) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -566,7 +582,7 @@ jobs:
           name: cee-candidate
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@v5
-        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-editor'] != true }}
         with:
           pattern: cee-result-*
           merge-multiple: true
@@ -574,7 +590,7 @@ jobs:
       - name: npm 2/3 · verify CEE coverage and publish tested candidate
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-editor'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py publish-cee \
@@ -658,7 +674,7 @@ jobs:
           CEDAR_TEST_TRACE: 'on'
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-term-picker'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train.py publish-picker \
@@ -754,7 +770,7 @@ jobs:
       - name: Build CED candidate and run non-browser checks
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py prepare-ced \
@@ -770,7 +786,7 @@ jobs:
   check-ced:
     name: CED browser shard ${{ matrix.lane }}
     needs: [capture-source, prepare-ced, publish-cee, publish-picker]
-    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -858,7 +874,7 @@ jobs:
   publish-ced:
     name: Verify CED coverage and publish tested candidate
     needs: [capture-source, prepare-ced, check-ced]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-ced.result == 'success' && (needs.check-ced.result == 'success' || (needs.check-ced.result == 'skipped' && needs.capture-source.outputs.skip_frontend_browser_tests == 'true')) }}
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-ced.result == 'success' && (needs.check-ced.result == 'success' || (needs.check-ced.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] == true))) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -928,7 +944,7 @@ jobs:
           name: ced-candidate
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@v5
-        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] != true }}
         with:
           pattern: ced-result-*
           merge-multiple: true
@@ -936,7 +952,7 @@ jobs:
       - name: Verify CED coverage and publish tested candidate
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py publish-ced \
@@ -1013,7 +1029,7 @@ jobs:
       - name: Verify and build Workspace on its own runner
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py prepare-workspace \
@@ -1023,6 +1039,92 @@ jobs:
         with:
           name: workspace-prepared
           path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
+          retention-days: 7
+
+  check-workspace:
+    name: Workspace browser and visual shard ${{ matrix.lane }}
+    needs: [capture-source, prepare-workspace]
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] != true }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ['1', '2', '3', '4']
+    env:
+      BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+      BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+      NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/cedar-npmrc
+
+    steps:
+      - name: Check out the train controller
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+
+      - name: Set up Node 24.22.1
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+
+      - name: Check out the build-train state branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth 1 --branch build-trains "$state_url" build-trains
+          git -C build-trains config user.name github-actions[bot]
+          git -C build-trains config user.email 41898282+github-actions[bot]@users.noreply.github.com
+
+      - name: Configure authenticated npm access
+        run: |
+          test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable to cedar-development'; exit 1; }
+          test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable to cedar-development'; exit 1; }
+          password_base64=$(printf '%s' "$BMIR_NEXUS_PASSWORD" | base64 -w 0)
+          printf '%s\n' \
+            '@org.metadatacenter:registry=https://nexus.bmir.stanford.edu/repository/npm-cedar/' \
+            "//nexus.bmir.stanford.edu/repository/npm-cedar/:username=$BMIR_NEXUS_USERNAME" \
+            "//nexus.bmir.stanford.edu/repository/npm-cedar/:_password=$password_base64" \
+            '//nexus.bmir.stanford.edu/repository/npm-cedar/:email=cedar-admin@metadatacenter.org' \
+            "//nexus.bmir.stanford.edu/repository/npm-cedar-releases/:username=$BMIR_NEXUS_USERNAME" \
+            "//nexus.bmir.stanford.edu/repository/npm-cedar-releases/:_password=$password_base64" \
+            '//nexus.bmir.stanford.edu/repository/npm-cedar-releases/:email=cedar-admin@metadatacenter.org' \
+            > "$NPM_CONFIG_USERCONFIG"
+
+      - name: Restore the exact train source checkouts
+        run: |
+          python3 controller/ops/build/build_train.py prepare \
+            --resume "$TRAIN_VERSION" \
+            --workspace "$RUNNER_TEMP/CEDAR" \
+            --state build-trains
+
+      - name: Identify captured npm dependencies
+        id: dependency-key
+        run: echo "value=$(python3 controller/ops/build/train_dependency_cache.py key --kind npm --workspace "$RUNNER_TEMP/CEDAR")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache downloaded npm packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm/_cacache
+          key: train-npm-v1-${{ runner.os }}-${{ runner.arch }}-distributed-frontends-${{ steps.dependency-key.outputs.value }}
+          restore-keys: |
+            train-npm-v1-${{ runner.os }}-${{ runner.arch }}-distributed-frontends-
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: workspace-prepared
+          path: ${{ runner.temp }}/candidate
+      - name: Workspace browser and visual shard ${{ matrix.lane }}
+        run: |
+          python3 controller/ops/build/frontend_train_shards.py check-workspace --lane "${{ matrix.lane }}" \
+            --version "$TRAIN_VERSION" --workspace "$RUNNER_TEMP/CEDAR" --state build-trains \
+            --artifact "$RUNNER_TEMP/candidate" --results "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-result-${{ matrix.lane }}
+          path: ${{ runner.temp }}/results
           if-no-files-found: error
           retention-days: 7
 
@@ -1100,7 +1202,7 @@ jobs:
       # The component visual baselines are pinned to Linux ARM64. Use the
       # captured picker's Chromium for legacy Karma suites on this runner too.
       - name: Select the captured Chromium for consumer tests
-        if: ${{ matrix.repository != 'cedar-content-distribution' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+        if: ${{ matrix.repository != 'cedar-content-distribution' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)[matrix.repository] != true }}
         run: |
           browser="$RUNNER_TEMP/CEDAR/cedar-embeddable-term-picker/browser"
           npm --prefix "$browser" ci
@@ -1120,7 +1222,7 @@ jobs:
       - name: Run every consumer gate and production build
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)[matrix.repository] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py prepare-consumer --repository "${{ matrix.repository }}" \
@@ -1203,7 +1305,7 @@ jobs:
       - name: Prepare Designer host and run non-browser gates
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
           python3 controller/ops/build/frontend_train_shards.py prepare-host \
@@ -1219,7 +1321,7 @@ jobs:
   check-host:
     name: Designer host browser shard ${{ matrix.lane }}
     needs: [capture-source, prepare-host]
-    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+    if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -1298,9 +1400,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.m2/repository
-          key: train-host-oracle-m2-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/tools/conformance/pom.xml') }}
+          key: train-host-oracle-m2-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.value }}
           restore-keys: |
-            train-host-oracle-m2-v1-${{ runner.os }}-${{ runner.arch }}-
+            train-host-oracle-m2-v2-${{ runner.os }}-${{ runner.arch }}-
 
       - uses: actions/download-artifact@v5
         with:
@@ -1320,8 +1422,8 @@ jobs:
 
   publish-frontends:
     name: npm 3/3 · wire consumers and publish frontends
-    needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, prepare-consumers, prepare-host, check-host]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.publish-ced.result == 'success' && needs.prepare-workspace.result == 'success' && needs.prepare-consumers.result == 'success' && needs.prepare-host.result == 'success' && (needs.check-host.result == 'success' || (needs.check-host.result == 'skipped' && needs.capture-source.outputs.skip_frontend_browser_tests == 'true')) }}
+    needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, check-workspace, prepare-consumers, prepare-host, check-host]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.publish-ced.result == 'success' && needs.prepare-workspace.result == 'success' && (needs.check-workspace.result == 'success' || (needs.check-workspace.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] == true))) && needs.prepare-consumers.result == 'success' && needs.prepare-host.result == 'success' && (needs.check-host.result == 'success' || (needs.check-host.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] == true))) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1390,6 +1492,12 @@ jobs:
         with:
           name: workspace-prepared
           path: ${{ runner.temp }}/workspace-prepared
+      - uses: actions/download-artifact@v5
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] != true }}
+        with:
+          pattern: workspace-result-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/workspace-results
 
       - uses: actions/download-artifact@v5
         with:
@@ -1401,7 +1509,7 @@ jobs:
           name: host-candidate
           path: ${{ runner.temp }}/host-candidate
       - uses: actions/download-artifact@v5
-        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' }}
+        if: ${{ needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] != true }}
         with:
           pattern: host-result-*
           merge-multiple: true
@@ -1413,7 +1521,18 @@ jobs:
           if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] }}" = "true" ]; then
+            args+=(--skip-workspace-browser-tests)
+          else
+            args+=(--no-skip-workspace-browser-tests)
+          fi
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] }}" = "true" ]; then
+            args+=(--skip-host-browser-tests)
+          else
+            args+=(--no-skip-host-browser-tests)
+          fi
           python3 controller/ops/build/frontend_train.py prepare-frontends --verified-workspace "$RUNNER_TEMP/workspace-prepared" \
+            --workspace-results "$RUNNER_TEMP/workspace-results" \
             --verified-consumers "$RUNNER_TEMP/verified-consumers" \
             --verified-host "$RUNNER_TEMP/host-candidate" --host-results "$RUNNER_TEMP/host-results" \
             --version "$TRAIN_VERSION" \
@@ -1702,12 +1821,16 @@ jobs:
           git -C build-trains config user.name github-actions[bot]
           git -C build-trains config user.email 41898282+github-actions[bot]@users.noreply.github.com
 
-      - name: Authenticate to the Nexus Docker registry
+      - name: Authenticate to the Nexus and GitHub Container registries
         run: |
           test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable to cedar-development'; exit 1; }
           test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable to cedar-development'; exit 1; }
           printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST" \
             --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          if [ -n "${{ secrets.GITHUB_TOKEN }}" ]; then
+            printf '%s' "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
+              --username "${{ github.actor }}" --password-stdin || true
+          fi
 
       - name: Pull and verify all 27 core images
         run: |
@@ -1732,7 +1855,9 @@ jobs:
         run: |
           for application in openview monitoring bridging; do
             image="$CEDAR_IMAGE_PREFIX/cedar-frontend-$application:$TRAIN_VERSION"
-            docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+            docker image inspect "$image" >/dev/null 2>&1 || python3 controller/ops/build/docker_train.py pull "$image" || {
+              echo "Failed to pull $image after retries"; exit 1;
+            }
             python3 "$CEDAR_HOME/cedar-docker-build/tests/check_angular_image.py" "$image"
           done
 
@@ -1740,7 +1865,9 @@ jobs:
         run: |
           for application in workspace template-designer openview monitoring bridging content; do
             image="$CEDAR_IMAGE_PREFIX/cedar-frontend-$application:$TRAIN_VERSION"
-            docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+            docker image inspect "$image" >/dev/null 2>&1 || python3 controller/ops/build/docker_train.py pull "$image" || {
+              echo "Failed to pull $image after retries"; exit 1;
+            }
             python3 "$CEDAR_HOME/cedar-docker-build/tests/check_frontend_modules.py" "$image"
           done
 

@@ -105,6 +105,79 @@ class AcceptanceHarnessTest(unittest.TestCase):
             self.assertEqual(str((e2e_dir / "node_modules").readlink()), "/opt/cedar-harness/e2e/node_modules")
             self.assertEqual(int(lock.stat().st_mtime), 1)
 
+    def test_publish_only_ensure_skips_pull_and_build_when_remote_manifest_exists(self):
+        import argparse
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "cedar-cli").mkdir(parents=True)
+            (home / "cedar-cli" / "requirements.txt").write_text("PyYAML >= 6.0\n", encoding="utf-8")
+            e2e = home / "cedar-development" / "ops" / "e2e"
+            e2e.mkdir(parents=True)
+            (e2e / "package.json").write_text('{"name":"e2e"}\n', encoding="utf-8")
+            (e2e / "package-lock.json").write_text('{"lockfileVersion":3}\n', encoding="utf-8")
+            df = home / "Dockerfile"
+            df.write_text("FROM mcr.microsoft.com/playwright:v1.64.1-noble\n", encoding="utf-8")
+            args = argparse.Namespace(
+                cedar_home=home,
+                dockerfile=df,
+                prefix="ghcr.io/metadatacenter",
+                fallback_prefix="nexus.bmir.stanford.edu/docker-cedar-internal",
+                mirror_prefix="",
+                push=True,
+                publish_only=True,
+                link=False,
+                output_env=None,
+            )
+            with patch.object(acceptance_harness, "remote_manifest_exists", return_value=True) as manifest_mock, \
+                 patch.object(acceptance_harness, "build_image") as build_mock, \
+                 patch.object(acceptance_harness, "_docker_transfer") as transfer_mock:
+                code = acceptance_harness.cmd_ensure(args)
+            self.assertEqual(0, code)
+            manifest_mock.assert_called_once()
+            build_mock.assert_not_called()
+            transfer_mock.assert_not_called()
+
+    def test_runtime_ensure_falls_back_from_ghcr_to_nexus_when_needed(self):
+        import argparse
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "cedar-cli").mkdir(parents=True)
+            (home / "cedar-cli" / "requirements.txt").write_text("PyYAML >= 6.0\n", encoding="utf-8")
+            e2e = home / "cedar-development" / "ops" / "e2e"
+            e2e.mkdir(parents=True)
+            (e2e / "package.json").write_text('{"name":"e2e"}\n', encoding="utf-8")
+            (e2e / "package-lock.json").write_text('{"lockfileVersion":3}\n', encoding="utf-8")
+            df = home / "Dockerfile"
+            df.write_text("FROM mcr.microsoft.com/playwright:v1.64.1-noble\n", encoding="utf-8")
+            tag = acceptance_harness.compute_tag(df, home / "cedar-cli/requirements.txt", e2e / "package.json", e2e / "package-lock.json")
+            ghcr_ref = f"ghcr.io/metadatacenter/cedar-acceptance-harness:{tag}"
+            nexus_ref = f"nexus.bmir.stanford.edu/docker-cedar-internal/cedar-acceptance-harness:{tag}"
+            env_out = home / "github.env"
+            args = argparse.Namespace(
+                cedar_home=home,
+                dockerfile=df,
+                prefix="ghcr.io/metadatacenter",
+                fallback_prefix="nexus.bmir.stanford.edu/docker-cedar-internal",
+                mirror_prefix="",
+                push=False,
+                publish_only=False,
+                link=False,
+                output_env=env_out,
+            )
+            with patch.object(acceptance_harness, "docker_exists", return_value=False), \
+                 patch.object(acceptance_harness, "remote_manifest_exists", side_effect=lambda r: r == nexus_ref), \
+                 patch.object(acceptance_harness, "_docker_transfer", return_value=True) as transfer_mock, \
+                 patch.object(acceptance_harness.subprocess, "run") as run_mock:
+                code = acceptance_harness.cmd_ensure(args)
+            self.assertEqual(0, code)
+            transfer_mock.assert_called_once_with("pull", nexus_ref)
+            run_mock.assert_called_once_with(["docker", "tag", nexus_ref, ghcr_ref], check=True)
+            self.assertEqual(f"CEDAR_ACCEPTANCE_HARNESS_IMAGE={ghcr_ref}\n", env_out.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

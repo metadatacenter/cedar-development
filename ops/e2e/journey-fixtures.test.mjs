@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createAttempt, createdFixture, fixtureAt, keepingListingPreferences} from "./journey-fixtures.mjs";
+import {captureCreates, createAttempt, createdFixture, fixtureAt, keepingListingPreferences} from "./journey-fixtures.mjs";
 
 // Every runner cleans up what a journey created from the fixtures these rules record. A rule that
 // misses a create leaks it silently, and one that records an update deletes something it did not make.
@@ -93,4 +93,41 @@ test("shared metadata journeys use the injected fixture ledger for every creatio
   assert.equal(writes[2].folderId, record.folderId);
   assert.equal(writes[2].body["schema:isBasedOn"], record.templateId);
   assert.deepEqual(created, [], "the runner must not adopt the ledger's fixtures a second time");
+});
+
+test("captureCreates suppresses already-handled and closed route races without hiding real errors", async () => {
+  let registered;
+  const context = {
+    async route(_pattern, handler) {
+      registered = handler;
+    },
+  };
+  await captureCreates(context, []);
+
+  // A non-mutating request racing with another route or page close must not reject with "Route is already handled!".
+  await registered({
+    request: () => ({method: () => "GET", url: () => `${resource}/folders/root`}),
+    async continue() {
+      throw new Error("route.continue: Route is already handled!");
+    },
+  });
+
+  // Unexpected errors must still surface.
+  await assert.rejects(() => registered({
+    request: () => ({method: () => "GET", url: () => `${resource}/folders/root`}),
+    async continue() {
+      throw new Error("unexpected transport error");
+    },
+  }), /unexpected transport error/);
+
+  // Same race guard when fulfill fires after target close.
+  await registered({
+    request: () => ({method: () => "POST", url: () => `${resource}/folders`, headers: () => ({})}),
+    async fetch() {
+      return {status: () => 201, async json() { return {"@id": `${resource}/folders/${uuid}`}; }};
+    },
+    async fulfill() {
+      throw new Error("route.fulfill: Target page, context or browser has been closed");
+    },
+  });
 });

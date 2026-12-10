@@ -870,6 +870,7 @@ def publication_preflight(args: argparse.Namespace) -> None:
     ci_summary = _github_ci_preflight(source, args.workspace)
     frontend_repos = _frontend_repositories(frontend_config)
     local_ci_set = set(ci_summary["localCiRepositories"])
+    actions_set = set(ci_summary["actionsRepositories"])
     checked_frontend_repos = [
         repo for repo in frontend_repos
         if repo in source.get("repositories", {})
@@ -880,6 +881,10 @@ def publication_preflight(args: argparse.Namespace) -> None:
     ci_summary["frontendRepositories"] = checked_frontend_repos
     ci_summary["frontendMissingLocalCi"] = missing_local_ci
     ci_summary["frontendCertifiedLocally"] = bool(checked_frontend_repos) and not missing_local_ci
+    ci_summary["frontendSkipBrowserRepos"] = {
+        repo: (repo in local_ci_set or repo in actions_set)
+        for repo in checked_frontend_repos
+    }
     ci_summary_path = getattr(args, "ci_summary", None)
     if ci_summary_path is not None:
         write_json(ci_summary_path, ci_summary)

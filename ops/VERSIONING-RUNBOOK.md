@@ -1851,6 +1851,105 @@ immutable first-observed metadata. Neither publisher candidate nor local catalog
 catalog wholesale. Any future promotion must derive from that deployment's own baseline, preserve
 its history/identities, rebuild the affected index slice and rerun live picker checks.
 
+### Release 3.0.2 Staging Acceptance, 2026-12-08
+
+The release redeploy on 2026-12-08 replaced only staging's terminology jar, with
+`cedar-terminology-server-application-3.0.2.jar` (SHA-256
+`e6ad5e7717843da6b8698e98f36107d3490668d793f7875aebeb3eaccf785162`). Its catalog
+(`11b148d2…`) and index (`8c96af58…`) are byte-identical to the verified candidate of the RO/TRANS
+identity deployment above. The service runs with `localOnly=false` and 1,213 local ontologies, and
+other sources route to BioPortal. Staging therefore rehearses exactly the release runtime with the
+reviewed SQLite data. RO still resolves as Radiomics, TRANS as Nurse Transitional, and DCAT, IDO and
+BIBFRAME keep their reviewed latest releases. FLOPO is still the old release.
+
+The 3.0.2 server refuses the withdrawn `parameterObject` integrated-search body with HTTP 400, on
+staging and on production. The CEE bundle both deployments serve sends the flat body, as does every
+caller on `origin/develop`. Only stale local checkouts still contain the old shape.
+
+Three read-only checks compare staging with production. `cedar_picker_matrix.py` passes all 60
+paired searches and all seven membership checks. All 24 of its class lookups resolve on staging.
+Production fails three: the two documented LC-MEDIA additions, and CHEBI_224836, which BioPortal
+answers 404 while it reprocesses a CHEBI resubmission. `cedar_picker_compatibility.py` passes all
+31 requests. `cedar_constraint_gate.py` resolved 7,164 distinct targets of the 16 November
+production snapshot on both servers: 4,789 pass on both, 35 resolve only on staging and 2,328 fail on both. The last
+group is mostly ad hoc `cedar.metadatacenter/terms/…` classes and caDSR value sets BioPortal no
+longer serves. The 12 regressions are eight imported classes, DINTO's `owl:Thing` and three COGAT
+identifiers, described as reconciliation issues 13 and 14 in the versioning roadmap. The gate covers every class, branch,
+ontology and CEDARVS/NLMVS value set, plus a fixed sample of 1,500 of the 12,165 caDSR value sets.
+
+In the browser, the legacy Values picker found UBERON `heart` with an UBERON filter, showed its
+details and tree, and wrote `http://purl.obolibrary.org/obo/UBERON_0000948` with source UBERON into
+the unsaved schema. The draft was discarded and the workspace kept its three artifacts. The same
+picker's default search, which names no source, failed for `UBERON:0000948` with HTTP 500 on staging
+and production alike. BioPortal omits `matchType` from two of its 67 hits, and the search result
+conversion dereferenced it. The fix is committed locally on `develop` and on a branch from
+`release-3.0.2`, where the full terminology suite passes 1,367 tests; it is not deployed. The
+picker matrix now includes this unscoped CURIE search.
+
+Evidence is in `$CEDAR_HOME/.cedar/reports/terminology-staging-303-20261208/`: `picker-matrix.json`,
+`picker-compatibility.json`, `production-usage-matrix.jsonl` and `constraint-gate.jsonl`. Run the gate
+again with:
+
+```bash
+python3 ops/terminology/cedar_constraint_gate.py \
+  --matrix <production-usage-matrix.jsonl> --output <new-report.jsonl> --value-set-sample 1500
+```
+
+It refuses an existing output file, so earlier evidence is never replaced.
+
+The same evening the shared profile's two local lists lost CCONT, CHEAR, COGAT, DINTO, HHEARP and
+NDDO, so staging serves those six from BioPortal. The jar, catalog and index are unchanged. The
+guarded package, with its rollback, is in
+`/srv/cedar/.cedar/terminology-defer-six-20261208/`. The terminology service restarted at 21:21 with
+1,207 local ontologies. Rerun against production, all 12 regressions pass and nothing in the six
+sources fails that passed before. The picker matrix passes its 60 earlier searches. The two rows it
+flags are its new unscoped CURIE search, which still answers HTTP 500 on both servers until the
+`matchType` fix is deployed. All 31 compatibility requests pass.
+
+The full rerun found one regression the first run had hidden. A template named "Test" roots an OBI
+branch at `owl:Thing`, which production answers with all of OBI and staging refuses. In the first run
+production's search answered 503, so the row read as failing on both servers. The gate now reports a
+row as `unavailable` when one server failed with a server error or no response and the other
+answered, and counts it for review. Reclassified, the rerun's only other `unavailable` rows are five
+GSSO, ELD and ITO lookups that production cannot answer because BioPortal returns 502, and that
+staging serves locally. Evidence: `constraint-gate-after-deferral.jsonl`,
+`constraint-gate-six-after-deferral.jsonl`, `picker-matrix-after-deferral.json` and
+`picker-compatibility-after-deferral.json`.
+
+### Property Concept Repair on Staging, 2026-12-09
+
+Staging runs `cedar-terminology-server-application-3.0.3.jar`. On 2026-12-09 its catalog and index
+were replaced with versions in which 27 SKOS and relation-extracted vocabularies no longer serve the
+properties their sources declare as concepts. Reconciliation issue 15 in the versioning roadmap
+describes the defect. The candidate was built on the workstation from a checksum-verified copy of
+staging's own catalog (`11b148d2…`) and staging's own copies of the 27 served snapshots, so HRAVS kept
+staging's newer submission 215. `PropertyConceptRepairJob` removed 1,082 concepts. The new catalog
+differs from the old by 27 snapshot rows, 27 `reextract` events and 27 moved `latest` tags.
+
+On staging, `prepare.sh` installed the 27 new snapshot files beside the served ones and rebuilt the
+index for those acronyms alone, with the job's classes and the 3.0.3 jar on the classpath. Its gate
+confirmed that the index changed for none of the other 1,240 sources and holds none of the removed
+identifiers. The live catalog is now `245676e8…`. The terminology service restarted at 12:59 and its
+health checks pass. The replaced files are kept as `catalog-property-concepts-before.sqlite` and
+`search-index-property-concepts-before.sqlite`, and `rollback.sh` restores them. The package is in
+`/srv/cedar/.cedar/terminology-property-concepts-20261209/`.
+
+Its deploy script calls `cedarcli native stop` and `start`, and run through `sudo su - cedar -c` it
+twice failed with `OSError: [Errno 25] Inappropriate ioctl for device` before stopping anything. That
+command runs without a controlling terminal while standard input is still the terminal, and the CLI's
+process runner asked the terminal for its foreground process group. The script rolled back both
+times and staging was unchanged. Redirecting standard input from `/dev/null` avoids the fault. A `cedar-cli`
+change, not yet released, makes the process runner treat such a terminal as non-interactive.
+
+Against production, HRAVS returns the same 111 roots with the same labels. 110 of its 111 value sets
+return the same members. "Sequencing reagent kit" lacks one member on staging because BioPortal
+holds a newer submission. `cedar_constraint_gate.py` resolved the 421 production lookups that use the
+27 sources: 277 pass on both servers, 144 fail on both, and none is a regression. The picker matrix
+agrees on all 24 class lookups. Its only failures are the two unscoped `UBERON:0000948` searches,
+which answer HTTP 500 on both servers until the `matchType` fix is deployed. Evidence is in
+`$CEDAR_HOME/.cedar/reports/terminology-hravs-20261209/`: `hravs-compare.json`,
+`constraint-gate-affected-after.jsonl`, `picker-matrix-after.json` and the repair reports.
+
 ## Snapshot Branch Search Limits
 
 An empty or omitted `query` with explicitly named sources browses their snapshots. This applies
@@ -2093,9 +2192,9 @@ calls BioPortal.
 
 ## One-Time Catalog Conversions
 
-Two jobs in the ingest module bring a catalog built under older identity rules up to the current
-ones. Ingest has applied both rules itself since they were introduced, so a catalog built since then
-needs neither job. Both read only what is on disk and download nothing, and both run with the
+Three jobs in the ingest module bring a catalog built under older rules up to the current ones.
+Ingest has applied each rule itself since it was introduced, so a catalog built since then needs
+none of them. All three read only what is on disk and download nothing, and all run with the
 classpath built above.
 
 `ContentHashCutover` moves each snapshot's identifier from the hash of its downloaded file to the hash
@@ -2121,6 +2220,28 @@ only those ontologies, and without them every ontology in the catalog.
 
 ```bash
 java -cp "$CP" org.metadatacenter.terms.ingest.DeriveOntologyIriBackfill $CEDAR_HOME/cedar-term/catalog.sqlite OBI RO
+```
+
+`PropertyConceptRepairJob` removes from a relation-extracted vocabulary the concepts its source
+declares as properties. Ingest made a concept of every subject with a `skos:prefLabel` until
+2026-12-09, so a SKOS source that describes its metadata fields as annotation properties, as HRAVS
+does, had each field served as a root. The job reads the declared properties from the retained
+download whose hash the catalog records for the `latest` snapshot, and writes a copy of that snapshot
+without them, with their names, definitions, edges and relations. A kept concept whose only parent
+was removed becomes a root, and the copy is otherwise identical. The copy's identifier is its content
+hash, as for any snapshot.
+
+As a cross-check the job also re-extracts the download with the current extractor. Label rules have
+changed since some snapshots were built, so a re-extraction can differ in other ways as well, and the
+job reports those differences without acting on them. Where it differs in no other way, its
+identifier and roots must equal the copy's, or the job fails. The job reports by default. Under
+`--apply` it registers each copy, moves `latest` to it if `latest` still names the snapshot it
+replaces, and records a `reextract` event. Earlier snapshots stay in the catalog. Rebuild the search
+index for the same acronyms afterwards.
+
+```bash
+java -Xmx14g -cp "$CP" org.metadatacenter.terms.ingest.PropertyConceptRepairJob $CEDAR_HOME/cedar-term/catalog.sqlite HRAVS GDMT
+java -Xmx14g -cp "$CP" org.metadatacenter.terms.ingest.PropertyConceptRepairJob $CEDAR_HOME/cedar-term/catalog.sqlite --apply HRAVS GDMT
 ```
 
 ## Running the Picker

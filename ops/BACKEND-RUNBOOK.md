@@ -671,14 +671,13 @@ is recorded separately; an owner has every Manager capability and alone may tran
 Every endpoint checks the capability required for its operation rather than treating a generic
 write test as authority to perform every mutation.
 
-New resource grants are written under the canonical `VIEWER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE`
+Resource grants are read and written under the canonical `VIEWER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE`
 relationship types (and category grants under `VIEWER_ROLE`, `CLASSIFIER_ROLE`, `EDITOR_ROLE` and
 `MANAGER_ROLE`), including when a new draft propagates sharing from its published predecessor.
-Readers continue to accept legacy `CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and `CANWRITECATEGORY`
-relationships until every deployed environment has run the Neo4j grant migration in
-[PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md#neo4j-legacy-role-relationship-migration). The
-search index uses cumulative `viewer`, `editor` and `manager` keys while continuing to read legacy
-`read` and `write` keys until that migration is complete. Newly written grants to the built-in
+The search index reads and writes cumulative `viewer`, `editor` and `manager` keys. Legacy
+`CANREAD`, `CANWRITE`, `CANATTACHCATEGORY` and `CANWRITECATEGORY` relationships and legacy search-index
+`read`/`write` keys were migrated on staging and production on 2026-12-09 and their compatibility
+readers have been retired. Newly written grants to the built-in
 **Everyone** group are restricted to Viewer; legacy Everyone-write data remains readable so an
 upgrade cannot silently remove existing access.
 
@@ -1408,6 +1407,12 @@ listing follows the immutable identifier through the existing `FileSystemResourc
 each page starts strictly after the preceding page's last identifier. It neither skips the earlier
 pages nor repeats their count query. The initial count is a progress estimate; an empty page ends
 the scan. A create behind the cursor reaches the destination through mirroring.
+
+A graph artifact whose document the artifact server does not hold is left out of the new index, and
+the rebuild logs how many it left out and which. A live write indexes such an artifact without its
+content, because a deletion in flight passes through that state. Delete an artifact the rebuild
+reports through the resource server, which removes its graph node and search document when the
+artifact server no longer holds the document.
 
 Each thousand-resource batch reads full materialized permissions, category ancestor identifiers and
 parent folder identifiers in three bounded graph transactions. The ACL includes inherited everybody
@@ -6622,8 +6627,8 @@ The first and third alerts are high severity; the second is moderate.
 The low-severity Neo4j log-escaping alert, CVE-2026-1337, lists all versions below 2026.01 in
 GitHub's affected range. Neo4j's [5.26 changelog](https://github.com/neo4j/neo4j/wiki/Neo4j-5.26-changelog)
 explicitly records its backport in 5.26.31; CEDAR's 5.26.32 already contains it. Retain the locked
-server/harness version. The open alert needs advisory-range correction or evidence-based triage,
-not a jump to the newer Neo4j generation.
+server/harness version. Every alert for it was dismissed as inaccurate on 2026-12-09, citing that
+changelog entry. Dismiss a new one the same way rather than moving to the newer Neo4j generation.
 
 ### Mutable Development Snapshots and Immutable Build Trains
 
