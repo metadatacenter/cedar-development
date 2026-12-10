@@ -176,14 +176,20 @@ configuration, then checks CI at every exact integrated develop commit except th
 model library's, whose `develop` also carries work the train did not capture. The phase
 dispatches `cedar-libraries` and `cedar-project` verification only after all sibling
 refs are integrated; their earlier push runs are not accepted as this proof.
-Pending CI is polled for up to 30 minutes, and a red result stops immediately with
-the run URL. `release resume` continues from recorded dispatch intents and evidence,
+Pending CI is polled for up to 30 minutes. A red run is run again when the log of every
+failed job shows a failure outside CEDAR: GitHub's service answering with a server error,
+a Maven repository or download host refusing or failing a request, a Maven file that fails
+its checksum, or a runner losing its connection. The phase reruns only the failed jobs, at
+most twice for each run, and records each request in the ledger. CEDAR's Nexus answering
+429 or 500 is not such a failure, because Nexus gives those answers when its daily request
+budget is spent. Any other red result stops the phase at once with the run URL.
+`release resume` continues from recorded dispatch intents and evidence,
 without rebuilding or blindly dispatching duplicate runs. An uncertain dispatch
 response must first be reconciled with GitHub; if no run exists, dispatch its CI
 workflow on the unchanged develop ref, then resume. Final acceptance checks remote
 refs again. Previously created release ledgers retain their original phase contract.
 
-Rerun a flaky red run until it passes. A run that fails the same way at that commit
+Rerun any other flaky red run until it passes. A run that fails the same way at that commit
 whatever is rerun cannot be repaired either, because a fix would move an integrated
 `develop` and acceptance refuses that. Release 2.9.30 met one in the design tokens'
 consumer contract, which ran a term picker command older than the picker's own
