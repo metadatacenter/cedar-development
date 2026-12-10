@@ -8211,6 +8211,22 @@ order. Focus retention is checked under keyboard activation, separately from Saf
 not to focus buttons on pointer clicks. The row-reordering test exercises both activation paths. Reviewed undecided axe
 results are scoped to macOS where Linux WebKit already resolves them; new findings still fail.
 
+WebKit on Linux focuses a button, checkbox or radio button that a pointer presses, as Chromium and
+Firefox do. Safari on macOS focuses none of them and moves focus to the nearest focusable element
+around the pressed control, or to the page. Hosted CI and the reactor run the Workspace and CEE
+browser suites in a Linux container, so a popover that closes when focus leaves it can pass there
+and fail in Safari. Each suite's shared `page` fixture therefore gives WebKit on Linux Safari's
+pointer focus for those controls. Workspace's is in `browser/tests/fixtures.mjs`. CEE's is in
+`visual/tests/support/test.ts`, and CEE's lint requires every visual spec to import `test` from it.
+Links and draggable elements keep the engine's own, because suppressing it would also suppress
+dragging. The page still sees a press nobody cancelled, so Workspace's own Safari compensation in
+`focus-return.ts` runs as it does in Safari. CEE's suite also runs natively in WebKit on macOS,
+where its fixture sends a key a spec presses as Safari expects it under the default keyboard
+settings. Tab becomes Option-Tab, because Tab alone moves only between text fields. In a text
+field, Home and End become Command-Left and Command-Right, because Home and End scroll the page
+there. Workspace's fixture sends Tab the same way. Both suites' WebKit runs pass natively on macOS
+and in the Linux container.
+
 The expansion exposed a real CED interaction defect: opening or closing term details recentered the
 default-term dialog between clicks, so Firefox and WebKit could miss double-click selection. The
 approved fix preserves its initial position while open and constrains subsequent growth to the

@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -1124,6 +1125,43 @@ class FrontendTrainTest(unittest.TestCase):
         self.assertIn("needs: [capture-source, publish-model]", workflow)
         self.assertIn("needs: [capture-source, publish-cee, publish-picker]", workflow)
         self.assertNotIn("  publish-npm:", workflow)
+
+    def test_jobs_below_a_skippable_check_carry_explicit_status_conditions(self):
+        # A check job skips when local CI already certified its browser shard.
+        # GitHub then skips every descendant whose condition has no status
+        # function, even when its direct parent ran, so each descendant must
+        # state !cancelled() and test the result of every job it needs.
+        workflow = (
+            Path(frontend_train.__file__).parents[2]
+            / ".github" / "workflows" / "build-train.yml"
+        ).read_text(encoding="utf-8")
+        jobs_text = workflow.split("\njobs:\n", 1)[1]
+        needs, conditions = {}, {}
+        for job in re.finditer(r"^  ([a-z0-9-]+):\n((?:(?:    .*)?\n)*)", jobs_text, re.M):
+            name, body = job.group(1), job.group(2)
+            declared = re.search(r"^    needs: (.*)$", body, re.M)
+            needs[name] = (
+                [item.strip() for item in declared.group(1).strip("[]").split(",")]
+                if declared else []
+            )
+            condition = re.search(r"^    if: (.*)$", body, re.M)
+            conditions[name] = condition.group(1) if condition else ""
+
+        def ancestors(name):
+            found = set()
+            for parent in needs[name]:
+                found |= {parent} | ancestors(parent)
+            return found
+
+        checks = {name for name in needs if name.startswith("check-")}
+        self.assertTrue(checks)
+        guarded = [name for name in needs if ancestors(name) & checks]
+        self.assertIn("record-docker-plan", guarded)
+        for name in guarded:
+            with self.subTest(job=name):
+                self.assertIn("!cancelled()", conditions[name])
+                for parent in needs[name]:
+                    self.assertIn(f"needs.{parent}.result", conditions[name])
 
     def test_completion_includes_verified_runtime_packages(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -2487,7 +2487,7 @@ they are legitimate source content. Which base relative IRIs should resolve agai
 published identifiers for a BioPortal-distributed submission or a retrieval URL, is a decision that
 must precede re-ingesting COGAT.
 
-### 15. SKOS Annotation Properties Served as Concepts  — LOCAL DEFECT (Fixed on Staging)
+### 15. SKOS Annotation Properties Served as Concepts  — LOCAL DEFECT (Fixed)
 
 HRAVS is a SKOS vocabulary. Besides its `skos:Concept` value sets and values, the source declares 238
 of its own identifiers as `owl:AnnotationProperty`, each describing a HuBMAP metadata field, such as
@@ -2507,9 +2507,10 @@ without a named main file.
 
 The extractor now excludes a declared property unless the source also types it `skos:Concept`.
 `PropertyConceptRepairJob` removed these concepts from copies of the 27 served snapshots, changing
-nothing else, and staging has served the copies since 2026-12-09. HRAVS now returns the same 111
-roots and labels on staging as on production. 110 of its 111 value sets return the same members. The
-remaining one, "Sequencing reagent kit" (`HRAVS_1001081`), lacks `HRAVS_0000520` on staging because
+nothing else. Staging has served the copies since 2026-12-09, and production since its switch to the
+store the same day. Before that switch, HRAVS returned the same 111 roots and labels on staging as on
+BioPortal-backed production, and 110 of its 111 value sets returned the same members. The remaining
+one, "Sequencing reagent kit" (`HRAVS_1001081`), lacks `HRAVS_0000520` on staging because
 BioPortal received a newer submission on 2026-12-08, which is source evolution rather than a defect.
 The 421 production lookups that use the 27 sources show no regression.
 
@@ -2517,9 +2518,8 @@ One difference from BioPortal is deliberate. HIVHPVSCHISTOSOM places five distri
 which its source declares as a property. Locally they are now roots. BioPortal keeps the edge but
 answers 404 for "District", so its tree does not reach them.
 
-What remains: the extractor change and the repair job are not yet committed or released. Until a
-release carries them, production gains the repaired data only through the store a switch copies
-from staging, and an ingest run from a released build still produces the defect.
+Release 3.0.4 carries the extractor change and the repair job, so a new ingest no longer produces
+the defect.
 
 ### Gate Outcome Snapshot (2026-07-29, Roots)
 

@@ -142,6 +142,16 @@ class BuildTrainTest(unittest.TestCase):
                                 for r in ('model', 'cee', 'frontend', 'demo')]
         return workspace, build, frontend, {"groups": groups}
 
+    def test_maven_job_installs_the_wrapper_distribution_with_retries_before_building(self):
+        workflow = (
+            Path(__file__).resolve().parents[2] / ".github" / "workflows" / "build-train.yml"
+        ).read_text(encoding="utf-8")
+        job = workflow.split("\n  publish-maven:\n", 1)[1].split("\n  publish-model:\n", 1)[0]
+        install = job.index("name: Install the Maven wrapper's distribution")
+        self.assertLess(install, job.index("name: Build and publish the Maven train"))
+        self.assertIn("for attempt in", job[install:])
+        self.assertIn('"$TRAIN_WORKSPACE/cedar-parent/mvnw" --version', job[install:])
+
     def test_train_id_is_strict(self):
         self.assertEqual(
             "2.9.3-dev.20260824.1847",

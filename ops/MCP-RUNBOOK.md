@@ -94,8 +94,15 @@ server's name/version and does not verify the destination deployment.
 ```bash
 mvn test              # unit tests: in-process, no browser, no network, no CEDAR server
 mvn verify            # + the end-to-end IT: spawns the shaded jar and speaks real JSON-RPC over stdio
+mvn -Pnullaway clean compile   # the three Java servers: compile-time null-safety
 uv run pytest         # bioportal-term-mcp, against recorded BioPortal answers
 ```
+
+The Java servers do not inherit `cedar-parent`, so each carries its own copy of the parent's
+`nullaway` profile. The profile checks the packages its `nullaway.annotated.packages` property
+lists, and CI runs it before `mvn verify`. A value that may be null and reaches code that requires
+one fails the compile. Declare it with JSpecify's `@Nullable` where null can genuinely occur, and
+otherwise guard it.
 
 No suite needs a key or a server. `bioportal-term-mcp` replays answers recorded from BioPortal,
 which `tests/record_bioportal_answers.py` records again when BioPortal's shapes are in question.
@@ -205,12 +212,17 @@ none of the classes the SDK wants: the server dies on its first `build()` with
 `NoClassDefFoundError: com/networknt/schema/dialect/Dialects`.
 
 `cedar-artifact-rest-mcp` and `cedar-cee-mcp` declare a 3.x release and are done with it.
-`cedar-artifact-mcp` cannot: `CedarValidator`, from `cedar-model-validation-library`, calls
-`com.networknt.schema.Format`, which 2.0.0 removed, and one classpath cannot hold both. It supplies
-the MCP server its own validator built on the 1.x release already present, so the SDK never asks
-for one. That validator does what the SDK's default does: it checks every tool's input schema
-against JSON Schema 2020-12 when the server starts, and every call's arguments against that schema
-before the handler runs.
+`cedar-artifact-mcp` cannot. In every `cedar-artifact-library` released so far, `CedarValidator`
+calls `com.networknt.schema.Format`, which 2.0.0 removed, and one classpath cannot hold both. The
+server supplies the SDK its own validator built on the 1.x release already present, so the SDK never
+asks for one. That validator does what the SDK's default does: it checks
+every tool's input schema against JSON Schema 2020-12 when the server starts, and every call's
+arguments against that schema before the handler runs.
+
+`cedar-model-validation-library` on `develop` runs on json-schema-validator 3.0.9, so the conflict
+ends with 3.0.5, the first library release built from it. The `trial/networknt-3` branch of
+`cedar-artifact-mcp` removes the private validator and leaves validation to the SDK's default. It
+pins `cedar-artifact-library` 3.0.5-SNAPSHOT and must name that first release before it lands.
 
 The symptom to recognize: a jar that built cleanly and exits immediately on startup. Read the
 server's stderr — the client hides it.
