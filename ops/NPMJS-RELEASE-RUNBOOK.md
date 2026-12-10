@@ -82,8 +82,11 @@ route also needs Java 17 for the model library's parity checks, which the CLI re
 `npm whoami --registry=https://registry.npmjs.org/` must answer `metadatacenter`. Two-factor
 authentication makes an interactive login awkward at publish time, so the working route is a
 granular access token from the `metadatacenter` account with read and write permission on all
-packages, placed in `~/.npmrc` as `//registry.npmjs.org/:_authToken=`. A token bypasses the OTP prompt
-that `npm publish` would otherwise raise.
+packages and the option to bypass two-factor authentication, placed in `~/.npmrc` as
+`//registry.npmjs.org/:_authToken=`. A token without that option still answers `whoami`, so the
+route's checks accept it, and npmjs refuses it only at publish time with `EOTP`. The route then
+stops at the publish stage, and `cedarcli release npm resume` continues from there once a token
+with the option is in place.
 
 Keep npm credentials only in `~/.npmrc`. Never put a token, password, or OTP in a repository,
 command transcript, release note, or runbook. Remove obsolete authentication settings such as
