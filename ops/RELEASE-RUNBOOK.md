@@ -182,7 +182,12 @@ a Maven repository or download host refusing or failing a request, a Maven file 
 its checksum, or a runner losing its connection. The phase reruns only the failed jobs, at
 most twice for each run, and records each request in the ledger. CEDAR's Nexus answering
 429 or 500 is not such a failure, because Nexus gives those answers when its daily request
-budget is spent. Any other red result stops the phase at once with the run URL.
+budget is spent. When GitHub still cannot answer for a repository that
+[local CI](BACKEND-RUNBOOK.md#local-ci) covers, the phase runs that repository's CI here at
+the integrated commit and accepts the record. GitHub cannot answer when the reruns are spent
+or refused, when it fails to start a run a second time, or when it cancelled every run of a
+workflow. A local failure stops the phase like a red run. Any other red result stops the
+phase at once with the run URL, and local CI never replaces a run that failed in the code.
 `release resume` continues from recorded dispatch intents and evidence,
 without rebuilding or blindly dispatching duplicate runs. An uncertain dispatch
 response must first be reconciled with GitHub; if no run exists, dispatch its CI
