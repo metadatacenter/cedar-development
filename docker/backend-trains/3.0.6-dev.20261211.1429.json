@@ -1,0 +1,91 @@
+{
+  "images": [
+    {
+      "image": "cedar-java",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-java:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-microservice",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-microservice:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-keycloak",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-keycloak:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-mongo",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mongo:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-mysql",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mysql:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-neo4j",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-neo4j:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-nginx",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-nginx:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-opensearch",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-opensearch:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-infra-redis-persistent",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-redis-persistent:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-artifact",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-artifact:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-bridge",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-bridge:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-group",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-group:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-messaging",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-messaging:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-monitor",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-monitor:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-openview",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-openview:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-repo",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-repo:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-resource",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-terminology",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-terminology:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-user",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-user:3.0.6-dev.20261211.1429"
+    },
+    {
+      "image": "cedar-server-worker",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-worker:3.0.6-dev.20261211.1429"
+    }
+  ],
+  "repositories": {
+    "cedar-cli": "2db4601ef03e23e80968a010e9dcfc547efc9278",
+    "cedar-docker-build": "bc351348f8b71b154eb7917775e25cfbe272e49a"
+  },
+  "schemaVersion": 1,
+  "sourceManifestSha256": "1fc4322f92d40696c1c7b9588766b9317a694a06ca347bc1eae3a5d98e98fe91",
+  "version": "3.0.6-dev.20261211.1429"
+}
