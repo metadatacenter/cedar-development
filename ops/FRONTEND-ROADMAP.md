@@ -174,38 +174,9 @@ bundle within its size budget.
 - Characterize backend and authentication variability in the hosted CI 17-scenario
   full-stack sweep before considering timing enforcement. Exclude legacy applications.
 
-### 8. Resolve the Remaining Intermittent Browser Timing Failures
-
-- Capture correlated browser responsiveness, server request/event-loop timings, and host/container
-  CPU and memory pressure when CEE readiness/navigation or Workspace navigation next stalls.
-  The historical traces do not establish which layer delayed execution; do not attribute them to
-  competing Java builds from coincidence alone.
-- Diagnose the Workspace Firefox grid-card double-click timeout retained in
-  `$CEDAR_HOME/.cedar/build-reports/failures/20261129T114026Z-f429fb19/`. Its trace and browser log
-  include a script terminated in `stopTemplateActions`/`cancel`; establish the causal sequence
-  before changing the application or test. Also reproduce the WebKit tooltip's 700 ms appearance
-  failure in `20261129T105125Z-a8e33e54` under the same failures directory. These failures prevent
-  the full frontend reactor from reaching redeployment and whole-stack smoke; finish that gate
-  after resolving them.
-- Investigate CED's read-only settings-tab inspection separately from startup. Its failure occurs
-  after the application is interactive and outline navigation has selected a field. Retain the
-  complete trace and click/scroll/settings-state sequence on recurrence. Distinguish a stalled
-  interaction from accessibility scans exhausting a shared test deadline, as the runbook's
-  November 29 diagnostic records.
-- Reproduce CED's five 5-second browser-unit timeouts under the standard concurrent reactor,
-  retained in `20261129T140957Z-6d3519c0` under the failures directory. The element-isolation,
-  corpus, ownership, superseded-shape and numeric-settings cases timed out while 17,098 passed.
-  Capture their scheduling and responsiveness before changing any deadline or assigning a cause.
-- Before attributing a stall of about 900 seconds, read `pmset -g log`. Idle maintenance sleep
-  freezes every process for 900 seconds at a time while the workstation is unattended.
-
-Preserve the existing deadlines, zero-retry policy and assertions. Controlled resource-starvation
-experiments can validate diagnostic signals but cannot establish the cause of an earlier failure.
-The frontend runbook links the retained evidence and the instrumented reproduction fixtures.
-
 <a id="accessibility"></a>
 
-### 9. Complete Accessibility Verification
+### 8. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -254,7 +225,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 10. Resolve Metadata Editor Target-Size Findings
+### 9. Resolve Metadata Editor Target-Size Findings
 
 Investigate and resolve the 15 grouped axe `target-size` findings (20 occurrences) in the
 Metadata Editor capture at
@@ -289,7 +260,7 @@ regressions, rerun the affected captures and inspect the ordinary editing screen
 only when every group has a verified fix or a documented, justified measurement disposition and
 the conformance evidence is updated. Retain the original screenshots, checks and review answers.
 
-### 11. Agree the Remaining Presentation Choices
+### 10. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -318,7 +289,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 12. Extend Meaningful State Coverage and Reviewer Calibration
+### 11. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
   any CEF setting that uses it. The OpenView capture records six console errors because that key
@@ -354,7 +325,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 <a id="chrome-automation-authentication"></a>
 
-### 13. Restore Automated Staging Sign-In in Chrome
+### 12. Restore Automated Staging Sign-In in Chrome
 
 Resolve the **unfixed** staging sign-in failure when Browser Use controls Chrome navigation from
 the start. Workspace reports “Sign-in failed. Please reload.” Normal Chrome navigation followed
@@ -426,7 +397,7 @@ Local evidence and the unsent escalation package are under
 bundles or credential entry. Keep cookies, tokens and unrelated session data out of any additional
 capture. Stop the probe's temporary server and close diagnostic tabs afterward.
 
-### 14. Finish Frontend Cache Delivery
+### 13. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -512,7 +483,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 15. Take the Held Frontend Dependency Upgrades
+### 14. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream

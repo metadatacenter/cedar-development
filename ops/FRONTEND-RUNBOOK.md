@@ -4415,6 +4415,39 @@ all four whole-stack smoke tiers. Its reactor report is
 `.cedar/build-reports/frontend-runs/20261117T231730Z-6587ddf6.json`. The search tier retains its
 declared coverage gaps. No application UI, assertion, timeout or retry policy was changed.
 
+On December 1, Workspace added `window:beforeunload` enrichment cancellation before page teardown
+(`683aa899`) and switched `workspace icon controls expose prompt localized help` onto Playwright's
+browser clock (`ea9961f2`) after two WebKit 700 ms tooltip failures on `7dfdaeae`. Commit
+`1c787f6c` moved the remaining hover-delay and focus-immediacy assertions in
+`browser/tests/tooltip.spec.mjs` onto the same browser-clock helpers (90/90 passing across
+Chromium, Firefox and WebKit with `--repeat-each=3`), removing the remaining sub-second wall-clock
+timeouts. Following the December 9–10 performance and hardening changes across CEE (`ad78d4d5`,
+`7584bd48`), CED (`6cfbd35`, `bf9ba9f`, `db0b029`, `9978ef6`) and Workspace (`d317a394`, `febee0b6`,
+which also delegates `TooltipController` outside `NgZone` and isolates `ExplorerRows`/`ExplorerRow`),
+`test-monitor` records from November 30 through December 10 show zero recurrences of the historical
+CEE readiness/navigation stalls (48 runs; December 10 max single case 7.38–7.81 s), Workspace
+double-click timeouts (49 runs; December 10 max 2.78–3.49 s vs 10.1–16.7 s on December 1–2),
+Workspace tooltip failures after December 1 (46+ runs), CED read-only settings-tab timeouts
+(52 runs; December 10 max 1.55–4.29 s) or CED 5-second unit timeouts (53 runs; December 10 max
+0.81–0.82 s), and full frontend reactors pass through redeployment and whole-stack smoke
+(for example `.cedar/build-reports/frontend-runs/20261211T004909Z-d01a6d5a.json`). The pruned
+November 29 failure bundles (`20261129T114026Z-f429fb19`, `20261129T105125Z-a8e33e54` and
+`20261129T140957Z-6d3519c0`) are no longer on disk.
+
+If an intermittent browser timing stall recurs, preserve existing deadlines, assertions and the
+zero-retry policy, and apply these checks before changing application code or tests:
+
+- Before attributing a stall of about 900 seconds, read `pmset -g log`: idle maintenance sleep on
+  macOS freezes every process for 900 seconds at a time while the workstation is unattended.
+- Capture correlated browser responsiveness, server request/event-loop timings, host/container CPU
+  and memory pressure, and a full Playwright trace (`CEDAR_TEST_TRACE=on`; Workspace Firefox already
+  retains traces by default). Do not attribute stalls to competing Java builds from coincidence
+  alone, and treat controlled resource-starvation experiments only as diagnostic validation rather
+  than proof of an earlier failure's cause.
+- For CED read-only settings-tab stalls after outline navigation, retain the click/scroll/settings
+  state sequence and distinguish a stalled interaction from accessibility scans exhausting a shared
+  test deadline.
+
 ##### Pixel baseline checks
 
 The containerized screenshot suite permits **zero differing pixels**. Do not restore a percentage
