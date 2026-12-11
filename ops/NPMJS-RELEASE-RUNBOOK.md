@@ -285,7 +285,13 @@ cannot be re-prepared.
 
 `cedarcli release npm abandon --reason "<why>"` closes a run before any package has merged to `main`.
 It lists what the run already pushed: a preparation commit on `develop` to revert and a pull request
-to close. After a merge, `main` holds the release preparation, so the run can only be resumed.
+to close. After a merge, `main` holds the release preparation, so the run can only be resumed until
+that package has finished every stage. Once every merged package is complete, `abandon` also closes
+the run and its unmerged packages, which then need the same cleanup; the released packages stay
+released, and the operator refreshes the lock baselines the closing stage would have. On
+2026-12-11 the model 1.0.37 the run had already published made CEE's paired performance budget
+fail, and only a later model release could fix it: abandoning closed CEE and CED, and a new run
+released them with the corrected model.
 
 ## After the Route
 
