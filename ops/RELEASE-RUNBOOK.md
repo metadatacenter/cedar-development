@@ -63,6 +63,25 @@ are likewise incomplete. The command returns nonzero for failed or incomplete ev
 The declaration alone does not prove the bundled model code: executable equivalence requires the
 completed train. It does not dispatch, publish, accept exceptions, or replace `release plan|start`.
 
+### Check Before an Unattended Run
+
+A train and release scheduled to run overnight meet any problem with nobody there to fix it, so
+settle what would stop it before scheduling it:
+
+```bash
+cedarcli check unattended --npm
+```
+
+The check refuses a red head, an uncommitted change or unpushed commit, a checkout off
+`develop`, and missing GitHub or Nexus credentials. With `--npm`, which a run that releases the
+TypeScript model library, CEE, CED or CETP needs, it also refuses a missing npmjs sign-in. It
+reports CI still running and a smoke record that does not cover the current heads, without
+refusing either, because the run waits for CI and runs its own smoke. A checkout behind its
+remote and untracked files pass, because the run pulls before it starts and untracked files do
+not stop a pull.
+
+Run it on the machine that will run the release, as close to the scheduled time as practical.
+
 ### The Plan
 
 Run a read-only plan with six explicit inputs. The CLI owns the immutable manifest under
@@ -176,14 +195,25 @@ configuration, then checks CI at every exact integrated develop commit except th
 model library's, whose `develop` also carries work the train did not capture. The phase
 dispatches `cedar-libraries` and `cedar-project` verification only after all sibling
 refs are integrated; their earlier push runs are not accepted as this proof.
-Pending CI is polled for up to 30 minutes, and a red result stops immediately with
-the run URL. `release resume` continues from recorded dispatch intents and evidence,
+Pending CI is polled for up to 30 minutes. A red run is run again when the log of every
+failed job shows a failure outside CEDAR: GitHub's service answering with a server error,
+a Maven repository or download host refusing or failing a request, a Maven file that fails
+its checksum, or a runner losing its connection. The phase reruns only the failed jobs, at
+most twice for each run, and records each request in the ledger. CEDAR's Nexus answering
+429 or 500 is not such a failure, because Nexus gives those answers when its daily request
+budget is spent. When GitHub still cannot answer for a repository that
+[local CI](BACKEND-RUNBOOK.md#local-ci) covers, the phase runs that repository's CI here at
+the integrated commit and accepts the record. GitHub cannot answer when the reruns are spent
+or refused, when it fails to start a run a second time, or when it cancelled every run of a
+workflow. A local failure stops the phase like a red run. Any other red result stops the
+phase at once with the run URL, and local CI never replaces a run that failed in the code.
+`release resume` continues from recorded dispatch intents and evidence,
 without rebuilding or blindly dispatching duplicate runs. An uncertain dispatch
 response must first be reconciled with GitHub; if no run exists, dispatch its CI
 workflow on the unchanged develop ref, then resume. Final acceptance checks remote
 refs again. Previously created release ledgers retain their original phase contract.
 
-Rerun a flaky red run until it passes. A run that fails the same way at that commit
+Rerun any other flaky red run until it passes. A run that fails the same way at that commit
 whatever is rerun cannot be repaired either, because a fix would move an integrated
 `develop` and acceptance refuses that. Release 2.9.30 met one in the design tokens'
 consumer contract, which ran a term picker command older than the picker's own

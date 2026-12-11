@@ -109,6 +109,16 @@ CA and therefore leave the flag unset. Never set it in staging or production; en
 truststore contains the Keycloak issuer CA, leave the flag absent or `false`, and exercise both token
 verification and one admin operation after deployment.
 
+**A server never changes its relational schemas at startup.** Messaging, monitor and worker open the
+messaging and log databases through Hibernate, and `CEDAR_MYSQL_SCHEMA_ACTION` sets the schema action
+Hibernate takes when they start. `cedar-main.yml` defaults it to `validate`. Hibernate then compares
+each mapped table and column with the database and issues no DDL. A mismatch stops the service
+before it listens, and the log names the missing table or column. The native development profile,
+the Docker profile and the test environment set `update`, because they build both schemas from empty
+databases. A staging or production host sets nothing, so a schema change reaches it only as reviewed
+SQL run before the services start, as [Database Migrations](PROD-DEPLOY-RUNBOOK.md#7--database-migrations)
+describes.
+
 ### A Configuration Entry Nothing Reads
 
 A setting that nothing reads configures nothing, and an operator who finds it believes it takes
@@ -6319,7 +6329,14 @@ repository asked Nexus 119 times. With Nexus listed first, each of the 1,262 fil
 Central had been preceded by two Nexus misses. The cache step falls back to the newest earlier cache
 when the POMs change, because a release bumps every version twice and an exact-match cache started
 every build from an empty repository. The train's `ops/build/maven-train-settings.xml` and the Docker
-images' `config/m2/settings.xml` list Central first for the same reason. When an upload to Nexus
+images' `config/m2/settings.xml` list Central first for the same reason. The images reach Central
+through Nexus's proxy of it, `repository/maven-central`, because about fifteen of them build at
+once in a train, and Central answered that with 429 and once with a POM that failed its checksum.
+Nexus fetches each file from Central once. An image fetches only its jar and the POMs it descends
+from, which cost about 40 Nexus requests an image, or some 500 a train, measured on 2026-12-10.
+The train's Maven build and each repository's CI still ask Central directly: from an empty
+repository, one server's build fetches about 1,260 files, and through the proxy every repository's
+CI would approach the daily limit on a release day. When an upload to Nexus
 fails with 502 or 403, read the usage figures on the Nexus dashboard before retrying. A retry cannot
 succeed until the 24-hour count falls, and each one adds to it.
 

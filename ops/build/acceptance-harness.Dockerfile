@@ -2,7 +2,7 @@
 # Hosted at nexus.bmir.stanford.edu/docker-cedar-internal/cedar-acceptance-harness:<tag>.
 # Extends the pinned Playwright noble image so Chromium, Firefox, WebKit, and all Ubuntu
 # shared-library dependencies are baked in without runtime apt-get or mirror stalls.
-FROM mcr.microsoft.com/playwright:v1.64.1-noble
+FROM mcr.microsoft.com/playwright:v1.66.0-noble
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 

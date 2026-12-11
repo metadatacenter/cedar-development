@@ -428,33 +428,68 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **11. Make database schema evolution an explicit, privileged release operation.** Application
-  startup can change CEDAR's relational schemas today. Monitor, worker and messaging each carry a
-  byte-identical `hibernate.properties` under `src/main/resources` that sets
-  `hibernate.hbm2ddl.auto=update`, nothing in `cedar-main.yml` overrides it, and monitor and worker
-  both register the logging entities against the same log database. A mapping change can therefore
-  become unreviewed DDL before either service binds its connector, with two processes attempting it
-  concurrently. `update` only ever adds. A removed or retyped field leaves its column behind, a rename
-  creates a second column, and a local log database already holds `hibernate_sequence` beside
-  `log_request_SEQ` and `log_cypher_SEQ`, the generator tables of two Hibernate generations. The
-  tests do not exercise that risk: they create a fresh empty MySQL or embedded MariaDB schema and
-  rely on `update` to build it. Schema changes reach production as SQL run by hand. The production
-  runbook says to run a release's migration set, and the one such set that exists,
+- **11. Make database schema evolution an explicit, privileged release operation.** On a server,
+  messaging, monitor and worker validate their relational schemas at startup and change nothing, so
+  schema changes reach production only as SQL run by hand. The production runbook says to run a
+  release's migration set, and the one such set that exists,
   `cedar-logging-operations-library/db-migrations/2026-07-29-log-capture-phase1.sql`, was written
   because `update` adds columns but not reliably their indexes. There is no versioned mechanism and
-  no gate that requires one.
+  no gate that requires one. Years of `update` have also left drift behind: a removed or retyped
+  field leaves its column behind, a rename creates a second column, and a local log database holds
+  `hibernate_sequence` beside `log_request_SEQ` and `log_cypher_SEQ`, the generator tables of two
+  Hibernate generations. The tests do not exercise upgrades. They create a fresh empty MySQL or
+  embedded MariaDB schema and rely on `update` to build it.
 
-  Remove schema-mutation authority from the applications at both layers. Every non-test runtime must
-  use Hibernate `validate` (or no schema action where validation is unsuitable), while disposable
-  test databases opt into `create-drop` explicitly. The setting is already reachable without a code
-  change. Dropwizard copies every entry of a database's `properties` map in `cedar-main.yml` into the
-  Hibernate configuration, and an explicit property beats the classpath default, so one
-  `hibernate.hbm2ddl.auto` entry per database block, driven by a profile variable, can pin `validate`
-  on a server profile while the development profile and the test-support library's environment
-  override keep the value the suites depend on. Changing the shipped file itself would break every
-  messaging, monitor and worker suite. Production application accounts must have no
-  `ALTER`, `CREATE`, `DROP` or `INDEX` grants; a separate migration identity holds DDL authority, so a
-  configuration regression fails at startup rather than rebuilding a live table.
+  **Where the schemas live.** Each deployment has two relational schemas on two servers.
+  `cedar_messaging`, which messaging uses, is in MySQL 8.0 on the deployment's own app host. The log
+  schema, which worker writes and monitor reads, is in MariaDB 10.6 on `cedr-prd-db-01`, which
+  holds both `cedar_log_staging` and `cedar_log_production` despite its name. A change
+  to either deployment's log schema or log account is therefore made on `cedr-prd-db-01`, and load
+  staging puts on its log schema competes with production's.
+
+  **Make staging's schemas match production's.** Staging cannot rehearse a schema change or a grant
+  change for production until its schemas have the same structure, and today neither schema does.
+  The differences, from both deployments' `mysqldump --no-data` output on 2026-12-10:
+
+  - Staging's five messaging tables are MyISAM in `latin1`. Production's are InnoDB in `utf8mb3`
+    and carry four foreign keys. MyISAM accepts a foreign key and discards it, so every messaging
+    start under `update` rebuilds staging's tables to add the four keys and keeps none of them.
+  - Staging's `message` and `user_message` tables carry five indexes twice, once under the names
+    the entities have declared since 2019 and once under their earlier names, such as
+    `IDX_creationDate` beside `IDX_message_creationDate`.
+  - `message.creationDate` and `message.expirationDate` are `datetime` on staging and `datetime(6)`
+    on production.
+  - In the log schemas the precision runs the other way. The eight timestamp columns of
+    `log_request` and `log_cypher` are `datetime(6)` on staging and `datetime`, whole seconds, on
+    production.
+
+  Validation accepts both sides of every difference, so neither deployment fails at startup, but
+  locking, foreign-key checks, character handling and stored precision all differ. Bring staging to
+  production's structure: check for orphan rows the foreign keys would refuse, convert the messaging
+  tables to InnoDB in production's character set, add the four keys, drop the duplicate indexes and
+  match the column precision. Decide separately whether production's log timestamps should gain
+  microseconds, and have staging follow whichever production keeps. Compare the two dumps again
+  afterwards, and keep that comparison as a check run before any staging rehearsal.
+
+  **Take the DDL grants away from the application accounts.** Validation stops a service from
+  asking for DDL, but its account can still run it. Every application account holds `ALL
+  PRIVILEGES` on its schema: `cedar_mssgng_usr@localhost` on `cedar_messaging` in each app host's
+  MySQL, and `cedar_log_usr@<app host>` on that deployment's log schema on `cedr-prd-db-01`. The
+  services need only `SELECT`, `INSERT`, `UPDATE` and `DELETE`, and no service code issues DDL. An
+  account holding only those connects with `createDatabaseIfNotExist=true` and passes validation on
+  MySQL 8.4 and MariaDB 11.4. A plain `CREATE DATABASE IF NOT EXISTS` is refused on MariaDB, but
+  Connector/J checks for the database before creating it. Under the narrowed grant, a 3.0.5
+  messaging server on staging logs its refused foreign-key `ALTER`s and starts normally.
+
+  Once staging matches production, narrow one deployment at a time, staging first, and both of its
+  accounts together. In the app
+  host's MySQL, as root, revoke `ALL PRIVILEGES` on `cedar_messaging` from `cedar_mssgng_usr` and
+  grant the four. In MariaDB on `cedr-prd-db-01`, as its administrator, do the same for
+  `cedar_log_usr` at that deployment's app host, and leave the other deployment's account alone.
+  Then restart messaging, monitor and worker, since an open connection keeps the privileges it
+  had, and confirm their health and that log rows still arrive. Hand-run migrations keep using
+  those two administrative accounts. A configuration regression then fails at startup rather than
+  rebuilding a live table.
 
   **Widen it past the relational schemas.** Mongo's unique `@id` indexes and Neo4j's index and
   constraint declarations are the same kind of statement: something that has to be true of a store
@@ -467,8 +502,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Introduce one versioned, forward-only migration mechanism for each CEDAR-owned relational schema.
   `dropwizard-migrations` sits on the Dropwizard line `cedar-parent` already manages. Baseline
   existing installations, the hand-run log-capture SQL included, and make its immutable migrations
-  part of the release. Run them
-  once, under the migration identity and a migration lock, before applications start. Prefer
+  part of the release. Run them once, under an administrative account and a migration lock, before
+  applications start. Prefer
   expand/contract changes that remain compatible with the old and new binaries. Any large-table DDL
   must state the MySQL algorithm and lock behavior and must use an evaluated online-schema method or
   an explicit maintenance window rather than inheriting whatever Hibernate chooses.

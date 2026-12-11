@@ -151,7 +151,8 @@ It refuses a run when any of the following holds:
 
 ## The Route
 
-The route releases the model first and then CEE, CED and CETP, one package at a time. Each package
+The route releases the model first. Once npmjs serves the model, CEE, CED and CETP advance in
+parallel, each in its own checkout, while the model finishes its remaining stages. Each package
 passes through the stages below, and each stage records the evidence of its outcome in the ledger
 before the next begins.
 
@@ -180,6 +181,9 @@ Through the pull request, the route waits for GitHub to test the commit:
    `cedar/local-ci` status. Where it does not, the stage waits until every workflow run on the
    commit, for the push and for the pull request, has finished green, and every check the pull
    request reports has passed. A run GitHub failed to start is rerun rather than taken for red.
+   Local CI runs for one package at a time, although the packages otherwise advance in parallel,
+   because browser suites running side by side starve each other: on 2026-12-10, CEE's visual
+   suite failed beside CED's and CETP's and passed when run alone.
 7. **merge** merges with a merge commit, refusing if the pull request's head has moved, and proves
    that `origin/main` is that merge commit and holds the gated tree.
 
@@ -281,7 +285,13 @@ cannot be re-prepared.
 
 `cedarcli release npm abandon --reason "<why>"` closes a run before any package has merged to `main`.
 It lists what the run already pushed: a preparation commit on `develop` to revert and a pull request
-to close. After a merge, `main` holds the release preparation, so the run can only be resumed.
+to close. After a merge, `main` holds the release preparation, so the run can only be resumed until
+that package has finished every stage. Once every merged package is complete, `abandon` also closes
+the run and its unmerged packages, which then need the same cleanup; the released packages stay
+released, and the operator refreshes the lock baselines the closing stage would have. On
+2026-12-11 the model 1.0.37 the run had already published made CEE's paired performance budget
+fail, and only a later model release could fix it: abandoning closed CEE and CED, and a new run
+released them with the corrected model.
 
 ## After the Route
 

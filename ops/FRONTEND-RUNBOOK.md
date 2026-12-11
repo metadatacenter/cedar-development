@@ -1138,6 +1138,57 @@ The existing `npm run smoke` remains the AngularJS journey for `cedar.metadatace
 Its script and legacy variants are retained unchanged; they are not the modern route's gate.
 See the Workspace README for the boundary, request contracts and direct build procedure.
 
+### Chrome automation and staging sign-in
+
+The 2026-12-10 recheck used Chrome 158.0.8127.109 and the ChatGPT extension
+1.26.1207.11233 in the connected “Your Chrome” profile; the installed extension was under Chrome's
+`Default` profile. Staging served Workspace 3.0.5 at
+`7cbbfdcc07bf3bb089923faefa42d7902e41cf1b`, with bundle SHA-256
+`99acee23ffa0c0c6bfa54b142062329c46b1ab12d4f49681ed21d53901100d59`.
+Its deployed handler uses the npm Keycloak adapter, `check-sso`, the silent-check redirect and
+S256 PKCE.
+
+A new tab controlled by Browser Use from its first navigation reached the normal staging sign-in
+form. A separate public, credential-free loopback probe then observed each frame's load event and
+an expected `postMessage` from that frame and origin:
+
+| Frame | Load | Expected reply | Reply time |
+| --- | ---: | --- | ---: |
+| Immediate local child | 16 ms | `ready` | 17 ms |
+| Local child with a two-second server delay | 2,022 ms | `ready` | 2,023 ms |
+| Staging Keycloak `step1.html`, navigating to `step2.html` | 151 ms | `supported` | 151 ms |
+| Staging Keycloak `step2.html` directly | 112 ms | `supported` | 112 ms |
+
+The probe reported all four frames loaded and replied, with no captured console errors. Its tab
+was closed and its loopback server stopped. The user then confirmed that this was the original
+failing Chrome profile and completed sign-in manually. At 21:04 PST, Browser Use verified the
+authenticated Home dashboard at `/dashboard?sort=name`: navigation and resource controls were
+available, the workspace listed three items and displayed “Displaying 1–3 of 3”, and the captured
+console contained no errors. No credentials were read or entered by the agent. This completes the
+original-profile acceptance; it does not establish the cause of the older iframe failure.
+
+The earlier investigation recorded staging child documents left at `about:blank` after
+`Fetch.requestPaused`, causing Keycloak's 10-second initialization timeout. It identified an
+extension path that released a held response only after `Fetch.continueResponse` succeeded and
+silently discarded a rejection; the trigger for a rejected continuation was never demonstrated.
+The current source still releases after a successful continuation, but that alone does not prove
+that the original failure persists. Do not infer a current defect from the old source inspection.
+
+A separate connection problem during this recheck showed “Unable to check browser extension” in
+the desktop app. The user enabled the app's Google Chrome access in macOS **System Settings →
+Privacy & Security → Files & Folders**, then selected **Retry** in the app's Chrome settings.
+Chrome became available to the browser tools afterward. This repairs local access for the recheck;
+it does not identify the cause of the November iframe failure.
+
+Retained evidence is under `$CEDAR_HOME/.cedar/reports/signin-automation-20261210/`:
+`recheck.json` preserves the earlier interrupted attempt; `retry.json` records the connected retry;
+`iframe_probe.py` is the bounded loopback-only reproducer. Run the probe with Python, open the
+printed loopback URL through the connected Chrome tool, and select **Run iframe checks**. It
+collects only frame load/message status and timings, never credentials or account data. Stop the
+server and close the diagnostic tab afterward. The original November evidence directory named in
+older reports was absent from this checkout; recover it from the original workstation if a
+regression needs comparison.
+
 ## Bundle Sizes and Duplicated Code
 
 The 2026-11-05 measurements below use the reactor's production output after modular model
@@ -2126,7 +2177,10 @@ differently and put the problem back without saying so. And the image tag in tha
 script can move every baseline at once, so treat a bump the way an OS upgrade used to
 be treated. Run every container suite on the new image first, and re-record only what
 it moves, deliberately. The move from `v1.63.0-noble` to `v1.64.1-noble` on 19 October
-2026 moved none of the 247 CEE, CED, CETP and Workspace baselines.
+2026 moved none of the 247 CEE, CED, CETP and Workspace baselines, and the move from
+`v1.64.1-noble` to `v1.66.0-noble` on 10 December 2026 likewise moved zero baselines across
+all four container suites while clearing the `1.65.1` WebKit pointer-event regression on CETP
+and Monitoring.
 
 This was `macos-15`, pinned so a runner bump would not move the macOS baselines,
 and specifically not `macos-14`, where Playwright served a WebKit frozen at v2251
@@ -4415,6 +4469,39 @@ all four whole-stack smoke tiers. Its reactor report is
 `.cedar/build-reports/frontend-runs/20261117T231730Z-6587ddf6.json`. The search tier retains its
 declared coverage gaps. No application UI, assertion, timeout or retry policy was changed.
 
+On December 1, Workspace added `window:beforeunload` enrichment cancellation before page teardown
+(`683aa899`) and switched `workspace icon controls expose prompt localized help` onto Playwright's
+browser clock (`ea9961f2`) after two WebKit 700 ms tooltip failures on `7dfdaeae`. Commit
+`1c787f6c` moved the remaining hover-delay and focus-immediacy assertions in
+`browser/tests/tooltip.spec.mjs` onto the same browser-clock helpers (90/90 passing across
+Chromium, Firefox and WebKit with `--repeat-each=3`), removing the remaining sub-second wall-clock
+timeouts. Following the December 9–10 performance and hardening changes across CEE (`ad78d4d5`,
+`7584bd48`), CED (`6cfbd35`, `bf9ba9f`, `db0b029`, `9978ef6`) and Workspace (`d317a394`, `febee0b6`,
+which also delegates `TooltipController` outside `NgZone` and isolates `ExplorerRows`/`ExplorerRow`),
+`test-monitor` records from November 30 through December 10 show zero recurrences of the historical
+CEE readiness/navigation stalls (48 runs; December 10 max single case 7.38–7.81 s), Workspace
+double-click timeouts (49 runs; December 10 max 2.78–3.49 s vs 10.1–16.7 s on December 1–2),
+Workspace tooltip failures after December 1 (46+ runs), CED read-only settings-tab timeouts
+(52 runs; December 10 max 1.55–4.29 s) or CED 5-second unit timeouts (53 runs; December 10 max
+0.81–0.82 s), and full frontend reactors pass through redeployment and whole-stack smoke
+(for example `.cedar/build-reports/frontend-runs/20261211T004909Z-d01a6d5a.json`). The pruned
+November 29 failure bundles (`20261129T114026Z-f429fb19`, `20261129T105125Z-a8e33e54` and
+`20261129T140957Z-6d3519c0`) are no longer on disk.
+
+If an intermittent browser timing stall recurs, preserve existing deadlines, assertions and the
+zero-retry policy, and apply these checks before changing application code or tests:
+
+- Before attributing a stall of about 900 seconds, read `pmset -g log`: idle maintenance sleep on
+  macOS freezes every process for 900 seconds at a time while the workstation is unattended.
+- Capture correlated browser responsiveness, server request/event-loop timings, host/container CPU
+  and memory pressure, and a full Playwright trace (`CEDAR_TEST_TRACE=on`; Workspace Firefox already
+  retains traces by default). Do not attribute stalls to competing Java builds from coincidence
+  alone, and treat controlled resource-starvation experiments only as diagnostic validation rather
+  than proof of an earlier failure's cause.
+- For CED read-only settings-tab stalls after outline navigation, retain the click/scroll/settings
+  state sequence and distinguish a stalled interaction from accessibility scans exhausting a shared
+  test deadline.
+
 ##### Pixel baseline checks
 
 The containerized screenshot suite permits **zero differing pixels**. Do not restore a percentage
@@ -4700,6 +4787,28 @@ commits do not publish through that job. Local `npm run test:ci` publishes nothi
 An immutable build train runs its captured-source gates, stamps a train-owned version and
 publishes the scoped package before building CEE. See [build trains](BUILD-RUNBOOK.md) and
 [public package releases](NPMJS-RELEASE-RUNBOOK.md) for those separate workflows.
+
+#### Immutable core ownership
+
+Model constructors, factories, builders and readers publish immutable graphs. Nested constraints,
+deployments, annotations, arrays and collection contents are protected at runtime, including when
+JavaScript callers or TypeScript casts bypass `readonly`. Mutable inputs are copied rather than
+frozen in place. Finished immutable children retain their identity when shared by another model.
+
+Use `artifact.withChanges(changes)`, `ModelCopies.withChanges(value, changes)` and
+`container.withChild(child, deployment)` for replacement models. Builders remain mutable and reusable;
+each `build()` publishes a snapshot. An editor that needs imperative updates owns a
+`ModelDrafts.copyOf(model)` and publishes it with `ModelDrafts.finish(draft)`. Scratch containers can
+be created inside the synchronous `ModelDrafts.create(() => ...)` scope. Legacy mutation methods
+operate on drafts and throw on completed models; callers must migrate before adopting this API.
+`InstanceInflater.inflate` and `inflated` both return a completed copy: always use their return value.
+
+CEE keeps instance editing in an owned draft, while parsed template models stay immutable. CED keeps
+its editable designer state separate from cached model snapshots. Reader ordering and validation
+evidence survive copies, and JSON exports remain independent documents. The library's
+`test/ModelImmutability.spec.ts` covers ownership, builder reuse, collection protection, structural
+sharing and pure instance completion. Consumer regressions also cover CED export ownership, CEE
+notice refresh after correction, and CETP marking and source-metadata cache invalidation.
 
 <a id="cee-the-two-channels-and-the-name-that-selects-them"></a>
 
@@ -6199,7 +6308,7 @@ The full `npm run smoke:workspace:modern` journey also checks editable and read-
 Permissions dialogs, including visible role/ownership controls on phones; it accepts
 the same screenshot directory. These live checks need the authenticated local stack.
 CETP's `npm run test:visual` compares two zero-tolerance desktop/phone baselines in
-Playwright 1.64.1's ARM Linux container, matching its CI runner. Build first; update
+Playwright 1.66.0's ARM Linux container, matching its CI runner. Build first; update
 with `npm run test:visual -- --update-snapshots` only after reviewing the render.
 CEE's existing read-only and editable visual baselines remain the design reference.
 
@@ -6856,6 +6965,97 @@ pushed. No visual baseline was changed or runtime deployed. Two resolved source
 allowances were removed, leaving 14 in Monitoring and 59 estate-wide. No design
 decision remains from this review. Evidence is under
 `$CEDAR_HOME/.cedar/audits/2026-11-10-monitoring-tokens/text/`.
+
+## Immutable model and cache verification (2026-12-10)
+
+The immutable TypeScript core and consumer migrations were verified from the working trees in
+frontend graph `721f59ff5cd3d7fad0b344ab32a72c8306ca63b4e461b9785d2028d653fbd4a0`.
+The exact packages are model `cfba1b557a40`, CEE `f82d230f615c`, CED `b720664cfaa9` and
+CETP `f1b4e1f903c5`; full hashes and source identities are retained under
+`$CEDAR_HOME/.cedar/reports/immutable-core-20261210/`. No registry pins or visual baselines changed.
+
+The model gate passed 14,595 tests plus declarations, package consumers, Java defaults, shared-corpus
+JSON/YAML concordance and browser checks. The offline production snapshot audit passed all 302,441
+artifact verdict comparisons, with no validator-accepted read, render or cross-library YAML failures.
+Its exact model package is the one deployed by the reactor. The subsequent Java 3.0.6-SNAPSHOT
+rollover changed only the artifact/validation libraries' POM versions relative to the audited Java
+implementations. The complete current Java build passed before the local services and Keycloak
+listener were refreshed.
+
+The frontend reactor passed the component/consumer gates, all three CEE framework demos, local
+deployment, served-byte verification and whole-stack smoke. Smoke evidence is
+`ops/e2e/reports/smoke-gate/4ceae4a8f41189ac.json`; the completed frontend command is recorded in
+`.cedar/build-reports/frontend-runs/20261210T202645Z-f42b01d6.json` under `CEDAR_HOME`.
+
+After the reactor finished, five sequential alternating baseline/candidate pairs per scenario
+measured the exact pre-change optimized bundles against the deployed candidates. Both 5-field and
+100-field fixtures ran cold and warm under the constrained profile, using Node 24.22.1. All 80
+samples completed; all 24 readiness, blocking-time and CLS assessments were within the existing
+advisory tolerances, with no inconclusive rows or retries of measured comparisons.
+
+| 100-field scenario | Baseline readiness median (ms) | Immutable readiness median (ms) | Paired median increase (ms) |
+|---|---:|---:|---:|
+| CEE cold | 4260.0 | 4282.8 | 23.7 |
+| CEE warm | 500.9 | 509.5 | 11.2 |
+| CED cold | 3495.4 | 3544.7 | 50.6 |
+| CED warm | 633.6 | 638.2 | 2.5 |
+
+The largest paired blocking-time increase was 29 ms (CED cold); CLS was unchanged in every row.
+The measurements preserve the recent gains within the existing tolerances rather than claiming
+zero overhead. Reports, sample metrics, screenshots and frozen inputs are in `performance-cee/`
+and `performance-ced/` beneath the evidence directory. The two earlier Node preflight refusals
+produced no measurements and are retained separately.
+
+The optional automatic UI capture is not a completed independent UI review. Its packet is
+`.cedar/reports/ui-review/automatic/20261210T201017Z-721f59ff` under `CEDAR_HOME`.
+Designer, Field Designer, Workspace and OpenView retain the preceding capture's automatic findings;
+OpenView also retains the same six configuration errors. Metadata Editor reaches two additional
+states and reports 15 target-size groups alongside the five existing Keycloak findings. Several
+affected controls retain their dimensions but move under the sticky warning region at different
+scroll positions and authority-warning responses. No findings were waived. The capture comparison
+is retained in `ui-capture-comparison.json`; fixture isolation, accessibility, target-size assessment
+and the ineffective OpenView configuration remain in the frontend roadmap.
+
+## Metadata Editor scroll-pane target-size resolution (2026-12-10)
+
+All 15 grouped axe `target-size` findings (20 occurrences) in
+`.cedar/reports/ui-review/automatic/20261210T201017Z-721f59ff/metadata-editor/capture.json` — and
+the four `RRID`/`PubMed` groups seen in `20261210T081005Z-27dcd8c7` — were reproduced live and
+traced to controls scrolling partway beneath the full-width sticky `<summary>` in `.metadata-issues`
+(`y = 69..106px` at 1440px, `y = 121..158px` at 375px). No control was undersized: the CEE logo is
+211 × 40px, header toolbar buttons 30 × 30px, choice-clear 28 × 28px, authority open/clear buttons
+36 × 36px, and the `rich-term-cleared-375` findings (`#mat-input-13` and `button[_ngcontent-*]`)
+identify `spinbutton "Number"` (a 21px `<input>` centered inside a clickable 36px
+`.mat-mdc-text-field-wrapper`) and `app-cedar-input-numeric`'s 36 × 36px `Clear` button. The 23px
+shift between `27dcd8c7` and `721f59ff` came solely from whether `NIH grant identifier` rendered
+its 23px inline authority-not-found warning, not from a layout regression.
+
+With design agreement, `cedar-workspace` commit `fb273d05` converts `cedar-metadata-page` to a
+full-viewport flex column with `.metadata-toolbar` and `.metadata-issues` fixed above a dedicated
+`.metadata-scroll` (`overflow-y: auto`) pane matching the Designer host, and replaces `PinBelow`
+with `RevealFocus` so keyboard focus inside CEE's shadow root reveals the full enclosing
+`.mat-mdc-text-field-wrapper` (preserving the top focus outline on 21px native inputs). Ordinary
+warning-free editing screens and all visual baselines remain unchanged; when errors or warnings are
+present, `.metadata-issues` sits flush beneath `.metadata-toolbar` above the scrolling form.
+
+Verification and retained evidence (`$CEDAR_HOME/.cedar/reports/metadata-target-size-20261210/`):
+
+- `cedar-workspace` passed lint, 81 Angular unit test files + 115 Node tool tests, design-token
+  preflight (0 new gated), visual baselines, and all 2,797 cross-browser Playwright cases
+  (Chromium, Firefox, WebKit), including new regressions for scroll-pane target-size isolation at
+  1440px and 375px and full-wrapper shadow-root focus reveal.
+- `npm --prefix "$CEDAR_HOME/cedar-development/ops/e2e" run smoke:metadata-targets`
+  (`smoke-metadata-targets/results.json`) passed all 32 states across Chromium and touch WebKit at
+  1440px and 375px with **0 `target-size` findings**, zero runtime or cleanup errors, verified
+  full-wrapper focus reveal on `spinbutton "Number"`, `app-cedar-input-numeric` `Clear`, and
+  `Open the DOI page`, and verified click-to-focus inside the 36px numeric wrapper padding.
+- Diagnostic Metadata Editor UI-review recapture (`ui-review-metadata-editor/capture.json`,
+  282/299 states, zero runtime/cleanup errors) reports **0 `target-size` groups** (down from 15
+  groups / 20 occurrences), leaving only the five unrelated Keycloak sign-in findings. Rendered
+  screenshots of ordinary editing and warning screens (`occurrences-0-1440.png`,
+  `save-warning-1440.png`, `warning-expanded-1440.png`, `rich-term-cleared-375.png`) were inspected
+  directly, and the original captures (`20261210T081005Z-27dcd8c7`, `20261210T201017Z-721f59ff`) and
+  review records under `ui-review-board/` remain intact.
 
 ## Paired standalone performance checks
 
