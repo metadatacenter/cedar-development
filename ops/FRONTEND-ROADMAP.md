@@ -323,81 +323,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-<a id="chrome-automation-authentication"></a>
-
-### 12. Restore Automated Staging Sign-In in Chrome
-
-Resolve the **unfixed** staging sign-in failure when Browser Use controls Chrome navigation from
-the start. Workspace reports “Sign-in failed. Please reload.” Normal Chrome navigation followed
-by attaching automation after initialization is a workaround, not a fix.
-
-The 2026-11-08 fresh-chat reproduction receives HTTP 200 for the public Keycloak
-`3p-cookies/step1.html` and `step2.html` child documents, then leaves them at `about:blank` after
-`Fetch.requestPaused`, without their load events or expected messages. Local controls finish.
-`Page.getFrameTree` is refused while Browser Use is resolving a paused document response. A
-same-origin staging child also stalls, so the failure is not specifically cross-origin. Workspace's
-message follows from the stall. The stalled `step1.html` never posts its message, so keycloak-js
-rejects initialization after its default 10-second wait. The identical probe finishes within 677 ms
-in the built-in browser, which also reaches staging's normal sign-in form. Authenticated dashboard
-use there remains unverified.
-
-Workspace's own changes leave the check in place. Staging serves the 3.0.1 release, which loads the
-vendored adapter. On `develop`, Workspace signs in with PKCE through keycloak-js 26.2.5 from npm, and
-that release's `check-sso` initialization still loads `3p-cookies/step1.html` and waits the same
-10 seconds for its message.
-
-Chrome handles Browser Use's interception correctly. Chrome 157.0.8103.39, installed at the time,
-headless with a clean profile, loads both frames and the same-origin child when a direct DevTools
-connection applies that interception: Document responses paused at the response stage and continued
-unchanged, with iframes auto-attached in flattened mode. The same interception sent through
-`chrome.debugger` by a test extension also loads every frame. That test ran in Chrome for Testing 156.0.8078.4,
-because branded Chrome no longer loads an unpacked extension from the command line.
-
-That leaves the ChatGPT extension. The reproduction ran under version 1.26.1102.11740. The
-extension's document-response interceptor releases a paused response only after
-`Fetch.continueResponse` succeeds, and it discards any failure of that call without retrying or
-failing the request. One failed or hung continuation therefore leaves its frame at `about:blank`
-and keeps raw CDP refused for the tab, which matches the reproduction. On 2026-12-08 Chrome had
-updated the extension to 1.26.1130.10935 and itself to 158.0.8127.108. The new build's interceptor
-is unchanged in this respect: its event handler still swallows the rejected continuation, and the
-response stays registered as held.
-
-Why the continuation fails is not established. Every recorded stall involves a response that
-arrives late or a frame that a later command inserted. Local frames load within about 45 ms, and the
-local stack's own Keycloak check within 65 ms, while staging frames, whose responses take about
-500 ms to arrive, stall. One mechanism in the extension fits. A command the extension sends while no tool call is
-active carries cached session details, and its background refuses those unless their turn is still
-the current one. Whether the late continuations fail that way has not been demonstrated, and profile
-state has not been tested.
-
-- **Obtain a repair from OpenAI.** Whatever makes the continuation fail, the extension's silent
-  discard of the failure makes the stall permanent, so the repair has to come from OpenAI. Submit
-  the vendor report and its 2026-11-09 addendum only with the user's authorization. A fresh chat,
-  the explicit authentication-host allowance and initializing the built-in browser do not resolve
-  the stall. Do not repeat speculative permission changes, bypass interception, disable cookie
-  checks or weaken CEDAR authentication.
-- **Settle what makes the continuation fail.** Under Browser Use in Chrome, load a local child frame
-  whose server waits about two seconds before answering, beside an immediate one. If the delayed
-  local frame also stalls, timing rather than the remote host triggers the failure. Then repeat the
-  probe in a fresh Chrome profile with the extension connected, which only the user can set up. Add
-  both results to the vendor report.
-- **Retest under the current builds.** Repeat the public probe under extension 1.26.1130.10935 and
-  Chrome 158.0.8127.108. Its code predicts the same stall, but no run has confirmed it. Before each
-  later retest, read the installed extension's interceptor for the same silent discard. Coordinate
-  any browser/app restart to preserve existing sessions.
-- **Verify the repair in the original Chrome profile.** First require both remote frames to load
-  and send their expected messages in the public probe, then require staging Workspace to
-  initialize successfully in a new tab controlled by automation from the start. Preserve normal
-  sign-in behavior. Attaching after initialization or reaching the built-in browser's login form
-  does not meet this completion criterion.
-
-Local evidence and the unsent escalation package are under
-`$CEDAR_HOME/.cedar/reports/signin-automation-20261108/fresh-chat/`: `support-report.txt`,
-`addendum-20261109.txt`, `vendor-escalation.zip` and `probe/README.txt`. The probe needs no CEDAR
-bundles or credential entry. Keep cookies, tokens and unrelated session data out of any additional
-capture. Stop the probe's temporary server and close diagnostic tabs afterward.
-
-### 13. Finish Frontend Cache Delivery
+### 12. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -483,7 +409,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 14. Take the Held Frontend Dependency Upgrades
+### 13. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream

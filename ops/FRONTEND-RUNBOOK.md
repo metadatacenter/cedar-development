@@ -1138,6 +1138,57 @@ The existing `npm run smoke` remains the AngularJS journey for `cedar.metadatace
 Its script and legacy variants are retained unchanged; they are not the modern route's gate.
 See the Workspace README for the boundary, request contracts and direct build procedure.
 
+### Chrome automation and staging sign-in
+
+The 2026-12-10 recheck used Chrome 158.0.8127.109 and the ChatGPT extension
+1.26.1207.11233 in the connected “Your Chrome” profile; the installed extension was under Chrome's
+`Default` profile. Staging served Workspace 3.0.5 at
+`7cbbfdcc07bf3bb089923faefa42d7902e41cf1b`, with bundle SHA-256
+`99acee23ffa0c0c6bfa54b142062329c46b1ab12d4f49681ed21d53901100d59`.
+Its deployed handler uses the npm Keycloak adapter, `check-sso`, the silent-check redirect and
+S256 PKCE.
+
+A new tab controlled by Browser Use from its first navigation reached the normal staging sign-in
+form. A separate public, credential-free loopback probe then observed each frame's load event and
+an expected `postMessage` from that frame and origin:
+
+| Frame | Load | Expected reply | Reply time |
+| --- | ---: | --- | ---: |
+| Immediate local child | 16 ms | `ready` | 17 ms |
+| Local child with a two-second server delay | 2,022 ms | `ready` | 2,023 ms |
+| Staging Keycloak `step1.html`, navigating to `step2.html` | 151 ms | `supported` | 151 ms |
+| Staging Keycloak `step2.html` directly | 112 ms | `supported` | 112 ms |
+
+The probe reported all four frames loaded and replied, with no captured console errors. Its tab
+was closed and its loopback server stopped. The user then confirmed that this was the original
+failing Chrome profile and completed sign-in manually. At 21:04 PST, Browser Use verified the
+authenticated Home dashboard at `/dashboard?sort=name`: navigation and resource controls were
+available, the workspace listed three items and displayed “Displaying 1–3 of 3”, and the captured
+console contained no errors. No credentials were read or entered by the agent. This completes the
+original-profile acceptance; it does not establish the cause of the older iframe failure.
+
+The earlier investigation recorded staging child documents left at `about:blank` after
+`Fetch.requestPaused`, causing Keycloak's 10-second initialization timeout. It identified an
+extension path that released a held response only after `Fetch.continueResponse` succeeded and
+silently discarded a rejection; the trigger for a rejected continuation was never demonstrated.
+The current source still releases after a successful continuation, but that alone does not prove
+that the original failure persists. Do not infer a current defect from the old source inspection.
+
+A separate connection problem during this recheck showed “Unable to check browser extension” in
+the desktop app. The user enabled the app's Google Chrome access in macOS **System Settings →
+Privacy & Security → Files & Folders**, then selected **Retry** in the app's Chrome settings.
+Chrome became available to the browser tools afterward. This repairs local access for the recheck;
+it does not identify the cause of the November iframe failure.
+
+Retained evidence is under `$CEDAR_HOME/.cedar/reports/signin-automation-20261210/`:
+`recheck.json` preserves the earlier interrupted attempt; `retry.json` records the connected retry;
+`iframe_probe.py` is the bounded loopback-only reproducer. Run the probe with Python, open the
+printed loopback URL through the connected Chrome tool, and select **Run iframe checks**. It
+collects only frame load/message status and timings, never credentials or account data. Stop the
+server and close the diagnostic tab afterward. The original November evidence directory named in
+older reports was absent from this checkout; recover it from the original workstation if a
+regression needs comparison.
+
 ## Bundle Sizes and Duplicated Code
 
 The 2026-11-05 measurements below use the reactor's production output after modular model
