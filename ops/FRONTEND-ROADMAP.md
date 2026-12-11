@@ -487,8 +487,9 @@ routing without inventing one.
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream
-release, one needs browser authentication integration, one is held by a design decision and one failed its
-trial. The figures were measured on 2026-11-25.
+release, one is held by a design decision, one failed its trial and the Keycloak realm
+compatibility shims wait on retiring the legacy Template Editor and rolling out Keycloak 26.8.2.
+The upstream figures were measured on 2026-11-25.
 
 **Waiting on upstream.**
 
@@ -546,16 +547,13 @@ trial. The figures were measured on 2026-11-25.
   under 4.14.1, so it leaves with the move, and any new finding goes in the
   [Accessibility](#accessibility) item.
 
-**Retire the legacy Keycloak browser adapters.**
+**Retire the legacy Keycloak realm compatibility shims.**
 
-- **keycloak-angular 22 and keycloak-js 26** in Bridging and Monitoring, and the adapter that
-  the Template Designer host and the legacy Template Editor load from `app/scripts/keycloak/`. The installed keycloak-angular 13.1.0 declares Angular 15 as its peer
-  and is forced onto Angular 22 through `overrides`, the only override either application still
-  carries. The other two load one identical copy of keycloak-js 21, committed in March 2023
-  outside npm, so neither `npm outdated` nor `npm audit` sees it. Replace the vendored UMD integration
-  with the supported module build and update Bridging and Monitoring's initialization. Remove the
-  nonce/session-state compatibility mappers and `exclude.issuer.from.auth.response` from the realm
-  seeds and existing clients once every consumer handles the modern protocol, then verify silent
-  sign-in, login, logout and refresh in Chromium, Firefox and WebKit. The issuer-response exclusion
-  is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Coordinate its removal
-  with the server rollout in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
+- **Remove legacy-adapter shims once the legacy Template Editor is retired.** Every modern
+  frontend (Workspace, Template Designer, Bridging and Monitoring) now ships keycloak-js 26 with
+  S256 PKCE, leaving only the legacy Template Editor's vendored `app/scripts/keycloak/keycloak.min.js`.
+  Once the legacy Template Editor is retired, remove the nonce/session-state compatibility mappers
+  and `exclude.issuer.from.auth.response` from the realm seeds and existing clients, then verify
+  silent sign-in, login, logout and refresh in Chromium, Firefox and WebKit. The issuer-response
+  exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Coordinate
+  its removal with the server rollout in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
