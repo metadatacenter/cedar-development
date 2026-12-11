@@ -225,42 +225,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 9. Resolve Metadata Editor Target-Size Findings
-
-Investigate and resolve the 15 grouped axe `target-size` findings (20 occurrences) in the
-Metadata Editor capture at
-`$CEDAR_HOME/.cedar/reports/ui-review/automatic/20261210T201017Z-721f59ff/metadata-editor/capture.json`.
-Retain the earlier `20261201T213026Z-cc63654e` and `20261210T081005Z-27dcd8c7` captures to distinguish
-state coverage, authority-warning responses and scroll placement from a layout regression.
-Several additional 36px controls retain their dimensions but sit 23px higher, under the sticky
-warning region; the later capture also reaches term-cleared states the preceding one did not.
-Most findings report partially obscured targets, so establish whether each reflects host/component
-clipping, scroll position, insufficient hit area or a capture-measurement problem before choosing a fix.
-
-Cover these affected controls and retained states:
-
-- The logo in `rich-populated-phone-1440`; Expand All, Collapse All and the menu trigger in
-  `rich-populated-radio-1440`.
-- The choice-clear button in `rich-populated-orcid-1440` and `rich-populated-multi-select-list-375`.
-- The RRID page link and Clear button in `rich-populated-date-1440`.
-- The PubMed page link and Clear button in `rich-populated-controlled-term-1440`,
-  `rich-term-suggestions-1440` and `rich-term-selected-1440`.
-- The ROR link and Clear button in `rich-populated-doi-1440`, PFAS link and Clear button in
-  `rich-populated-number-1440`, and NIH Grant link and Clear button in
-  `rich-populated-rich-text-1440`, `rich-populated-image-1440` and `rich-populated-number-375`.
-- The input and Clear button in `rich-term-cleared-375`; identify their stable accessible names
-  before adding regression assertions rather than relying on generated Angular selectors.
-
-Reproduce each finding in the deployed Metadata Editor at the recorded viewport and scroll
-position, then verify pointer reachability, keyboard focus and the applicable WCAG 2.2 target-size
-or spacing requirement. Preserve the existing layout and information; obtain agreement before any
-additional visible design change. Correct measurement problems only with evidence of the actual
-rendered target, without lowering thresholds or silently adding exceptions. Add focused browser
-regressions, rerun the affected captures and inspect the ordinary editing screens. Close this item
-only when every group has a verified fix or a documented, justified measurement disposition and
-the conformance evidence is updated. Retain the original screenshots, checks and review answers.
-
-### 10. Agree the Remaining Presentation Choices
+### 9. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -289,7 +254,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 11. Extend Meaningful State Coverage and Reviewer Calibration
+### 10. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
   any CEF setting that uses it. The OpenView capture records six console errors because that key
@@ -323,7 +288,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 12. Finish Frontend Cache Delivery
+### 11. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -409,7 +374,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 13. Take the Held Frontend Dependency Upgrades
+### 12. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream

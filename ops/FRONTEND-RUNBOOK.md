@@ -7016,6 +7016,47 @@ scroll positions and authority-warning responses. No findings were waived. The c
 is retained in `ui-capture-comparison.json`; fixture isolation, accessibility, target-size assessment
 and the ineffective OpenView configuration remain in the frontend roadmap.
 
+## Metadata Editor scroll-pane target-size resolution (2026-12-10)
+
+All 15 grouped axe `target-size` findings (20 occurrences) in
+`.cedar/reports/ui-review/automatic/20261210T201017Z-721f59ff/metadata-editor/capture.json` — and
+the four `RRID`/`PubMed` groups seen in `20261210T081005Z-27dcd8c7` — were reproduced live and
+traced to controls scrolling partway beneath the full-width sticky `<summary>` in `.metadata-issues`
+(`y = 69..106px` at 1440px, `y = 121..158px` at 375px). No control was undersized: the CEE logo is
+211 × 40px, header toolbar buttons 30 × 30px, choice-clear 28 × 28px, authority open/clear buttons
+36 × 36px, and the `rich-term-cleared-375` findings (`#mat-input-13` and `button[_ngcontent-*]`)
+identify `spinbutton "Number"` (a 21px `<input>` centered inside a clickable 36px
+`.mat-mdc-text-field-wrapper`) and `app-cedar-input-numeric`'s 36 × 36px `Clear` button. The 23px
+shift between `27dcd8c7` and `721f59ff` came solely from whether `NIH grant identifier` rendered
+its 23px inline authority-not-found warning, not from a layout regression.
+
+With design agreement, `cedar-workspace` commit `fb273d05` converts `cedar-metadata-page` to a
+full-viewport flex column with `.metadata-toolbar` and `.metadata-issues` fixed above a dedicated
+`.metadata-scroll` (`overflow-y: auto`) pane matching the Designer host, and replaces `PinBelow`
+with `RevealFocus` so keyboard focus inside CEE's shadow root reveals the full enclosing
+`.mat-mdc-text-field-wrapper` (preserving the top focus outline on 21px native inputs). Ordinary
+warning-free editing screens and all visual baselines remain unchanged; when errors or warnings are
+present, `.metadata-issues` sits flush beneath `.metadata-toolbar` above the scrolling form.
+
+Verification and retained evidence (`$CEDAR_HOME/.cedar/reports/metadata-target-size-20261210/`):
+
+- `cedar-workspace` passed lint, 81 Angular unit test files + 115 Node tool tests, design-token
+  preflight (0 new gated), visual baselines, and all 2,797 cross-browser Playwright cases
+  (Chromium, Firefox, WebKit), including new regressions for scroll-pane target-size isolation at
+  1440px and 375px and full-wrapper shadow-root focus reveal.
+- `npm --prefix "$CEDAR_HOME/cedar-development/ops/e2e" run smoke:metadata-targets`
+  (`smoke-metadata-targets/results.json`) passed all 32 states across Chromium and touch WebKit at
+  1440px and 375px with **0 `target-size` findings**, zero runtime or cleanup errors, verified
+  full-wrapper focus reveal on `spinbutton "Number"`, `app-cedar-input-numeric` `Clear`, and
+  `Open the DOI page`, and verified click-to-focus inside the 36px numeric wrapper padding.
+- Diagnostic Metadata Editor UI-review recapture (`ui-review-metadata-editor/capture.json`,
+  282/299 states, zero runtime/cleanup errors) reports **0 `target-size` groups** (down from 15
+  groups / 20 occurrences), leaving only the five unrelated Keycloak sign-in findings. Rendered
+  screenshots of ordinary editing and warning screens (`occurrences-0-1440.png`,
+  `save-warning-1440.png`, `warning-expanded-1440.png`, `rich-term-cleared-375.png`) were inspected
+  directly, and the original captures (`20261210T081005Z-27dcd8c7`, `20261210T201017Z-721f59ff`) and
+  review records under `ui-review-board/` remain intact.
+
 ## Paired standalone performance checks
 
 `cedarcli test frontend-performance-paired` compares prebuilt standalone CEE/CED JavaScript bundles, or two staged
