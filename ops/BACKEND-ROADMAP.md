@@ -702,16 +702,6 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **The upgrades that need code or test changes.** Each of these is a change to make rather than a
   version to raise, which is why none of them rode along with a sweep.
 
-  - **json-schema-validator 3.0.9: smoke the port and move the artifact MCP onto it.** The port is
-    on `develop` in `cedar-parent`, `cedar-model-validation-library`, `cedar-artifact-library` and
-    `cedar-terminology-server` from 3.0.5-SNAPSHOT, and their CI passed. On 2026-12-09 the
-    2026-11-16 production snapshot gave the same verdict and the same complete set of findings under
-    1.5.9 and 3.0.9 for all 302,441 artifacts, and every consumer's suite passed against it. A
-    redeploy and `cedarcli test e2e` have not yet run over it. `cedar-artifact-mcp` then moves to
-    3.0.5, the first `cedar-artifact-library` release built from the port: its `trial/networknt-3`
-    branch drops the private validator, and its pin must name that release before it merges to
-    `main`. The trial did not measure the cost of copying each document into Jackson 3 apart from
-    the whole snapshot audit, which took 2 minutes 37 seconds against 2 minutes 29 seconds.
   - **OWLAPI 4.5.9 to 5.5.1.** Ontology semantics, where a behavioural difference does not show up
     in a compile. Even 4.5.29, the newest release on the current line, is more than a patch. It
     replaces the Sesame 2.7.16, Semargl and `jsonld-java-sesame` parsers under all three users with

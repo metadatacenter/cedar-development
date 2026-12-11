@@ -146,8 +146,8 @@ terminology and bridge services the fields themselves call.
 Two lines in `pom.xml` pin it:
 
 ```xml
-<cee.version>2.0.30</cee.version>
-<cee.sha256>87ec2da47f8efa70bd7d8b7fa8d05a8126ac807a21f878fd098607b0284ce3d6</cee.sha256>
+<cee.version>2.0.46</cee.version>
+<cee.sha256>fe97d5a81d979b882e76dc91bf57810aae18e1ff4a558f5d64202393db745484</cee.sha256>
 ```
 
 The hash is the bundle's own, from the package's `bundle-manifest.json`, and the build refuses a
@@ -206,23 +206,16 @@ disagree.
 
 ## Dependency Conflicts
 
-The MCP SDK validates tool schemas with `json-schema-validator` 3.x, and loads it at startup.
-`cedar-artifact-library` brings 1.5.9, which Maven prefers as the nearer declaration, and which has
-none of the classes the SDK wants: the server dies on its first `build()` with
-`NoClassDefFoundError: com/networknt/schema/dialect/Dialects`.
+The MCP SDK validates tool schemas with `json-schema-validator` 3.x, and loads it at startup. A 1.x
+release has none of the classes the SDK wants. With one on the classpath instead, the server dies on
+its first `build()` with `NoClassDefFoundError: com/networknt/schema/dialect/Dialects`.
 
-`cedar-artifact-rest-mcp` and `cedar-cee-mcp` declare a 3.x release and are done with it.
-`cedar-artifact-mcp` cannot. In every `cedar-artifact-library` released so far, `CedarValidator`
-calls `com.networknt.schema.Format`, which 2.0.0 removed, and one classpath cannot hold both. The
-server supplies the SDK its own validator built on the 1.x release already present, so the SDK never
-asks for one. That validator does what the SDK's default does: it checks
-every tool's input schema against JSON Schema 2020-12 when the server starts, and every call's
-arguments against that schema before the handler runs.
-
-`cedar-model-validation-library` on `develop` runs on json-schema-validator 3.0.9, so the conflict
-ends with 3.0.5, the first library release built from it. The `trial/networknt-3` branch of
-`cedar-artifact-mcp` removes the private validator and leaves validation to the SDK's default. It
-pins `cedar-artifact-library` 3.0.5-SNAPSHOT and must name that first release before it lands.
+`cedar-artifact-library` brought 1.5.9 through 3.0.4. From 3.0.5 it brings 3.0.9, the release
+`CedarValidator` in `cedar-model-validation-library` is built on, so the SDK's default validator and
+`CedarValidator` load on one classpath. All three Java servers leave validation to the SDK's default.
+`cedar-artifact-rest-mcp` and `cedar-cee-mcp` also declare 3.0.9 themselves, which no transitive
+release can displace. `cedar-artifact-mcp` takes the release its library brings, so a pin below 3.0.5
+would bring the failure back.
 
 The symptom to recognize: a jar that built cleanly and exits immediately on startup. Read the
 server's stderr — the client hides it.

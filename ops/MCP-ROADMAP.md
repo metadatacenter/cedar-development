@@ -45,8 +45,8 @@ by name in commits.
   `cedar-artifact-library:2.8.4-SNAPSHOT` while Maven attempted an obsolete Sonatype repository;
   both now pin a released version from the BMIR Nexus, and the REST MCP has no artifact-library
   dependency. Separately, a rebuild produced a jar that would not start at all, from a
-  `json-schema-validator` conflict between the MCP SDK and `CedarValidator`; that is resolved per
-  server and written up in the runbook.
+  `json-schema-validator` conflict between the MCP SDK and `CedarValidator`; library 3.0.5 resolved
+  it, as the runbook describes.
 
   Both are the same shape, and a third arrived the same way: moving the artifact MCP off 2.9.3
   broke its build twice on `jackson-annotations`, because each library release brings a newer
