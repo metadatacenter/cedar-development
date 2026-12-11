@@ -133,38 +133,11 @@ diagnostic or recovery button, banner or file picker on ordinary editing screens
 Any confirmed defect should lead to a generation or validation fix and a regression test; verify
 that the fallback preserves work while the rejected write remains blocked.
 
-### 6. Add Undo and Redo History to CED
-
-Add bounded undo and redo history to `<cedar-embeddable-designer>` and
-`<cedar-embeddable-field-designer>` so authors can reverse accidental structural or settings edits
-(such as deleting an element subtree, detaching a linked artifact or clearing controlled-term
-constraints) without discarding unsaved work.
-
-`EditorSession` already stores immutable `ContainerDraft` snapshots reconciled at one command
-boundary, so history can wrap session transitions alongside the session's linked-key/name/description
-tracking (`automaticKeys`, `linkedNames`, `linkedDescriptions`). Coalesce rapid text edits on the
-same control into one history entry, clear held invalid control drafts when stepping history, reset
-the stack on `loadArtifact`, `newArtifact` and `restoreDraft`, and respect read-only and published
-locks.
-
-Agree these before implementing:
-
-- whether CED exposes undo/redo controls in its own surface, host-callable element methods and
-  state (`undo()`, `redo()`, `canUndo`, `canRedo`), or both
-- how `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` defer to native text-input undo when focus is
-  inside an `<input>` or `<textarea>`
-- whether undo/redo history persists in `captureDraft()` / `restoreDraft()` or starts fresh on
-  draft recovery
-
-Verify with unit, fuzz and browser tests covering structural deletes, moves, replacements,
-validation reconciliation, keyboard focus and screen-reader announcements, keeping the standalone
-bundle within its size budget.
-
 ## Testing
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 7. Calibrate Browser Performance Gates
+### 6. Calibrate Browser Performance Gates
 
 - Decide whether Designer blocking time and CLS become budgets, as the
   [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
@@ -176,7 +149,7 @@ bundle within its size budget.
 
 <a id="accessibility"></a>
 
-### 8. Complete Accessibility Verification
+### 7. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -225,7 +198,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 9. Agree the Remaining Presentation Choices
+### 8. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -254,7 +227,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 10. Extend Meaningful State Coverage and Reviewer Calibration
+### 9. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
   any CEF setting that uses it. The OpenView capture records six console errors because that key
@@ -288,7 +261,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 11. Finish Frontend Cache Delivery
+### 10. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -374,7 +347,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 12. Take the Held Frontend Dependency Upgrades
+### 11. Take the Held Frontend Dependency Upgrades
 
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream
