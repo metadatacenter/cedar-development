@@ -38,7 +38,7 @@ development workflow.
 | Cut a platform release from a completed train | [Release](ops/RELEASE-RUNBOOK.md) |
 | Publish the independently versioned model, CEE, CED or term-picker packages | [Public npmjs release](ops/NPMJS-RELEASE-RUNBOOK.md) |
 | Deploy a released platform to a native server | [Production deployment](ops/PROD-DEPLOY-RUNBOOK.md) |
-| Ingest and serve terminology; build and test the term picker | [Terminology versioning](ops/VERSIONING-RUNBOOK.md) |
+| Ingest, rank and serve terminology; build and test the term picker | [Terminology](ops/TERMINOLOGY-RUNBOOK.md) |
 | Build, configure or upgrade the MCP servers | [MCP servers](ops/MCP-RUNBOOK.md) |
 | Diagnose an application-log backlog or dead letters | [Log queue](ops/LOG-QUEUE-RUNBOOK.md) |
 | Write, preview and publish a website post | [WordPress](ops/WORDPRESS-RUNBOOK.md) |

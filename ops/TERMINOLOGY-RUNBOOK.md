@@ -1,11 +1,11 @@
-# Terminology Versioning — Runbook
+# CEDAR Terminology — Runbook
 
-Running the versioned terminology work: the local store, the terminology server that serves it, and
-`cedar-embeddable-term-picker`, the Web Component an author picks a versioned constraint with. Open work and
-the decisions behind it are in [VERSIONING-ROADMAP.md](./VERSIONING-ROADMAP.md); what the model is and why, and the
-shapes of the endpoints the picker reads, are sections of that same roadmap —
-[The Model](./VERSIONING-ROADMAP.md#the-model) and
-[The Search API](./VERSIONING-ROADMAP.md#the-search-api).
+Operating CEDAR's terminology platform: the local content-addressed store, multi-authority ingestion,
+ontology ranking signal refresh and shadow selection telemetry, the terminology server that serves
+it, and `cedar-embeddable-term-picker` (CETP). Open work, design models, and API contracts live in
+[TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md) — including
+[The Model](./TERMINOLOGY-ROADMAP.md#the-model) and
+[The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api).
 
 Sibling runbooks:
 
@@ -21,6 +21,7 @@ Sibling runbooks:
 | Inspect the catalog and snapshot identities | [The store](#the-store) |
 | Ingest or rebuild | [Ingestion](#ingesting), [publication and interruption](#publication-interruption-and-cleanup), [index rebuilding](#index-rebuild-performance) |
 | Serve or relocate the store | [Serving](#serving-the-store), [host migration](#moving-the-store-to-another-host) |
+| Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
@@ -107,14 +108,18 @@ errors retain their existing error handling and must not be interpreted as missi
 
 ## The Store
 
-The store is `$CEDAR_HOME/cedar-term`. Three parts of it answer requests:
+The store is `$CEDAR_HOME/cedar-term`. Four parts of it answer or record requests:
 
-- `catalog.sqlite` — every ontology the store knows, every snapshot of each, and the `latest` tag.
-  Its `ingest_event` table records retrievals separately from snapshot identity.
+- `catalog.sqlite` — every ontology the store knows, every snapshot of each, the `latest` tag, and
+  additive ontology ranking tables (`ontology_signal`, `ontology_base_prefix`, `ontology_prior`,
+  `signal_fetch_run`). Its `ingest_event` table records retrievals separately from snapshot identity.
 - `search-index.sqlite` — the cross-snapshot full-text index, one current version an ontology,
   rebuilt from the catalog rather than authored.
 - `snapshots/<ACRONYM>/<version-id>.sqlite` — one file a release, holding its concepts, labels,
   edges and closure.
+- `telemetry.sqlite` — separate WAL-mode append-only SQLite file beside `catalog.sqlite` storing
+  non-PII picker selection events (`POST /search/selections`, table `picker_selection`) via a
+  bounded non-blocking async queue so UI writes never contend with `catalog.sqlite` readers.
 
 The ingest also keeps what it downloads. Each ontology's `snapshots/<ACRONYM>/raw/` holds every
 source file under its content hash, as `<hash>.gz` when the ingest compressed it or `<hash>.raw`
@@ -734,6 +739,77 @@ not contribute class or branch hits, counts, label groups, or ontology facets. F
 pagination, including when no indexed sources are eligible. Source blocks report the indexed
 version that was actually searched; a held older version stays pinnable, while an absent version
 is not offered as local. Ingesting or indexing a source alone does not enable it for serving.
+
+## Ontology Ranking Signals and Shadow Telemetry
+
+Cross-ontology ranking reads materialized priors, base prefixes, and cached ontology size stats from
+`catalog.sqlite` (reloaded in memory at most every 60 s when `ontology_prior.computed_at` advances)
+and records shadow picker selections into a separate WAL-mode `telemetry.sqlite` beside the catalog.
+
+### Safe Signal Refresh and Prior Materialization
+
+Never mutate a live served `catalog.sqlite` in place. Copy to a candidate file, refresh signals and
+priors offline, verify integrity and benchmarks, then swap atomically and restart `terminology`:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+STORE="${CEDAR_HOME}/cedar-term"
+cp "${STORE}/catalog.sqlite" "${STORE}/catalog.sqlite.bak-$(date +%Y%m%d)"
+cp "${STORE}/catalog.sqlite" "${STORE}/catalog.sqlite.candidate"
+
+# Build the ingest classpath once if needed
+cd "${CEDAR_HOME}/cedar-terminology-server"
+./mvnw -q -pl cedar-terminology-server-ingest dependency:build-classpath -Dmdep.outputFile=/tmp/ingest.cp
+CP="cedar-terminology-server-ingest/target/classes:cedar-terminology-server-store/target/classes:$(cat /tmp/ingest.cp)"
+
+# Refresh BioPortal trailing 24-month analytics, OBO Foundry registry + Dashboard,
+# local search-index structure/definitions, optional telemetry / CEDAR usage rollups (weight 0.0),
+# and recompute ontology_prior:
+java -cp "$CP" org.metadatacenter.terms.ingest.ranking.RefreshRankingSignalsJob \
+  --catalog "${STORE}/catalog.sqlite.candidate" \
+  --index "${STORE}/search-index.sqlite" \
+  --telemetry-db "${STORE}/telemetry.sqlite"
+
+# Integrity & offline benchmarks before swapping
+sqlite3 "${STORE}/catalog.sqlite.candidate" "PRAGMA integrity_check; PRAGMA foreign_key_check;"
+python3 tools/ranking/eval_ranking.py \
+  --catalog "${STORE}/catalog.sqlite.candidate" --index "${STORE}/search-index.sqlite" --def-bonus 0.12
+python3 tools/ranking/eval_ranking.py \
+  --catalog "${STORE}/catalog.sqlite.candidate" --index "${STORE}/search-index.sqlite" \
+  --branches --def-bonus 0.06 --branch-breadth-bonus 0.15
+python3 tools/ranking/eval_ontology_ranking.py \
+  --catalog "${STORE}/catalog.sqlite.candidate" --index "${STORE}/search-index.sqlite"
+
+mv "${STORE}/catalog.sqlite.candidate" "${STORE}/catalog.sqlite"
+bash "${CEDAR_HOME}/cedar-cli/cli.sh" native restart microservice terminology
+```
+
+Optional `--cedar-usage-tsv <path>` imports batch CEDAR template/element reference counts
+(`cedar_template_count`, `cedar_author_count`, weighted at `0.0`). Passing `--months N` adjusts
+OntoPortal analytics retention (default `24`).
+
+### Runtime Toggles and Rollback
+
+All ranking and telemetry knobs are JVM system properties on `cedar-terminology-server`:
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `terminologyStore.rankingEnabled` | `true` | Master kill-switch; `false` restores legacy alphabetical folds and raw `matchCount DESC` ontology search. |
+| `terminologyStore.rankingDefinitionBeforePrior` | `false` | When `true`, ranks defined concepts strictly ahead of `ontology_prior`. |
+| `terminologyStore.rankingDefinitionBonus` | `0.12` | Soft additive bonus on Terms folds when a concept carries a non-blank definition. |
+| `terminologyStore.rankingBranchDefinitionBonus` | `0.06` | Soft additive definition bonus on Branches folds. |
+| `terminologyStore.rankingBranchBreadthBonus` | `0.15` | Capped `log10(descendants) / 3` breadth bonus on Branches folds (saturates at 1,000 descendants). |
+| `terminologyStore.telemetryEnabled` | `true` | Enables anonymous `POST /search/selections` shadow capture. |
+| `terminologyStore.telemetryPath` | `<catalogDir>/telemetry.sqlite` | Overrides path to the separate WAL-mode telemetry SQLite file. |
+
+### Inspecting Shadow Telemetry
+
+`POST /search/selections` accepts `{query, surface, authority, sourceAcronym, termIri, shownRank, foldSize, offset, narrowed, sessionId}` (camelCase `surface`: `termFold`, `branchFold`, `ontologyTab`, `narrowingPanel`), enriches omitted `isDefining` and `formulaVersion` from the active ranking snapshot, and returns `202 Accepted`. Events drop cleanly if the in-memory queue (4,096) fills, so telemetry never blocks `/search`.
+
+```bash
+sqlite3 "${CEDAR_HOME}/cedar-term/telemetry.sqlite" \
+  "PRAGMA journal_mode; SELECT period, surface, COUNT(*) FROM picker_selection GROUP BY 1, 2 ORDER BY 1 DESC, 3 DESC;"
+```
 
 ## Moving the Store to Another Host
 
@@ -2160,7 +2236,7 @@ must be checked for empty matches.
 
 Historical typing measurements were 4,200 ms for `ce`, 2,512 ms for `cel` and 539 ms for `cellu`.
 Longer queries reduce cost but do not eliminate corpus-wide ranking. Open optimization work belongs
-in [VERSIONING-ROADMAP.md](VERSIONING-ROADMAP.md).
+in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 ## Versioned Properties in Ontology Snapshots
 
@@ -2372,7 +2448,7 @@ exercise the same recovery controls in the built component.
 `POST /search` answers all four constraint types at once, at a named version or the current one, and
 describes every source it searched. `GET /search/hierarchy` answers where one term sits, at a named
 release or the current one. Both are designed in
-[The Search API](./VERSIONING-ROADMAP.md#the-search-api).
+[The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api).
 
 ```bash
 curl -s -X POST http://localhost:9004/search -H 'Content-Type: application/json' \

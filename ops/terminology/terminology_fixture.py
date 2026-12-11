@@ -91,7 +91,7 @@ def build(args: argparse.Namespace) -> None:
     store = home / "cedar-term"
     classpath_file = store / "ingest-cp.txt"
     if not classpath_file.is_file():
-        raise SystemExit(f"{classpath_file} is missing; VERSIONING-RUNBOOK.md, Ingesting, says how to write it")
+        raise SystemExit(f"{classpath_file} is missing; TERMINOLOGY-RUNBOOK.md, Ingesting, says how to write it")
     classes = home / "cedar-terminology-server" / "cedar-terminology-server-ingest" / "target" / "classes"
     ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:

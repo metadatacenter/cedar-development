@@ -18,7 +18,7 @@ Paths beginning `ops/` are relative to `"$CEDAR_HOME/cedar-development"`. See th
 | Compare Java and TypeScript artifact handling | [Corpus gates](#comparing-the-two-model-libraries), [snapshot audit](#reading-every-artifact-with-both-libraries), [YAML round trip](#round-tripping-every-instance-through-yaml) |
 | Docker or hybrid operation | [Docker runbook](DOCKER-RUNBOOK.md) |
 | Publish a train, release or deploy | [Build trains](BUILD-RUNBOOK.md), [releases](RELEASE-RUNBOOK.md), [production](PROD-DEPLOY-RUNBOOK.md) |
-| Frontends, terminology or MCPs | [Frontend](FRONTEND-RUNBOOK.md), [versioning](VERSIONING-RUNBOOK.md), [MCP](MCP-RUNBOOK.md) |
+| Frontends, terminology or MCPs | [Frontend](FRONTEND-RUNBOOK.md), [versioning](TERMINOLOGY-RUNBOOK.md), [MCP](MCP-RUNBOOK.md) |
 
 ## Architecture
 
@@ -216,7 +216,7 @@ changing modes. The supported hybrid is a Docker backend with native frontends.
 <a id="building-an-image-against-your-own-code"></a>
 
 Terminology catalog, index and routing configuration is defined in
-[Serving the Store](VERSIONING-RUNBOOK.md#serving-the-store). Docker passes these settings as
+[Serving the Store](TERMINOLOGY-RUNBOOK.md#serving-the-store). Docker passes these settings as
 `terminologyStore.*` JVM properties through `CEDAR_JAVA_OPTS`; setting environment variables
 inside a container without that mapping has no effect. Recreate the service after configuration
 changes and confirm its startup log. Do not infer the active store from a healthy port.
@@ -5566,10 +5566,10 @@ the first concurrent load that server has had. At sixteen users it answered 51 r
 with a corpus-wide search at a median of 2.9 s and an exact lookup in a 574-term ontology at a p95
 of 395 ms. The search index and the catalog were limited to eight reading connections each, and
 most worker threads shared the first. The
-[versioning runbook](VERSIONING-RUNBOOK.md) describes the change and its measurements. A search
+[versioning runbook](TERMINOLOGY-RUNBOOK.md) describes the change and its measurements. A search
 whose text holds a one-letter token and no word of eight letters, such as "Crohn's disease", took
 five to seven seconds by itself. The planner now holds such a letter back, and
-[When a Lookup Is Slow](VERSIONING-RUNBOOK.md#when-a-lookup-is-slow) gives the rule and the
+[When a Lookup Is Slow](TERMINOLOGY-RUNBOOK.md#when-a-lookup-is-slow) gives the rule and the
 timings.
 
 **The artifact server could not reach the terminology server.** The authoring profile's first run
@@ -8887,7 +8887,7 @@ to revert to a pure BioPortal proxy):
 
 For locally-served ontologies the store keeps every language variant of every name and every synonym
 (captured at ingest, backfilled across the served catalog — see
-[Multilingual labels](VERSIONING-ROADMAP.md#10-multilingual-labels)). The read path serves them:
+[Multilingual labels](TERMINOLOGY-ROADMAP.md#10-multilingual-labels)). The read path serves them:
 
 - **Search recall** — a query matches a label in any language or a synonym, not just the served
   `pref_label`; an empty-query browse is unchanged.
@@ -8913,24 +8913,24 @@ curl -s -X POST 'http://localhost:9004/bioportal/integrated-search?lang=fr' \
 
 ### Building the Cross-Snapshot Search Index
 
-Use the [versioning ingest/index procedure](VERSIONING-RUNBOOK.md#ingesting), which builds the
+Use the [versioning ingest/index procedure](TERMINOLOGY-RUNBOOK.md#ingesting), which builds the
 runtime classpath from Maven rather than hard-coding a SQLite JDBC jar. Configure the resulting
-index using [Serving the Store](VERSIONING-RUNBOOK.md#serving-the-store).
+index using [Serving the Store](TERMINOLOGY-RUNBOOK.md#serving-the-store).
 `--acronyms A,B` limits a rebuild; `--force` reindexes unchanged versions. Pinned searches read
 snapshots because the cross-snapshot index holds only each ontology's current version.
 
 For sizing and measured rebuild costs, use the
-[index rebuild measurements](VERSIONING-RUNBOOK.md#index-rebuild-performance).
+[index rebuild measurements](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
 ### Re-Ingesting an Ontology
 
-Follow [Ingesting](VERSIONING-RUNBOOK.md#ingesting) for the classpath, credentials, source selection
+Follow [Ingesting](TERMINOLOGY-RUNBOOK.md#ingesting) for the classpath, credentials, source selection
 and rebuild commands. The Maven-derived classpath includes OWLAPI's HTTP and JAXB dependencies;
 hand-assembled classpaths can fail with `NoClassDefFoundError` on import-heavy ontologies.
 
 A new version does not make older snapshots disposable: pinned constraints can still reference
 them. Use the catalog-aware cleanup and writer reservation described under
-[Publication, interruption and cleanup](VERSIONING-RUNBOOK.md#publication-interruption-and-cleanup).
+[Publication, interruption and cleanup](TERMINOLOGY-RUNBOOK.md#publication-interruption-and-cleanup).
 Do not delete snapshot rows or files merely because the `latest` tag moved.
 
 ## End-to-End Smoke Test: `ops/e2e`

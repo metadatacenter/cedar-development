@@ -28,7 +28,7 @@ and the main browser applications. Shared design values belong in
 | CED with CEE/CEF and the term picker | [Embedding](#ced-embedding-it), [sibling integration](#ced-running-it-with-its-siblings) |
 | Main browser applications and local stack | [Backend runbook](BACKEND-RUNBOOK.md), [production deployment](PROD-DEPLOY-RUNBOOK.md), [Docker operation](DOCKER-RUNBOOK.md) |
 | Public npmjs releases | [Npmjs release runbook](NPMJS-RELEASE-RUNBOOK.md) |
-| Term-picker operation | [Versioning runbook](VERSIONING-RUNBOOK.md) |
+| Term-picker operation | [Versioning runbook](TERMINOLOGY-RUNBOOK.md) |
 | What a host serves against its components | [Component staleness](#component-staleness) |
 | Page load and interaction performance | [Paired standalone checks](#paired-standalone-performance-checks), [full-stack reporting suite](#reporting-only-performance-suite) |
 | How each component measures against WCAG 2.2 | [Accessibility conformance](#accessibility-conformance) |
@@ -5765,7 +5765,7 @@ the combined editor's authoring UI; its legacy selectors do not exercise CED.
 
 The designer uses sibling web components the host loads, and none is bundled.
 A field's constraint set is assembled with
-[`<cedar-embeddable-term-picker>`](VERSIONING-RUNBOOK.md), and Preview renders the template
+[`<cedar-embeddable-term-picker>`](TERMINOLOGY-RUNBOOK.md), and Preview renders the template
 with [`<cedar-embeddable-editor>`](FRONTEND-RUNBOOK.md#cee), the same renderer that will
 show the form to whoever fills it in.
 
@@ -6094,7 +6094,7 @@ a field onto the second page fails.
 https://terminology.metadatacenter.org/search` answers 404. Point
 `terminologyBaseUrl` at a local store, which answers on port 9004 and already
 sends the right CORS headers. Bringing that store up is in
-[VERSIONING-RUNBOOK.md](VERSIONING-RUNBOOK.md).
+[TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md).
 
 <a id="ced-ports"></a>
 

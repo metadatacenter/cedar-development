@@ -1055,7 +1055,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
   **Make terminology sources explicit.** A controlled-term constraint may name the system serving its
   vocabulary, and both model libraries read an absent `sourceSystem` as BioPortal —
-  [the value-constraint shape](VERSIONING-ROADMAP.md#6-the-value-constraint-shape) defines the field
+  [the value-constraint shape](TERMINOLOGY-ROADMAP.md#6-the-value-constraint-shape) defines the field
   and that default. The default is correct for production today, because every deployed constraint
   resolves through BioPortal. It stops being correct as soon as the versioned terminology store
   serves a second system: a constraint authored before the field existed and one that deliberately

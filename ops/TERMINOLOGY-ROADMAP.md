@@ -1,19 +1,21 @@
-# CEDAR Terminology Versioning — Roadmap
+# CEDAR Terminology — Roadmap
 
-Forward-looking plan for the model described under [The Model](#the-model); running any of
-it — the store, the ingest, the server, the picker — is in
-[VERSIONING-RUNBOOK.md](VERSIONING-RUNBOOK.md).
+Forward-looking plan for CEDAR's terminology platform — the local content-addressed store,
+multi-authority ingestion, versioned value constraints, cross-ontology search and ranking, shadow
+selection telemetry, and `cedar-embeddable-term-picker` (CETP). Operating any of it — the store,
+ingest, ranking signal refresh, telemetry, server, and picker — is in
+[TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md).
 
-This covers the whole of versioning, the authoring surface included. `cedar-embeddable-term-picker`, the Web
-Component an author picks a versioned constraint with, is tracked here rather than in a roadmap of
-its own: it exists to author versioned constraints, and splitting the two put the version UI in one
-document and the version model in another. The numbered items track only what remains, in two
+This document supersedes the former `VERSIONING-ROADMAP.md` as the single roadmap for terminology
+work across `cedar-terminology-server` and `cedar-embeddable-term-picker`. Keeping the store,
+versioning model, search/ranking pipeline, and picker together avoids splitting the authoring UI
+from the server and constraint model it serves. The numbered items track only what remains, in two
 buckets: **Pending** (to build) and **Future** (deferred / needs a decision / speculative). Items are
 numbered continuously.
 
-The sections after the numbered items are findings rather than plans, and stay put: what
-[the term picker](#the-term-picker) replaces and has built, the running
-[ingestion tracker](#ingestion-tracker-ongoing), the
+The sections after the numbered items are architecture notes and findings rather than plans, and
+stay put: [The Search API](#the-search-api), what [the term picker](#the-term-picker) replaces and
+has built, the running [ingestion tracker](#ingestion-tracker-ongoing), the
 [BioPortal reconciliation issues](#bioportal-reconciliation-issues) log that motivated the model, and
 the [survey of ingesting from other repositories](#ingesting-from-other-repositories). What the store
 captures and serves for multilingual labels is part of the model rather than a plan, and lives in
@@ -41,11 +43,19 @@ path left blank, so switching back is one profile line.
 
 ## Goal
 
-Replace BioPortal for lookup wherever we can, and make every published template and filled instance
-reproducible against pinned vocabulary versions. The versioning **backend (freeze-on-publish, catalog,
-resolution) and the compact-YAML dialect are code-complete** — the version-aware YAML is published as a
-preview only, pending production. The remaining gap is
-[instance-level capture](#3-instance-level-version-capture-design-decision-documented).
+Serve fast, reproducible, multi-authority terminology lookup locally wherever we can, make every
+published template and filled instance reproducible against pinned vocabulary versions, rank terms,
+branches, and ontologies transparently across sources without size bias, and offer a minimal,
+accessible embeddable term picker (`cedar-embeddable-term-picker`).
+
+The versioning **backend (freeze-on-publish, catalog, resolution) and the compact-YAML dialect are
+code-complete** (version-aware YAML published as preview pending production). The **core ranking
+pipeline and shadow telemetry** are also shipped across Terms folds, Branches folds, Ontologies tab,
+minimal narrowing-panel sort / imported-provenance cues, and `POST /search/selections` (weighted at
+`0.0` until calibrated). The remaining major gaps are
+[instance-level capture](#3-instance-level-version-capture-design-decision-documented),
+authority-explicit snapshot identity (item 1), and the remaining ranking calibration and host
+preference items (items 31–33).
 
 ## The Model
 
@@ -56,8 +66,9 @@ A source-explicit, content-addressed version model for value constraints, ground
 the 1,214 ingested BioPortal ontologies (2026-07-29). The divergences that motivated it are in
 [BioPortal reconciliation issues](#bioportal-reconciliation-issues).
 
-Its numbered sections are cited from the code as `VERSIONING-ROADMAP "The Model" §N`, so a number
-here is a handle something else holds. Renumbering one means fixing what cites it.
+Its numbered sections are cited from older code comments as `VERSIONING-ROADMAP "The Model" §N` (now
+`TERMINOLOGY-ROADMAP "The Model" §N`), so section numbers here are preserved as stable handles.
+Renumbering one means fixing what cites it.
 
 ### Decision Ledger
 
@@ -179,7 +190,7 @@ obsolete flags, literal annotations, and asserted superproperty edges. Classes a
 one snapshot and one ontology version identity. Enriching an older class-only snapshot creates a
 new combined version; the original snapshot remains readable for existing pins. The extraction
 coverage marker distinguishes an ontology with no properties from a snapshot whose properties
-have not been extracted. See [the property backfill procedure](VERSIONING-RUNBOOK.md#versioned-properties-in-ontology-snapshots).
+have not been extracted. See [the property backfill procedure](TERMINOLOGY-RUNBOOK.md#versioned-properties-in-ontology-snapshots).
 
 #### 4.4 Both Date-Ish Members Must Stay Quoted in YAML
 
@@ -671,7 +682,7 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    BioPortal until class lookup, branch expansion, tree navigation and constraint membership preserve
    those existing identifiers together. Include the production-snapshot identifier inventory in
    regression acceptance, and define pinned-release behavior before re-enabling either local allowlist.
-   The [cutover comparison](VERSIONING-RUNBOOK.md#legacy-picker-cutover-comparison--2026-12-04)
+   The [cutover comparison](TERMINOLOGY-RUNBOOK.md#legacy-picker-cutover-comparison--2026-12-04)
    records the measured exposure and acceptance cases.
 
    **Catalog freshness must preserve the legacy picker's offered-term contract.** Retain upload-only
@@ -696,7 +707,7 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    existing global allowlists also gate pinned requests. Gate each subsequent promotion with the
    seven missing-class probes and paired membership checks in `cedar_picker_matrix.py`, plus probes
    appropriate to the newly promoted sources. The
-   [promotion procedure](VERSIONING-RUNBOOK.md#verified-snapshot-promotion-local--staging--production)
+   [promotion procedure](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production)
    records the comparison scope, measured gaps and deployment acceptance requirements.
 
    **Part of the tail was ours, found 2026-08-14.** An ontology can assert `rdfs:label ""` beside the
@@ -782,7 +793,7 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    their preferred labels, and `Util.sortByClosestMatch` orders cross-source results by preferred
    label containment and Levenshtein distance (`SearchResultComparator`). Neither uses the matched
    synonym's quality or an ontology demand signal. The current per-store rules and remaining
-   ontology-discovery ordering gap are recorded in [the runbook](VERSIONING-RUNBOOK.md#checking-ontology-filter-completeness).
+   ontology-discovery ordering gap are recorded in [the runbook](TERMINOLOGY-RUNBOOK.md#checking-ontology-filter-completeness).
 
    Give ontology discovery's default relevance order a whole-word name-match tier before term-only
    matches. `disease ontology` should recognize the name `Human Disease Ontology`, without changing
@@ -891,7 +902,7 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    local candidate into staging's own catalog baseline, retain its historical snapshots and the
    RO/TRANS per-version identities, rebuild the FLOPO index slice, and verify indexed/snapshot search,
    browse, selection and old-version pins. Use the exact source/content/hierarchy review and bundle
-   in the [December 5 assessment](VERSIONING-RUNBOOK.md#held-releases-and-provider-exceptions-local-review-2026-12-05).
+   in the [December 5 assessment](TERMINOLOGY-RUNBOOK.md#held-releases-and-provider-exceptions-local-review-2026-12-05).
    Keep imported-identifier retirements explicit in the comparison report; do not force the new
    source to match BioPortal counts or the old root count. Production promotion remains a separate
    decision after staging acceptance.
@@ -921,7 +932,7 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    individually rather than exposing the full CompTox list catalog. Define a reviewed refresh policy
    and a membership-change report before automating updates; preserve published template pins and
    distinguish a CEDAR retrieval date from an EPA release. Operational details for importing method
-   lists are in [the versioning runbook](./VERSIONING-RUNBOOK.md#targeted-epa-pfas-value-sets).
+   lists are in [the versioning runbook](./TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets).
 - **18. Cache the CompTox substance registry locally (bridge server, infra).** On every start the bridge
    server rebuilds its registry by fetching roughly 14,700 substances from the external CompTox API in
    batches of a thousand, holding the result in a `ConcurrentHashMap` that dies with the process
@@ -971,14 +982,22 @@ here can be finished without the component being finished first.
    show is the version, which becomes visible state the moment constraints can be pinned: a field
    constrained to two branches of DOID at different versions looks identical there to one pinned
    at neither.
-- **22. Order across ontologies.** Ranking on the match reason is in place, which is the field half
-   of what the term-ordering item in [VERSIONING-ROADMAP.md](./VERSIONING-ROADMAP.md) measures.
-   The ontology half is not: BioPortal multiplies its field score by a per-ontology prior built
-   from its own page visits and UMLS membership, and that measurement puts the prior at most of
-   the agreement. Nothing local reproduces it. Counting how many CEDAR templates reference an
-   ontology was considered and declined, so the head of a common query is ordered within an
-   ontology and arbitrary between them — three ontologies calling a class "melanoma" tie, and the
-   IRI breaks it. Deciding what, if anything, plays the prior's part is the open question.
+- **22. Order across ontologies (core shipped; follow-ups in items 31–33).** *Shipped 2026-12-11:*
+   additive signal, prefix, and prior tables in `catalog.sqlite` (`ontology_signal`,
+   `ontology_base_prefix`, `ontology_prior`, `signal_fetch_run`), populated by
+   `RefreshRankingSignalsJob` from BioPortal trailing 24-month `/analytics`, OBO Foundry registry +
+   Dashboard metrics, snapshot-intrinsic structure/definitions, and CEDAR usage counts weighted at
+   `0.0`. Terms folds rank by defining-ontology match, `prior + 0.12 * has_def`, and inter-label
+   consensus tie-breaking (`COUNT(DISTINCT t.acronym) DESC`); Branches folds add a capped
+   logarithmic breadth bonus (`0.15 * min(1, log10(descendants)/3)`, `0.06` definition bonus) and
+   `descendantCount DESC` polyhierarchy tie-breaking; the Ontologies tab uses `OntologyRankingComparator`
+   (exact-acronym tier, prior-ranked prefix tier, native-adjusted BM25 + whole-word title boost
+   multiplied by `0.25 + 0.75 * prior`); CETP adds a minimal narrowing sort control
+   (`Most matches | Recommended | A–Z`), dim `· imported` provenance cues on non-defining fold rows,
+   and fire-and-forget shadow telemetry to `POST /search/selections` (`telemetry.sqlite`, WAL mode).
+   Operational procedures live in
+   [Ontology Ranking Signals and Shadow Telemetry](TERMINOLOGY-RUNBOOK.md#ontology-ranking-signals-and-shadow-telemetry).
+   Remaining ranking work is tracked in items 31–33 below.
 - **23. Proxy the ontologies the store cannot hold.** `proxied` is a designed state the server never
     produces: a source not served locally is reported unavailable, including the UMLS-licensed
     ones — SNOMEDCT, MEDDRA, RCD, ICPC2P — that BioPortal could answer for at latest. Reporting
@@ -1079,7 +1098,40 @@ here can be finished without the component being finished first.
     a separate decision, not a prerequisite for batch resolution. Validate the design with mixed
     providers, different pins of one source, offline reopen, partial failures and stale responses.
     Current single-resource operation and ingest profiles are described in
-    [the runbook](./VERSIONING-RUNBOOK.md#resource-descriptions-and-public-links).
+    [the runbook](./TERMINOLOGY-RUNBOOK.md#resource-descriptions-and-public-links).
+
+### Ontology Ranking & Telemetry
+
+Remaining ranking work after the initial Terms, Branches, Ontologies, minimal CETP UI, and shadow
+telemetry rollout (item 22):
+
+- **31. Empty-query catalog browse and multi-authority calibration.** Revisit
+    `CatalogStore.listOntologies()` (`ORDER BY acronym`): keep `A–Z` available for known-acronym
+    lookup, and evaluate a `Recommended / Popular` default or toggle when browsing the full catalog.
+    Verify with configured API keys whether `https://data.agroportal.eu/analytics` and
+    `https://data.ecoportal.lifewatch.eu/analytics` return populated monthly counts. Once multiple
+    populated authorities run side by side (`bioportal`, `agroportal`, `ecoportal`, `obofoundry`),
+    inspect whether within-authority normalization leaves systematic imbalances and experiment with
+    Reciprocal Rank Fusion (`sum(w_r / (60 + rank_r))`) across heterogeneous signal lists if needed.
+    Add Bioregistry cross-walking and/or capture `rdfs:isDefinedBy` at snapshot extraction time only
+    if error analysis shows meaningful gaps in `ontology_base_prefix` or cross-source IRI linkage.
+
+- **32. Host-configured ontology preferences in CETP.** Because CETP embeds into different domain
+    portals (clinical, HuBMAP, agricultural, etc.), allow the host application to pass an optional
+    list of preferred/boosted sources through CETP and `SearchRequest` so domain context can cleanly
+    override global priors without maintaining per-host server weight tables. Start with a silent
+    boost (keeping CETP's minimal look) and add a subtle marker only if hosts ask for one.
+
+- **33. Evaluate and enable CEDAR's own usage signals (`w_cedar > 0`).** Once
+    `cedar_template_count`, `cedar_author_count`, and shadow-logged `POST /search/selections`
+    (`telemetry.sqlite` → `cedar_pick_count`) reach sufficient coverage, run an offline calibration
+    pass comparing CEDAR signals against external analytics and the golden evaluation suites
+    (`tools/ranking/eval_ranking.py`, `tools/ranking/eval_ontology_ranking.py`). Use stored
+    `shownRank` (and unnarrowed / pre-ranking baselines) to adjust for position bias (e.g., inverse
+    propensity weighting) before treating selection counts as relevance labels, and monitor
+    concentration / Gini metrics to avoid locking in a Matthew effect. Ramp `w_cedar` above `0.0`
+    conservatively under a bumped `formula_version`, keeping external adoption and snapshot-intrinsic
+    hygiene in the blend for cold-start ontologies and newly added authorities.
 
 ## The Search API
 
@@ -1539,7 +1591,7 @@ records `bioportal` for all of them regardless of which instance answered. So th
 addresses a source cannot currently distinguish AgroPortal's AGROVOC from a BioPortal ontology
 of the same acronym, and this endpoint can only report what the store recorded. Labelling the
 authority on the snapshot is already an open item on
-[VERSIONING-ROADMAP.md](./VERSIONING-ROADMAP.md), and it is a dependency of this design rather
+[TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md), and it is a dependency of this design rather
 than an improvement to it: until it lands, `sourceSystem` distinguishes BioPortal from a direct
 URL ingest and no finer.
 
@@ -1547,17 +1599,18 @@ URL ingest and no finer.
 The addressing pair is what a hit carries because it is short and stable; if two systems ever
 collide within one response despite the above, the block is where an explicit key would go.
 
-**Ordering.** The results are only as good as the order they arrive in, and today's ordering
-leaves the head of the list arbitrary. That work lands here rather than in `/bioportal/search`,
-which is what makes it safe to do — see the term-ordering item in
-[VERSIONING-ROADMAP.md](./VERSIONING-ROADMAP.md).
+**Ordering.** Terms folds, Branches folds, and Ontologies-tab discovery now apply cross-ontology
+ranking from materialized priors in `catalog.sqlite` (item 22), with non-PII selection telemetry
+captured asynchronously via `POST /search/selections` and `imported: true` provenance emitted on
+non-defining `ClassHit` and `BranchHit` rows. Multi-authority calibration, host-configured
+preferences, and turning on CEDAR's own signal weight (`w_cedar > 0`) remain open in items 31–33.
 
 **A single letter beside a common word is still expensive.** `t cell` across the corpus takes
 1.7 s and `protein c` 2.7 s, measured one statement at a time on 2026-11-10, and a search for
 `t cell` runs several statements and takes about 7 s. Both forms are expensive there. The index intersects two broad prefixes, and holding the letter back reads more
 than a million names to check each. A two-letter token without a long word beside it, as in `cell ca`, is in the
 same position. A remedy needs the index's own term statistics or a prefix index, and the
-[versioning runbook](VERSIONING-RUNBOOK.md#when-a-lookup-is-slow) records what has been tried.
+[versioning runbook](TERMINOLOGY-RUNBOOK.md#when-a-lookup-is-slow) records what has been tried.
 
 ## The Term Picker
 
@@ -1806,7 +1859,7 @@ into CEE would improve both and is not this repository's to do.
 
 Still open is spacing, which neither repository has as a scale. Embedding all three font weights
 also costs about 184 kB, most of the bundle; what that does to the budget is in
-[VERSIONING-RUNBOOK.md](./VERSIONING-RUNBOOK.md).
+[TERMINOLOGY-RUNBOOK.md](./TERMINOLOGY-RUNBOOK.md).
 
 **Terms is the tab the picker opens on**, every time, so the landing place never moves under
 an author who is typing.
@@ -2173,7 +2226,7 @@ ontology, distinct content hashes): GO-basic (2024-01-17 vs 2025-06-01), PATO (2
   Two defects surfaced, both mine to have caused and both now recorded. Every driver **repainted the
   source label** of any snapshot its download merged into: 123 BioPortal and OBO Foundry releases were
   relabelled `ols` across the two runs; the restoration procedure is in the
-  [runbook](./VERSIONING-RUNBOOK.md#restoring-provenance-from-a-catalog-backup). And a sweep for
+  [runbook](./TERMINOLOGY-RUNBOOK.md#restoring-provenance-from-a-catalog-backup). And a sweep for
   unlabelled ontologies flagged 11 of the 46 by comparing each label against its IRI's local name, which
   is **wrong for a whole family of vocabularies**: schema.org, OWL, PROV, SKOS and REPRODUCE-ME label
   their terms with the CamelCase local name on purpose, and DHBA, HBA, EC and LIPIDMAPS carry proper
