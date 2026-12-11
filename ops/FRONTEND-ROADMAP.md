@@ -519,12 +519,6 @@ trial. The figures were measured on 2026-11-25.
   accept only Babel 7, so both upgrades wait until those accept Babel 8. `@eslint/js` 10 moves with
   ESLint, and `@babel/plugin-proposal-decorators` and `@babel/plugin-transform-runtime` 8 move with
   Babel.
-- **Playwright 1.65** in the browser and visual suites of every application, which pin 1.64.1, in
-  the container image their run scripts name, and in the vitest browser runners of Bridging,
-  Monitoring and OpenView. WebKit in 1.65.1 delivers pointer events on CETP's controls to the
-  document element, so clicks and hovers time out. Under it, 30 of CETP's 33 WebKit accessibility
-  tests fail and Monitoring's column-help tooltip never opens. Under 1.64.1 all of them pass. The
-  npm pins and the image tag move together once a later release passes those suites.
 
 **Held by design.**
 
