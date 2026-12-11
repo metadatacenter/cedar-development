@@ -441,13 +441,18 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   embedded MariaDB schema and rely on `update` to build it.
 
   **Take the DDL grants away from the application accounts.** Validation stops a service from
-  asking for DDL, but its account can still run it. Production and staging application accounts
-  must hold only `SELECT`, `INSERT`, `UPDATE` and `DELETE` on their schemas, which is all the
-  services use, and a separate migration identity holds DDL authority. A configuration regression
-  then fails at startup rather than rebuilding a live table. Before the release that carries
-  validation reaches staging and production, confirm that each deployment's messaging and log
-  schemas pass it. A schema that has drifted from the mappings fails validation, and the service
-  then refuses to start.
+  asking for DDL, but its account can still run it. On both deployments each application account
+  holds `ALL PRIVILEGES` on its schema: `cedar_mssgng_usr@localhost` on `cedar_messaging` in each
+  app host's MySQL 8.0, and `cedar_log_usr` on `cedar_log_staging` and `cedar_log_production` in
+  the MariaDB 10.6 server on `cedr-prd-db-01`, one account per app host. The services need only
+  `SELECT`, `INSERT`, `UPDATE` and `DELETE`, and no service code issues DDL. An account holding
+  only those connects with `createDatabaseIfNotExist=true` and passes validation on MySQL 8.4 and
+  MariaDB 11.4, although a plain `CREATE DATABASE IF NOT EXISTS` is refused on MariaDB, because
+  Connector/J checks for the database before creating it. Narrow each account, staging first, by
+  revoking `ALL PRIVILEGES` on its schema and granting the four, then restart messaging, monitor and
+  worker and confirm `cedarcli native health`. Hand-run migrations keep using the administrative
+  accounts the deploy runbook already names. A configuration regression then fails at startup
+  rather than rebuilding a live table.
 
   **Widen it past the relational schemas.** Mongo's unique `@id` indexes and Neo4j's index and
   constraint declarations are the same kind of statement: something that has to be true of a store
