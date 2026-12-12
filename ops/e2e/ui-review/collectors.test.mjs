@@ -24,6 +24,12 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
   let minted = 0;
   const recorded = [];
   const recoveryNames=new Set();
+  const checkFixtureName = (journey, name) => {
+    assert.ok(name, journey + ': a folder name is required');
+    const key = journey + '/' + name;
+    assert(!recoveryNames.has(key), journey + ': desktop and phone fixtures must use different names');
+    recoveryNames.add(key);
+  };
   const session = {
     page: inert(), base: 'https://ui-review.test', user: {profile: {homeFolderId: 'https://repo.test/folders/home'}},
     otherUser: {profile: {firstName: 'Test', lastName: 'User 2'}},
@@ -43,16 +49,20 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
   };
   record.failure = () => {};
   await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),recoveryJourney:async({checkpoint,page,kinds,failures,name})=>{
-    assert(!recoveryNames.has(name),'independent recovery journeys need distinct fixture-folder names');recoveryNames.add(name);
+    checkFixtureName('recovery', name);
     for(const kind of kinds)for(const failure of failures)for(const stage of [...RECOVERY_STAGES,...(failure==='expired-sso'?['credentials']:[])])
       await checkpoint(`recovery-${kind}-${failure.replaceAll(' ','-')}-${stage}`,page);
-  },openingJourney:async({checkpoint,page,kinds})=>{
+  },openingJourney:async({checkpoint,page,kinds,name})=>{
+    checkFixtureName('opening', name);
     for(const stage of PERMISSION_STAGES.slice(0,6))await checkpoint(`permission-${kinds[0]}-${stage}`,page);
-  },permissionJourney:async({checkpoint,page,kinds})=>{
+  },permissionJourney:async({checkpoint,page,kinds,name})=>{
+    checkFixtureName('permission', name);
     for(const stage of PERMISSION_STAGES.slice(6))await checkpoint(`permission-${kinds[0]}-${stage}`,page);
-  },accountJourney:async({checkpoint,page,kinds})=>{
+  },accountJourney:async({checkpoint,page,kinds,name})=>{
+    checkFixtureName('account', name);
     for(const stage of ACCOUNT_STAGES)await checkpoint(`account-${kinds[0]}-${stage}`,page);
-  },publicationJourney:async({checkpoint})=>{
+  },publicationJourney:async({checkpoint,name})=>{
+    checkFixtureName('publication', name);
     // This dry run checks the capture/catalog contract; the live shared journey proves behavior.
     for(const state of ['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'])await checkpoint(state);
   }});

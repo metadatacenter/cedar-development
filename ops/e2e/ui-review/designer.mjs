@@ -362,7 +362,8 @@ export async function collectDesigner(session, record, options={}) {
         await waitForPage(page, element => element.getAttribute('aria-expanded') === 'false', await release.elementHandle());
       });
     };
-    const firstTerm = picker.getByRole('button', {name: /^melanoma in \d+ ontolog/});
+    // The preferred label of the top source can be "Melanoma" or "melanoma".
+    const firstTerm = picker.getByRole('button', {name: /^melanoma in \d+ ontolog(?:y|ies)$/i});
     for (const width of TERM_PICKER_WIDTHS) {
       await page.setViewportSize({width, height: width === 1440 ? 1000 : 667});
       await record(`term-picker-initial-feedback-${width}`, async () => {
@@ -538,6 +539,9 @@ export async function collectDesigner(session, record, options={}) {
     // After a failed type journey, initialize only the fixtures this independent group needs.
     if (!typesComplete) {
       await session.openNew();
+      // The failed journey can leave its own unsaved template in this isolated browser context.
+      const discard = page.locator('#discard-draft');
+      if (await discard.isVisible()) await click(discard);
       await page.getByPlaceholder('Template name', {exact: true}).fill('UI review pilot ' + Date.now() + ' settings');
       await session.addField('Text', 'Sample');
     }

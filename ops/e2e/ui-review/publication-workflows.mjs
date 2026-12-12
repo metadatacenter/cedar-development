@@ -56,7 +56,7 @@ export async function collectPublicationFailures(session,record,journey=publicat
   session.expectedNetworkFailures.add('Real owner-only publication and draft refusals');
   try {
    await journey({page,base:session.base,user:session.user,otherUser:session.otherUser,
-    folderId:session.user.profile.homeFolderId,'schema:name':'UI review version refusal '+width,created:[],
+    folderId:session.user.profile.homeFolderId,name:'UI review version refusal '+width,created:[],
     createFixture:session.put,activate:target=>pointer(session,target),
     pass:(id,detail)=>session.actions.push({label:id,detail,outcome:'verified',at:new Date().toISOString()}),
     write:async(p,method,path,gesture,status=200)=>{
