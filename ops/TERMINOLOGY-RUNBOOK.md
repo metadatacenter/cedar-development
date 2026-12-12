@@ -779,39 +779,71 @@ priors offline, verify integrity and benchmarks, then swap atomically and restar
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 STORE="${CEDAR_HOME}/cedar-term"
-cp "${STORE}/catalog.sqlite" "${STORE}/catalog.sqlite.bak-$(date +%Y%m%d)"
-cp "${STORE}/catalog.sqlite" "${STORE}/catalog.sqlite.candidate"
+set -eo pipefail
+umask 077
+WORK=$(mktemp -d "${STORE}/refresh.XXXXXXXX")
+CAND="${WORK}/catalog.sqlite"
+sqlite3 -readonly "${STORE}/catalog.sqlite" ".backup '${WORK}/reference.sqlite'"
+cp "${WORK}/reference.sqlite" "$CAND"
 
-# Build the ingest classpath once if needed
 cd "${CEDAR_HOME}/cedar-terminology-server"
-./mvnw -q -pl cedar-terminology-server-ingest dependency:build-classpath -Dmdep.outputFile=/tmp/ingest.cp
-CP="cedar-terminology-server-ingest/target/classes:cedar-terminology-server-store/target/classes:$(cat /tmp/ingest.cp)"
+./mvnw -q -pl cedar-terminology-server-ingest -am package -DskipTests
+./mvnw -q -pl cedar-terminology-server-ingest dependency:build-classpath -Dmdep.outputFile="$WORK/ingest.cp"
+CP="cedar-terminology-server-ingest/target/classes:cedar-terminology-server-store/target/classes:$(cat "$WORK/ingest.cp")"
+JOB=org.metadatacenter.terms.ingest.ranking.RefreshRankingSignalsJob
 
-# Refresh BioPortal trailing 24-month analytics, OBO Foundry registry + Dashboard,
-# local search-index structure/definitions, optional telemetry / CEDAR usage rollups (weight 0.0),
-# and recompute ontology_prior:
-java -cp "$CP" org.metadatacenter.terms.ingest.ranking.RefreshRankingSignalsJob \
-  --catalog "${STORE}/catalog.sqlite.candidate" \
-  --index "${STORE}/search-index.sqlite" \
-  --telemetry-db "${STORE}/telemetry.sqlite"
+# Supply BIOPORTAL_API_KEY via the profile or secret store. Keep shell tracing off.
+test -n "$BIOPORTAL_API_KEY"
+java -cp "$CP" "$JOB" --catalog "$CAND" --bioportal-url https://data.bioontology.org --obo
+java -cp "$CP" "$JOB" --catalog "$CAND" --index "$STORE/search-index.sqlite" --snapshot-stats
+# Optional zero-weight inputs, only when the files exist
+# java -cp "$CP" "$JOB" --catalog "$CAND" --cedar-usage-tsv "$WORK/usage.tsv"
+# java -cp "$CP" "$JOB" --catalog "$CAND" --telemetry-db "$STORE/telemetry.sqlite"
+java -cp "$CP" "$JOB" --catalog "$CAND" --compute-priors
 
-# Integrity & offline benchmarks before swapping
-sqlite3 "${STORE}/catalog.sqlite.candidate" "PRAGMA integrity_check; PRAGMA foreign_key_check;"
-python3 tools/ranking/eval_ranking.py \
-  --catalog "${STORE}/catalog.sqlite.candidate" --index "${STORE}/search-index.sqlite" --def-bonus 0.12
-python3 tools/ranking/eval_ranking.py \
-  --catalog "${STORE}/catalog.sqlite.candidate" --index "${STORE}/search-index.sqlite" \
+for db in "$WORK/reference.sqlite" "$CAND"; do
+  sqlite3 -readonly -header "$db" <<'SQL'
+PRAGMA integrity_check;
+PRAGMA foreign_key_check;
+SELECT collector,status,rows_written,completed_at,error_type FROM signal_fetch_run
+ ORDER BY completed_at DESC LIMIT 4;
+SELECT authority,signal_kind,count(*),count(DISTINCT acronym),min(period),max(period),
+ min(fetched_at),max(fetched_at) FROM ontology_signal GROUP BY 1,2;
+SELECT formula_version,count(*),min(prior_score),max(prior_score),min(computed_at),max(computed_at)
+ FROM ontology_prior GROUP BY 1;
+SELECT count(*) AS uncovered FROM version_tag LEFT JOIN ontology_prior USING(acronym)
+ WHERE tag='latest' AND prior_score IS NULL;
+SQL
+done
+python3 tools/ranking/eval_ranking.py --catalog "$CAND" --index "$STORE/search-index.sqlite" --def-bonus 0.12
+python3 tools/ranking/eval_ranking.py --catalog "$CAND" --index "$STORE/search-index.sqlite" \
   --branches --def-bonus 0.06 --branch-breadth-bonus 0.15
-python3 tools/ranking/eval_ontology_ranking.py \
-  --catalog "${STORE}/catalog.sqlite.candidate" --index "${STORE}/search-index.sqlite"
-
-mv "${STORE}/catalog.sqlite.candidate" "${STORE}/catalog.sqlite"
-bash "${CEDAR_HOME}/cedar-cli/cli.sh" native restart microservice terminology
+python3 tools/ranking/eval_ontology_ranking.py --catalog "$CAND" --index "$STORE/search-index.sqlite"
 ```
 
-Optional `--cedar-usage-tsv <path>` imports batch CEDAR template/element reference counts
-(`cedar_template_count`, `cedar_author_count`, weighted at `0.0`). Passing `--months N` adjusts
-OntoPortal analytics retention (default `24`).
+The analytics fetch admits the current UTC month and the preceding 24 months. Upserts retain
+older rows. The prior calculator selects its own usable months. For offline recomputation omit the
+two portal flags and record the age of the saved evidence. Only the exact BioPortal URL above
+reads the environment credential.
+
+Discard a candidate on any failed command or non-ok collector. Missing previously observed
+in-window visit keys, OBO metrics or dashboard prefixes require review even for legitimate
+publisher removals. Examine changes in coverage and periods manually too, especially on a first
+fetch or a new month. Require fresh expected runs, integrity `ok`, no foreign key failures, full
+prior coverage, scores in [0,1], expected formula, advanced `computed_at` and acceptable replays.
+Keep the index and snapshot selection fixed throughout. A definition-only backfill needs a private
+copy of the snapshots and index too. Use `IngestJob CATALOG SNAPSHOTS --backfill-definitions-from-raw
+--current-only NCIT UBERON` twice, check the second skips, then `SearchIndexJob CATALOG INDEX
+--acronyms NCIT,UBERON --force` before snapshot stats. The normal version check skips unchanged IDs.
+
+For a catalog-only refresh, after acceptance and with concurrent writers stopped, verify the
+reference still matches the selection, then promote on the same filesystem. Keep the backup for
+rollback and repeat the restart after restoring it.
+
+```bash
+mv "$CAND" "$STORE/catalog.sqlite"
+bash "$CEDAR_HOME/cedar-cli/cli.sh" native restart microservice terminology
+```
 
 ### Runtime Toggles and Rollback
 
