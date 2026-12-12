@@ -1133,6 +1133,30 @@ telemetry rollout (item 22):
     conservatively under a bumped `formula_version`, keeping external adoption and snapshot-intrinsic
     hygiene in the blend for cold-start ontologies and newly added authorities.
 
+### Search Performance and Index Maintenance
+
+- **34. Measure concurrent requests for different pages of the same search.** Each offset
+    repeats grouping, sorting and exact counts for broad queries. Measure how often requests
+    with the same query and scope overlap at different offsets. Compare server CPU per batch
+    and client latency for single, same-page and mixed-page requests using the
+    [warm, idle benchmark setup](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs).
+    Use the observed demand to decide whether to share work across offsets. Verify that any
+    change preserves ranking, group membership, counts, page boundaries, pins and field constraints.
+
+- **35. Measure the cost of maintaining grouping keys through ontology refreshes.** The label
+    lookup table adds 396 MiB on the local 15.3-million-term index, and inserts require extra
+    lookups. Measure full refresh throughput, write time and disk growth over a representative
+    sequence of ontology replacements. Compare incremental maintenance with rebuilding the keys
+    offline to decide when a refresh is worthwhile. Verify versions and search results against
+    the same corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
+
+- **36. Decide whether to index short queries on pinned releases.** Short label searches can
+    scan a snapshot when no usable trigram exists. Measure changes in the anonymous
+    `terminology.search.pinnedLabels` counters (`one`, `two`, `three`, `longer`) over a representative
+    period. Exclude test and benchmark traffic and account for server restarts. Use that request
+    mix to weigh latency savings for rare tokens against common-query latency, build time and
+    storage before adding another index.
+
 ## The Search API
 
 The request and response shapes of `POST /search` and `GET /search/hierarchy`, the endpoints the
