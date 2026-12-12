@@ -13,15 +13,22 @@ import { deletedFixturesStayUnsearchable } from './assertions.mjs';
 import { workerCount } from '../scheduler.mjs';
 import { runTransitions } from './transitions.mjs';
 import { observerIdentity } from './observer.mjs';
-import { runMaintenance, maintenanceChecks, requireEmptyDeployment, requireLocalMaintenance } from './maintenance.mjs';
+import { runMaintenance, maintenanceChecks, requireEmptyDeployment, requireLocalMaintenance,
+  requireNativeDevelopment, requirePrivateStack } from './maintenance.mjs';
 
-export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4 }) {
+export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4 }, privateStack) {
   assert.ok(reportPath, 'A live run must retain its fixture ledger and results');
   workerCount(workers);
   // Import is deliberately below the runner's explicit --live boundary.
   const api = await import('../lib.mjs');
-  if (maintenance) requireLocalMaintenance(process.env.CEDAR_HOME, api.RESOURCE);
   const resourceDirect = `http://${process.env.CEDAR_RESOURCE_SERVER_HOST ?? 'localhost'}:${process.env.CEDAR_RESOURCE_HTTP_PORT ?? '9007'}`;
+  // A programmatic, disposable stack owns its worker. Never stop the workstation worker for it.
+  let control;
+  if (privateStack) {
+    requireNativeDevelopment(process.env.CEDAR_HOME);
+    control = requirePrivateStack({ isolated, tier, resourceDirect, api, control: privateStack.control,
+      prepareContext: privateStack.prepareContext });
+  } else if (maintenance) requireLocalMaintenance(process.env.CEDAR_HOME, api.RESOURCE);
   if (maintenance) assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(resourceDirect).hostname), 'Maintenance direct resource connection must be loopback');
   const runToken = 'SearchCorpus' + randomUUID().replaceAll('-', '');
   const scope = isolated ? '' : runToken;
@@ -52,7 +59,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
     let inFlight = 0;
     const request = async (actor, method, path, body, options = {}) => {
       if (interrupted && !cleaning) throw new Error('Run interrupted; cleaning up owned fixtures');
-      const { server = 'resource', conditional = false, current, ...rest } = options;
+      const { server = 'resource', recordBody = true, conditional = false, current, ...rest } = options;
       assert.ok(Object.hasOwn(credentials, actor), `Unknown search actor: ${actor}`);
       const opts = { ...rest, ...(server === 'group' ? { base: api.GROUP_SERVER } : server === 'openview' ? { base: api.OPENVIEW } : server === 'resource-direct' ? { base: resourceDirect } : {}) };
       let response;
@@ -67,14 +74,14 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
         } else response = await (conditional ? api.mutate : api.call)(credentials[actor], method, path, body, opts);
         // Synthetic corpus only. Never persist request headers, credentials or the user directory.
         report.requests.push({ actor, method, path, server, status: response.status,
-          ...(path.startsWith('/search') ? { response: response.body } : {}) });
+          ...(recordBody && path.startsWith('/search') ? { response: response.body } : {}) });
         return response;
       } finally { inFlight--; timings.elapsedMs += performance.now() - started; }
     };
     if (isolated) await timedPhase(report, 'isolated-empty-preflight', () => requireEmptyDeployment(request));
     fixtures = new Fixtures({ request, owner: user1.profile['@id'], reader: user2.profile['@id'], scope: runToken, report, checkpoint });
     await timedPhase(report, 'provision', () => fixtures.provision(user1.profile.homeFolderId));
-    await timedPhase(report, 'readiness', () => awaitCorpus(fixtures, request, report));
+    await timedPhase(report, 'readiness', () => awaitCorpus(fixtures, request, report, isolated));
     const check = recorder(report, checkpoint);
     if (tier !== 'rest') {
       await timedPhase(report, 'browser', async () => {
@@ -86,6 +93,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
         const errors = [];
         for (const [actor, user, number] of [['owner', user1, 1], ['reader', user2, 2]]) {
           const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1000 } });
+          if (privateStack) await privateStack.prepareContext(context);
           const page = await context.newPage();
           page.setDefaultTimeout(25000);
           const base = process.env.CEDAR_BASE || 'https://workspace.metadatacenter.orgx';
@@ -115,7 +123,8 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
     if (tier !== 'journey') {
       await runRest({ fixtures, request, report, scope, check, workers, interrupted: () => interrupted });
       await timedPhase(report, 'transitions', () => runTransitions({ fixtures, request, scope, check }));
-      if (maintenance) await timedPhase(report, 'maintenance', () => runMaintenance({ fixtures, request, scope, check, report, checkpoint, interrupted: () => interrupted }));
+      if (maintenance) await timedPhase(report, 'maintenance', () => runMaintenance({ fixtures, request, scope, check, report, checkpoint,
+        control, interrupted: () => interrupted }));
     }
   } catch (error) {
     report.fatal = { message: error.message, stack: error.stack };
@@ -130,13 +139,17 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
       try { report.cleanupErrors.push(...await timedPhase(report, 'residue', () => deletedFixturesStayUnsearchable(fixtures.request, runToken))); }
       catch (error) { report.cleanupErrors.push({ message: `Residue check: ${error.message}` }); }
     }
+    if (isolated && fixtures && !report.cleanupErrors.length) {
+      try { await timedPhase(report, 'isolated-empty-after-cleanup', () => requireEmptyDeployment(fixtures.request)); }
+      catch (error) { report.cleanupErrors.push({ message: error.message }); }
+    }
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
     const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
       ...(tier !== 'rest' ? journeyScenarios.map(item => `journey/${item.id}`) : [])];
     report.completion = completion(report, expected);
     report.status = interrupted ? 'INTERRUPTED' : report.fatal || report.cleanupErrors.length || !report.completion.complete || report.completion.failed.length
-      ? 'FAIL' : 'IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS';
+      ? 'FAIL' : report.exclusions.length || report.openContracts.length ? 'IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS' : 'PASS';
     report.finishedAt = new Date().toISOString();
     if (lock) release(lock.path, lock.holder);
     checkpoint();

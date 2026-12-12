@@ -40,7 +40,7 @@ export async function main(args, { executeLive } = {}) {
     const run = executeLive ?? (await import('./live.mjs')).runLive;
     const report = await run(options);
     console.log(`${report.status}: ${options.reportPath}`);
-    return report.status === 'IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS' ? 0 : 1;
+    return ['IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS', 'PASS'].includes(report.status) ? 0 : 1;
   }
   if (options.check) {
     const test = spawnSync(process.execPath, ['--test', '--import', fileURLToPath(new URL('./offline-guard.mjs', import.meta.url)),

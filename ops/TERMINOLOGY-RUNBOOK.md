@@ -579,6 +579,24 @@ java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
     --acronyms DOID,NCIT --force
 ```
 
+At the end of a normal build, `SearchIndexJob` computes the order of folded preferred labels
+across the full index, including after a slice rebuild. This compact table speeds up grouping
+and vocabulary counts. Any term write invalidates it in the same transaction. Readers fall back
+to grouping by label text until the next build. Older indexes also work without this table.
+
+To add just the grouping table to an existing index, use the following command on a private
+offline copy with the current ingest and store classes on the classpath.
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
+    --build-label-order "$STORE/search-index.sqlite.candidate"
+```
+
+Allow space for sorting and the additional table. At 15.3 million terms the table added
+331 MiB and took about 30 seconds to build locally. Check SQLite integrity, ontology versions
+and response equivalence before atomically replacing the index. Retain the previous file for
+rollback and restart `terminology` to reopen the replacement.
+
 Historical measurements recorded ~300–530 classes a second and 500–1,100 bytes on disk a class.
 An earlier full index rebuild of 1,215 ontologies took about four minutes; a slice of 989 took
 83 seconds. Those rebuild timings predate publication hardening; use the current benchmark below

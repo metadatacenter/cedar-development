@@ -8,17 +8,46 @@ import { exactResults, assertNoDisclosure, converge, searchPath } from './assert
 export const maintenanceChecks = ['revocation-during-outage', 'worker-recovery', 'rebuild-complete', 'rebuild-content', 'rebuild-permissions']
   .map(id => `maintenance/${id}`);
 
+// Never retain an unrelated artifact body or ID when an isolated preflight fails.
 export async function requireEmptyDeployment(request) {
-  const response = await request('admin', 'GET', '/search?q=*&resource_types=field,element,template,instance&version=all&publication_status=all&limit=1');
-  exactResults(response, []);
+  for (const endpoint of ['search', 'search-deep']) {
+    const response = await request('admin', 'GET',
+      `/${endpoint}?q=*&resource_types=field,element,template,instance&version=all&publication_status=all&limit=1`,
+      undefined, { recordBody: false });
+    assert.equal(response.status, 200, `Empty deployment check failed on ${endpoint}`);
+    assert.equal(response.body?.totalCount, 0, `Isolated ${endpoint} requires an empty deployment`);
+    assert.ok(Array.isArray(response.body?.resources) && response.body.resources.length === 0,
+      `Isolated ${endpoint} returned existing artifacts`);
+  }
 }
 
-export function requireLocalMaintenance(home, resource) {
+export function requirePrivateStack({ isolated, tier, resourceDirect, api, control, prepareContext }) {
+  assert.equal(isolated, true, 'Private services require an isolated run');
+  assert.equal(typeof control, 'function', 'Private services must control their own worker');
+  if (tier !== 'rest') assert.equal(typeof prepareContext, 'function', 'Private browser routing required');
+  assert.equal(api.RESOURCE, resourceDirect, 'Private maintenance must target the tested resource service');
+  const origins = [api.RESOURCE, api.USER_SERVER, api.GROUP_SERVER, api.OPENVIEW];
+  for (const origin of origins) {
+    const url = new URL(origin);
+    assert.ok(url.origin === origin && url.protocol === 'http:' && url.hostname === '127.0.0.1'
+      && Number(url.port) >= 1024 && !['9007', '9005', '9009', '9013'].includes(url.port),
+      'Private services require dedicated loopback ports');
+  }
+  assert.equal(new Set(origins).size, origins.length, 'Expected distinct service ports');
+  return control;
+}
+
+export function requireNativeDevelopment(home) {
   assert.ok(home, 'Maintenance requires CEDAR_HOME');
   const mode = JSON.parse(readFileSync(join(home, '.cedar/mode.json'), 'utf8'));
   assert.equal(mode.mode, 'native', 'Search maintenance only controls the native stack');
   assert.equal(mode.profile, 'develop', 'Search maintenance is restricted to the local development profile');
-  assert.equal(new URL(resource).hostname, 'resource.metadatacenter.orgx', 'Maintenance must target the local stack controlled by cedarcli');
+}
+
+export function requireLocalMaintenance(home, resource) {
+  requireNativeDevelopment(home);
+  assert.equal(new URL(resource).hostname, 'resource.metadatacenter.orgx',
+    'Maintenance must target the local stack controlled by cedarcli');
 }
 
 export async function withStoppedWorker(control, action) {

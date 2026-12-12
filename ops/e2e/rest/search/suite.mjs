@@ -32,13 +32,15 @@ export function completion(report, expected) {
     complete: missing.length === 0 && unexpected.length === 0 && new Set(actual).size === actual.length };
 }
 
-export async function awaitCorpus(fixtures, request, report) {
+export async function awaitCorpus(fixtures, request, report, isolated = false) {
   for (const actor of ['owner', 'reader']) {
     const expected = definitions.filter(spec => actor === 'owner' || !hiddenFromReader.has(spec.alias)).map(spec => fixtures.id(spec.alias));
-    const test = { query: fixtures.scope, types: ['field', 'element', 'template', 'instance'] };
-    report.readiness.push({ actor, ...await converge(async () => {
-      exactResults(await request(actor, 'GET', searchPath(test, '')), expected);
-    }, { describe: `${actor} whole-corpus baseline` }) });
+    const test = { query: isolated ? '*' : fixtures.scope, types: ['field', 'element', 'template', 'instance'] };
+    for (const endpoint of isolated ? ['search', 'search-deep'] : ['search']) {
+      report.readiness.push({ actor, endpoint, expectedCount: expected.length, ...await converge(async () => {
+        exactResults(await request(actor, 'GET', searchPath(test, '', { endpoint })), expected);
+      }, { describe: `${actor} ${endpoint} whole-corpus baseline` }) });
+    }
   }
 }
 

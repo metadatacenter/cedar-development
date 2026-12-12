@@ -2769,6 +2769,24 @@ The script downloads Maven into `~/.m2/wrapper` on first use. Use `./mvnw` for d
 inside a repository; external `-f` invocations may require `mvn`. Container jar-fetch stages use
 `MAVEN_BUILDER_VERSION` from `cedar-images-base.sh`; the build toolchain stays outside runtime images.
 
+If local installs send snapshot metadata to a legacy Sonatype staging URL and report HTTP 402,
+check the active repositories in the workstation's Maven settings. A releases repository should
+disable snapshots. For an installation with shared personal settings, the native development
+profile can instead select the CEDAR repository list for local `clean install` commands. Add the
+following to that installation's `$CEDAR_HOME/set-env-internal.sh` if needed.
+
+```bash
+if [ "$CEDAR_PROFILE" = develop ] && [ -z "${CEDAR_MAVEN_BUILD_SETTINGS:-}" ]; then
+  export CEDAR_MAVEN_BUILD_SETTINGS="$CEDAR_HOME/cedar-parent/.m2/nexus-settings.xml"
+fi
+```
+
+The file replaces Maven's user settings for those builds, including mirrors, proxies and server
+credentials. Choose an absolute path to a suitable local settings file if those are required.
+Keep credentials out of source control. Check `cedarcli build java --dry-run` for `--settings`,
+then confirm an online install no longer contacts the staging repository. Leaving the variable
+unset preserves Maven's default selection. Direct wrapper and publication commands are independent.
+
 The enforcer requires Java `[17,18)` and CI requests major version 17; runtime images pin an exact
 Temurin build. Framework/toolchain changes are tracked in the backend roadmap.
 
@@ -4218,8 +4236,11 @@ Ambiguous POST outcomes remain recorded for investigation; cleanup never sweeps 
 On a shared development stack, expressions are wrapped in `RUN_TOKEN AND (expression)` and fixtures
 carry the token in their descriptions. All returned hits are checked, without filtering the answer
 down to known IDs. `--isolated` removes the wrapper for a dedicated test stack and must not be used
-to claim exact global counts on an occupied stack. Before creating artifacts, isolated mode now
-requires an administrator match-all search to prove that no artifacts already occupy the deployment.
+to claim exact global counts on an occupied stack. Before creating artifacts and again after cleanup,
+isolated mode requires zero results and a zero total for the administrator's match-all request on
+both `/search` and `/search-deep`. The ledger omits response bodies for these probes. With the core
+fixtures loaded, both endpoints must return exactly the allowed IDs and totals for the owner and
+reader on unwrapped match-all queries.
 Neither mode is a search-engine performance benchmark.
 
 For explicit local operational coverage, use:
@@ -4239,6 +4260,21 @@ otherwise idle. Its worker state and rebuild job are retained in the report. It 
 journey lock as normal search runs. The five checks are absent from the ordinary smoke gate, and
 the ordinary inventory still reports that limitation. Unwrapped global-count claims additionally
 need an empty isolated deployment; passing a scoped maintenance run does not establish them.
+
+On an **empty, dedicated native development stack** with its own worker and stores, run both
+sets of checks together. Never empty a shared installation to run this command.
+
+```bash
+cedarcli test search --live --tier all --isolated --maintenance --workers 4
+```
+
+The combined run reports `PASS` only after the selected matrix, recovery checks and cleanup
+succeed with no open contracts or exclusions. Keep its ledger alongside the ordinary scoped
+smoke evidence. It does not replace the whole-stack smoke gate. A programmatic test hosting
+its own services can supply `runLive(options, { control, prepareContext })` with a worker
+controller for that deployment and browser routing to its private ports. This requires isolated
+mode, distinct loopback endpoints and a direct resource URL matching the tested service.
+The normal CLI path always uses the native controller.
 
 Search defaults to four concurrent independent reads. `--workers 1..4` controls the standalone
 runner; `cedarcli test e2e --rest-workers N` controls both the ordinary REST suite pool and the
