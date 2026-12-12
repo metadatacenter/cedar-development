@@ -6791,7 +6791,10 @@ On the local development stack after deployment, with the native profile loaded,
 `npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/evidence` from
 `cedar-development`. It verifies the actual served CSS
 hash, language, axe checks, horizontal bounds, keyboard order, link interaction contrast and real
-sign-in after an invalid password. It records initial/refused screenshots at 1440, 840, 768, 375 and
+sign-in after an invalid password. For the tutorial link, axe cannot determine contrast over the
+artwork. The smoke measures the painted background beneath each line and records the minimum
+contrast at rest, on focus and on mouse hover in `metrics.tutorialContrast`.
+It records initial/refused screenshots at 1440, 840, 768, 375 and
 320 pixels in Chromium and WebKit touch. Passwords are cleared before evidence is written. The
 November 30 proof is `.cedar/reports/signin-theme-20261130/final-confirmed/results.json`; all 20 states pass.
 The retained `before` evidence reproduces the three original findings, and desktop control geometry
