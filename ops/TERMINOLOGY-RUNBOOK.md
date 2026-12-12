@@ -579,12 +579,18 @@ java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
     --acronyms DOID,NCIT --force
 ```
 
-At the end of a normal build, `SearchIndexJob` computes the order of folded preferred labels
-across the full index, including after a slice rebuild. This compact table speeds up grouping
-and vocabulary counts. Any term write invalidates it in the same transaction. Readers fall back
-to grouping by label text until the next build. Older indexes also work without this table.
+On a new or older index, `SearchIndexJob` builds the grouping tables after indexing. SQLite
+triggers then maintain each term’s grouping key and ranking flags in the transaction that
+changes the term. A slice rebuild reuses those tables. Grouping stays current even for writes
+from other SQLite connections. Use the normal indexing job for changes to terms and names
+so the full-text postings and version metadata stay in sync too.
 
-To add just the grouping table to an existing index, use the following command on a private
+The initial build assigns a short key to each distinct folded label. New labels carry their
+folded text after the preceding key, so they sort correctly without renumbering existing
+labels. A full refresh of the keys is optional after extensive label churn. Readers still
+accept the earlier numeric keys and use label text for missing or invalidated tables.
+
+To upgrade an existing index or refresh just the grouping keys, run this on a private
 offline copy with the current ingest and store classes on the classpath.
 
 ```bash
@@ -592,9 +598,10 @@ java -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
     --build-label-order "$STORE/search-index.sqlite.candidate"
 ```
 
-Allow space for sorting and the additional table. At 15.3 million terms the table added
-331 MiB and took about 30 seconds to build locally. Check SQLite integrity, ontology versions
-and response equivalence before atomically replacing the index. Retain the previous file for
+Allow temporary space for the sort and rollback journal. At 15.3 million terms the two
+tables used 727 MiB in total. The upgrade added 396 MiB to an index that already had numeric
+keys and took about 46 seconds locally. Check SQLite integrity, ontology versions and
+response equivalence before atomically replacing the index. Retain the previous file for
 rollback and restart `terminology` to reopen the replacement.
 
 Historical measurements recorded ~300–530 classes a second and 500–1,100 bytes on disk a class.
@@ -932,6 +939,13 @@ smoke into a 78-second one, which reads as a regression until you notice what el
 ```bash
 python3 $CEDAR_HOME/cedar-development/ops/terminology/cedar_term_bench.py 30
 ```
+
+For broad `POST /search` queries, benchmark a single client, simultaneous requests for the same
+page and simultaneous requests for different pages separately. The read-only index can share
+an in-progress grouping query when scope, match rules and pagination agree. Each caller still
+applies its own ranking and result cap. Completed pages are never cached here. Different offsets
+each pay for grouping and exact counts, even beyond the last page. Record both client latency
+and server CPU time per batch to distinguish waiting from repeated computation.
 
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
