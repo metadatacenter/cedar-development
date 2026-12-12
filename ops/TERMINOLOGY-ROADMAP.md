@@ -1133,7 +1133,7 @@ telemetry rollout (item 22):
     conservatively under a bumped `formula_version`, keeping external adoption and snapshot-intrinsic
     hygiene in the blend for cold-start ontologies and newly added authorities.
 
-### Search Performance and Index Maintenance
+### Performance
 
 - **34. Measure concurrent requests for different pages of the same search.** Each offset
     repeats grouping, sorting and exact counts for broad queries. Measure how often requests
