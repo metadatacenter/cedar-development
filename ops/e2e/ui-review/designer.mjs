@@ -338,6 +338,14 @@ export async function collectDesigner(session, record, options={}) {
     const scrollResult = async (tab, width) => {
       const release = picker.locator('#cetp-results button.of').first();
       await record(`term-picker-${tab}-scrolled-${width}`, async () => {
+        // Each tab owns its expansion. The source release buttons only exist inside an open group.
+        if (tab === 'branches') {
+          const panel = picker.getByRole('tabpanel', {name: /^Branches/});
+          const group = panel.getByRole('button', {name: /^melanoma (?:\d+ branch(?:es)? in )?\d+ ontolog(?:y|ies)$/i});
+          await group.waitFor();
+          if (await group.getAttribute('aria-expanded') === 'false') await click(group);
+          await waitForPage(page, node => node.getAttribute('aria-expanded') === 'true', await group.elementHandle());
+        }
         await release.scrollIntoViewIfNeeded();
         await release.focus();
         const box = await release.boundingBox();
@@ -367,9 +375,15 @@ export async function collectDesigner(session, record, options={}) {
     for (const width of TERM_PICKER_WIDTHS) {
       await page.setViewportSize({width, height: width === 1440 ? 1000 : 667});
       await record(`term-picker-initial-feedback-${width}`, async () => {
+        // The preceding journey closes these settings. Wait for the new layout and the
+        // requested control before picking a tab that stays in the DOM while hidden.
         const expand = terms.getByRole('button', {name: 'Expand field settings', exact: true});
-        if (await expand.isVisible()) await click(expand);
-        await click(terms.getByRole('tab', {name: 'Constraints', exact: true}));
+        await expand.waitFor();
+        await expand.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+        await click(expand);
+        const constraints = terms.getByRole('tab', {name: 'Constraints', exact: true});
+        await constraints.waitFor();
+        await click(constraints);
         await page.evaluate(() => {
           const timing = window.__cedarReviewSearchTiming = {started: performance.now(), visible: null, feedback: null, text: null};
           const visible = node => node && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0 &&
@@ -453,6 +467,7 @@ export async function collectDesigner(session, record, options={}) {
         await picker.waitFor({state: 'hidden'});
       });
       await click(terms.getByRole('button', {name: 'Collapse field settings', exact: true}));
+      await terms.getByRole('button', {name: 'Expand field settings', exact: true}).waitFor();
     }
     await page.setViewportSize({width: 1440, height: 1000});
     await setPreview(true);

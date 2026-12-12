@@ -4,6 +4,7 @@ import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium, firefox, webkit} from 'playwright';
+import {launchOptions} from '../firefox-launch.mjs';
 import {captureState} from './evidence.mjs';
 import {renderedComponents} from './ui-coverage.mjs';
 import {keyboard, pointer} from './interactions.mjs';
@@ -98,7 +99,7 @@ test('card crops show the visible card on a scrolled page', async t => {
 
 for (const engine of [chromium, firefox, webkit]) test(`${engine.name()}: card crops respect a shadow host's scrolling ancestor without scrolling it`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'ui-review-clipped-cards-'));
-  const browser = await engine.launch();
+  const browser = await engine.launch(launchOptions(engine.name()));
   t.after(async () => {await browser.close(); await rm(directory, {recursive: true, force: true});});
   const page = await (await browser.newContext({viewport: {width: 600, height: 400}})).newPage();
   await page.setContent(`<!doctype html><meta charset="utf-8"><style>
