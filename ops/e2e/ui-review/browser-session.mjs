@@ -82,7 +82,9 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     const anonymousRead=path=>call(null,'GET',path,undefined,{base:OPENVIEW});
     ledger=new FixtureLedger({request,persist:flush,mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER});
     if(app==='workspace'){groups=new ReviewGroups(request,flush);keys=new ReviewKeys(request,flush,'/users/'+enc(user.profile['@id'].split('/').at(-1)));}
-    browser=await {chromium,webkit}[engine].launch({headless:true});
+    // The session must drain coverage before closing the browser, then restore the account.
+    // Playwright's own signal handlers can close the page or exit before that work finishes.
+    browser=await {chromium,webkit}[engine].launch({headless:true,handleSIGINT:false,handleSIGTERM:false});
     const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1000},...contextOptions});
     // A ResizeObserver loop reaches the window's error event in every engine, but Playwright's page
     // error event misses it in Chromium and undercounts it in WebKit. Report it through the console.
