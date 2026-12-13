@@ -65,7 +65,7 @@ public final class RefreshLifecycleGate {
       String approval = "", candidate = "";
       for (int run = 0; run < 3; run++) {
         var policy = new TerminologyPolicy(new TerminologyPolicy.Refresh(true,Duration.minutes(1),1,Duration.days(1)),
-            new TerminologyPolicy.Ingestion(true,args[1],512,1,run==0 ? Map.of() :
+            new TerminologyPolicy.Ingestion(true,args[1],512,1,Set.of("EX"),512,1,7,run==0 ? Map.of() :
                 Map.of("EX",run==1 ? "0".repeat(64) : approval)),Map.of(),Map.of());
         try (var manager = new RefreshManager(catalog,Set.of("EX"),policy,base,KEY,"",index)) {
           manager.start();
