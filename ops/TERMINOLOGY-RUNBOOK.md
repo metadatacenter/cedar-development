@@ -9,6 +9,8 @@ it, and `cedar-embeddable-term-picker` (CETP). Open work, design models, and API
 
 Sibling runbooks:
 
+- [RESEARCH-RUNBOOK.md](./RESEARCH-RUNBOOK.md) — the offline field usage index, constraint evaluation,
+  version comparisons and BioSample coverage fixture.
 - [BACKEND-RUNBOOK.md](./BACKEND-RUNBOOK.md) — running the CEDAR stack the terminology server sits
   in, and the port map.
 - [FRONTEND-RUNBOOK.md](./FRONTEND-RUNBOOK.md#cee) — the CEDAR Embeddable Editor, the other Angular Web Component
@@ -52,9 +54,9 @@ fallback cannot substitute a term from another ontology. A regular lookup outage
 provisional 404 remains unavailable; only a wholly definitive absence can fail membership. Malformed
 class or hierarchy responses are unavailable evidence, not empty result sets.
 
-Candidate search is not verification evidence. The local SQLite search path currently returns the
-whole subtree even when a finite `maxDepth` is requested; its candidates can therefore include a
-term that exact membership correctly rejects. The verifier enforces the declared depth independently.
+The local SQLite branch search and integrated retrieval honor finite `maxDepth` values and omit
+the branch root. Exact membership can accept the root. Check each operation independently with the
+[live branch probe](RESEARCH-RUNBOOK.md#live-branch-offers).
 Use a genuinely permitted term when a journey expects all quality findings to clear.
 
 Integrated-search move actions use the constraint source's release when a term needs a fallback

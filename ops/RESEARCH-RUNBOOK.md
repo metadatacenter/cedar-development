@@ -1,0 +1,172 @@
+# CEDAR Research & Analytics · Offline investigations
+
+Run read-only terminology experiments over an immutable generation of the usage index. The Python tools below are offline analysis utilities without a cedarcli command. The evaluator lives in the terminology server's Java core. The Java process opens the local catalog and snapshots read-only. No production handlers, editor settings or approval state change.
+
+See the [research roadmap](RESEARCH-ROADMAP.md), [terminology runbook](TERMINOLOGY-RUNBOOK.md) and [testing runbook](TESTING-RUNBOOK.md).
+
+## Scope and inputs
+
+Use a single authorized local user. The permission scope is the scope of the captured archive. The index retains definitions and defaults. The reports contain identifiers, names and paths. Keep each cohort and its runs in owner-only directories outside Git. A scope string records provenance and does not enforce current permissions. Never serve these files on a shared endpoint. Recheck authorization before any reuse.
+
+Start at `$CEDAR_HOME` with Java 17, Python 3.11 or later, and zstd. Use the exact archive name instead of a moving symlink. The examples use the local pilot inputs. Adjust paths to suit another authorized capture.
+
+```bash
+cd "$CEDAR_HOME"
+umask 077
+TOOLS=cedar-development/ops/terminology
+WORK=.cedar/research
+ARCHIVE=.cedar/snapshots/production/2026-11-16T0828Z.tar.zst
+CATALOG=cedar-term/catalog.sqlite
+python3 -B "$TOOLS/cedar_usage_index.py" build "$WORK/hubmap" \
+  --folder HuBMAP --scope local-hubmap
+python3 -B "$TOOLS/cedar_usage_index.py" build "$WORK/november" \
+  --archive "$ARCHIVE" --kinds template element field --scope private-november
+```
+
+Each build writes an immutable SQLite generation with the corpus ID as filename, verifies it, then replaces `active.sqlite` atomically. Running the same import again checks the digest of logical rows against the previous generation. A failed import leaves the old pointer alone. A complete traversal can yield a **partial** inventory when individual artifacts are missing or malformed. Inspect the diagnostics before interpreting a denominator. Retain the named generation with the runs it supports.
+
+### Query in either direction
+
+```bash
+INDEX="$WORK/hubmap/active.sqlite"
+ROOT='https://purl.humanatlas.io/vocab/hravs#HRAVS_1000401'
+python3 -B "$TOOLS/cedar_usage_index.py" query "$INDEX" --target "$ROOT" --summary
+python3 -B "$TOOLS/cedar_usage_index.py" query "$INDEX" --target "$ROOT" --definitions
+python3 -B "$TOOLS/cedar_usage_index.py" query "$INDEX" --key 4i.json
+python3 -B "$TOOLS/cedar_usage_index.py" query "$WORK/november/active.sqlite" \
+  --artifact-kind template --kind branch --acronym HRAVS --status bibo:published --summary
+sqlite3 -readonly "$WORK/november/active.sqlite" \
+  'SELECT artifact_kind,binding,count(*) FROM usage GROUP BY 1,2'
+sqlite3 -readonly "$WORK/november/active.sqlite" \
+  'SELECT kind,reason,count(*) FROM diagnostic JOIN artifact_revision USING(revision) GROUP BY 1,2'
+```
+
+`usage` has one row per declared terminology source. Match exact, case-sensitive identifiers. The original entry preserves source metadata and structured pins. `unpinned` includes omitted and blank legacy strings, `floating` means explicit latest, `declared` means a version token exists, and `invalid` needs review. Only a matching exact version ID establishes a fixed release for replay. Count distinct revisions and field occurrences separately. Standalone fields are independent artifacts. Query `field_occurrence` for literal-only fields. JSON Pointers address the source schema including nested array items. Fingerprints hash the full constraint object, including order and default values. Field numbers are local to a generation.
+
+## Replay a change
+
+Build the shaded application JAR from the same checkout as the core evaluator. The focused repository verification under the normal CEDAR development profile is `(cd cedar-terminology-server && ./mvnw verify)`. Use `cedarcli build java` for the complete estate. Select the resulting application JAR explicitly, excluding any original unshaded or stale version.
+
+```bash
+JAR=cedar-terminology-server/cedar-terminology-server-application/target/cedar-terminology-server-application-3.0.8-SNAPSHOT.jar
+sqlite3 -readonly "$CATALOG" \
+  "SELECT submission_id,version_id,released_at,file_path FROM snapshot WHERE acronym='HRAVS' ORDER BY submission_id"
+A=362b96a031ed3105b34de21accc15639cf8add0a786cfd7cf9c678050d38aeb7
+B=cc2ee268d0fadcbb598f4137ad20f9668a6087235772471eb61b3a5b7670350b
+C=9e46b74d0bd94a821e5e25dbf40982f6d614e8d09814aa424fd416ac18a5bd27
+python3 -B "$TOOLS/cedar_research_replay.py" --database "$INDEX" --catalog "$CATALOG" \
+  --jar "$JAR" --output "$WORK/runs" --acronym HRAVS --baseline "$A" --candidate "$C" --policy DESCENDANTS
+```
+
+Use A→B and B→C to separate the two historical changes. Dates and publisher submission IDs may identify multiple local snapshots. The examples choose one exact ID per date explicitly. Each manifest identifies the SQLite bytes as well as the upstream source hash. Supply `--fixed ACRONYM VERSION_ID` once for each other participating vocabulary. Missing bindings make an evaluation unresolved. Keep the same fixed versions across the comparison. Repeating the command verifies the saved results. The manifest includes the corpus scope, runner and JAR hashes. Preserve the actual JAR to repeat an exact run after rebuilding.
+
+- The simulation substitutes only unpinned and floating sources. Author-declared pins stay intact. The observed artifact never changes. An unpinned field's original historical version remains unknown.
+- For a separate adoption experiment, pass `--upgrade-baseline-pins` to the offline replay. Only pins matching both the selected acronym and the exact baseline version move to the candidate. Other pins remain fixed. Compare `simulatedPinFields` and the manifest with the ordinary run. A simulated upgrade preserves the declared release and the original floating flag. It requires a JAR that understands `upgradePinsFor`.
+- `DESCENDANTS` omits a branch root. `INCLUSIVE` admits it. Direct value-set children exclude their root in both modes. Scalar classes match exact identifiers. Branch depth is measured in edges, with omitted or zero meaning unlimited. Duplicate paths through a union retain per-source evidence and count once. Each source supplies a deterministic shortest path. Actions affect membership. The original definition retains presentation order.
+- The evaluator guards against cycles and bounds expansion at 25,000 evidence entries with a separate cumulative path budget. It reads whole ontologies in pages of 512 IRIs within the budget. Oversized expansions, unknown pins, absent targets and unsupported constraints produce diagnostics. Never interpret an incomplete comparison as an empty difference. Metadata and path changes are reported independently of additions and removals.
+- The Java adapter `org.metadatacenter.terms.research.ResearchReplay` accepts one JSON object per line with `constraints`, `before`, optional `after`, `policy`, optional `probes` and optional `observations` (an array of records, each an array of IRIs). Supply the catalog and allowed acronyms as process arguments. Results separate research decisions from exact verifier statuses. Observation codes absent from every selected snapshot are unresolved. For multivalued records, exclusion takes precedence over unresolved, then missing, then included. No picker lookup or scientific judgment is implied.
+- The bulk comparison groups by fingerprint within the current run. `fields.jsonl` maps results back to each occurrence. `evaluations.jsonl` holds one result per fingerprint. `manifest.json` contains checksums and counts. Artifact totals by change category may overlap. Default checks use coded `termUri` values. Bulk comparisons do not infer recorded-answer coverage.
+
+### Inspect results
+
+Set `RUN` to the run ID printed by the replay. Query by changed field, file key or expanded member. `--field` takes a numeric occurrence from the first command. Use `--side before` or `--side after` to page its members. The inspector verifies result hashes and reads saved output only.
+
+```bash
+python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --change membership --limit 5
+python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --term 'https://identifiers.org/RRID:SCR_016388' --limit 2
+python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --field "$FIELD" --side after --offset 0 --limit 10
+```
+
+### BioSample coverage fixture
+
+Use the same archive and index. The fixture locates the single Human Package demo revision with 120,012 instance bodies, checks the input digests and selects records containing both coded identifiers and the lung IRI. It sends cell-type IRIs to the local evaluator and prints aggregate results. It retains no instance bodies or accessions.
+
+```bash
+python3 -B "$TOOLS/cedar_biosample_coverage.py" --database "$WORK/november/active.sqlite" \
+  --archive "$ARCHIVE" --jar "$JAR" --catalog "$CATALOG" \
+  --version b7f8737b79453d6e5736901ff74362e6b0918e27ad285a2fb1d07669dec9979b
+python3 -B -m unittest discover -s cedar-development/ops/tests -p test_research_usage.py -v
+```
+
+For an unchanged fixture expect 1,113 coded lung records. The root, descendants and union should cover 338, 9 and 347 respectively. Unknown codes require separate mapping review. No one should use these counts as evidence that a broader field is scientifically preferable.
+
+### Live branch offers
+
+To check what the local terminology API actually returns, run the following on a development host with a healthy terminology service on port 9004. This is the one live probe in the research tools. Only a branch, version and query are sent over loopback. Use public examples and keep generated output private.
+
+```bash
+python3 -B "$TOOLS/cedar_branch_offers.py" --catalog "$CATALOG" --jar "$JAR" \
+  --acronym CL --version b7f8737b79453d6e5736901ff74362e6b0918e27ad285a2fb1d07669dec9979b \
+  --root http://purl.obolibrary.org/obo/CL_0000066 --query 'epithelial cell' --depth 0
+```
+
+Repeat at depth 1. Inspect the ordered identifiers from integrated retrieval and typed search, the root verdict from exact verification and the two offline expansions. The typed response depends on query text. A missing search match alone says nothing about eligibility. The probe rejects changing page counts, offsets and duplicate identifiers on a single branch. Capped or oversized responses leave absence unknown. These API results do not establish which options a browser displayed or a researcher chose.
+
+## Observation index and saved impact
+
+Use the variables from the usage and replay sections. The observation index is a private derivative of the same inventory generation and archive. Run these commands outside Git with the output directories below set to owner-only.
+
+```bash
+DATABASE="$WORK/november/active.sqlite"
+OBS="$WORK/observations/active.sqlite"
+python3 -B "$TOOLS/cedar_observations.py" build --database "$DATABASE" \
+  --archive "$ARCHIVE" --output "$WORK/observations"
+python3 -B "$TOOLS/cedar_observations.py" impact --observations "$OBS" \
+  --run "$WORK/runs/$RUN" --output "$WORK/impacts"
+```
+
+For `impact`, use a template run computed from that exact November inventory. A HuBMAP local-draft run has a different corpus and must be refused. Impact is a separate attachment keyed to the saved result digests and observation index so the original run is preserved.
+
+- For each captured instance, match the exact `schema:isBasedOn` key to one captured template revision, cross-checking the archive index. An exact join describes the captured pair. It cannot recover earlier edits made in place to an unversioned draft. Missing, conflicting or ambiguous inputs count separately.
+- `record` uses a local sequence number. `answer` stores exact coded identifiers by record, field, parent repetition indices and value ordinal. The `frequencies` view counts records separately from occurrences. Missing values, literals without a code and cardinality mismatches have separate states. No free text, original instance bodies or raw accession values enter these tables. Coded observations remain sensitive.
+- Paired observations require sibling fields in one revision, the same parent repetition and single answers. The BioSample demo uses a hashed accession prefix and numeric block for folding. This is a proxy for nearby accessions. It is neither de-identification nor evidence that studies are independent.
+- `lost` means an exact identifier is inside the baseline expansion and outside the candidate. `outsideBoth` means neither expansion contains the IRI. That alone cannot distinguish a wrong vocabulary, missing mapping and a true exclusion. `unresolved` marks an incomplete comparison. Do not infer safety from zero confirmed losses with incomplete evidence. Count distinct affected records across fields.
+
+## Compare a retained refresh candidate
+
+Use `cedar_staged_impact.py` for an on-demand advisory report. The example operates on OBI if a unique matching candidate exists. Add one `--fixed ACRONYM VERSION_ID` for each companion vocabulary whose release is known. Keep unassigned components explicit. A complete example with exact companion versions is in the private local investigation report.
+
+```bash
+python3 -B "$TOOLS/cedar_staged_impact.py" analyze --catalog "$CATALOG" \
+  --database "$DATABASE" --observations "$OBS" --jar "$JAR" \
+  --acronym OBI --policy DESCENDANTS --output "$WORK/staged"
+python3 -B "$TOOLS/cedar_staged_impact.py" check --catalog "$CATALOG" \
+  --receipt "$WORK/staged/$RECEIPT.json"
+python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/staged/runs/$RUN" --change membership --limit 10
+```
+
+Use the receipt and run IDs from `analyze`. Recheck the receipt before treating a saved report as current. The inspector alone reads historical output. The check compares the active tag and source provenance, re-derives the worker's fingerprint from catalog, snapshot and raw source bytes, checks the refresh decision and checksums the results. Any discrepancy requires a new analysis. Changing a candidate does not erase historical evidence.
+
+The analyzer reads `Ready` and `Review` entries, selecting the worker's exact fingerprint for a ready candidate. It rejects ambiguous retained copies, a candidate sharing the baseline version ID, and collisions with existing historical IDs. A private catalog copy contains absolute references to read-only snapshots. Neither the refresh state nor the live catalog, search index, approval or activation paths are modified. The analyzer does not run as a request handler or background scheduler.
+
+### Reconcile a retained-candidate queue
+
+Use one private output directory per cohort, policy and watch list. Pass the **same** arguments on every call. Append repeated `--acronym` options for additional watched sources and `--fixed` pairs for companion releases. A companion cannot also be watched in that queue. The example leaves companions unassigned, so fields that depend on them remain unresolved.
+
+```bash
+queue_args=(--catalog "$CATALOG" --database "$DATABASE" --observations "$OBS" --jar "$JAR"
+  --output "$WORK/queue" --scope private-november --acronym OBI --policy DESCENDANTS)
+python3 -B "$TOOLS/cedar_research_queue.py" poll "${queue_args[@]}"
+python3 -B "$TOOLS/cedar_research_queue.py" work "${queue_args[@]}"
+python3 -B "$TOOLS/cedar_research_queue.py" current "${queue_args[@]}"
+```
+
+Polling reads the latest retained state. Intermediate events replaced between polls are skipped. A worker reconciles first, processes at most one pending item and verifies the result before publication. A second worker fails immediately. Interrupted jobs are retryable. Repeated checks of the same decision do not requeue it. Review blocked entries for ambiguous candidates, invalid ready revisions or changed source bytes. No scheduler is installed.
+
+Always read via `current`. The queue file alone is a record of the last check. The command fails unless every selected job still verifies against the current candidate, baseline, companion releases, scoped input generations, policy, code and output checksums. Historical receipts survive invalidation. Checking the selected scope does not authorize access. Keep this work off the interactive search path.
+
+## Compare frequency baselines
+
+```bash
+python3 -B "$TOOLS/cedar_context_replay.py" --database "$DATABASE" --observations "$OBS" \
+  --catalog "$CATALOG" --jar "$JAR" --output "$WORK/experiments" \
+  --cl b7f8737b79453d6e5736901ff74362e6b0918e27ad285a2fb1d07669dec9979b \
+  --uberon fa30536bdf8fc85b7a9fab75a3c936e1f570c96784e3ad17b8363e4c43e314d9
+python3 -B -m unittest discover -s cedar-development/ops/tests -p 'test_research*.py' -v
+```
+
+The research subset requires the tissue identifier in the chosen UBERON release and the recorded cell type under CL_0000000, descendants only. Both methods see the same eligible cases. The saved template can allow a wider union. Five folds keep each accession block together. Train on the other four folds, rank positive counts by decreasing frequency and exact IRI for ties, and use global ranks when tissue support falls below five. Unseen or unranked answers contribute zero to top-three recovery and reciprocal rank. The output includes the fold assignment digest and counts of excluded, unseen and fallback cases. This protocol measures recovery of historical choices before typing.
+
+## Standalone demonstration
+
+Use the [cedar-research instructions](../../cedar-research/README.md) for the local Angular and Dropwizard demo and Playwright checks. Only bundled demonstration data is served. Keep the observation database, stage reports and private field identities outside the browser build.
