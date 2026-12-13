@@ -848,7 +848,10 @@ When the test fails, rebuild the archive in this order:
    catalog is copied from the workstation's, which the restart migrates.
 2. Regenerate `$CEDAR_HOME/cedar-term/ingest-cp.txt` with the command in
    [Ingesting](#ingesting). The archive's index is written through that classpath, and a file kept
-   from an earlier version names an older store library, whose index predates the schema too.
+   from an earlier version names an older store library, whose index predates the schema too. The
+   build refuses such a file, as `reindex.sh`, `backfill-releases.sh`, `backfill-tail.sh` and
+   `harvest-github-releases.sh` do, through `ops/terminology/ingest_classpath.py`. It compares
+   each terminology-server jar the file names with the version in the server's `pom.xml`.
 3. Run `ops/terminology/terminology_fixture.py build`, record the digest it prints as the script's
    `SHA256`, and commit both files.
 4. Rerun the terminology server's CI, which does not run again on its own when only `cedar-development`

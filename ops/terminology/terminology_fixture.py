@@ -31,6 +31,9 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ingest_classpath  # noqa: E402
+
 # Each source's releases, the newest last; the newest is tagged latest.
 SOURCES = {
     # The release the pinned-branch journey pins, and the newest when the archive was built.
@@ -90,8 +93,8 @@ def build(args: argparse.Namespace) -> None:
     home = Path(os.environ["CEDAR_HOME"])
     store = home / "cedar-term"
     classpath_file = store / "ingest-cp.txt"
-    if not classpath_file.is_file():
-        raise SystemExit(f"{classpath_file} is missing; TERMINOLOGY-RUNBOOK.md, Ingesting, says how to write it")
+    # An ingest-cp.txt kept from an earlier version runs the index job against an older store library.
+    ingest_classpath.check(classpath_file, home / "cedar-terminology-server")
     classes = home / "cedar-terminology-server" / "cedar-terminology-server-ingest" / "target" / "classes"
     ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:

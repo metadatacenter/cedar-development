@@ -25,7 +25,7 @@ SNAPSHOTS="$CEDAR_HOME/cedar-term/snapshots"
 # file leaves only the classes directory and every ingest dies on NoClassDefFoundError in
 # under a second, which reads as a thousand failures rather than as one missing file.
 CPFILE="$CEDAR_HOME/cedar-term/ingest-cp.txt"
-[ -s "$CPFILE" ] || { echo "no classpath at $CPFILE — run mvn dependency:build-classpath" >&2; exit 2; }
+python3 "$(dirname "$0")/ingest_classpath.py" "$CPFILE" || exit 2
 CP="$CEDAR_HOME/cedar-terminology-server/cedar-terminology-server-ingest/target/classes:$(cat "$CPFILE")"
 RESULTS="$LOGDIR/results.tsv"
 : > "$RESULTS"
