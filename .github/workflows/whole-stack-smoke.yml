@@ -105,10 +105,34 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
 
+      # The REST MCP jar is built from main, outside the train. Its third-party downloads are
+      # cached by that head, so most builds download nothing from Maven Central.
+      - name: Identify the MCP head the smoke tiers build
+        id: mcp-head
+        run: echo "value=$(git ls-remote https://github.com/metadatacenter/cedar-artifact-rest-mcp.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      # Restored and saved in separate steps, so a step after the build that fails the job still
+      # keeps what the build downloaded.
+      - name: Restore the MCP build's Maven downloads
+        id: mcp-maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/mcp-maven-repository
+          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
+          restore-keys: |
+            train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-
+
       - name: Check out the sources the smoke tiers read beside the stack
         run: |
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml"
+            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml" --maven-repository "$RUNNER_TEMP/mcp-maven-repository"
+
+      - name: Keep the MCP build's Maven downloads
+        if: steps.mcp-maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/mcp-maven-repository
+          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
 
       - name: Run every whole-stack smoke tier against the train
         run: |

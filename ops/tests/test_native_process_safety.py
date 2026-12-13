@@ -514,6 +514,28 @@ class NativeProcessSafetyTest(unittest.TestCase):
             "ARGS: -XX:-UseBASE64Intrinsics -Xmx2g -jar /staged/group.jar server ",
             result.stdout, result.stderr)
 
+    def test_terminology_policy_is_local_to_the_catalog_and_explicit_override_wins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            java = Path(directory) / "bin" / "java"
+            java.parent.mkdir()
+            java.write_text("""#!/bin/bash\necho 'openjdk version "17.0.9"' >&2\nprintf '%s\\n' "$@"\n""")
+            java.chmod(0o755)
+            policy = Path(directory) / "cedar-terminology.yml"
+            policy.touch()
+            def arguments(extra):
+                return self.run_library(
+                    'stage_running_jar() { echo /staged/terms.jar; }; '
+                    'scope_artifact_service_credentials() { :; }; run_one_foreground terminology',
+                    JAVA_HOME=directory, CEDAR_JAVA_OPTS=extra,
+                    CEDAR_TERMINOLOGY_STORE_CATALOG=str(Path(directory) / "catalog.sqlite"),
+                    CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES="EX",
+                ).stdout
+            flag = "-Dcedar.config.terminology.policyFile="
+            self.assertIn(flag + str(policy), arguments(""))
+            self.assertNotIn(str(policy), arguments(flag + "/custom.yml"))
+            policy.unlink()
+            self.assertNotIn(flag, arguments(""))
+
     def test_missing_jar_makes_native_start_fail(self):
         result = self.run_library(
             'port_open() { return 1; }; start_one artifact'

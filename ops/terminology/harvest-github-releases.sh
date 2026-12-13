@@ -67,7 +67,7 @@ export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null)}
 # leaves only the classes directory and every ingest then dies on NoClassDefFoundError in under a
 # second, which reads as a hundred failures rather than as one missing file.
 CPFILE=${CPFILE:-${CEDAR_HOME:-}/cedar-term/ingest-cp.txt}
-[ -s "$CPFILE" ] || die "no classpath at $CPFILE — run mvn dependency:build-classpath"
+python3 "$SCRIPT_DIR/ingest_classpath.py" "$CPFILE" "$TS_DIR" || exit 2
 CP="$TS_DIR/cedar-terminology-server-ingest/target/classes:$(cat "$CPFILE")"
 
 WORK="${TMPDIR:-/tmp}/github-harvest"; mkdir -p "$WORK"

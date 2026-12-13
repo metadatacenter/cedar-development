@@ -17,6 +17,7 @@ other ontology on the allowlist still routes to BioPortal, as it does on an empt
 
     terminology_fixture.py build                 rebuild the archive from $CEDAR_HOME/cedar-term
     terminology_fixture.py install --store DIR   verify the archive and unpack it into an empty store
+    terminology_fixture.py verify                verify the archive without installing it
 """
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ingest_classpath  # noqa: E402
 
 # Each source's releases, the newest last; the newest is tagged latest.
 SOURCES = {
@@ -90,8 +94,8 @@ def build(args: argparse.Namespace) -> None:
     home = Path(os.environ["CEDAR_HOME"])
     store = home / "cedar-term"
     classpath_file = store / "ingest-cp.txt"
-    if not classpath_file.is_file():
-        raise SystemExit(f"{classpath_file} is missing; TERMINOLOGY-RUNBOOK.md, Ingesting, says how to write it")
+    # An ingest-cp.txt kept from an earlier version runs the index job against an older store library.
+    ingest_classpath.check(classpath_file, home / "cedar-terminology-server")
     classes = home / "cedar-terminology-server" / "cedar-terminology-server-ingest" / "target" / "classes"
     ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
@@ -119,13 +123,44 @@ def build(args: argparse.Namespace) -> None:
     print(f"{ARCHIVE}\n{sha256(ARCHIVE)}  {ARCHIVE.stat().st_size} bytes; record the digest as SHA256")
 
 
+# The stores the terminology server opens; an archive without either serves nothing.
+REQUIRED_MEMBERS = ("catalog.sqlite", "search-index.sqlite")
+
+
+def verify_archive(archive: Path | None = None, expected: str | None = None) -> None:
+    """Refuse an archive that install would refuse, or that holds no store to serve.
+
+    A build train runs install in its last job, so the train preflight asks the same question here
+    first, in a second rather than an hour.
+    """
+    archive = ARCHIVE if archive is None else archive
+    expected = SHA256 if expected is None else expected
+    if not archive.is_file():
+        raise SystemExit(f"{archive} is missing; rebuild it with terminology_fixture.py build")
+    actual = sha256(archive)
+    if actual != expected:
+        raise SystemExit(f"{archive} has SHA-256 {actual}, expected {expected}; a rebuilt archive needs "
+                         "its new digest recorded as SHA256 in terminology_fixture.py")
+    try:
+        with tarfile.open(archive) as tar:
+            names = set(tar.getnames())
+    except (OSError, tarfile.TarError) as error:
+        raise SystemExit(f"{archive} is not a readable archive: {error}") from error
+    missing = [name for name in REQUIRED_MEMBERS if name not in names]
+    if missing:
+        raise SystemExit(f"{archive} holds no {', '.join(missing)}; rebuild it with terminology_fixture.py build")
+
+
+def verify(args: argparse.Namespace) -> None:
+    verify_archive()
+    print(f"OK terminology fixture {ARCHIVE.name} matches its recorded SHA-256")
+
+
 def install(args: argparse.Namespace) -> None:
     store = Path(args.store)
     if store.exists() and any(store.iterdir()):
         raise SystemExit(f"{store} is not empty; the fixture is installed only into an empty store")
-    actual = sha256(ARCHIVE)
-    if actual != SHA256:
-        raise SystemExit(f"{ARCHIVE} has SHA-256 {actual}, expected {SHA256}")
+    verify_archive()
     store.mkdir(parents=True, exist_ok=True)
     with tarfile.open(ARCHIVE) as tar:
         tar.extractall(store, filter="data")
@@ -140,6 +175,8 @@ def main() -> int:
     installing = commands.add_parser("install", help="verify the archive and unpack it into an empty store")
     installing.add_argument("--store", required=True)
     installing.set_defaults(handler=install)
+    verifying = commands.add_parser("verify", help="verify the archive without installing it")
+    verifying.set_defaults(handler=verify)
     args = parser.parse_args()
     args.handler(args)
     return 0

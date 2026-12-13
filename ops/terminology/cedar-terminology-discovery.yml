@@ -1,0 +1,9 @@
+# Local discovery only. The server visits a small batch on each tick.
+# Provider intervals come from the packaged cedar-terminology.yml.
+refresh:
+  enabled: true
+  checkEvery: 2s
+  maxConcurrentChecks: 3
+ingestion:
+  enabled: false
+  approvals: {}

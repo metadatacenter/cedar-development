@@ -20,6 +20,7 @@ Sibling runbooks:
 | --- | --- |
 | Inspect the catalog and snapshot identities | [The store](#the-store) |
 | Check a running deployment's inventory, storage and index coverage | [Terminology in Monitoring](#terminology-in-monitoring) |
+| Schedule checks, stage and approve releases | [Server-managed release checks](#server-managed-release-checks) |
 | Ingest or rebuild | [Ingestion](#ingesting), [publication and interruption](#publication-interruption-and-cleanup), [index rebuilding](#index-rebuild-performance) |
 | Serve or relocate the store | [Serving](#serving-the-store), [host migration](#moving-the-store-to-another-host) |
 | Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
@@ -825,6 +826,38 @@ pagination, including when no indexed sources are eligible. Source blocks report
 version that was actually searched; a held older version stays pinnable, while an absent version
 is not offered as local. Ingesting or indexing a source alone does not enable it for serving.
 
+### The Fresh Docker Stack's Store
+
+A fresh Docker stack starts with an empty `cedar-term`, so the whole-stack smoke installs a small
+store of its own. `ops/terminology/terminology_fixture.py build` makes it from the workstation's
+store and writes it to `ops/e2e/fixtures/cedar-term-fixture.tar.gz`. Docker mounts the store
+read-only, so the server cannot migrate it. A schema change that the archive predates therefore
+stops both the catalog and the index from opening, and the stack serves no local release. The
+native stack never shows this, because its store is writable and migrates at startup.
+
+`E2eTermFixtureServingTest`, in the terminology server's store module, holds the archive to the
+current schema. It unpacks the archive, makes every file and directory read-only, and opens the
+catalog and the index as the server does. It fails when either open fails or changes a file. The
+terminology server's CI checks out `cedar-development` at `develop` and gives the test the archive
+there, so a schema change the archive predates turns that CI red. The build train's CI gate then
+refuses the change before any Docker verification. A workstation build reads the archive from the
+`cedar-development` checkout beside the server, and skips the test only when there is none.
+
+When the test fails, rebuild the archive in this order:
+
+1. Install the terminology server with the new schema and restart the native one. The archive's
+   catalog is copied from the workstation's, which the restart migrates.
+2. Regenerate `$CEDAR_HOME/cedar-term/ingest-cp.txt` with the command in
+   [Ingesting](#ingesting). The archive's index is written through that classpath, and a file kept
+   from an earlier version names an older store library, whose index predates the schema too. The
+   build refuses such a file, as `reindex.sh`, `backfill-releases.sh`, `backfill-tail.sh` and
+   `harvest-github-releases.sh` do, through `ops/terminology/ingest_classpath.py`. It compares
+   each terminology-server jar the file names with the version in the server's `pom.xml`.
+3. Run `ops/terminology/terminology_fixture.py build`, record the digest it prints as the script's
+   `SHA256`, and commit both files.
+4. Rerun the terminology server's CI, which does not run again on its own when only `cedar-development`
+   changes.
+
 ## Ontology Ranking Signals and Shadow Telemetry
 
 Cross-ontology ranking reads materialized priors, base prefixes, and cached ontology size stats from
@@ -1517,6 +1550,155 @@ upload-based audit flagged 276 additional sources; the searchable-release audit 
 that count and explains the OBI discrepancy. Submission lag is not itself evidence that a particular
 term is missing. The broader refresh/fallback policy must preserve historical pins before a general
 production switch.
+
+### Server-managed release checks
+
+The terminology server owns its timer and workers. Both checking and ingestion default to off.
+For native deployments, put a YAML overlay named `cedar-terminology.yml` beside the configured
+catalog. An explicit `-Dcedar.config.terminology.policyFile=/absolute/path/to/file.yml` on that
+JVM wins. Keep the policy, worker classpath and staged files writable only by trusted operators
+and the service account. Restart terminology to change settings. Start with checks alone.
+
+```yaml
+refresh:
+  enabled: true
+  checkEvery: 5m
+  maxConcurrentChecks: 3
+  pollEvery: 7d
+providers:
+  bioportal:
+    pollEvery: 24h
+ontologyOverrides:
+  NCIT:
+    pollEvery: 12h
+  AAT:
+    enabled: false
+```
+
+For a first discovery pass on a development machine with no overlay yet, copy
+[the discovery policy](terminology/cedar-terminology-discovery.yml) beside the catalog as
+`cedar-terminology.yml` with mode 0600. Run `cedarcli native restart microservice terminology`.
+It admits three checks per two-second tick while the initial queue drains. The normal provider
+intervals still apply to completed checks. Remove `checkEvery` after the initial pass to return
+to five-minute sweeps. Leave ingestion disabled until release changes and transfer costs have
+been reviewed. Expect one entry in `checks` per routed source with a snapshot. Compare the
+terminology and monitor reports and inspect the retry time for any failed check.
+
+The server considers the union of local search and browse routes with a current catalog snapshot.
+One writer owns the lock in `<catalog filename>.refresh/` beside the catalog. Its `state.sqlite`
+persists the last check, next check, failure count and result per source. A changed version or
+provenance invalidates the previous result. The server spreads due work over ticks. Failed checks
+retry after one hour, doubling up to one day or the configured interval, whichever is shorter.
+A slow publisher occupies one worker. Each tick can schedule other sources within the concurrency
+and queue limits. A source already queued or running cannot be submitted twice. Run one scheduler
+per store. Pause it before offline catalog work. The writer lock coordinates scheduler instances only.
+
+BioPortal requires the newest parsed and indexed submissions to agree. Check the reason in
+Monitoring for missing local provenance, processing errors or a mismatch between submissions.
+Publisher checks use GitHub's SHA-256 for an exact latest release asset when present. For a Zenodo
+deposit, the server verifies the retained local archive against its catalog SHA-256 and compares
+its length and transport checksum with the completed deposit. A mismatch, missing evidence or
+unavailable metadata falls back to streaming the complete publisher file. This can consume
+significant bandwidth. Staging always checks the actual downloaded bytes before accepting them.
+The core module's `refresh-sources.properties` records reviewed URLs and acronym aliases.
+OBO defaults to the lowercase acronym PURL. GitHub uses the latest release asset.
+EPA-PFAS needs the specialized ingest worker and CompTox key to compare normalized content.
+Without a usable adapter a check reports Unsupported. A changed file can be older than the
+local one. Review dates and provenance before approving it.
+
+Monitoring → Terminology → Inventory keeps local health separate from upstream status. Use Show
+to filter changes or failed and unverified checks, then open a source for UTC times and details.
+The read-only `GET /terminology-report` adds `refreshEnabled` and `checks` keyed by acronym.
+Reload reads the current check map alongside the cached inventory. It never initiates an ingest.
+
+**Review changed releases before widening staging.** If an earlier batch retained a working
+catalog, raw archives, snapshots and per-source checks, compare them with current server decisions.
+Run from `cedar-development` with the paths to the live catalog and the retained batch.
+
+```bash
+python3 ops/terminology/cedar_refresh_review.py --catalog "$catalog" \
+  --candidate "$batch/store/work.sqlite" --checks "$batch/checks" --output "$batch/review.json"
+```
+
+The report binds each source to its served version and exact BioPortal submission or publisher
+digest. It rechecks file hashes and counts losses before carrying forward the recorded review
+reasons. Missing or mismatched evidence yields an unverified row and a nonzero exit. A match
+identifies an earlier extraction, so a new same-ID upload still requires direct verification.
+The report never approves a release.
+
+**Staging.** Build the current Java modules with `cedarcli build java`. From the native development
+profile with Java 17, prepare an absolute classpath for the isolated worker and test it offline.
+The worker and the server must come from the same build. For packaged deployments supply the
+corresponding ingest and dependency JARs on the server host.
+
+```bash
+cd "$CEDAR_HOME/cedar-terminology-server"
+work=$(mktemp -d)
+./mvnw -pl cedar-terminology-server-ingest dependency:build-classpath   -DincludeScope=runtime -Dmdep.outputFile="$work/deps"
+printf '%s:%s\n' "$PWD/cedar-terminology-server-ingest/target/classes" "$(cat "$work/deps")" > "$work/worker.cp"
+server=$(find "$PWD/cedar-terminology-server-application/target" -name 'cedar-terminology-server-application-*.jar' -print -quit)
+java -cp "$server:$(cat "$work/worker.cp")"   "$CEDAR_HOME/cedar-development/ops/terminology/RefreshLifecycleGate.java" "$work" "$work/worker.cp"
+```
+
+The gate starts a loopback provider in a temporary store, changes its version, checks refusal of
+a wrong approval and verifies the approved switch, historical pin and search marker on restart.
+Install the tested classpath file at a stable absolute path and add this section to the overlay.
+
+```yaml
+ingestion:
+  enabled: true
+  classpathFile: /absolute/path/to/worker.cp
+  stageOnly: [BP-METADATA, OBI]
+  heapMiB: 2048
+  timeoutMinutes: 10
+  maxStagingMiB: 1024
+  minFreeMiB: 8192
+  abandonedAfterDays: 7
+  approvals: {}
+```
+
+This pilot permits exactly two acronyms while discovery continues for all routed sources.
+An omitted or empty `stageOnly` allows every routed source when ingestion is enabled.
+Approvals outside a nonempty list are rejected at configuration time. Remove approvals and set
+`ingestion.enabled` to false after a trial. Restart terminology to apply the change. The saved
+checks and any staged review evidence remain available.
+
+**Storage and retention.** The packaged staging budget is 16 GiB across candidates with 4 GiB
+reserved free. The example limits the pilot to 1 GiB with 8 GiB reserved. The server checks
+available space and logical file sizes before launch, every 250 ms during staging and before
+retaining a candidate. A worker can temporarily exceed the budget between samples. A
+`StagingLimitExceeded` failure leaves existing candidates alone. Check free space, inspect
+retained directories and adjust limits before retrying. Use filesystem quotas where a hard
+limit on transient writes is needed.
+
+A failed or timed-out job discards its private work. Before staging again, the server expires
+marked `.pending-*` directories older than `abandonedAfterDays` only when the recorded worker
+PID is gone. It never automatically removes completed candidates, including approved and
+superseded releases. Keep them for review. When retiring evidence, pause ingestion, verify the
+candidate is unreferenced by the policy, current checks and all catalogs, then archive it
+outside the candidates directory before freeing space. Never prune served or pinned files.
+
+A single child JVM at a time builds a separate candidate catalog, snapshots, raw archive and
+search index under `<catalog filename>.refresh/candidates/`. Checks cover normalized identity,
+class counts, indexed labels, identifiers, properties, definition loss, loss of the full hierarchy,
+ontology IRI and license. OWLAPI parse-error identifiers require review even when the candidate
+hash matches the current version. Placeholder numbers can change between parses of identical
+bytes. A changed validation revision invalidates older Ready results and approvals. Only a fresh
+check with the new rules can issue an approval ID. Review holds cannot be approved through this
+workflow. Follow the compatibility procedure below for held releases. The automated checks do not replace a review
+of semantic changes, actual template targets or upstream licensing.
+
+**Activation.** Inspect the Ready directory named by the approval ID. Verify release provenance,
+constraint compatibility and storage headroom. Back up the catalog and index together. Set
+`ingestion.approvals` to a mapping from exact acronym to the quoted 64-character approval ID
+from Monitoring, distinct from the candidate version hash. Keep checking and staging enabled.
+Restart the single writer, then verify the current and indexed versions and history and remove
+the approval from the policy. A mismatched ID cannot select a different candidate.
+The worker checks the fingerprint against the prior version and staged files and uses a single
+SQLite transaction across the catalog and index. Both require DELETE journaling and FULL sync.
+A failure leaves the previous tag and index intact. An interrupted attempt can leave unreferenced
+files. Keep them until ownership has been checked. If a published release needs to be reversed,
+stop terminology, restore the backed-up pair together, remove approvals and restart.
 
 ### Searchable-release refresh workflow
 

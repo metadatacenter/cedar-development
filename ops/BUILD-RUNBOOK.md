@@ -76,8 +76,8 @@ Preflight runs two phases and collects every finding within each:
 
 | Phase | Required checks |
 | --- | --- |
-| Local (seconds) | Maven/npm/27-image configuration; lock baselines; clean, pushed source; component consistency; npmrc key names; clean-archive packing of every published npm surface. A `prepack` must work without checkout `node_modules`. CEE's visual and CED's browser suites listed through the train's own Playwright report wrapper, which must list as many tests as each package's config. |
-| Remote (roughly 90 seconds) | GitHub authentication and workflow; exact remote `develop` CI; cross-repository contracts covering their consumers; matching local/remote heads; idle train slot and unused ID; anonymous source access; passing smoke record for those heads; publication-target availability. |
+| Local (seconds) | Maven/npm/27-image configuration; lock baselines; clean, pushed source; component consistency; npmrc key names; clean-archive packing of every published npm surface. A `prepack` must work without checkout `node_modules`. CEE's visual and CED's browser suites listed through the train's own Playwright report wrapper, which must list as many tests as each package's config. The fresh-stack terminology fixture's recorded digest and its two stores. |
+| Remote (roughly 90 seconds) | GitHub authentication and workflow; exact remote `develop` CI; cross-repository contracts covering their consumers; matching local/remote heads; idle train slot and unused ID; anonymous source access; anonymous access to each MCP server at `main`; green CI at the REST MCP server's `main` head; passing smoke record for those heads; publication-target availability. |
 
 A rehearsal runs both phases whatever the first one finds. Clearing a remote finding can take
 minutes, a contract run or a smoke run for example, and that work can overlap the local repairs. A
@@ -102,14 +102,46 @@ CI environment drift is also advisory: `cedarcli check ci-env` compares Java wor
 Run `cedarcli check ci` after a release and before the next train. It lists captured `develop`
 heads without passing CI, links their runs and prints `gh run rerun --failed` for failed jobs.
 
-Some workflows check other repositories. The design tokens' Consumer contracts and Token readers
-each check out eight consumers at `develop`. Their runs answer only for the consumer heads they
-checked out, and a consumer push does not run them, so a consumer change can stay unchecked until
-the tokens next change. That can be the release's own push, which then has to accept a red run
-it cannot fix. `cedarcli check ci` therefore also requires the newest run of each contract at its
-`develop` head to be green and to have started after every consumer's head was pushed, and the
-dispatch preflight refuses otherwise. `cedarcli check ci --dispatch-stale-contracts` starts a run
-of each contract no run covers yet; dispatch the train once they pass.
+Some workflows check other repositories, and `cedarcli` treats each of them as a contract. The
+design tokens' Consumer contracts and Token readers each check out eight consumers at `develop`.
+The Error Prone workflow in `cedar-project` checks out the 22 other Java repositories at `develop`.
+It compiles the libraries, the microservices and the Keycloak event listener with `-Pnullaway`,
+then compiles the whole reactor with `-Perror-prone` and fails on twenty high-severity bug classes.
+A repository's own CI runs neither check.
+
+The terminology server's CI is a contract too. It checks out only `ops/e2e/fixtures` from
+`cedar-development`, which holds the terminology fixture a fresh Docker stack serves, and opens that
+store read-only as the server does. A contract that checks out a consumer sparsely is judged by
+changes to the paths it reads, so only a push that changes the fixture directory makes this run
+stale.
+
+A contract's run answers only for the consumer heads it checked out, and a consumer push does not
+run it. A consumer change can therefore stay unchecked until the contract's own repository next
+changes. That can be the release's own push, which then has to accept a red run it cannot fix.
+Release 3.0.7 met exactly this: NullAway errors committed to `cedar-terminology-server` surfaced
+only when the release pushed `cedar-project`. `cedarcli check ci` therefore also requires the
+newest run of each contract at its `develop` head to be green and to have started after every
+consumer's head was pushed. A consumer commit that changes only documentation, or only a `pom.xml`
+version, does not count against a green run. The train preflight and `cedarcli publish train
+--dry-run` refuse a contract that is not green, and `cedarcli check unattended` refuses one that
+is stale or red, because nobody is at hand overnight to start a run.
+
+`cedarcli check ci --dispatch-stale-contracts` starts a run of each contract no run covers yet. An
+Error Prone run takes about eight minutes. Dispatch the train once the runs pass. The Error Prone
+workflow also runs every day on a schedule, so GitHub reports a break within a day even when
+nobody runs `check ci`. GitHub schedules that run from `main`, so `check ci` does not count it as
+a run at the `develop` head.
+
+Docker verification, the train's last job, starts about an hour after dispatch, and two of the
+3.0.7 trains failed there. The preflight therefore asks three of its questions before dispatch.
+The local phase runs `ops/terminology/terminology_fixture.py verify`, which refuses a fixture
+archive whose digest differs from the one recorded in that file, or which lacks the catalog or the
+search index. The job's install step refuses the same archive. The remote phase runs
+`ops/build/docker_acceptance.py probe-smoke-sources`, which resolves each MCP server the job clones,
+anonymously and at `main`, from the job's own list. It also requires green CI at the `main` head of
+`cedar-artifact-rest-mcp`, whose jar the job builds. When that CI failed on a transient download,
+such as a 429 from Maven Central, `gh run rerun <RUN_ID> --failed` clears it. The job's other steps
+read what the train itself builds, so the preflight cannot ask them earlier.
 
 Dispatch requires the [qualifying smoke evidence](TESTING-RUNBOOK.md#ci-trains-and-release-evidence)
 for exactly the captured heads and committed inventories, unless `--skip-local-smoke` is passed to
@@ -607,6 +639,19 @@ The uploader retries transport failures with bounded backoff; if retries are exh
 publication-target health and resume the same train ID while its captured source is unchanged.
 Do not replace partially published versions. A source correction instead requires a new
 smoke-covered train, even when the earlier failure itself was only a transport problem.
+
+Docker verification builds the REST MCP jar from the MCP repository's `main` before the smoke tiers
+run. The train's Maven settings ask Maven Central before Nexus, to spare Nexus's daily request
+budget, so a slow or failing Central download can fail this build in the train's last step. The
+3.0.7 train failed there on a Central transfer of the JaCoCo plugin, and the scheduled whole-stack
+smoke failed the day before when Central answered the same request with 429, its answer when it
+limits a client's request rate. Two measures now keep such a failure from reaching the train. The
+build's local repository is cached by the MCP head it builds, so most builds download nothing. A
+stalled download fails after two minutes rather than thirty, and a failed transfer from Central is
+retried twice, after one and then two minutes. A compilation failure, or a Nexus answer of 429 or
+500, fails at once: Nexus gives those answers when its budget is spent, and another attempt would
+spend more of it. If the step still fails on Central, resume the train; nothing it builds is
+published.
 
 Follow the dispatched job with:
 
