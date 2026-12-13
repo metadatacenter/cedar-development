@@ -1941,10 +1941,24 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             bash "$CEDAR_HOME/cedar-cli/cli.sh" test frontend-performance --samples 1 --profiles normal --deployment-manifest "$RUNNER_TEMP/acceptance-inputs/manifest.json" --output "$RUNNER_TEMP/docker-acceptance"
 
+      # The REST MCP jar is built from main, outside the train. Its third-party downloads are
+      # cached by that head, so most builds download nothing from Maven Central.
+      - name: Identify the MCP head the smoke tiers build
+        id: mcp-head
+        run: echo "value=$(git ls-remote https://github.com/metadatacenter/cedar-artifact-rest-mcp.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the MCP build's Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/mcp-maven-repository
+          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
+          restore-keys: |
+            train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-
+
       - name: Check out the sources the smoke tiers read beside the stack
         run: |
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml"
+            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml" --maven-repository "$RUNNER_TEMP/mcp-maven-repository"
 
       - name: Run every whole-stack smoke tier against the candidate
         run: |

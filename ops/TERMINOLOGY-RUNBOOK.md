@@ -826,6 +826,35 @@ pagination, including when no indexed sources are eligible. Source blocks report
 version that was actually searched; a held older version stays pinnable, while an absent version
 is not offered as local. Ingesting or indexing a source alone does not enable it for serving.
 
+### The Fresh Docker Stack's Store
+
+A fresh Docker stack starts with an empty `cedar-term`, so the whole-stack smoke installs a small
+store of its own. `ops/terminology/terminology_fixture.py build` makes it from the workstation's
+store and writes it to `ops/e2e/fixtures/cedar-term-fixture.tar.gz`. Docker mounts the store
+read-only, so the server cannot migrate it. A schema change that the archive predates therefore
+stops both the catalog and the index from opening, and the stack serves no local release. The
+native stack never shows this, because its store is writable and migrates at startup.
+
+`E2eTermFixtureServingTest`, in the terminology server's store module, holds the archive to the
+current schema. It unpacks the archive, makes every file and directory read-only, and opens the
+catalog and the index as the server does. It fails when either open fails or changes a file. The
+terminology server's CI checks out `cedar-development` at `develop` and gives the test the archive
+there, so a schema change the archive predates turns that CI red. The build train's CI gate then
+refuses the change before any Docker verification. A workstation build reads the archive from the
+`cedar-development` checkout beside the server, and skips the test only when there is none.
+
+When the test fails, rebuild the archive in this order:
+
+1. Install the terminology server with the new schema and restart the native one. The archive's
+   catalog is copied from the workstation's, which the restart migrates.
+2. Regenerate `$CEDAR_HOME/cedar-term/ingest-cp.txt` with the command in
+   [Ingesting](#ingesting). The archive's index is written through that classpath, and a file kept
+   from an earlier version names an older store library, whose index predates the schema too.
+3. Run `ops/terminology/terminology_fixture.py build`, record the digest it prints as the script's
+   `SHA256`, and commit both files.
+4. Rerun the terminology server's CI, which does not run again on its own when only `cedar-development`
+   changes.
+
 ## Ontology Ranking Signals and Shadow Telemetry
 
 Cross-ontology ranking reads materialized priors, base prefixes, and cached ontology size stats from

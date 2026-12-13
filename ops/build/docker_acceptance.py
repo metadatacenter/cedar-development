@@ -5,7 +5,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sys
+import time
 
 import docker_train
 
@@ -33,7 +35,7 @@ MCP_REPOSITORIES = ('cedar-artifact-rest-mcp', 'cedar-artifact-mcp', 'cedar-cee-
 MCP_BRANCH = 'main'
 
 
-def smoke_sources(home, state, settings):
+def smoke_sources(home, state, settings, maven_repository=None):
     """Give the smoke tiers the checkouts they read beside the stack they drive.
 
     The tiers read OpenAPI specifications and test resources from the train's repositories, so each
@@ -53,10 +55,57 @@ def smoke_sources(home, state, settings):
         if not target.exists():
             docker_train.run(['git', 'clone', '--quiet', '--depth', '1', '--branch', MCP_BRANCH,
                               f'https://github.com/metadatacenter/{repository}.git', str(target)])
-    # Maven runs in the MCP checkout, so a settings path relative to the workflow's directory
-    # would name a file that does not exist there.
-    docker_train.run(['mvn', '-q', '-B', '-s', str(Path(settings).resolve()), 'package', '-DskipTests'],
-                     cwd=home/'mcp'/'cedar-artifact-rest-mcp')
+    build_mcp_jar(home/'mcp'/'cedar-artifact-rest-mcp', settings, maven_repository)
+
+
+# The train's Maven settings ask Maven Central first, to spare Nexus's daily request budget, so a
+# slow or failing Central download fails this build. A failed transfer from Central is retried a
+# bounded number of times; a failure anywhere else, Nexus included, is reported at once, since
+# another attempt against Nexus spends more of its budget.
+MCP_BUILD_ATTEMPTS = 3
+MCP_RETRY_SECONDS = 60
+# An idle connection fails after this many milliseconds, rather than after Maven's default of
+# thirty minutes, so a stalled download reaches the retry.
+MAVEN_REQUEST_TIMEOUT_MS = 120000
+CENTRAL_TRANSFER_FAILURE = re.compile(
+    r'(?:Could not transfer|Could not resolve|Failed to read artifact descriptor)[^\n]*'
+    r'(?:from/to central\b|repo\.maven\.apache\.org)')
+
+
+NEXUS_BUDGET_ANSWER = re.compile(r'nexus\.bmir\.stanford\.edu[^\n]*\b(?:429|500)\b')
+
+
+def central_transfer_failure(output):
+    """Whether a failed Maven build reports a transfer from Maven Central as its cause.
+
+    A build that Nexus also refused for its budget is not one, since another attempt asks Nexus again.
+    """
+    return bool(CENTRAL_TRANSFER_FAILURE.search(output)) and not NEXUS_BUDGET_ANSWER.search(output)
+
+
+def build_mcp_jar(checkout, settings, maven_repository=None, sleep=time.sleep):
+    """Build the REST MCP jar, retrying only a failed transfer from Maven Central.
+
+    Maven runs in the MCP checkout, so a settings path relative to the workflow's directory
+    would name a file that does not exist there. A local repository given here can be cached
+    between runs, so most builds download nothing.
+    """
+    command = ['mvn', '-q', '-B', '-s', str(Path(settings).resolve()),
+               f'-Daether.connector.requestTimeout={MAVEN_REQUEST_TIMEOUT_MS}']
+    if maven_repository is not None:
+        command.append(f'-Dmaven.repo.local={Path(maven_repository).resolve()}')
+    command += ['package', '-DskipTests']
+    for attempt in range(1, MCP_BUILD_ATTEMPTS+1):
+        result = docker_train.run(command, cwd=checkout, capture=True, check=False)
+        output = (result.stdout or '')+(result.stderr or '')
+        sys.stdout.write(output)
+        if not result.returncode:
+            return
+        if attempt == MCP_BUILD_ATTEMPTS or not central_transfer_failure(output):
+            raise RuntimeError(f'command {docker_train.describe_return_code(result.returncode)}: '+' '.join(command))
+        print(f'Maven Central failed a transfer; building again in {MCP_RETRY_SECONDS*attempt} s '
+              f'(attempt {attempt+1} of {MCP_BUILD_ATTEMPTS}).', flush=True)
+        sleep(MCP_RETRY_SECONDS*attempt)
 
 
 def smoke_judge(home):
@@ -119,9 +168,10 @@ def main():
     parser.add_argument('--report',type=Path)
     parser.add_argument('--smoke-report',type=Path,help='The record cedarcli test e2e --train wrote')
     parser.add_argument('--settings',type=Path,default=Path(__file__).parent/'maven-train-settings.xml')
+    parser.add_argument('--maven-repository',type=Path,help='Local Maven repository for the MCP build, kept between runs')
     args=parser.parse_args(); home=Path(os.environ['CEDAR_HOME'])
     if args.action=='checkout':checkout(home,args.state)
-    elif args.action=='smoke-sources':smoke_sources(home,args.state,args.settings)
+    elif args.action=='smoke-sources':smoke_sources(home,args.state,args.settings,args.maven_repository)
     elif args.report is None or args.smoke_report is None:
         parser.error('record needs --report and --smoke-report')
     else:record(home,args.state,args.report,args.smoke_report)
