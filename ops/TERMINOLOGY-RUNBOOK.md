@@ -1543,6 +1543,15 @@ ontologyOverrides:
     enabled: false
 ```
 
+For a first discovery pass on a development machine with no overlay yet, copy
+[the discovery policy](terminology/cedar-terminology-discovery.yml) beside the catalog as
+`cedar-terminology.yml` with mode 0600. Run `cedarcli native restart microservice terminology`.
+It admits three checks per two-second tick while the initial queue drains. The normal provider
+intervals still apply to completed checks. Remove `checkEvery` after the initial pass to return
+to five-minute sweeps. Leave ingestion disabled until release changes and transfer costs have
+been reviewed. Expect one entry in `checks` per routed source with a snapshot. Compare the
+terminology and monitor reports and inspect the retry time for any failed check.
+
 The server considers the union of local search and browse routes with a current catalog snapshot.
 One writer owns the lock in `<catalog filename>.refresh/` beside the catalog. Its `state.sqlite`
 persists the last check, next check, failure count and result per source. A changed version or
