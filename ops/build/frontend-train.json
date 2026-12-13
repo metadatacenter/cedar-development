@@ -582,7 +582,7 @@
       "repository": "cedar-embeddable-term-picker",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "66c7f897aea199c058f77e122e2aa1ab63d52d92f1f3981748b61cdee1af8411",
+      "sha256": "c5c4eeae5c95047e3044aba95c92c657ab7421c3ea46305e6309d2345f753dee",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
