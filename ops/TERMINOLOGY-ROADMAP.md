@@ -1061,8 +1061,8 @@ here can be finished without the component being finished first.
 - **27. Select historical releases and budget retention.** Decide how many intervening releases
     to acquire for rapidly changing sources and which unpinned snapshots to keep. Extend discovery
     to additional OntoPortals and compare GitHub release asset digests before downloading large
-    archives. Add a disk budget and retention rules for failed, superseded and approved staging
-    directories. Protect all pinned versions, review evidence and files in use by other catalogs.
+    archives. Automate archival of superseded staging evidence only after checking catalog
+    references, active approvals, historical pins and review requirements.
     See [Keeping Up With Sources That Move](#keeping-up-with-sources-that-move).
 
 ### Cutover

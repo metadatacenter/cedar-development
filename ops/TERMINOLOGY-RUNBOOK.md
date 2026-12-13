@@ -1595,10 +1595,35 @@ Install the tested classpath file at a stable absolute path and add this section
 ingestion:
   enabled: true
   classpathFile: /absolute/path/to/worker.cp
-  heapMiB: 4096
-  timeoutMinutes: 30
+  stageOnly: [BP-METADATA, OBI]
+  heapMiB: 2048
+  timeoutMinutes: 10
+  maxStagingMiB: 1024
+  minFreeMiB: 8192
+  abandonedAfterDays: 7
   approvals: {}
 ```
+
+This pilot permits exactly two acronyms while discovery continues for all routed sources.
+An omitted or empty `stageOnly` allows every routed source when ingestion is enabled.
+Approvals outside a nonempty list are rejected at configuration time. Remove approvals and set
+`ingestion.enabled` to false after a trial. Restart terminology to apply the change. The saved
+checks and any staged review evidence remain available.
+
+**Storage and retention.** The packaged staging budget is 16 GiB across candidates with 4 GiB
+reserved free. The example limits the pilot to 1 GiB with 8 GiB reserved. The server checks
+available space and logical file sizes before launch, every 250 ms during staging and before
+retaining a candidate. A worker can temporarily exceed the budget between samples. A
+`StagingLimitExceeded` failure leaves existing candidates alone. Check free space, inspect
+retained directories and adjust limits before retrying. Use filesystem quotas where a hard
+limit on transient writes is needed.
+
+A failed or timed-out job discards its private work. Before staging again, the server expires
+marked `.pending-*` directories older than `abandonedAfterDays` only when the recorded worker
+PID is gone. It never automatically removes completed candidates, including approved and
+superseded releases. Keep them for review. When retiring evidence, pause ingestion, verify the
+candidate is unreferenced by the policy, current checks and all catalogs, then archive it
+outside the candidates directory before freeing space. Never prune served or pinned files.
 
 A single child JVM at a time builds a separate candidate catalog, snapshots, raw archive and
 search index under `<catalog filename>.refresh/candidates/`. Checks cover normalized identity,
