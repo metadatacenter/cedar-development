@@ -165,6 +165,10 @@ class AcceptanceTest(unittest.TestCase):
                 build = workflow.index('smoke-sources --state')
                 self.assertLess(cache, build)
                 self.assertIn('--maven-repository "$RUNNER_TEMP/mcp-maven-repository"', workflow[build:].splitlines()[0])
+                # Saved straight after the build, so a later failing step cannot discard the downloads.
+                save = workflow.index('uses: actions/cache/save@v6', build)
+                next_step = workflow.index('      - name:', build)
+                self.assertLess(save, workflow.index('      - name:', next_step+1))
 
     def test_train_cannot_publish_before_acceptance(self):
         workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/build-train.yml').read_text()

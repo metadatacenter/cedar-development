@@ -111,8 +111,11 @@ jobs:
         id: mcp-head
         run: echo "value=$(git ls-remote https://github.com/metadatacenter/cedar-artifact-rest-mcp.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the MCP build's Maven downloads
-        uses: actions/cache@v6
+      # Restored and saved in separate steps, so a step after the build that fails the job still
+      # keeps what the build downloaded.
+      - name: Restore the MCP build's Maven downloads
+        id: mcp-maven-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/mcp-maven-repository
           key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
@@ -123,6 +126,13 @@ jobs:
         run: |
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml" --maven-repository "$RUNNER_TEMP/mcp-maven-repository"
+
+      - name: Keep the MCP build's Maven downloads
+        if: steps.mcp-maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/mcp-maven-repository
+          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
 
       - name: Run every whole-stack smoke tier against the train
         run: |
