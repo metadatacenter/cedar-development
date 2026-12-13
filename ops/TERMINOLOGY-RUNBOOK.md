@@ -1560,6 +1560,22 @@ cases are excluded. Audit evidence is in
    when a snapshot already exists. Preserve the snapshot's first-observed date. Candidate-only
    attempts do not establish when the active deployment last ingested a source.
 
+For a refresh with known CEDAR constraint targets, pass the stored-target inventory to
+`plan --stored-targets /path/to/stored-target-checks.json`. The input is a JSON array with
+one record per check, for example `{"acronym":"HL7","iri":"urn:example:target","present":true}`.
+Use the inventory measured against the baseline. The plan freezes the distinct previously
+resolving IRIs for each exact acronym. A missing target keeps the release under review and
+appears in `lostConstraintTargets`. Packaging recomputes the intersection from both snapshots
+and refuses the loss even if the publisher confirms retirement or a content review approves it.
+Resolve affected fields and measure a new baseline before replanning. Omitting the file leaves
+this extra check inactive. Checks marked `present: false` are pre-existing gaps.
+
+Different catalogs can share a snapshot directory. A new snapshot whose default path is occupied
+gets a separate path beneath its acronym directory. The catalog records the selected path.
+Always read `snapshot.file_path` when copying or verifying a version. This also protects names
+such as `FBBI` and `FBbi` on a case-insensitive volume. Publication uses a same-filesystem hard
+link for the normal path, so the snapshot filesystem must support hard links.
+
 The per-source gate checks SQLite integrity and immutable content identity; nonempty class content;
 nonblank labels (unchanged snapshot bytes retain a visible pre-existing-quality warning); retained definitions; every removed identifier (up to 20) against current BioPortal;
 and five deterministic active-term probes through the packaged terminology service. A removal that

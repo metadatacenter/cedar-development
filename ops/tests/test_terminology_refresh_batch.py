@@ -17,6 +17,21 @@ import cedar_refresh_batch as batch
 
 
 class RefreshGateTest(unittest.TestCase):
+    def test_protection_uses_exact_source_and_previously_resolving_targets(self):
+        row = dict(acronym='FBbi', iri='urn:held', present=True)
+        index = batch.protected_targets([row, row, dict(row, present=False, iri='urn:absent'),
+                                         dict(row, acronym='FBBI', iri='urn:other')])
+        self.assertEqual({'FBbi': {'urn:held'}, 'FBBI': {'urn:other'}}, index)
+        check = dict(removed=[dict(iri='urn:held', bioportalStatus=404)])
+        self.assertEqual(['urn:held'], batch.lost_targets({'protectedIris': index['FBbi']}, check))
+        self.assertEqual([], batch.lost_targets({'protectedIris': index['FBBI']}, check))
+        self.assertEqual([], batch.lost_targets({}, check))
+
+    def test_malformed_target_checks_fail_closed(self):
+        for value in [None, {}, [None], [{}], [dict(acronym='X', iri='urn:x', present='false')]]:
+            with self.assertRaises(ValueError):
+                batch.protected_targets(value)
+
     def clean(self):
         return dict(classCount=10, blankLabels=0, missingDefinitions=0, removed=[])
 
@@ -192,6 +207,19 @@ class RefreshBundleTest(unittest.TestCase):
         state['planSha256'] = batch.sha(self.plan)
         state['results'][0]['snapshotFileSha256'] = batch.sha(self.root / 'snapshots/X/new.sqlite')
         batch.write_json(self.state, state)
+
+    def test_bundle_rechecks_stored_targets_even_on_confirmed_upstream_removal(self):
+        with closing(sqlite3.connect(self.root / 'snapshots/X/old.sqlite')) as con, con:
+            con.execute("INSERT INTO concept VALUES(2,'urn:gone','gone',0)")
+        plan = json.loads(self.plan.read_text())
+        plan['targets'][0]['protectedIris'] = ['urn:gone']
+        batch.write_json(self.plan, plan)
+        self.record_current_files()
+        state = json.loads(self.state.read_text())
+        state['results'][0]['retention'] = {'removed': [{'iri': 'urn:gone', 'bioportalStatus': 404}]}
+        batch.write_json(self.state, state)
+        with self.assertRaisesRegex(ValueError, 'Stored constraint targets lost for X'):
+            batch.bundle(self.args)
 
     def test_validated_status_and_stale_counts_cannot_hide_definition_loss(self):
         with closing(sqlite3.connect(self.root / 'snapshots/X/old.sqlite')) as con, con:

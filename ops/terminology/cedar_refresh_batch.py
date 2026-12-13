@@ -98,11 +98,31 @@ def store_file(catalog, relative):
     return result
 
 
-def make_plan(audit, catalog, reviewed=()):
+def protected_targets(records):
+    """Group previously resolving IRIs from the stored-target check by exact source name."""
+    if not isinstance(records, list):
+        raise ValueError('Expected an array of stored target checks')
+    protected = {}
+    for row in records:
+        if (not isinstance(row, dict) or type(row.get('present')) is not bool or
+                any(not isinstance(row.get(key), str) or not row[key].strip() for key in ('acronym', 'iri'))):
+            raise ValueError('Invalid stored target check')
+        if row['present']:
+            protected.setdefault(row['acronym'], set()).add(row['iri'])
+    return protected
+
+
+def lost_targets(target, check):
+    removed = {item['iri'] for item in check['removed']}
+    return sorted(removed.intersection(target.get('protectedIris', ())))
+
+
+def make_plan(audit, catalog, reviewed=(), stored_targets=None):
     if audit.get('selectionPolicy') != 'latest RDF and INDEXED must identify the same submission; never highest upload alone':
         raise ValueError('A searchable-release audit is required; upload-only audits cannot drive promotion')
     if Path(audit['catalog']).resolve() != catalog.resolve():
         raise ValueError('Audit and baseline catalog differ')
+    protected = protected_targets(stored_targets) if stored_targets is not None else {}
     selected, held = [], []
     with closing(read_db(catalog)) as con:
         for item in audit['rows']:
@@ -122,6 +142,7 @@ def make_plan(audit, catalog, reviewed=()):
                 raise ValueError('Audit baseline changed: ' + item['acronym'])
             file = store_file(catalog, baseline['file_path'])
             selected.append({'acronym': item['acronym'], 'baseline': dict(baseline),
+                             'protectedIris': sorted(protected.get(acronym, ())),
                              'baselineFileSha256': sha(file), 'target': target})
     selected.sort(key=lambda r: (r['acronym'] not in reviewed, r['baseline']['class_count'] or 0, r['acronym']))
     return {'format': 1, 'createdUtc': datetime.now(timezone.utc).isoformat(),
@@ -241,6 +262,9 @@ def verify_bundle_content(target, result, baseline, candidate):
     old_file = store_file(baseline, target['baseline']['file_path'])
     new_file = store_file(candidate, result['snapshot']['file_path'])
     actual = retention(old_file, new_file)
+    # A publisher retirement can be legitimate and still break a CEDAR field.
+    if lost := lost_targets(target, actual):
+        raise ValueError(f"Stored constraint targets lost for {result['acronym']}: {len(lost)}")
     recorded = result.get('retention', {})
     observed = {r['iri']: r for r in recorded.get('removed', [])}
     # Recorded HTTP outcomes apply only to the same removed identifiers. The
@@ -346,6 +370,9 @@ def run_locked(args, plan, baseline, candidate, task):
             result['unchangedSnapshot'] = unchanged
             result['warnings'] = ['Unchanged snapshot retains pre-existing blank labels'] if unchanged and check['blankLabels'] else []
             result['issues'] = content_issues(check, args.max_removals, unchanged)
+            if lost := lost_targets(row, check):
+                result['lostConstraintTargets'] = lost
+                result['issues'].append(f'Stored constraint targets lost: {len(lost)}')
             result['issues'].extend(archive_issues(store_file(candidate, result['event']['raw_file_path'])))
             if issue := hierarchy_issue(row['baseline'], snapshot):
                 result['issues'].append(issue)
@@ -486,6 +513,8 @@ def main():
     p = sub.add_parser('plan')
     p.add_argument('--audit', type=Path, required=True)
     p.add_argument('--catalog', type=Path, required=True)
+    p.add_argument('--stored-targets', type=Path,
+                   help='JSON array of acronym, iri and present from stored-target checks')
     p.add_argument('--include-reviewed', nargs='*', default=[])
     p.add_argument('--output', type=Path, required=True)
     r = sub.add_parser('run')
@@ -501,7 +530,10 @@ def main():
         b.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
     if args.command == 'plan':
-        plan = make_plan(json.loads(args.audit.read_text()), args.catalog, args.include_reviewed)
+        records = json.loads(args.stored_targets.read_text()) if args.stored_targets else []
+        if not isinstance(records, list):
+            parser.error('--stored-targets must contain a JSON array')
+        plan = make_plan(json.loads(args.audit.read_text()), args.catalog, args.include_reviewed, records)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         write_json(args.output, plan)
         print(json.dumps({'targets': len(plan['targets']), 'held': len(plan['held'])}))
