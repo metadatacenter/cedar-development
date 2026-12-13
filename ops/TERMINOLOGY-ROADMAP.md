@@ -1058,15 +1058,12 @@ here can be finished without the component being finished first.
     handful of representative ontologies twice in the suite and assert the hashes match. Worth auditing
     the other single-valued fields chosen from a multi-valued annotation the same way.
 
-- **27. Follow the sources that enumerate their versions.** BioPortal, the other OntoPortals and GitHub
-    all list their versions, so what the catalog is missing is a question with an exact answer — and
-    nothing asks it on a schedule. A weekly poll of a plan of repositories and acronyms, ingesting only
-    what is absent, would keep the store current for the sources where currency is knowable, and would
-    surface a release the moment it appears rather than whenever someone next runs a harvest by hand.
-    The mechanism exists in `harvest-github-releases.sh` and `backfill-tail.sh`; what is missing is the
-    schedule, a plan file under version control, and a decision on how many releases of a
-    weekly-releasing ontology are worth holding. Reasoning under
-    [Keeping Up With Sources That Move](#keeping-up-with-sources-that-move).
+- **27. Select historical releases and budget retention.** Decide how many intervening releases
+    to acquire for rapidly changing sources and which unpinned snapshots to keep. Extend discovery
+    to additional OntoPortals and compare GitHub release asset digests before downloading large
+    archives. Add a disk budget and retention rules for failed, superseded and approved staging
+    directories. Protect all pinned versions, review evidence and files in use by other catalogs.
+    See [Keeping Up With Sources That Move](#keeping-up-with-sources-that-move).
 
 ### Cutover
 
