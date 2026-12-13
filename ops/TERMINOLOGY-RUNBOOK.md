@@ -1628,8 +1628,11 @@ outside the candidates directory before freeing space. Never prune served or pin
 A single child JVM at a time builds a separate candidate catalog, snapshots, raw archive and
 search index under `<catalog filename>.refresh/candidates/`. Checks cover normalized identity,
 class counts, indexed labels, identifiers, properties, definition loss, loss of the full hierarchy,
-ontology IRI and license. Review holds cannot be approved through this workflow. Follow the
-compatibility procedure below for held releases. The automated checks do not replace a review
+ontology IRI and license. OWLAPI parse-error identifiers require review even when the candidate
+hash matches the current version. Placeholder numbers can change between parses of identical
+bytes. A changed validation revision invalidates older Ready results and approvals. Only a fresh
+check with the new rules can issue an approval ID. Review holds cannot be approved through this
+workflow. Follow the compatibility procedure below for held releases. The automated checks do not replace a review
 of semantic changes, actual template targets or upstream licensing.
 
 **Activation.** Inspect the Ready directory named by the approval ID. Verify release provenance,
