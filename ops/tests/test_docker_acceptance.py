@@ -3,6 +3,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 
 import copy
+import io
+import subprocess
+from contextlib import redirect_stdout
 import json
 import os
 import re
@@ -12,6 +15,13 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import docker_acceptance as acceptance
+
+
+# The failure that stopped train 3.0.7-dev.20261213.0819, as Maven printed it.
+CENTRAL_FAILURE = ('[ERROR] Plugin org.jacoco:jacoco-maven-plugin:0.8.16 or one of its dependencies could not be '
+                   'resolved: Failed to read artifact descriptor for org.jacoco:jacoco-maven-plugin:jar:0.8.16: '
+                   'Could not transfer artifact org.jacoco:jacoco-maven-plugin:pom:0.8.16 from/to central '
+                   '(https://repo.maven.apache.org/maven2): transfer failed\n')
 
 
 class AcceptanceTest(unittest.TestCase):
@@ -80,13 +90,71 @@ class AcceptanceTest(unittest.TestCase):
             commands = []
             with patch.object(acceptance.full_stack_ci, 'guard', return_value='2.9.38-dev.20261124.1851'), \
                  patch.object(acceptance.docker_train, 'source_manifest', return_value=({'repositories': {}}, None)), \
-                 patch.object(acceptance.docker_train, 'run', side_effect=lambda command, **options: commands.append((command, options))):
+                 patch.object(acceptance.docker_train, 'run', side_effect=lambda command, **options: commands.append((command, options)) or subprocess.CompletedProcess(command, 0, '', '')):
                 acceptance.smoke_sources(home, Path(directory)/'state', Path('controller/ops/build/maven-train-settings.xml'))
             [(maven, options)] = [entry for entry in commands if entry[0][0] == 'mvn']
             settings = Path(maven[maven.index('-s')+1])
             self.assertTrue(settings.is_absolute())
             self.assertEqual(settings, Path('controller/ops/build/maven-train-settings.xml').resolve())
             self.assertEqual(options['cwd'], home/'mcp'/'cedar-artifact-rest-mcp')
+
+    def test_mcp_build_uses_the_cached_repository_and_fails_a_stalled_download(self):
+        commands = []
+        def run(command, **options):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, '', '')
+        with patch.object(acceptance.docker_train, 'run', side_effect=run):
+            acceptance.build_mcp_jar(Path('mcp'), Path('settings.xml'), Path('cache'), sleep=lambda seconds: None)
+        [command] = commands
+        self.assertIn('-Dmaven.repo.local='+str(Path('cache').resolve()), command)
+        self.assertIn(f'-Daether.connector.requestTimeout={acceptance.MAVEN_REQUEST_TIMEOUT_MS}', command)
+
+    def mcp_build(self, outputs):
+        results = iter(outputs); commands = []; pauses = []
+        def run(command, **options):
+            commands.append(command)
+            returncode, output = next(results)
+            return subprocess.CompletedProcess(command, returncode, output, '')
+        with patch.object(acceptance.docker_train, 'run', side_effect=run), redirect_stdout(io.StringIO()):
+            try:
+                acceptance.build_mcp_jar(Path('mcp'), Path('settings.xml'), sleep=pauses.append)
+                error = None
+            except RuntimeError as failure:
+                error = failure
+        return len(commands), pauses, error
+
+    def test_mcp_build_survives_a_transient_central_transfer_failure(self):
+        attempts, pauses, error = self.mcp_build([(1, CENTRAL_FAILURE), (0, '')])
+        self.assertEqual((attempts, error), (2, None))
+        self.assertEqual(pauses, [acceptance.MCP_RETRY_SECONDS])
+
+    def test_mcp_build_gives_up_after_its_bounded_attempts(self):
+        attempts, pauses, error = self.mcp_build([(1, CENTRAL_FAILURE)]*acceptance.MCP_BUILD_ATTEMPTS)
+        self.assertEqual(attempts, acceptance.MCP_BUILD_ATTEMPTS)
+        self.assertEqual(len(pauses), acceptance.MCP_BUILD_ATTEMPTS-1)
+        self.assertIsNotNone(error)
+
+    def test_mcp_build_reports_a_code_or_nexus_failure_at_once(self):
+        compile_error = '[ERROR] COMPILATION ERROR : Foo.java:[3,1] cannot find symbol\n'
+        nexus_budget = ('[ERROR] Failed to execute goal on project x: Could not transfer artifact a:b:jar:1 '
+                        'from/to cedar-maven-dev (https://nexus.bmir.stanford.edu/repository/cedar-maven-dev/): '
+                        'status code: 429\n')
+        both = CENTRAL_FAILURE+nexus_budget
+        for output in (compile_error, nexus_budget, both):
+            with self.subTest(output=output[:40]):
+                attempts, pauses, error = self.mcp_build([(1, output)])
+                self.assertEqual((attempts, pauses), (1, []))
+                self.assertIsNotNone(error)
+
+    def test_workflows_cache_the_mcp_build_and_hand_it_the_repository(self):
+        root = Path(__file__).resolve().parents[2]/'.github/workflows'
+        for name in ('build-train.yml', 'whole-stack-smoke.yml'):
+            with self.subTest(workflow=name):
+                workflow = (root/name).read_text()
+                cache = workflow.index('path: ${{ runner.temp }}/mcp-maven-repository')
+                build = workflow.index('smoke-sources --state')
+                self.assertLess(cache, build)
+                self.assertIn('--maven-repository "$RUNNER_TEMP/mcp-maven-repository"', workflow[build:].splitlines()[0])
 
     def test_train_cannot_publish_before_acceptance(self):
         workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/build-train.yml').read_text()
