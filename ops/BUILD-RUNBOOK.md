@@ -76,8 +76,8 @@ Preflight runs two phases and collects every finding within each:
 
 | Phase | Required checks |
 | --- | --- |
-| Local (seconds) | Maven/npm/27-image configuration; lock baselines; clean, pushed source; component consistency; npmrc key names; clean-archive packing of every published npm surface. A `prepack` must work without checkout `node_modules`. CEE's visual and CED's browser suites listed through the train's own Playwright report wrapper, which must list as many tests as each package's config. |
-| Remote (roughly 90 seconds) | GitHub authentication and workflow; exact remote `develop` CI; cross-repository contracts covering their consumers; matching local/remote heads; idle train slot and unused ID; anonymous source access; passing smoke record for those heads; publication-target availability. |
+| Local (seconds) | Maven/npm/27-image configuration; lock baselines; clean, pushed source; component consistency; npmrc key names; clean-archive packing of every published npm surface. A `prepack` must work without checkout `node_modules`. CEE's visual and CED's browser suites listed through the train's own Playwright report wrapper, which must list as many tests as each package's config. The fresh-stack terminology fixture's recorded digest and its two stores. |
+| Remote (roughly 90 seconds) | GitHub authentication and workflow; exact remote `develop` CI; cross-repository contracts covering their consumers; matching local/remote heads; idle train slot and unused ID; anonymous source access; anonymous access to each MCP server at `main`; green CI at the REST MCP server's `main` head; passing smoke record for those heads; publication-target availability. |
 
 A rehearsal runs both phases whatever the first one finds. Clearing a remote finding can take
 minutes, a contract run or a smoke run for example, and that work can overlap the local repairs. A
@@ -109,6 +109,12 @@ It compiles the libraries, the microservices and the Keycloak event listener wit
 then compiles the whole reactor with `-Perror-prone` and fails on twenty high-severity bug classes.
 A repository's own CI runs neither check.
 
+The terminology server's CI is a contract too. It checks out only `ops/e2e/fixtures` from
+`cedar-development`, which holds the terminology fixture a fresh Docker stack serves, and opens that
+store read-only as the server does. A contract that checks out a consumer sparsely is judged by
+changes to the paths it reads, so only a push that changes the fixture directory makes this run
+stale.
+
 A contract's run answers only for the consumer heads it checked out, and a consumer push does not
 run it. A consumer change can therefore stay unchecked until the contract's own repository next
 changes. That can be the release's own push, which then has to accept a red run it cannot fix.
@@ -125,6 +131,17 @@ Error Prone run takes about eight minutes. Dispatch the train once the runs pass
 workflow also runs every day on a schedule, so GitHub reports a break within a day even when
 nobody runs `check ci`. GitHub schedules that run from `main`, so `check ci` does not count it as
 a run at the `develop` head.
+
+Docker verification, the train's last job, starts about an hour after dispatch, and two of the
+3.0.7 trains failed there. The preflight therefore asks three of its questions before dispatch.
+The local phase runs `ops/terminology/terminology_fixture.py verify`, which refuses a fixture
+archive whose digest differs from the one recorded in that file, or which lacks the catalog or the
+search index. The job's install step refuses the same archive. The remote phase runs
+`ops/build/docker_acceptance.py probe-smoke-sources`, which resolves each MCP server the job clones,
+anonymously and at `main`, from the job's own list. It also requires green CI at the `main` head of
+`cedar-artifact-rest-mcp`, whose jar the job builds. When that CI failed on a transient download,
+such as a 429 from Maven Central, `gh run rerun <RUN_ID> --failed` clears it. The job's other steps
+read what the train itself builds, so the preflight cannot ask them earlier.
 
 Dispatch requires the [qualifying smoke evidence](TESTING-RUNBOOK.md#ci-trains-and-release-evidence)
 for exactly the captured heads and committed inventories, unless `--skip-local-smoke` is passed to

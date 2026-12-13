@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))
 import copy
 import io
 import subprocess
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import json
 import os
 import re
@@ -184,3 +184,52 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual(positions,sorted(positions))
         for position in positions:
             self.assertNotRegex(steps[position],r'(?m)^        (?:if|continue-on-error):')
+
+
+class ProbeSmokeSourcesTest(unittest.TestCase):
+    """The train preflight's question about the MCP checkouts smoke_sources clones."""
+
+    def probe(self, answers):
+        calls = []
+
+        def runner(command, **kwargs):
+            calls.append((command, kwargs['env']))
+            repository = command[-2].rsplit('/', 1)[1].removesuffix('.git')
+            code, output = answers.get(repository, (0, f'{"a" * 40}\trefs/heads/main\n'))
+            return subprocess.CompletedProcess(command, code, output, '')
+        return calls, runner
+
+    def test_every_mcp_repository_is_resolved_at_its_branch_without_credentials(self):
+        calls, runner = self.probe({})
+        with patch.dict(os.environ, {'GH_TOKEN': 'secret', 'GIT_CONFIG_COUNT': '1',
+                                     'GIT_CONFIG_KEY_0': 'credential.helper', 'GIT_CONFIG_VALUE_0': 'store'}):
+            heads = acceptance.probe_smoke_sources(runner)
+        self.assertEqual([(repository, 'a' * 40) for repository in acceptance.MCP_REPOSITORIES], heads)
+        for command, environment in calls:
+            self.assertEqual(command[-1], f'refs/heads/{acceptance.MCP_BRANCH}')
+            self.assertIn('credential.helper=', command)
+            for name in ('GH_TOKEN', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0'):
+                self.assertNotIn(name, environment)
+            self.assertEqual(os.devnull, environment['GIT_CONFIG_GLOBAL'])
+
+    def test_every_unreadable_or_branchless_repository_is_named(self):
+        _, runner = self.probe({'cedar-cee-mcp': (128, ''), 'bioportal-term-mcp': (0, '')})
+        with self.assertRaises(ValueError) as refused:
+            acceptance.probe_smoke_sources(runner)
+        message = str(refused.exception)
+        self.assertIn('cedar-cee-mcp is not readable without credentials', message)
+        self.assertIn('bioportal-term-mcp has no main branch', message)
+
+    def test_the_probe_command_prints_one_head_per_repository(self):
+        heads = [(repository, 'b' * 40) for repository in acceptance.MCP_REPOSITORIES]
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['docker_acceptance.py', 'probe-smoke-sources']), \
+                patch.object(acceptance, 'probe_smoke_sources', return_value=heads), redirect_stdout(output):
+            acceptance.main()
+        self.assertEqual([f'OK {repository} main {"b" * 40}' for repository in acceptance.MCP_REPOSITORIES],
+                         output.getvalue().splitlines())
+
+    def test_the_other_actions_still_need_the_state_checkout(self):
+        with patch.object(sys, 'argv', ['docker_acceptance.py', 'checkout']), \
+                redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            acceptance.main()
