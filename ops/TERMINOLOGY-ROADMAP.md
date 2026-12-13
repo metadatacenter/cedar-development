@@ -982,7 +982,7 @@ here can be finished without the component being finished first.
    show is the version, which becomes visible state the moment constraints can be pinned: a field
    constrained to two branches of DOID at different versions looks identical there to one pinned
    at neither.
-- **22. Order across ontologies (core shipped; follow-ups in items 31–33).** *Shipped 2026-12-11:*
+- **22. Order across ontologies (core shipped; follow-ups in items 31–35).** *Shipped 2026-12-11:*
    additive signal, prefix, and prior tables in `catalog.sqlite` (`ontology_signal`,
    `ontology_base_prefix`, `ontology_prior`, `signal_fetch_run`), populated by
    `RefreshRankingSignalsJob` from BioPortal trailing 24-month `/analytics`, OBO Foundry registry +
@@ -997,7 +997,7 @@ here can be finished without the component being finished first.
    and fire-and-forget shadow telemetry to `POST /search/selections` (`telemetry.sqlite`, WAL mode).
    Operational procedures live in
    [Ontology Ranking Signals and Shadow Telemetry](TERMINOLOGY-RUNBOOK.md#ontology-ranking-signals-and-shadow-telemetry).
-   Remaining ranking work is tracked in items 31–33 below.
+   See items 31–33 for calibration and preferences and [Term Ranking](#term-ranking) for source quality.
 - **23. Proxy the ontologies the store cannot hold.** `proxied` is a designed state the server never
     produces: a source not served locally is reported unavailable, including the UMLS-licensed
     ones — SNOMEDCT, MEDDRA, RCD, ICPC2P — that BioPortal could answer for at latest. Reporting
@@ -1133,6 +1133,28 @@ telemetry rollout (item 22):
     conservatively under a bumped `formula_version`, keeping external adoption and snapshot-intrinsic
     hygiene in the blend for cold-start ontologies and newly added authorities.
 
+### Term Ranking
+
+- **34. Resolve gaps in indexed definitions.** Prioritise the 82 sources referenced by CEDAR
+    among the 460 with no indexed definitions in the 12 December 2026 audit. Start with
+    NCBITAXON, ICD10CM and CEDARVS. Distinguish missing publisher text from unavailable
+    originals, unsupported formats, extraction errors and stale indexes. Check each candidate
+    definition against the exact release and concept IRI. Exclude repeated labels, placeholders
+    and editorial notes. Follow the [backfill and verification procedure](TERMINOLOGY-RUNBOOK.md#safe-signal-refresh-and-prior-materialization)
+    and verify that the picker displays the selected text and older pins remain unchanged.
+
+- **35. Verify publisher status and resolve conflicting M4M identifiers.** Seek explicit
+    status evidence for the 58 BioPortal sources with unknown status. Start with the seven
+    referenced by CEDAR — COGPO, ACGT-MO, BRO, BP, MCBCC, PMA and RNPRIO. Record the
+    publisher submission ID with each confirmed status. Leave blank responses and missing
+    submissions unknown so they cannot trigger a retirement penalty.
+
+    Ask the GFF-M4M and M4M-CHAR publishers to clarify ownership of the 416 shared IRIs,
+    415 of which have conflicting labels. Keep source, release and IRI together. Verify
+    that source filters and version pins resolve `http://purl.org/m4m/1000` to “institution”
+    in GFF-M4M and “project descriptor” in M4M-CHAR. A catalog containing only one
+    of these sources must still leave ownership of the shared identifiers unknown.
+
 ### Performance
 
 Prioritise how quickly the terminology picker shows useful suggestions as the user types.
@@ -1150,39 +1172,39 @@ from the last keystroke, including debounce, network transfer and rendering.
 The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchanged while
 testing the backend, then evaluate it separately against the picker targets and request volume.
 
-- **34. Build a fast path for search completion.** Prototype a dedicated SQLite index for
+- **36. Build a fast path for search completion.** Prototype a dedicated SQLite index for
     the best 10–25 grouped suggestions. Test precomputed label and synonym prefixes, ontology
     membership, ranking signals and branch eligibility. Avoid ranking and counting every
     match before showing the first suggestions. Keep full search responsible for complete
     groups, definitions, hierarchy details, pagination and exact or explicitly capped counts.
     Honour source scope, release pins and field constraints on both paths.
 
-- **35. Benchmark interactive typing.** Replay sequences such as `cel` → `cell` → `cellu` →
+- **37. Benchmark interactive typing.** Replay sequences such as `cel` → `cell` → `cellu` →
     `cellular` with realistic pauses, cancellations and concurrent users. Include broad,
     scoped and pinned searches. Record median and 95th-percentile times for the server and
     both visible milestones. Check that late responses cannot replace newer suggestions.
     Use a [warm, idle baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) separate from
     smoke tests and UI capture.
 
-- **36. Protect search relevance.** Build a representative set of queries with expected
+- **38. Protect search relevance.** Build a representative set of queries with expected
     terms and preferred ordering. Cover exact names, synonyms, identifiers, partial words
     and labels shared across ontologies. Compare the first suggestions with the expected
     results and full search. Track how often the intended term appears and at what rank.
 
-- **37. Evaluate short-query indexes.** Compare prefix indexes for common and rare tokens,
+- **39. Evaluate short-query indexes.** Compare prefix indexes for common and rare tokens,
     including short searches on pinned releases where no usable trigram exists. Measure
     changes in the anonymous `terminology.search.pinnedLabels` counters (`one`, `two`, `three`,
     `longer`) over a representative period, excluding test traffic and accounting for restarts.
     Weigh latency gains against common-query costs, build time and storage.
 
-- **38. Test index maintenance and historical growth.** Model a tenfold increase in stored
+- **40. Test index maintenance and historical growth.** Model a tenfold increase in stored
     versions while keeping the current corpus roughly stable. Measure catalog latency, cold
     historical lookups, storage, backup and restore time. Compare incremental grouping-key
     maintenance with offline rebuilds across representative ontology replacements. Measure
     write costs and full refresh throughput, then verify pins and results against the same
     corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
-- **39. Assess sharing work across different pages.** Different offsets repeat grouping,
+- **41. Assess sharing work across different pages.** Different offsets repeat grouping,
     sorting and counting. Measure how often requests for the same query and scope overlap
     at different offsets. Compare server CPU per batch and client latency for single,
     same-page and mixed-page requests before deciding whether to share that work. Preserve
