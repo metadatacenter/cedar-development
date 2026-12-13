@@ -13,6 +13,9 @@ environment.
 
 The integration suites named *IT.java are exempt. They run only under -Popensearch-it, against
 the OpenSearch the CI job starts, and read its address from the process environment by design.
+So are the stand-in programs a test launches as a JVM of its own. Such a program reads the
+environment its launcher built for the child process, which the test controls, and reading it is
+how the test observes what the code under test passed on.
 """
 
 import re
@@ -35,6 +38,15 @@ BACKEND_REPOSITORIES = sorted(CEDAR_HOME.glob("cedar-*-server")) + [
 # The baseline is derived from System.getenv() and keeps only the variables outside the CEDAR
 # namespace. CedarTestBaselineTest holds that no CEDAR value of the process environment reaches it.
 BASELINE_SOURCE = "CedarTestBaseline.java"
+
+# Stand-in programs a test runs as a separate JVM, by path from CEDAR_HOME. Each reads the child
+# process's own environment rather than the test JVM's.
+CHILD_PROCESS_PROGRAMS = frozenset({
+    # CandidateRunner starts it in place of the ingest worker. It checks whether the runner passed
+    # CEDAR_BIOPORTAL_API_KEY to the worker for a BioPortal source, and withheld it otherwise.
+    "cedar-terminology-server/cedar-terminology-server-core/src/test/java/org/metadatacenter/"
+    "terms/ingest/RefreshCandidate.java",
+})
 
 RULES = (
     (re.compile(r'System\s*\.\s*getenv\s*\(\s*"CEDAR_'),
@@ -143,6 +155,8 @@ class BackendTestEnvironmentPolicyTest(unittest.TestCase):
             if not sources:
                 empty.append(repository.name)
             for path in sources:
+                if path.relative_to(CEDAR_HOME).as_posix() in CHILD_PROCESS_PROGRAMS:
+                    continue
                 text = path.read_text(encoding="utf-8")
                 for line, message in environment_violations(path, text):
                     violations.append(f"{path.relative_to(CEDAR_HOME)}:{line}: {message}")
