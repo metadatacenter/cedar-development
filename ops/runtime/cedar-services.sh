@@ -610,7 +610,12 @@ run_one_foreground() {
       # serve the allowlisted ontologies from the local SQLite store, BioPortal for the rest. Scoped to
       # this service so the -D overrides do not touch other JVMs. Unset the env var to revert to proxy.
       local opts=""
+      local -a policy_opts=()
       if [ "$name" = "terminology" ] && [ -n "$CEDAR_TERMINOLOGY_STORE_CATALOG" ]; then
+        local policy="$(dirname "$CEDAR_TERMINOLOGY_STORE_CATALOG")/cedar-terminology.yml"
+        if [[ -f "$policy" && "${CEDAR_JAVA_OPTS:-}" != *-Dcedar.config.terminology.policyFile=* ]]; then
+          policy_opts=("-Dcedar.config.terminology.policyFile=$policy")
+        fi
         opts="-DterminologyStore.catalogPath=$CEDAR_TERMINOLOGY_STORE_CATALOG -DterminologyStore.localOntologies=$CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES"
         [ -n "$CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES" ] && opts="$opts -DterminologyStore.localRootsOntologies=$CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES"
         [ -n "$CEDAR_TERMINOLOGY_LOCAL_ONLY" ] && opts="$opts -DterminologyStore.localOnly=$CEDAR_TERMINOLOGY_LOCAL_ONLY"
@@ -621,7 +626,7 @@ run_one_foreground() {
       fi
       # CEDAR_JAVA_OPTS carries whitespace-separated JVM flags for every server, under the name the
       # Docker entrypoint already reads. It follows the mitigations so that it can override them.
-      exec java $CEDAR_JVM_MITIGATIONS ${CEDAR_JAVA_OPTS:-} $opts -jar "$jar" server "$cfg" ;;
+      exec java $CEDAR_JVM_MITIGATIONS ${CEDAR_JAVA_OPTS:-} $opts "${policy_opts[@]}" -jar "$jar" server "$cfg" ;;
   esac
 }
 
