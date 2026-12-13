@@ -1589,11 +1589,17 @@ One writer owns the lock in `<catalog filename>.refresh/` beside the catalog. It
 persists the last check, next check, failure count and result per source. A changed version or
 provenance invalidates the previous result. The server spreads due work over ticks. Failed checks
 retry after one hour, doubling up to one day or the configured interval, whichever is shorter.
-An earlier sweep can delay the next tick. Run one scheduler per store. Pause it before offline
-catalog work. The writer lock coordinates scheduler instances only.
+A slow publisher occupies one worker. Each tick can schedule other sources within the concurrency
+and queue limits. A source already queued or running cannot be submitted twice. Run one scheduler
+per store. Pause it before offline catalog work. The writer lock coordinates scheduler instances only.
 
-BioPortal requires the newest parsed and indexed submissions to agree. A check for a publisher
-file streams the complete release for SHA-256 comparison, which can use significant bandwidth.
+BioPortal requires the newest parsed and indexed submissions to agree. Check the reason in
+Monitoring for missing local provenance, processing errors or a mismatch between submissions.
+Publisher checks use GitHub's SHA-256 for an exact latest release asset when present. For a Zenodo
+deposit, the server verifies the retained local archive against its catalog SHA-256 and compares
+its length and transport checksum with the completed deposit. A mismatch, missing evidence or
+unavailable metadata falls back to streaming the complete publisher file. This can consume
+significant bandwidth. Staging always checks the actual downloaded bytes before accepting them.
 The core module's `refresh-sources.properties` records reviewed URLs and acronym aliases.
 OBO defaults to the lowercase acronym PURL. GitHub uses the latest release asset.
 EPA-PFAS needs the specialized ingest worker and CompTox key to compare normalized content.
