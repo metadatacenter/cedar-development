@@ -9,7 +9,7 @@
 // The commands are sent only because each must be refused before it starts. A server that accepted
 // one would begin rebuilding or resetting what the rest of the run relies on, which is the defect
 // these checks exist to show.
-import { suite, check, call, MONITOR, RESOURCE, WORKER, USER_SERVER, MESSAGING } from '../lib.mjs';
+import { suite, check, call, MONITOR, RESOURCE, TERMINOLOGY, WORKER, USER_SERVER, MESSAGING } from '../lib.mjs';
 import { responseContractProblem } from '../response-contract.mjs';
 import { SERVERS, readSpec } from './errors.mjs';
 
@@ -71,6 +71,12 @@ export async function run({ user1, admin }) {
   check(reports.length > 0 && wrongReports.length === 0, 'every monitor report refuses an ordinary user',
       `${wrongReports.length} of ${reports.length}:\n        ${wrongReports.join('\n        ')}`);
 
+  const direct = await refusals(auth, TERMINOLOGY, [
+    { method: 'GET', path: '/terminology-report' },
+    { method: 'GET', path: '/terminology-report/ISSVA' },
+  ]);
+  check(direct.length === 0, 'the terminology server also refuses direct report access', direct.join('\n'));
+
   suite('administration: commands over shared state refuse an ordinary user');
 
   const commands = [
@@ -92,6 +98,19 @@ export async function run({ user1, admin }) {
     const problem = responseContractProblem(contract, response);
     check(problem === null, `${contract}: the served response satisfies its schema`, problem);
   }
+
+  const inventory = await call(admin?.auth, 'GET', '/terminology-report', undefined, { base: MONITOR });
+  const inventoryProblem = responseContractProblem('terminologyReport', inventory);
+  const sources = inventory.body?.sources;
+  const source = Array.isArray(sources) && sources.find(s => s?.acronym === 'ISSVA');
+  check(!inventoryProblem && !!source?.currentId && source.releases > 0 && source.snapshots >= source.releases,
+      'the terminology report includes the local ISSVA releases', inventoryProblem ?? 'missing or inconsistent ISSVA inventory');
+  const history = await call(admin?.auth, 'GET', '/terminology-report/ISSVA', undefined, { base: MONITOR });
+  const historyProblem = responseContractProblem('terminologyHistory', history);
+  const versions = history.body?.snapshots;
+  check(!historyProblem && history.body?.acronym === 'ISSVA' && Array.isArray(versions)
+      && versions.length === source?.snapshots && versions.some(v => v?.current && v.versionId === source.currentId),
+      'the terminology history agrees with the inventory', historyProblem ?? 'inconsistent ISSVA history');
 
   suite('administration: job pagination remains usable at the integer boundary');
   for (const [server, base] of [['resource', RESOURCE], ['monitor', MONITOR], ['worker', WORKER]]) {

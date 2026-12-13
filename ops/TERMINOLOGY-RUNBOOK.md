@@ -19,6 +19,7 @@ Sibling runbooks:
 | Task | Start here |
 | --- | --- |
 | Inspect the catalog and snapshot identities | [The store](#the-store) |
+| Check a running deployment's inventory, storage and index coverage | [Terminology in Monitoring](#terminology-in-monitoring) |
 | Ingest or rebuild | [Ingestion](#ingesting), [publication and interruption](#publication-interruption-and-cleanup), [index rebuilding](#index-rebuild-performance) |
 | Serve or relocate the store | [Serving](#serving-the-store), [host migration](#moving-the-store-to-another-host) |
 | Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
@@ -198,6 +199,36 @@ The existing constraint `effectiveDate` convention remains the source release da
 the snapshot's first-observed ingest day when no source release is known. That fallback is a CEDAR
 observation date, not an upstream publication claim, and repeated retrievals no longer move it.
 No additional version or presentation keywords are needed in constraint JSON/YAML.
+
+### Terminology in Monitoring
+
+Open **Monitoring → Terminology** (`/terminology`) with `MONITOR_READ`. This page is read-only.
+**Reload** reads the report again. The timestamp shows when Terminology measured it. Requests
+within five minutes reuse the measurement, including file sizes. No request contacts an upstream
+publisher or starts an ingestion.
+
+- **Inventory** lists catalog source acronyms. Several acronyms can identify one ontology.
+  Collections have their own count. A release counts once per source file hash, while each retained
+  extraction counts as a snapshot. Choose the acronym to see the current tag, version hashes,
+  snapshot dates, class and edge counts, sizes and recorded attempts. Last ingest uses only successful
+  `ingest` events. An unknown value can coexist with a dated legacy snapshot.
+- **Storage** shows logical bytes in decimal units for the configured databases and their sidecars,
+  referenced snapshot files, and other files under the catalog's sibling `snapshots/` directory.
+  A hash-named SQLite file there without a catalog reference is reported separately. Another catalog
+  or an in-progress ingest may still need it. Treat this as inventory only. Check ownership before
+  considering cleanup. Backups elsewhere and filesystem free space are outside this total.
+- **Health** compares the active index's version IDs with the catalog's `latest` tags, checks for
+  missing files and shows the latest failed attempts that have no later successful ingest.
+  Local routing reflects the configured search and browse lists. **Current** means the index matches
+  the local tag and the file and ingestion checks found no outstanding issue. It makes no claim
+  about newer releases upstream or the integrity of a snapshot's contents.
+
+Monitor relays `GET /terminology-report` and `GET /terminology-report/{acronym}` to the same
+paths on Terminology with the caller's credential. Both services require `MONITOR_READ`.
+The first response contains the complete inventory so the browser can sort, filter and page it
+locally. The second loads a single source's history. An unknown source returns 404. An unavailable
+local store returns 503. If just the index is unavailable the report still answers with
+`indexAvailable: false` and the UI marks index measurements unavailable.
 
 ### Restoring provenance from a catalog backup
 
