@@ -1135,27 +1135,58 @@ telemetry rollout (item 22):
 
 ### Performance
 
-- **34. Measure concurrent requests for different pages of the same search.** Each offset
-    repeats grouping, sorting and exact counts for broad queries. Measure how often requests
-    with the same query and scope overlap at different offsets. Compare server CPU per batch
-    and client latency for single, same-page and mixed-page requests using the
-    [warm, idle benchmark setup](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs).
-    Use the observed demand to decide whether to share work across offsets. Verify that any
-    change preserves ranking, group membership, counts, page boundaries, pins and field constraints.
+Prioritise how quickly the terminology picker shows useful suggestions as the user types.
+Measure server time from request receipt to response completion. Measure both picker targets
+from the last keystroke, including debounce, network transfer and rendering.
 
-- **35. Measure the cost of maintaining grouping keys through ontology refreshes.** The label
-    lookup table adds 396 MiB on the local 15.3-million-term index, and inserts require extra
-    lookups. Measure full refresh throughput, write time and disk growth over a representative
-    sequence of ontology replacements. Compare incremental maintenance with rebuilding the keys
-    offline to decide when a refresh is worthwhile. Verify versions and search results against
-    the same corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
+| Search completion milestone | Latency target |
+| --- | ---: |
+| Typical queries on the server, median | <50 ms |
+| Broad queries such as `cell` on the server, median | <100 ms |
+| Server completion across a representative query mix, 95th percentile | <150 ms |
+| First useful suggestions visible in the picker | <250 ms |
+| Full results page visible with counts | <500 ms |
 
-- **36. Decide whether to index short queries on pinned releases.** Short label searches can
-    scan a snapshot when no usable trigram exists. Measure changes in the anonymous
-    `terminology.search.pinnedLabels` counters (`one`, `two`, `three`, `longer`) over a representative
-    period. Exclude test and benchmark traffic and account for server restarts. Use that request
-    mix to weigh latency savings for rare tokens against common-query latency, build time and
-    storage before adding another index.
+The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchanged while
+testing the backend, then evaluate it separately against the picker targets and request volume.
+
+- **34. Build a fast path for search completion.** Prototype a dedicated SQLite index for
+    the best 10–25 grouped suggestions. Test precomputed label and synonym prefixes, ontology
+    membership, ranking signals and branch eligibility. Avoid ranking and counting every
+    match before showing the first suggestions. Keep full search responsible for complete
+    groups, definitions, hierarchy details, pagination and exact or explicitly capped counts.
+    Honour source scope, release pins and field constraints on both paths.
+
+- **35. Benchmark interactive typing.** Replay sequences such as `cel` → `cell` → `cellu` →
+    `cellular` with realistic pauses, cancellations and concurrent users. Include broad,
+    scoped and pinned searches. Record median and 95th-percentile times for the server and
+    both visible milestones. Check that late responses cannot replace newer suggestions.
+    Use a [warm, idle baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) separate from
+    smoke tests and UI capture.
+
+- **36. Protect search relevance.** Build a representative set of queries with expected
+    terms and preferred ordering. Cover exact names, synonyms, identifiers, partial words
+    and labels shared across ontologies. Compare the first suggestions with the expected
+    results and full search. Track how often the intended term appears and at what rank.
+
+- **37. Evaluate short-query indexes.** Compare prefix indexes for common and rare tokens,
+    including short searches on pinned releases where no usable trigram exists. Measure
+    changes in the anonymous `terminology.search.pinnedLabels` counters (`one`, `two`, `three`,
+    `longer`) over a representative period, excluding test traffic and accounting for restarts.
+    Weigh latency gains against common-query costs, build time and storage.
+
+- **38. Test index maintenance and historical growth.** Model a tenfold increase in stored
+    versions while keeping the current corpus roughly stable. Measure catalog latency, cold
+    historical lookups, storage, backup and restore time. Compare incremental grouping-key
+    maintenance with offline rebuilds across representative ontology replacements. Measure
+    write costs and full refresh throughput, then verify pins and results against the same
+    corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
+
+- **39. Assess sharing work across different pages.** Different offsets repeat grouping,
+    sorting and counting. Measure how often requests for the same query and scope overlap
+    at different offsets. Compare server CPU per batch and client latency for single,
+    same-page and mixed-page requests before deciding whether to share that work. Preserve
+    ranking, group membership, counts, page boundaries, pins and field constraints.
 
 ## The Search API
 
