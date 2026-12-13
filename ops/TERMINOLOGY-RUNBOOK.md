@@ -622,8 +622,9 @@ folded text after the preceding key, so they sort correctly without renumbering 
 labels. A full refresh of the keys is optional after extensive label churn. Readers still
 accept the earlier numeric keys and use label text for missing or invalidated tables.
 
-To upgrade an existing index or refresh just the grouping keys, run this on a private
-offline copy with the current ingest and store classes on the classpath.
+The server's startup adds the index's columns but not these tables, which take the better part of
+a minute over the full corpus. To add them to an existing index or refresh just the grouping keys,
+run this on a private offline copy with the current ingest and store classes on the classpath.
 
 ```bash
 java -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
@@ -802,6 +803,14 @@ Confirm from the startup log rather than from the port answering:
 ```bash
 grep -E "terminology store enabled|Cross-snapshot search index" $CEDAR_HOME/log/cedar-terminology-server.log | tail -2
 ```
+
+At startup the server brings an older index to the current schema, as it does the catalog: a brief
+writing open adds any missing column, and the server then holds the index read-only. An index already
+current is not written, so a read-only mount serves it. An index that needs a change it cannot
+receive, because its file or mount is read-only, is not opened. The server then serves without
+corpus-wide search, and its health report says so: the `search-index` check stays healthy, because
+every search that names its sources still works, and its message names the index and the error.
+Monitoring shows that message.
 
 `localOnly=false` permits BioPortal fallback when a routed local operation is unsupported;
 `true` makes that operation fail instead, which the equivalence harness needs. Ontologies outside

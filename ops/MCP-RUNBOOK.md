@@ -31,6 +31,10 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 The MCP repositories are outside `cedarcli build java`; build them directly. Run the Maven
 commands with Java 17, as described in the [native environment setup](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first).
+`cedarcli git status`, `fetch`, `pull`, `branch` and `remote` include each of the four that is
+cloned under `$CEDAR_HOME/mcp`, so a pull of the estate also brings them current. `cedarcli git
+checkout` leaves them alone, because they track `main`. A pull does not rebuild them, so build any
+server it moved.
 
 ```bash
 cd $CEDAR_HOME/mcp/cedar-artifact-mcp && mvn package     # and the other two Maven servers
