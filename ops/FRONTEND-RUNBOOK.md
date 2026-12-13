@@ -141,8 +141,23 @@ This contract does not require a release, a production deployment, or a Git comm
 Registry delivery and release-version changes have their own workflows. Commit/push remains
 subject to the user’s instruction.
 
-Before it builds anything, the command runs the strict design-token style policy over every
-token consumer's checkout. Consumers in the reactor resolve the vocabulary from the local token
+Before anything else, the command brings the backend to the code it should serve, because the
+whole-stack smoke at the end refuses a stale backend. `cedarcli build java` installs new service
+jars without restarting a service, so a reactor started straight after it would otherwise build and
+verify for half an hour and then refuse at its smoke. A microservice whose process predates its jar
+is restarted. When Keycloak runs an event listener other than develop's, the command installs the
+built listener, restarts Keycloak, waits for its CEDAR realm to answer and then restarts every
+microservice, in the order `cedarcli release follow-through` uses. These restarts need the local
+stack. When another process holds it, the command restarts nothing and stops at once, naming the
+stale services. The command also stops within seconds, before it restarts anything, when the
+backend shows a finding no restart repairs, such as a jar built from a commit other than its
+repository's head or a service that is down, and names the commands that repair it. A service that is still starting is left to the smoke's own wait. When a
+passing smoke record already covers the current heads, the smoke will not run, so the command still
+restarts what is stale but refuses nothing. `cedarcli test frontends` neither checks nor restarts
+the backend.
+
+After that, and still before it builds anything, the command runs the strict design-token style
+policy over every token consumer's checkout. Consumers in the reactor resolve the vocabulary from the local token
 source: a token added there need not be published and pinned before consumers can build with it.
 The report retains registry-pin findings separately; standalone `cedarcli check design-tokens --strict`
 and CI still validate those pins. Missing declarations, mismatched locks, style violations and
