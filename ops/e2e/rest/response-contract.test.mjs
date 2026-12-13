@@ -75,6 +75,11 @@ test('log requests allow absent identity and error metadata without accepting wr
   assert.match(responseContractProblem('logRequests', answer({ requests: [{ ...row, status: '200' }] })), /integer/);
 });
 
+test('the terminology report and its history retain numeric counts and boolean current flags', () => {
+  assert.match(responseContractProblem('terminologyReport', answer({ sources: [{ releases: '2' }] })), /integer/);
+  assert.match(responseContractProblem('terminologyHistory', answer({ snapshots: [{ current: 'true' }] })), /boolean/);
+});
+
 test('terminology catalogs describe omitted details and optional value-set metadata', () => {
   const details = { categories: null, creationDate: null, description: null, documentation: null,
     hasOntologyLanguage: null, homepage: null, publication: null, released: null, version: null };

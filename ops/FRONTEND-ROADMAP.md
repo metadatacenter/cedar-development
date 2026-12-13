@@ -8,7 +8,7 @@ service. The legacy Template Editor will be retired, so no item here plans work 
 See [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md) for operating procedures and
 [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md) for backend work outside browser workflows.
 Term-picker and terminology-versioning work remains in
-[VERSIONING-ROADMAP.md](VERSIONING-ROADMAP.md).
+[TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 Item numbers are contiguous across the document and change as work leaves it.
 Refer to the concrete change by name in commits.

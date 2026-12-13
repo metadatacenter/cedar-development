@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { observerIdentity } from './observer.mjs';
-import { withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, maintenanceChecks } from './maintenance.mjs';
+import { withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, requirePrivateStack, maintenanceChecks } from './maintenance.mjs';
 import { corpus, definitions, materialize, byAlias } from './corpus.mjs';
-import { queries, expectedAliases, journeyScenarios } from './queries.mjs';
+import { queries, expectedAliases, hiddenFromReader, journeyScenarios } from './queries.mjs';
 import { contentMatrix, accessMatrix, pagingMatrix, protocolMatrix, plan, validateInventory } from './matrix.mjs';
 import { exactResults, assertNoDisclosure, assertSearchLinks, scopedQuery, searchPath, converge, walkSearch, resultMetadata, resultAuthority, deletedFixturesStayUnsearchable } from './assertions.mjs';
 import { parseOptions, main, defaultReportPath } from './runner.mjs';
 import { Fixtures } from './fixtures.mjs';
-import { completion, recorder, runRest } from './suite.mjs';
+import { awaitCorpus, completion, recorder, runRest } from './suite.mjs';
 import { checkpointWriter } from './execution.mjs';
 
 const response = (ids, totalCount = ids.length) => ({ status: 200,
@@ -30,8 +30,19 @@ test('maintenance restores the worker after a failed assertion or partial stop',
 });
 
 test('isolated counts require an empty deployment and maintenance rejects server profiles', async () => {
-  await requireEmptyDeployment(async () => response([]));
-  await assert.rejects(requireEmptyDeployment(async () => response(['existing-user-artifact'])), /Exact result set/);
+  const paths = [];
+  await requireEmptyDeployment(async (actor, method, path, body, options) => {
+    assert.equal(actor, 'admin');
+    assert.equal(method, 'GET');
+    assert.equal(options.recordBody, false);
+    paths.push(path.split('?')[0]);
+    return response([]);
+  });
+  assert.deepEqual(paths, ['/search', '/search-deep']);
+  await assert.rejects(requireEmptyDeployment(async () => response(['existing-user-artifact'])), /empty deployment/);
+  await assert.rejects(requireEmptyDeployment(async (_, __, path) =>
+    path.startsWith('/search-deep') ? response([], 1) : response([])), /search-deep requires an empty/);
+  await assert.rejects(requireEmptyDeployment(async () => response(['unrelated'], 0)), /returned existing artifacts/);
   const home = mkdtempSync(join(tmpdir(), 'search-maintenance-'));
   try {
     mkdirSync(join(home, '.cedar'));
@@ -45,6 +56,38 @@ test('isolated counts require an empty deployment and maintenance rejects server
     assert.ok(maintenanceChecks.every(id => !plan().cells.lifecycle.includes(id)));
     assert.throws(() => parseOptions(['--maintenance', '--tier=journey']), /Maintenance/);
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('isolated readiness checks all visible artifacts on both routes without the run token', async () => {
+  const fixtures = { scope: 'SearchCorpusabc', id: alias => alias };
+  for (const isolated of [false, true]) {
+    const report = { readiness: [] };
+    await awaitCorpus(fixtures, async (actor, method, path) => {
+      const url = new URL(path, 'http://localhost');
+      assert.equal(url.searchParams.get('q'), isolated ? '*' : fixtures.scope);
+      return response(definitions.map(item => item.alias).filter(id => actor === 'owner' || !hiddenFromReader.has(id)));
+    }, report, isolated);
+    assert.deepEqual(report.readiness.map(row => row.endpoint),
+      isolated ? ['search', 'search-deep', 'search', 'search-deep'] : ['search', 'search']);
+  }
+});
+
+test('private maintenance cannot mix shared targets or fall through to the native worker', () => {
+  const api = { RESOURCE: 'http://127.0.0.1:23007', USER_SERVER: 'http://127.0.0.1:23005',
+    GROUP_SERVER: 'http://127.0.0.1:23009', OPENVIEW: 'http://127.0.0.1:23013' };
+  const config = { api, resourceDirect: api.RESOURCE, isolated: true, tier: 'rest', control: async () => {} };
+  assert.equal(requirePrivateStack(config), config.control);
+  for (const patch of [{ isolated: false }, { control: undefined }, { tier: 'all' }, { resourceDirect: api.USER_SERVER },
+      { api: { ...api, OPENVIEW: 'http://127.0.0.1:9013' } },
+      { api: { ...api, GROUP_SERVER: api.RESOURCE } }, { api: { ...api, USER_SERVER: 'https://user.metadatacenter.orgx' } }])
+    assert.throws(() => requirePrivateStack({ ...config, ...patch }));
+});
+
+test('isolated maintenance has no declared exclusions and accepts an unqualified pass', async () => {
+  assert.deepEqual(plan({ maintenance: true, isolated: true }).exclusions, []);
+  assert.equal(plan().exclusions.length, 2);
+  for (const [status, code] of [['PASS', 0], ['IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS', 0], ['FAIL', 1], ['INTERRUPTED', 1]])
+    assert.equal(await main(['--live', '--report=/unused'], { executeLive: async () => ({ status }) }), code);
 });
 
 test('observer provisioning is local, refuses unrelated accounts, and reuses protected credentials', async () => {

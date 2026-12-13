@@ -43,7 +43,7 @@ SOURCES = {
 }
 ARCHIVE = Path(__file__).resolve().parents[1] / "e2e" / "fixtures" / "cedar-term-fixture.tar.gz"
 # The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
-SHA256 = "768dab3d2149ebf09ed058d67cf28ed1fd0219e52c7d7032d178e2471da978e6"
+SHA256 = "e9955b25158cd44a7f84501eda28f1c04f60fd278f5cc2aa09637987afbd7ff4"
 
 
 def sha256(path: Path) -> str:
@@ -91,7 +91,7 @@ def build(args: argparse.Namespace) -> None:
     store = home / "cedar-term"
     classpath_file = store / "ingest-cp.txt"
     if not classpath_file.is_file():
-        raise SystemExit(f"{classpath_file} is missing; VERSIONING-RUNBOOK.md, Ingesting, says how to write it")
+        raise SystemExit(f"{classpath_file} is missing; TERMINOLOGY-RUNBOOK.md, Ingesting, says how to write it")
     classes = home / "cedar-terminology-server" / "cedar-terminology-server-ingest" / "target" / "classes"
     ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:

@@ -12,6 +12,8 @@ const CONTRACTS = {
   profile: { server: 'user', path: '/users/{id}' },
   logBoards: { server: 'monitor', path: '/logs/boards' },
   logRequests: { server: 'monitor', path: '/logs/explorer/requests' },
+  terminologyReport: { server: 'monitor', path: '/terminology-report' },
+  terminologyHistory: { server: 'monitor', path: '/terminology-report/{acronym}' },
   ontologies: { server: 'terminology', path: '/bioportal/ontologies' },
   valueSets: { server: 'terminology', path: '/bioportal/value-sets' },
   valueSetCollections: { server: 'terminology', path: '/bioportal/vs-collections' },

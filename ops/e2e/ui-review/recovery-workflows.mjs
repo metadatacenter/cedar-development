@@ -41,7 +41,7 @@ export async function collectRecoveryWorkflows(session,record,app,{recoveryJourn
  }));
  for(const width of [1440,375]) {
   const args={page,base,designer,user:session.user,otherUser:session.otherUser,
-   folderId:session.user.profile.homeFolderId,'schema:name':'UI review pilot recovery '+width,created:[],
+   folderId:session.user.profile.homeFolderId,name:'UI review pilot recovery '+width,created:[],
    createFixture:session.put,activate,pass,write,dashboardTransition:settle,
    checkpoint:async(id,p)=>{
     assert.equal(p,page,'Review evidence must use the guarded, instrumented page');

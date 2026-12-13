@@ -23,7 +23,7 @@ import { editorStatus } from "./metadata-journey-fixtures.mjs";
 import {
   assertOnlyContentChanges, backToWorkspace, editor as editorAt, editorSave as editorSaveAt,
   listed as listedAt, listing as listingAt, menu, openSharedWithMe, pathId, ready, setPermission,
-  sharedWithMeLists,
+  sharedWithMeUntilListed,
 } from "./workspace-journey-fixtures.mjs";
 import { sharedTemplateJourney } from "./shared-template-journey.mjs";
 import { collectPageErrors, journeyBrowser } from "./journey-browser.mjs";
@@ -357,7 +357,7 @@ try {
   await openSharedWithMe(reader, () => reader
     .getByRole("link", { name: "Shared with Me", exact: true })
     .click());
-  assert.ok(await sharedWithMeLists(reader, names.template), "Shared with Me does not list the template");
+  assert.ok(await sharedWithMeUntilListed(reader, names.template), "Shared with Me does not list the template");
   await sharedTemplateJourney({page: reader, user: user2, sourceElementId: artifacts.element,
     templateName: names.template, created, menu, write, pass});
   step = enter("metadata");

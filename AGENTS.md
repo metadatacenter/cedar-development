@@ -228,21 +228,21 @@ the scoped Nexus registry, and `cedarcli check design-tokens --strict` gates all
 check covers the MCP session page in `mcp/cedar-cee-mcp`, which vendors compiled stylesheets
 under a checksum manifest. The legacy Template Editor loads compiled stylesheets and the icon
 sprite outside the check. Change shared values in that package and follow the consumer rules in
-[FRONTEND-RUNBOOK.md](ops/FRONTEND-RUNBOOK.md) and the versioning runbook.
+[FRONTEND-RUNBOOK.md](ops/FRONTEND-RUNBOOK.md) and the terminology runbook.
 
-Terminology versioning, the authoring surface included — `cedar-embeddable-term-picker`, the Web Component
-replacing the Workbench's controlled-term picker, is tracked here rather than in a pair of its own,
-because it exists to author versioned constraints:
-- [VERSIONING-RUNBOOK.md](ops/VERSIONING-RUNBOOK.md) — running it: the store on disk, ingesting and
-  rebuilding the index, serving the store from the terminology server, and building, testing and
-  running the picker.
-- [VERSIONING-ROADMAP.md](ops/VERSIONING-ROADMAP.md) — everything else about versioning in one
-  document: the model and why it is that (content-hash identity, the constraint shape,
-  freeze-on-publish, multilingual labels), the numbered items still open across the model, the store
-  and the picker, the request and response shapes of `POST /search` and `GET /search/hierarchy`, and
-  the findings — what the picker replaces, the ingestion tracker, the BioPortal reconciliation log,
-  and the survey of ingesting from other repositories. A finished item leaves the document; the
-  numbers are not stable handles.
+The terminology platform — the local content-addressed store, multi-authority ingestion, search and
+cross-ontology ranking, shadow selection telemetry, versioned constraints, and
+`cedar-embeddable-term-picker` (the Web Component replacing the Workbench's controlled-term picker):
+- [TERMINOLOGY-RUNBOOK.md](ops/TERMINOLOGY-RUNBOOK.md) — running it: the store on disk, ingesting
+  and rebuilding the index, refreshing ranking signals and shadow telemetry, serving the store from
+  the terminology server, and building, testing and running the picker.
+- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — everything else about terminology in one
+  document: the versioning model and why it is that (content-hash identity, the constraint shape,
+  freeze-on-publish, multilingual labels), the numbered items still open across the model, store,
+  ranking/telemetry, and picker, the request and response shapes of `POST /search`,
+  `POST /search/selections` and `GET /search/hierarchy`, and the findings — what the picker
+  replaces, the ingestion tracker, the BioPortal reconciliation log, and the survey of ingesting
+  from other repositories. A finished item leaves the document; the numbers are not stable handles.
 
 The MCP servers under `$CEDAR_HOME/mcp` — the four that let a language model author, look at,
 resolve terms for and store CEDAR artifacts:

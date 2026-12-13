@@ -607,16 +607,15 @@ a.cedar-header:hover {
     font-weight: 200;
 }
 
-.kc-video a {
-    color:#fff;letter-spacing: .3em;
+.kc-video a,
+.kc-video a:focus,
+.kc-video a:hover {
+    color: #151515;
+    letter-spacing: .3em;
 }
 
 .kc-video div {
     text-align:center;
-}
-
-.kc-video a:hover {
-    color:#ddd;
 }
 
 #video-player {

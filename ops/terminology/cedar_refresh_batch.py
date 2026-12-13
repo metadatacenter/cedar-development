@@ -58,6 +58,35 @@ def read_db(path):
     return con
 
 
+def event_ids(con, acronym=None):
+    # Older baselines acquire their audit table when the Java ingester opens the candidate.
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_event'").fetchone():
+        return set()
+    if acronym is None:
+        return {r[0] for r in con.execute('SELECT id FROM ingest_event')}
+    return {r[0] for r in con.execute('SELECT id FROM ingest_event WHERE acronym=?', (acronym,))}
+
+
+def refresh_event(con, acronym, submission, previous_ids, recorded_id=None):
+    """Require one new download for this invocation, even if its content hash already exists."""
+    rows = con.execute("""SELECT * FROM ingest_event WHERE acronym=? AND submission_id=?
+                          AND backend='bioportal' AND kind='ingest'""", (acronym, submission))
+    fresh = [dict(row) for row in rows if row['id'] not in previous_ids
+             and (recorded_id is None or row['id'] == recorded_id)]
+    if len(fresh) != 1 or fresh[0]['status'] != 'succeeded' or not fresh[0]['version_id']:
+        raise ValueError('Expected one new successful ingest for ' + acronym)
+    event = fresh[0]
+    try:
+        times = [datetime.fromisoformat(event[key].replace('Z', '+00:00'))
+                 for key in ('started_at', 'retrieved_at', 'completed_at')]
+        if any(t.tzinfo is None for t in times) or not times[0] <= times[1] <= times[2]:
+            raise ValueError('Missing timezone or out-of-order timestamps')
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError('Invalid ingest timestamps for ' + acronym) from exc
+    # Keep the exact timestamp strings, including all fractional digits emitted by Instant.
+    return event
+
+
 def store_file(catalog, relative):
     p = Path(relative)
     if p.is_absolute() or '..' in p.parts or not p.parts or p.parts[0] != 'snapshots':
@@ -69,11 +98,31 @@ def store_file(catalog, relative):
     return result
 
 
-def make_plan(audit, catalog, reviewed=()):
+def protected_targets(records):
+    """Group previously resolving IRIs from the stored-target check by exact source name."""
+    if not isinstance(records, list):
+        raise ValueError('Expected an array of stored target checks')
+    protected = {}
+    for row in records:
+        if (not isinstance(row, dict) or type(row.get('present')) is not bool or
+                any(not isinstance(row.get(key), str) or not row[key].strip() for key in ('acronym', 'iri'))):
+            raise ValueError('Invalid stored target check')
+        if row['present']:
+            protected.setdefault(row['acronym'], set()).add(row['iri'])
+    return protected
+
+
+def lost_targets(target, check):
+    removed = {item['iri'] for item in check['removed']}
+    return sorted(removed.intersection(target.get('protectedIris', ())))
+
+
+def make_plan(audit, catalog, reviewed=(), stored_targets=None):
     if audit.get('selectionPolicy') != 'latest RDF and INDEXED must identify the same submission; never highest upload alone':
         raise ValueError('A searchable-release audit is required; upload-only audits cannot drive promotion')
     if Path(audit['catalog']).resolve() != catalog.resolve():
         raise ValueError('Audit and baseline catalog differ')
+    protected = protected_targets(stored_targets) if stored_targets is not None else {}
     selected, held = [], []
     with closing(read_db(catalog)) as con:
         for item in audit['rows']:
@@ -93,6 +142,7 @@ def make_plan(audit, catalog, reviewed=()):
                 raise ValueError('Audit baseline changed: ' + item['acronym'])
             file = store_file(catalog, baseline['file_path'])
             selected.append({'acronym': item['acronym'], 'baseline': dict(baseline),
+                             'protectedIris': sorted(protected.get(acronym, ())),
                              'baselineFileSha256': sha(file), 'target': target})
     selected.sort(key=lambda r: (r['acronym'] not in reviewed, r['baseline']['class_count'] or 0, r['acronym']))
     return {'format': 1, 'createdUtc': datetime.now(timezone.utc).isoformat(),
@@ -212,6 +262,9 @@ def verify_bundle_content(target, result, baseline, candidate):
     old_file = store_file(baseline, target['baseline']['file_path'])
     new_file = store_file(candidate, result['snapshot']['file_path'])
     actual = retention(old_file, new_file)
+    # A publisher retirement can be legitimate and still break a CEDAR field.
+    if lost := lost_targets(target, actual):
+        raise ValueError(f"Stored constraint targets lost for {result['acronym']}: {len(lost)}")
     recorded = result.get('retention', {})
     observed = {r['iri']: r for r in recorded.get('removed', [])}
     # Recorded HTTP outcomes apply only to the same removed identifiers. The
@@ -292,6 +345,8 @@ def run_locked(args, plan, baseline, candidate, task):
             current = latest(acronym, key)
             if current.get('submissionId') != target:
                 raise ValueError('Searchable upstream release changed or cannot be verified')
+            with closing(read_db(candidate)) as con:
+                previous_ids = event_ids(con, acronym)
             with (task / (acronym + '.ingest.log')).open('w') as log:
                 completed_ingest = subprocess.run([java, '-Xmx' + args.heap, '-cp', classpath,
                     'org.metadatacenter.terms.ingest.IngestJob', str(candidate), str(candidate.parent / 'snapshots'),
@@ -300,11 +355,9 @@ def run_locked(args, plan, baseline, candidate, task):
             if completed_ingest.returncode:
                 raise ValueError('Ingest failed; see per-source log')
             with closing(read_db(candidate)) as con:
-                event = con.execute("SELECT * FROM ingest_event WHERE acronym=? AND submission_id=? AND backend='bioportal' AND status='succeeded' ORDER BY completed_at DESC,rowid DESC LIMIT 1", (acronym, target)).fetchone()
-                if not event:
-                    raise ValueError('No successful exact-submission provenance')
+                event = refresh_event(con, acronym, target, previous_ids)
                 snapshot = dict(con.execute('SELECT * FROM snapshot WHERE acronym=? AND version_id=?', (acronym, event['version_id'])).fetchone())
-                result['event'] = dict(event)
+                result['event'] = event
             new_file = store_file(candidate, snapshot['file_path'])
             check = retention(old_file, new_file)
             if len(check['removed']) <= args.max_removals:
@@ -317,6 +370,9 @@ def run_locked(args, plan, baseline, candidate, task):
             result['unchangedSnapshot'] = unchanged
             result['warnings'] = ['Unchanged snapshot retains pre-existing blank labels'] if unchanged and check['blankLabels'] else []
             result['issues'] = content_issues(check, args.max_removals, unchanged)
+            if lost := lost_targets(row, check):
+                result['lostConstraintTargets'] = lost
+                result['issues'].append(f'Stored constraint targets lost: {len(lost)}')
             result['issues'].extend(archive_issues(store_file(candidate, result['event']['raw_file_path'])))
             if issue := hierarchy_issue(row['baseline'], snapshot):
                 result['issues'].append(issue)
@@ -378,6 +434,10 @@ def bundle(args):
             # Exact row comparison includes first-observed provenance and paths, not just IDs.
             if after.execute('SELECT * FROM previous.snapshot EXCEPT SELECT * FROM main.snapshot').fetchone():
                 raise ValueError('Historical snapshot metadata changed')
+            baseline_events = event_ids(before)
+            if baseline_events and after.execute(
+                    'SELECT * FROM previous.ingest_event EXCEPT SELECT * FROM main.ingest_event').fetchone():
+                raise ValueError('Historical ingest events changed')
             if after.execute("SELECT * FROM previous.version_tag WHERE tag<>'latest' EXCEPT SELECT * FROM main.version_tag WHERE tag<>'latest'").fetchone():
                 raise ValueError('Historical tags changed')
             validated = {a for a, r in results.items() if r['status'] == 'validated'}
@@ -416,8 +476,13 @@ def bundle(args):
                         raise ValueError('Recorded review evidence changed: ' + acronym + ': ' + category)
                 if archived_download_sha(raw) != result['event']['raw_file_hash']:
                     raise ValueError('Archived download differs from ingest provenance: ' + acronym)
+                # A resumed batch can contain earlier attempts. Only package the verified attempt.
+                event = refresh_event(after, acronym, target['target']['submissionId'], baseline_events,
+                                      result['event']['id'])
+                if event != result['event'] or event['version_id'] != row['version_id']:
+                    raise ValueError('Validated ingest event changed: ' + acronym)
                 manifest['snapshots'].append(row)
-                manifest['events'].append(result['event'])
+                manifest['events'].append(event)
                 manifest['sources'].append(dict(after.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()))
                 manifest['baselineVersions'][acronym] = target['baseline']['version_id']
                 manifest['readiness'][acronym] = target.get('target', {})
@@ -448,6 +513,8 @@ def main():
     p = sub.add_parser('plan')
     p.add_argument('--audit', type=Path, required=True)
     p.add_argument('--catalog', type=Path, required=True)
+    p.add_argument('--stored-targets', type=Path,
+                   help='JSON array of acronym, iri and present from stored-target checks')
     p.add_argument('--include-reviewed', nargs='*', default=[])
     p.add_argument('--output', type=Path, required=True)
     r = sub.add_parser('run')
@@ -463,7 +530,10 @@ def main():
         b.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
     if args.command == 'plan':
-        plan = make_plan(json.loads(args.audit.read_text()), args.catalog, args.include_reviewed)
+        records = json.loads(args.stored_targets.read_text()) if args.stored_targets else []
+        if not isinstance(records, list):
+            parser.error('--stored-targets must contain a JSON array')
+        plan = make_plan(json.loads(args.audit.read_text()), args.catalog, args.include_reviewed, records)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         write_json(args.output, plan)
         print(json.dumps({'targets': len(plan['targets']), 'held': len(plan['held'])}))

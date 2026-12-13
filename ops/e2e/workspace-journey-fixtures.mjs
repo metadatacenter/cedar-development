@@ -295,7 +295,7 @@ export async function searchUntilListed(p, name, { tries = 21, delayMs = 1000, q
  * the first page; reading only that page would miss a present row and prove nothing about an absent one.
  * The caller opens the listing with openSharedWithMe, so every page is read once it has settled.
  */
-export async function sharedWithMeLists(p, name) {
+async function sharedWithMeLists(p, name) {
   for (;;) {
     if (await row(p, name).count()) return true;
     const next = p.getByRole("button", { name: "Next", exact: true });
@@ -303,4 +303,19 @@ export async function sharedWithMeLists(p, name) {
     await Promise.all([p.waitForResponse(sharedListing), next.click()]);
     await listingIdle(p);
   }
+}
+
+/**
+ * Reads Shared with Me until it shows the name, or with `listed: false` until it no longer does, and
+ * returns whether the last reading showed it. A grant or its removal reaches the listing through the
+ * search index after the permission write has returned, so a listing read at once can predate the
+ * change, as searchUntilListed's results can. Each later attempt reloads the page. The caller opens
+ * the listing with openSharedWithMe first.
+ */
+export async function sharedWithMeUntilListed(p, name, { listed = true, tries = 21, delayMs = 1000 } = {}) {
+  const outcome = await poll(async attempt => {
+    if (attempt > 1) await openSharedWithMe(p, () => p.reload());
+    return { done: await sharedWithMeLists(p, name) === listed };
+  }, { tries, delayMs });
+  return outcome.done === listed;
 }

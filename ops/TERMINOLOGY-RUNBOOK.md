@@ -1,11 +1,11 @@
-# Terminology Versioning — Runbook
+# CEDAR Terminology — Runbook
 
-Running the versioned terminology work: the local store, the terminology server that serves it, and
-`cedar-embeddable-term-picker`, the Web Component an author picks a versioned constraint with. Open work and
-the decisions behind it are in [VERSIONING-ROADMAP.md](./VERSIONING-ROADMAP.md); what the model is and why, and the
-shapes of the endpoints the picker reads, are sections of that same roadmap —
-[The Model](./VERSIONING-ROADMAP.md#the-model) and
-[The Search API](./VERSIONING-ROADMAP.md#the-search-api).
+Operating CEDAR's terminology platform: the local content-addressed store, multi-authority ingestion,
+ontology ranking signal refresh and shadow selection telemetry, the terminology server that serves
+it, and `cedar-embeddable-term-picker` (CETP). Open work, design models, and API contracts live in
+[TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md) — including
+[The Model](./TERMINOLOGY-ROADMAP.md#the-model) and
+[The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api).
 
 Sibling runbooks:
 
@@ -19,8 +19,10 @@ Sibling runbooks:
 | Task | Start here |
 | --- | --- |
 | Inspect the catalog and snapshot identities | [The store](#the-store) |
+| Check a running deployment's inventory, storage and index coverage | [Terminology in Monitoring](#terminology-in-monitoring) |
 | Ingest or rebuild | [Ingestion](#ingesting), [publication and interruption](#publication-interruption-and-cleanup), [index rebuilding](#index-rebuild-performance) |
 | Serve or relocate the store | [Serving](#serving-the-store), [host migration](#moving-the-store-to-another-host) |
+| Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
@@ -107,14 +109,18 @@ errors retain their existing error handling and must not be interpreted as missi
 
 ## The Store
 
-The store is `$CEDAR_HOME/cedar-term`. Three parts of it answer requests:
+The store is `$CEDAR_HOME/cedar-term`. Four parts of it answer or record requests:
 
-- `catalog.sqlite` — every ontology the store knows, every snapshot of each, and the `latest` tag.
-  Its `ingest_event` table records retrievals separately from snapshot identity.
+- `catalog.sqlite` — every ontology the store knows, every snapshot of each, the `latest` tag, and
+  additive ontology ranking tables (`ontology_signal`, `ontology_base_prefix`, `ontology_prior`,
+  `signal_fetch_run`). Its `ingest_event` table records retrievals separately from snapshot identity.
 - `search-index.sqlite` — the cross-snapshot full-text index, one current version an ontology,
   rebuilt from the catalog rather than authored.
 - `snapshots/<ACRONYM>/<version-id>.sqlite` — one file a release, holding its concepts, labels,
   edges and closure.
+- `telemetry.sqlite` — separate WAL-mode append-only SQLite file beside `catalog.sqlite` storing
+  non-PII picker selection events (`POST /search/selections`, table `picker_selection`) via a
+  bounded non-blocking async queue so UI writes never contend with `catalog.sqlite` readers.
 
 The ingest also keeps what it downloads. Each ontology's `snapshots/<ACRONYM>/raw/` holds every
 source file under its content hash, as `<hash>.gz` when the ingest compressed it or `<hash>.raw`
@@ -193,6 +199,37 @@ The existing constraint `effectiveDate` convention remains the source release da
 the snapshot's first-observed ingest day when no source release is known. That fallback is a CEDAR
 observation date, not an upstream publication claim, and repeated retrievals no longer move it.
 No additional version or presentation keywords are needed in constraint JSON/YAML.
+
+### Terminology in Monitoring
+
+Open **Monitoring → Terminology** (`/terminology`) with `MONITOR_READ`. This page is read-only.
+**Reload** reads the report again. The timestamp shows when Terminology measured it. Requests
+within five minutes reuse the measurement, including file sizes. No request contacts an upstream
+publisher or starts an ingestion.
+
+- **Inventory** lists catalog source acronyms. Several acronyms can identify one ontology.
+  Collections have their own count. A release counts once per source file hash, while each retained
+  extraction counts as a snapshot. Choose the acronym to see the current tag, version hashes,
+  snapshot dates, class and edge counts, sizes and recorded attempts. Last ingest uses only successful
+  `ingest` events. An unknown value can coexist with a dated legacy snapshot.
+- **Storage** shows logical bytes in decimal units for the configured databases and their sidecars,
+  referenced snapshot files, and other files under the catalog's sibling `snapshots/` directory.
+  A hash-named SQLite file there without a catalog reference is reported separately. Another catalog
+  or an in-progress ingest may still need it. The report counts aliases of a file once. Use the
+  [cross-catalog dry run](#publication-interruption-and-cleanup) to check ownership before cleanup.
+  Backups elsewhere and filesystem free space are outside this total.
+- **Health** compares the active index's version IDs with the catalog's `latest` tags, checks for
+  missing files and shows the latest failed attempts that have no later successful ingest.
+  Local routing reflects the configured search and browse lists. **Current** means the index matches
+  the local tag and the file and ingestion checks found no outstanding issue. It makes no claim
+  about newer releases upstream or the integrity of a snapshot's contents.
+
+Monitor relays `GET /terminology-report` and `GET /terminology-report/{acronym}` to the same
+paths on Terminology with the caller's credential. Both services require `MONITOR_READ`.
+The first response contains the complete inventory so the browser can sort, filter and page it
+locally. The second loads a single source's history. An unknown source returns 404. An unavailable
+local store returns 503. If just the index is unavailable the report still answers with
+`indexAvailable: false` and the UI marks index measurements unavailable.
 
 ### Restoring provenance from a catalog backup
 
@@ -574,6 +611,32 @@ java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
     --acronyms DOID,NCIT --force
 ```
 
+On a new or older index, `SearchIndexJob` builds the grouping tables after indexing. SQLite
+triggers then maintain each term’s grouping key and ranking flags in the transaction that
+changes the term. A slice rebuild reuses those tables. Grouping stays current even for writes
+from other SQLite connections. Use the normal indexing job for changes to terms and names
+so the full-text postings and version metadata stay in sync too.
+
+The initial build assigns a short key to each distinct folded label. New labels carry their
+folded text after the preceding key, so they sort correctly without renumbering existing
+labels. A full refresh of the keys is optional after extensive label churn. Readers still
+accept the earlier numeric keys and use label text for missing or invalidated tables.
+
+The server's startup adds the index's columns but not these tables, which take the better part of
+a minute over the full corpus. To add them to an existing index or refresh just the grouping keys,
+run this on a private offline copy with the current ingest and store classes on the classpath.
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
+    --build-label-order "$STORE/search-index.sqlite.candidate"
+```
+
+Allow temporary space for the sort and rollback journal. At 15.3 million terms the two
+tables used 727 MiB in total. The upgrade added 396 MiB to an index that already had numeric
+keys and took about 46 seconds locally. Check SQLite integrity, ontology versions and
+response equivalence before atomically replacing the index. Retain the previous file for
+rollback and restart `terminology` to reopen the replacement.
+
 Historical measurements recorded ~300–530 classes a second and 500–1,100 bytes on disk a class.
 An earlier full index rebuild of 1,215 ontologies took about four minutes; a slice of 989 took
 83 seconds. Those rebuild timings predate publication hardening; use the current benchmark below
@@ -581,14 +644,33 @@ when budgeting a full rebuild.
 
 ### Publication, interruption and cleanup
 
-Snapshot publication and `--prune-orphans --apply` share a SQLite writer reservation on the catalog.
-Ingestion and property enrichment build a private `.sqlite.tmp` file first, then atomically move it
-into place and register it while holding that reservation. Cleanup acquires the reservation before
-reading references or deleting files. A competing writer waits for its configured busy timeout or
-receives `SQLITE_BUSY`; retry the operation after the current writer finishes. A failed registration
-may leave an unreferenced complete file, which a later cleanup can remove. Dry-run cleanup remains
-read-only. This coordinates the Java ingest, enrichment and cleanup paths; manual file deletion
-bypasses the protocol.
+Run the read-only reference check with the [current ingest classpath](#ingesting).
+
+```bash
+STORE="$CEDAR_HOME/cedar-term"
+java -cp "$CP" org.metadatacenter.terms.ingest.IngestJob \
+  "$STORE/catalog.sqlite" "$STORE/snapshots" --prune-orphans
+```
+
+The output separates files referenced by the selected catalog, files protected by other catalogs
+and files with no reference found. Both `--verify` and `--prune-orphans` inspect SQLite files
+(`.sqlite`, `.sqlite3`, `.db` and their suffixed backups) beside the catalog and snapshot directory
+and in each immediate `backups/` directory. All snapshot rows count, including untagged versions.
+Relative paths are checked against the catalog's own location and the store roots so a relocated
+backup still protects the files needed to restore it. Add `--protect-catalog /path/to/file` once
+per additional catalog outside those locations or with other names. Unpack compressed backups
+separately and include them explicitly. No automatic discovery can account for an offline copy.
+
+Before considering `--apply`, review the reported paths and include every catalog sharing the
+directory. Stop catalog creation, relocation and replacement during cleanup. Ingestion and property
+enrichment build a private `.sqlite.tmp` file, then publish and register it under a SQLite writer
+reservation. Applying cleanup takes a writer reservation on every participating catalog, reads
+references under those reservations and rechecks the set of catalog files before deletion.
+It also opens every candidate snapshot read-only and checks for a readable concept table before
+deleting any files. An unexpected database, unreadable catalog, unavailable reservation or
+changed catalog set stops the operation.
+Retry after the writer finishes or the catalog is restored. Dry runs require no schema migration
+and make no deletion. Manual deletion bypasses these checks.
 
 Each ontology's classes, names/full-text postings, properties and version markers publish in
 one search-index transaction. Full-text postings are deleted in a batch before the old content rows
@@ -722,6 +804,14 @@ Confirm from the startup log rather than from the port answering:
 grep -E "terminology store enabled|Cross-snapshot search index" $CEDAR_HOME/log/cedar-terminology-server.log | tail -2
 ```
 
+At startup the server brings an older index to the current schema, as it does the catalog: a brief
+writing open adds any missing column, and the server then holds the index read-only. An index already
+current is not written, so a read-only mount serves it. An index that needs a change it cannot
+receive, because its file or mount is read-only, is not opened. The server then serves without
+corpus-wide search, and its health report says so: the `search-index` check stays healthy, because
+every search that names its sources still works, and its message names the index and the error.
+Monitoring shows that message.
+
 `localOnly=false` permits BioPortal fallback when a routed local operation is unsupported;
 `true` makes that operation fail instead, which the equivalence harness needs. Ontologies outside
 the applicable local allowlist still route remotely. A green fallback-enabled suite therefore does
@@ -734,6 +824,159 @@ not contribute class or branch hits, counts, label groups, or ontology facets. F
 pagination, including when no indexed sources are eligible. Source blocks report the indexed
 version that was actually searched; a held older version stays pinnable, while an absent version
 is not offered as local. Ingesting or indexing a source alone does not enable it for serving.
+
+## Ontology Ranking Signals and Shadow Telemetry
+
+Cross-ontology ranking reads materialized priors, base prefixes, and cached ontology size stats from
+`catalog.sqlite` (reloaded in memory at most every 60 s when `ontology_prior.computed_at` advances)
+and records shadow picker selections into a separate WAL-mode `telemetry.sqlite` beside the catalog.
+
+### Safe Signal Refresh and Prior Materialization
+
+Never mutate a live served `catalog.sqlite` in place. Copy to a candidate file, refresh signals and
+priors offline, verify integrity and benchmarks, then swap atomically and restart `terminology`:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+STORE="${CEDAR_HOME}/cedar-term"
+set -eo pipefail
+umask 077
+WORK=$(mktemp -d "${STORE}/refresh.XXXXXXXX")
+CAND="${WORK}/catalog.sqlite"
+sqlite3 -readonly "${STORE}/catalog.sqlite" ".backup '${WORK}/reference.sqlite'"
+cp "${WORK}/reference.sqlite" "$CAND"
+
+cd "${CEDAR_HOME}/cedar-terminology-server"
+./mvnw -q -pl cedar-terminology-server-ingest -am package -DskipTests
+./mvnw -q -pl cedar-terminology-server-ingest dependency:build-classpath -Dmdep.outputFile="$WORK/ingest.cp"
+CP="cedar-terminology-server-ingest/target/classes:cedar-terminology-server-store/target/classes:$(cat "$WORK/ingest.cp")"
+JOB=org.metadatacenter.terms.ingest.ranking.RefreshRankingSignalsJob
+
+# Supply BIOPORTAL_API_KEY via the profile or secret store. Keep shell tracing off.
+test -n "$BIOPORTAL_API_KEY"
+java -cp "$CP" "$JOB" --catalog "$CAND" --bioportal-url https://data.bioontology.org --obo
+# Record current source status separately so its ranking effect can be isolated.
+java -cp "$CP" "$JOB" --catalog "$CAND" --bioportal-status
+java -cp "$CP" "$JOB" --catalog "$CAND" --index "$STORE/search-index.sqlite" --snapshot-stats
+# Optional zero-weight inputs, only when the files exist
+# java -cp "$CP" "$JOB" --catalog "$CAND" --cedar-usage-tsv "$WORK/usage.tsv"
+# java -cp "$CP" "$JOB" --catalog "$CAND" --telemetry-db "$STORE/telemetry.sqlite"
+java -cp "$CP" "$JOB" --catalog "$CAND" --compute-priors
+
+for db in "$WORK/reference.sqlite" "$CAND"; do
+  sqlite3 -readonly -header "$db" <<'SQL'
+PRAGMA integrity_check;
+PRAGMA foreign_key_check;
+SELECT collector,status,rows_written,completed_at,error_type FROM signal_fetch_run
+ ORDER BY completed_at DESC LIMIT 4;
+SELECT authority,signal_kind,count(*),count(DISTINCT acronym),min(period),max(period),
+ min(fetched_at),max(fetched_at) FROM ontology_signal GROUP BY 1,2;
+SELECT formula_version,count(*),min(prior_score),max(prior_score),min(computed_at),max(computed_at)
+ FROM ontology_prior GROUP BY 1;
+SELECT count(*) AS uncovered FROM version_tag LEFT JOIN ontology_prior USING(acronym)
+ WHERE tag='latest' AND prior_score IS NULL;
+SQL
+done
+python3 tools/ranking/eval_ranking.py --catalog "$CAND" --index "$STORE/search-index.sqlite" --def-bonus 0.12
+python3 tools/ranking/eval_ranking.py --catalog "$CAND" --index "$STORE/search-index.sqlite" \
+  --branches --def-bonus 0.06 --branch-breadth-bonus 0.15
+python3 tools/ranking/eval_ontology_ranking.py --catalog "$CAND" --index "$STORE/search-index.sqlite"
+```
+
+The analytics fetch admits the current UTC month and the preceding 24 months. Upserts retain
+older rows. The prior calculator selects its own usable months. For offline recomputation omit
+`--bioportal-url`, `--bioportal-status` and `--obo`. Record the age of the saved evidence.
+
+`--bioportal-status` requests the latest submissions from the fixed BioPortal endpoint with
+redirects disabled. It reads `BIOPORTAL_API_KEY` or the native profile's `CEDAR_BIOPORTAL_API_KEY`
+from the environment. The analytics collector requires the first name. Never pass a key on the
+command line. The status collector writes paired `portal_retired` and `portal_status_submission`
+signals for recognized BioPortal sources only. Match the current publishing authority when
+computing the prior. This is source-level evidence. It leaves held releases, pins and individual
+concept obsolescence unchanged. A missing or unfamiliar status is unknown. Age alone cannot
+establish retirement.
+
+Check the `bioportal_status` run, both row counts and the actual changed sources. The collector
+rejects malformed submission identities, duplicate eligible sources, less than 90% recognized
+coverage, a missing previously recorded status or a backwards submission ID. Investigate a
+rejection with the reference intact. Never relax that check to get a deployment through.
+
+```bash
+sqlite3 -readonly -header "$CAND" <<'SQL'
+SELECT r.acronym, s.value AS submission, r.fetched_at
+FROM ontology_signal r LEFT JOIN ontology_signal s
+ ON s.authority=r.authority AND s.acronym=r.acronym
+ AND s.signal_kind='portal_status_submission' AND s.period=r.period
+WHERE r.authority='bioportal' AND r.signal_kind='portal_retired' AND r.value=1
+ORDER BY r.acronym;
+SQL
+```
+
+Discard a candidate on any failed command or non-ok collector. Missing previously observed
+in-window visit keys, OBO metrics or dashboard prefixes require review even for legitimate
+publisher removals. Examine changes in coverage and periods manually too, especially on a first
+fetch or a new month. Require fresh expected runs, integrity `ok`, no foreign key failures, full
+prior coverage, scores in [0,1], expected formula, advanced `computed_at` and acceptable replays.
+Keep the index and snapshot selection fixed throughout. A definition-only backfill needs a private
+copy of the snapshots and index too. Use `IngestJob CATALOG SNAPSHOTS --backfill-definitions-from-raw
+--current-only NCIT UBERON` twice, check the second skips, then `SearchIndexJob CATALOG INDEX
+--acronyms NCIT,UBERON --force` before snapshot stats. The normal version check skips unchanged IDs.
+
+For a multi-file change, run the following checks with private paths for the frozen reference
+and the candidate store. List only reviewed sources whose current snapshots gained definitions.
+
+```bash
+python3 -B tools/ranking/verify_candidate.py "$REFERENCE_STORE" "$CANDIDATE_STORE" NCIT UBERON
+```
+
+Recompute snapshot stats and priors against the **candidate** index. Keep the original serving
+allowlist for comparison. Replay the same requests before repairs, after repairs and after the
+status refresh. See [the release comparison](../../cedar-terminology-server/tools/ranking/README.md#review-a-release-candidate).
+Check displaced specialist choices, explicit source narrowing, older pins, page boundaries
+and conflicting labels for shared identifiers. Compare source, version and IRI together.
+Metadata repairs can change both a source's prior and the definition bonus for individual hits.
+
+For a native promotion, stop writers and verify that the live file hashes still match the frozen
+reference. Stop only terminology with `cedarcli native stop microservice terminology`. Keep an
+intact rollback set of its binary, affected snapshots, index and catalog. Replace the files
+on the same filesystem with the service stopped, catalog last. Keep telemetry separate.
+Run `cedarcli native start microservice terminology`, check `cedarcli native status`, confirm
+the startup log and compare actual HTTP responses with the scoped replay. On failure stop
+the service, restore the matching set, restart and repeat the checks. Validate each deployment
+against its own source selection and release procedure. A development store can contain
+private evidence and is unsuitable for distribution.
+
+For a catalog-only refresh, after acceptance and with concurrent writers stopped, verify the
+reference still matches the selection, then promote on the same filesystem. Keep the backup for
+rollback and repeat the restart after restoring it.
+
+```bash
+mv "$CAND" "$STORE/catalog.sqlite"
+bash "$CEDAR_HOME/cedar-cli/cli.sh" native restart microservice terminology
+```
+
+### Runtime Toggles and Rollback
+
+All ranking and telemetry knobs are JVM system properties on `cedar-terminology-server`:
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `terminologyStore.rankingEnabled` | `true` | Master kill-switch; `false` restores legacy alphabetical folds and raw `matchCount DESC` ontology search. |
+| `terminologyStore.rankingDefinitionBeforePrior` | `false` | When `true`, ranks defined concepts strictly ahead of `ontology_prior`. |
+| `terminologyStore.rankingDefinitionBonus` | `0.12` | Soft additive bonus on Terms folds when a concept carries a non-blank definition. |
+| `terminologyStore.rankingBranchDefinitionBonus` | `0.06` | Soft additive definition bonus on Branches folds. |
+| `terminologyStore.rankingBranchBreadthBonus` | `0.15` | Capped `log10(descendants) / 3` breadth bonus on Branches folds (saturates at 1,000 descendants). |
+| `terminologyStore.telemetryEnabled` | `true` | Enables anonymous `POST /search/selections` shadow capture. |
+| `terminologyStore.telemetryPath` | `<catalogDir>/telemetry.sqlite` | Overrides path to the separate WAL-mode telemetry SQLite file. |
+
+### Inspecting Shadow Telemetry
+
+`POST /search/selections` accepts `{query, surface, authority, sourceAcronym, termIri, shownRank, foldSize, offset, narrowed, sessionId}` (camelCase `surface`: `termFold`, `branchFold`, `ontologyTab`, `narrowingPanel`), enriches omitted `isDefining` and `formulaVersion` from the active ranking snapshot, and returns `202 Accepted`. Events drop cleanly if the in-memory queue (4,096) fills, so telemetry never blocks `/search`.
+
+```bash
+sqlite3 "${CEDAR_HOME}/cedar-term/telemetry.sqlite" \
+  "PRAGMA journal_mode; SELECT period, surface, COUNT(*) FROM picker_selection GROUP BY 1, 2 ORDER BY 1 DESC, 3 DESC;"
+```
 
 ## Moving the Store to Another Host
 
@@ -838,6 +1081,13 @@ smoke into a 78-second one, which reads as a regression until you notice what el
 ```bash
 python3 $CEDAR_HOME/cedar-development/ops/terminology/cedar_term_bench.py 30
 ```
+
+For broad `POST /search` queries, benchmark a single client, simultaneous requests for the same
+page and simultaneous requests for different pages separately. The read-only index can share
+an in-progress grouping query when scope, match rules and pagination agree. Each caller still
+applies its own ranking and result cap. Completed pages are never cached here. Different offsets
+each pay for grouping and exact counts, even beyond the last page. Record both client latency
+and server CPU time per batch to distinguish waiting from repeated computation.
 
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
@@ -1305,12 +1555,35 @@ cases are excluded. Audit evidence is in
 2. `run --apply` copies the baseline to a separately named candidate catalog beside it. It refuses
    `catalog.sqlite` or the baseline as its output. Each ingest uses `--submission ID`, which does not
    move `latest`; only a passing gate moves the candidate's latest tag. It retains raw downloads,
-   provenance and all old snapshots. Resume skips completed sources and continues pending ones;
-   failed/review cases require investigation and a separate retry plan, not automatic promotion.
+   provenance and all old snapshots. Each attempt must produce a new successful `ingest` event
+   for the exact source and submission, even when the content hash stays the same. Start,
+   retrieval and completion timestamps must be present and ordered. Resume skips completed
+   sources and continues pending ones.
+   Failed or held cases require investigation and a separate retry plan.
 3. `bundle` refuses unfinished batches, checks that historical snapshot rows, old files and non-latest
    tags are unchanged, and verifies that held sources still point to their baseline. It exports only
    validated snapshot/provenance/source rows and exact snapshot/raw bytes, plus a checksum manifest
    and an excluded-source list. It never exports a replacement catalog or deploys anything.
+   The bundle checks the baseline event history and compares the selected event with its complete
+   candidate row. Carry that event ID and the original timestamp strings through promotion even
+   when a snapshot already exists. Preserve the snapshot's first-observed date. Candidate-only
+   attempts do not establish when the active deployment last ingested a source.
+
+For a refresh with known CEDAR constraint targets, pass the stored-target inventory to
+`plan --stored-targets /path/to/stored-target-checks.json`. The input is a JSON array with
+one record per check, for example `{"acronym":"HL7","iri":"urn:example:target","present":true}`.
+Use the inventory measured against the baseline. The plan freezes the distinct previously
+resolving IRIs for each exact acronym. A missing target keeps the release under review and
+appears in `lostConstraintTargets`. Packaging recomputes the intersection from both snapshots
+and refuses the loss even if the publisher confirms retirement or a content review approves it.
+Resolve affected fields and measure a new baseline before replanning. Omitting the file leaves
+this extra check inactive. Checks marked `present: false` are pre-existing gaps.
+
+Different catalogs can share a snapshot directory. A new snapshot whose default path is occupied
+gets a separate path beneath its acronym directory. The catalog records the selected path.
+Always read `snapshot.file_path` when copying or verifying a version. This also protects names
+such as `FBBI` and `FBbi` on a case-insensitive volume. Publication uses a same-filesystem hard
+link for the normal path, so the snapshot filesystem must support hard links.
 
 The per-source gate checks SQLite integrity and immutable content identity; nonempty class content;
 nonblank labels (unchanged snapshot bytes retain a visible pre-existing-quality warning); retained definitions; every removed identifier (up to 20) against current BioPortal;
@@ -1380,6 +1653,12 @@ CHEBI remains held: its parsed graph is submission 229 while its search index re
 Replan only after those IDs agree. PR's BioPortal download was truncated twice near 1.07 GB of the
 advertised 1,279,414,670 bytes; its range endpoint returned JSON iterator metadata rather than file
 bytes. Do not append those responses to a partial file.
+
+BioPortal downloads require a complete HTTP 200 response. The downloader stages bytes in the
+destination directory and replaces the target atomically after checking the transfer. The PR
+submission 94 endpoint ignored gzip negotiation. Range probes on PR and the smaller BIN submission
+2 returned HTTP 206 with JSON range metadata instead of the requested bytes. Never concatenate
+those responses with an interrupted download.
 
 PR was recovered from the publisher's complete compressed source at
 `https://proconsortium.org/download/current/pro_reasoned.owl.gz`. Its gzip integrity, expanded byte
@@ -2160,7 +2439,7 @@ must be checked for empty matches.
 
 Historical typing measurements were 4,200 ms for `ce`, 2,512 ms for `cel` and 539 ms for `cellu`.
 Longer queries reduce cost but do not eliminate corpus-wide ranking. Open optimization work belongs
-in [VERSIONING-ROADMAP.md](VERSIONING-ROADMAP.md).
+in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 ## Versioned Properties in Ontology Snapshots
 
@@ -2176,6 +2455,13 @@ whitespace; OBO and OWL/XML also use their native parsers. Those formats can sti
 heap. The corpus run uses `-Xmx24g` on a 64 GB workstation; smaller runs can use `-Xmx12g`.
 OWLAPI's automatic illegal-punning repair is disabled, retaining asserted property kinds and
 avoiding the expensive whole-signature repair encountered with DDSS.
+
+For BIN submission 2 and DRMO submission 1, the streaming Turtle parser rejects a date-only
+version literal and a malformed annotation respectively. On a parse error, the property extractor
+checks the expanded file length and SHA-256 against those two reviewed documents before using
+the native OWL reader on the original bytes. A changed file gets no exception. To verify a retry,
+compare classes, labels, definitions, hierarchy, property kinds, literals and parents with the
+previous snapshot. Identical content keeps its version and adds a successful ingest event.
 
 A snapshot's content hash includes its property content once extraction has been performed. An
 older snapshot without property extraction retains its original identifier and remains readable by
@@ -2372,7 +2658,7 @@ exercise the same recovery controls in the built component.
 `POST /search` answers all four constraint types at once, at a named version or the current one, and
 describes every source it searched. `GET /search/hierarchy` answers where one term sits, at a named
 release or the current one. Both are designed in
-[The Search API](./VERSIONING-ROADMAP.md#the-search-api).
+[The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api).
 
 ```bash
 curl -s -X POST http://localhost:9004/search -H 'Content-Type: application/json' \

@@ -18,7 +18,7 @@ Paths beginning `ops/` are relative to `"$CEDAR_HOME/cedar-development"`. See th
 | Compare Java and TypeScript artifact handling | [Corpus gates](#comparing-the-two-model-libraries), [snapshot audit](#reading-every-artifact-with-both-libraries), [YAML round trip](#round-tripping-every-instance-through-yaml) |
 | Docker or hybrid operation | [Docker runbook](DOCKER-RUNBOOK.md) |
 | Publish a train, release or deploy | [Build trains](BUILD-RUNBOOK.md), [releases](RELEASE-RUNBOOK.md), [production](PROD-DEPLOY-RUNBOOK.md) |
-| Frontends, terminology or MCPs | [Frontend](FRONTEND-RUNBOOK.md), [versioning](VERSIONING-RUNBOOK.md), [MCP](MCP-RUNBOOK.md) |
+| Frontends, terminology or MCPs | [Frontend](FRONTEND-RUNBOOK.md), [versioning](TERMINOLOGY-RUNBOOK.md), [MCP](MCP-RUNBOOK.md) |
 
 ## Architecture
 
@@ -216,7 +216,7 @@ changing modes. The supported hybrid is a Docker backend with native frontends.
 <a id="building-an-image-against-your-own-code"></a>
 
 Terminology catalog, index and routing configuration is defined in
-[Serving the Store](VERSIONING-RUNBOOK.md#serving-the-store). Docker passes these settings as
+[Serving the Store](TERMINOLOGY-RUNBOOK.md#serving-the-store). Docker passes these settings as
 `terminologyStore.*` JVM properties through `CEDAR_JAVA_OPTS`; setting environment variables
 inside a container without that mapping has no effect. Recreate the service after configuration
 changes and confirm its startup log. Do not infer the active store from a healthy port.
@@ -2769,6 +2769,24 @@ The script downloads Maven into `~/.m2/wrapper` on first use. Use `./mvnw` for d
 inside a repository; external `-f` invocations may require `mvn`. Container jar-fetch stages use
 `MAVEN_BUILDER_VERSION` from `cedar-images-base.sh`; the build toolchain stays outside runtime images.
 
+If local installs send snapshot metadata to a legacy Sonatype staging URL and report HTTP 402,
+check the active repositories in the workstation's Maven settings. A releases repository should
+disable snapshots. For an installation with shared personal settings, the native development
+profile can instead select the CEDAR repository list for local `clean install` commands. Add the
+following to that installation's `$CEDAR_HOME/set-env-internal.sh` if needed.
+
+```bash
+if [ "$CEDAR_PROFILE" = develop ] && [ -z "${CEDAR_MAVEN_BUILD_SETTINGS:-}" ]; then
+  export CEDAR_MAVEN_BUILD_SETTINGS="$CEDAR_HOME/cedar-parent/.m2/nexus-settings.xml"
+fi
+```
+
+The file replaces Maven's user settings for those builds, including mirrors, proxies and server
+credentials. Choose an absolute path to a suitable local settings file if those are required.
+Keep credentials out of source control. Check `cedarcli build java --dry-run` for `--settings`,
+then confirm an online install no longer contacts the staging repository. Leaving the variable
+unset preserves Maven's default selection. Direct wrapper and publication commands are independent.
+
 The enforcer requires Java `[17,18)` and CI requests major version 17; runtime images pin an exact
 Temurin build. Framework/toolchain changes are tracked in the backend roadmap.
 
@@ -4218,8 +4236,11 @@ Ambiguous POST outcomes remain recorded for investigation; cleanup never sweeps 
 On a shared development stack, expressions are wrapped in `RUN_TOKEN AND (expression)` and fixtures
 carry the token in their descriptions. All returned hits are checked, without filtering the answer
 down to known IDs. `--isolated` removes the wrapper for a dedicated test stack and must not be used
-to claim exact global counts on an occupied stack. Before creating artifacts, isolated mode now
-requires an administrator match-all search to prove that no artifacts already occupy the deployment.
+to claim exact global counts on an occupied stack. Before creating artifacts and again after cleanup,
+isolated mode requires zero results and a zero total for the administrator's match-all request on
+both `/search` and `/search-deep`. The ledger omits response bodies for these probes. With the core
+fixtures loaded, both endpoints must return exactly the allowed IDs and totals for the owner and
+reader on unwrapped match-all queries.
 Neither mode is a search-engine performance benchmark.
 
 For explicit local operational coverage, use:
@@ -4239,6 +4260,21 @@ otherwise idle. Its worker state and rebuild job are retained in the report. It 
 journey lock as normal search runs. The five checks are absent from the ordinary smoke gate, and
 the ordinary inventory still reports that limitation. Unwrapped global-count claims additionally
 need an empty isolated deployment; passing a scoped maintenance run does not establish them.
+
+On an **empty, dedicated native development stack** with its own worker and stores, run both
+sets of checks together. Never empty a shared installation to run this command.
+
+```bash
+cedarcli test search --live --tier all --isolated --maintenance --workers 4
+```
+
+The combined run reports `PASS` only after the selected matrix, recovery checks and cleanup
+succeed with no open contracts or exclusions. Keep its ledger alongside the ordinary scoped
+smoke evidence. It does not replace the whole-stack smoke gate. A programmatic test hosting
+its own services can supply `runLive(options, { control, prepareContext })` with a worker
+controller for that deployment and browser routing to its private ports. This requires isolated
+mode, distinct loopback endpoints and a direct resource URL matching the tested service.
+The normal CLI path always uses the native controller.
 
 Search defaults to four concurrent independent reads. `--workers 1..4` controls the standalone
 runner; `cedarcli test e2e --rest-workers N` controls both the ordinary REST suite pool and the
@@ -5566,10 +5602,10 @@ the first concurrent load that server has had. At sixteen users it answered 51 r
 with a corpus-wide search at a median of 2.9 s and an exact lookup in a 574-term ontology at a p95
 of 395 ms. The search index and the catalog were limited to eight reading connections each, and
 most worker threads shared the first. The
-[versioning runbook](VERSIONING-RUNBOOK.md) describes the change and its measurements. A search
+[versioning runbook](TERMINOLOGY-RUNBOOK.md) describes the change and its measurements. A search
 whose text holds a one-letter token and no word of eight letters, such as "Crohn's disease", took
 five to seven seconds by itself. The planner now holds such a letter back, and
-[When a Lookup Is Slow](VERSIONING-RUNBOOK.md#when-a-lookup-is-slow) gives the rule and the
+[When a Lookup Is Slow](TERMINOLOGY-RUNBOOK.md#when-a-lookup-is-slow) gives the rule and the
 timings.
 
 **The artifact server could not reach the terminology server.** The authoring profile's first run
@@ -6791,7 +6827,10 @@ On the local development stack after deployment, with the native profile loaded,
 `npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/evidence` from
 `cedar-development`. It verifies the actual served CSS
 hash, language, axe checks, horizontal bounds, keyboard order, link interaction contrast and real
-sign-in after an invalid password. It records initial/refused screenshots at 1440, 840, 768, 375 and
+sign-in after an invalid password. For the tutorial link, axe cannot determine contrast over the
+artwork. The smoke measures the painted background beneath each line and records the minimum
+contrast at rest, on focus and on mouse hover in `metrics.tutorialContrast`.
+It records initial/refused screenshots at 1440, 840, 768, 375 and
 320 pixels in Chromium and WebKit touch. Passwords are cleared before evidence is written. The
 November 30 proof is `.cedar/reports/signin-theme-20261130/final-confirmed/results.json`; all 20 states pass.
 The retained `before` evidence reproduces the three original findings, and desktop control geometry
@@ -8887,7 +8926,7 @@ to revert to a pure BioPortal proxy):
 
 For locally-served ontologies the store keeps every language variant of every name and every synonym
 (captured at ingest, backfilled across the served catalog — see
-[Multilingual labels](VERSIONING-ROADMAP.md#10-multilingual-labels)). The read path serves them:
+[Multilingual labels](TERMINOLOGY-ROADMAP.md#10-multilingual-labels)). The read path serves them:
 
 - **Search recall** — a query matches a label in any language or a synonym, not just the served
   `pref_label`; an empty-query browse is unchanged.
@@ -8913,24 +8952,24 @@ curl -s -X POST 'http://localhost:9004/bioportal/integrated-search?lang=fr' \
 
 ### Building the Cross-Snapshot Search Index
 
-Use the [versioning ingest/index procedure](VERSIONING-RUNBOOK.md#ingesting), which builds the
+Use the [versioning ingest/index procedure](TERMINOLOGY-RUNBOOK.md#ingesting), which builds the
 runtime classpath from Maven rather than hard-coding a SQLite JDBC jar. Configure the resulting
-index using [Serving the Store](VERSIONING-RUNBOOK.md#serving-the-store).
+index using [Serving the Store](TERMINOLOGY-RUNBOOK.md#serving-the-store).
 `--acronyms A,B` limits a rebuild; `--force` reindexes unchanged versions. Pinned searches read
 snapshots because the cross-snapshot index holds only each ontology's current version.
 
 For sizing and measured rebuild costs, use the
-[index rebuild measurements](VERSIONING-RUNBOOK.md#index-rebuild-performance).
+[index rebuild measurements](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
 ### Re-Ingesting an Ontology
 
-Follow [Ingesting](VERSIONING-RUNBOOK.md#ingesting) for the classpath, credentials, source selection
+Follow [Ingesting](TERMINOLOGY-RUNBOOK.md#ingesting) for the classpath, credentials, source selection
 and rebuild commands. The Maven-derived classpath includes OWLAPI's HTTP and JAXB dependencies;
 hand-assembled classpaths can fail with `NoClassDefFoundError` on import-heavy ontologies.
 
 A new version does not make older snapshots disposable: pinned constraints can still reference
 them. Use the catalog-aware cleanup and writer reservation described under
-[Publication, interruption and cleanup](VERSIONING-RUNBOOK.md#publication-interruption-and-cleanup).
+[Publication, interruption and cleanup](TERMINOLOGY-RUNBOOK.md#publication-interruption-and-cleanup).
 Do not delete snapshot rows or files merely because the `latest` tag moved.
 
 ## End-to-End Smoke Test: `ops/e2e`

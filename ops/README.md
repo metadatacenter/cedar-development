@@ -32,7 +32,7 @@ The search smoke harness also calls the validation bridge to check its fixtures 
 
 The [testing runbook](TESTING-RUNBOOK.md) identifies required gates. The
 [backend runbook](BACKEND-RUNBOOK.md) describes manual artifact audits and repairs, and the
-[versioning runbook](VERSIONING-RUNBOOK.md) describes terminology maintenance. A script being
+[terminology runbook](TERMINOLOGY-RUNBOOK.md) describes terminology maintenance, ranking refresh, and picker operations. A script being
 documented or tested is evidence that its capability is retained, not evidence of recent execution.
 
 ## Moving tooling

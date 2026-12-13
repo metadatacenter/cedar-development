@@ -4,7 +4,7 @@ import { dashboardAddress, journeyFolder } from "./journey-fixtures.mjs";
 import { diseaseTemplate } from "./metadata-journey-fixtures.mjs";
 import {
   listed, menu, modal, openSharedWithMe, pathId, permissionAppearance, permissionDone, removePermission,
-  save, searchUntilListed, setPermission, sharedWithMeLists, showInformation, signInSecondUser,
+  save, searchUntilListed, setPermission, sharedWithMeUntilListed, showInformation, signInSecondUser,
 } from "./workspace-journey-fixtures.mjs";
 
 // These journeys share a template with a second person through Workspace's Permissions dialog, and
@@ -43,7 +43,7 @@ export async function templateSharingJourney(args) {
     await openSharedWithMe(reader, () => reader
       .getByRole("link", { name: "Shared with Me", exact: true })
       .click());
-    assert.ok(await sharedWithMeLists(reader, templateName), "Shared with Me does not list the template");
+    assert.ok(await sharedWithMeUntilListed(reader, templateName), "Shared with Me does not list the template");
     // The panel shows the row at once and what the reader may do once the template's report is read.
     await Promise.all([
       reader.waitForResponse(response => response.request().method() === "GET" &&
@@ -64,7 +64,7 @@ export async function templateSharingJourney(args) {
     // Shared with Me pages by name, and other work's grants to the reader can push the row past the
     // first page, so the reloaded listing is read until it shows the row.
     await openSharedWithMe(reader, () => reader.reload());
-    assert.ok(await sharedWithMeLists(reader, templateName), "Shared with Me does not list the template");
+    assert.ok(await sharedWithMeUntilListed(reader, templateName), "Shared with Me does not list the template");
     await menu(reader, templateName, "Rename");
     await modal(reader).getByLabel("Description", { exact: true }).fill("Changed by editor");
     await save(reader, write, "PATCH", /\/(?:templates|template-elements|template-fields|template-instances|folders)\/[^/]+$/, 200, true);
@@ -96,7 +96,7 @@ export async function templateSharingJourney(args) {
 
     await grant(page, "manager");
     await openSharedWithMe(reader, () => reader.goto(dashboardAddress(base, { sharing: "shared-with-me" })));
-    assert.ok(await sharedWithMeLists(reader, templateName), "Shared with Me does not list the template");
+    assert.ok(await sharedWithMeUntilListed(reader, templateName), "Shared with Me does not list the template");
     await menu(reader, templateName, "Permissions…");
     await modal(reader).getByRole("combobox", { name: "User or group", exact: true }).waitFor();
     await permissionDone(reader);
@@ -149,7 +149,7 @@ export async function templateSharingJourney(args) {
       document.querySelector('select[aria-label="Role for Test User 2"]')?.value === "editor");
     await removePermission(page, write, "/templates/");
     await openSharedWithMe(reader, () => reader.reload());
-    assert.equal(await sharedWithMeLists(reader, templateName), false,
+    assert.equal(await sharedWithMeUntilListed(reader, templateName, { listed: false }), false,
       "Shared with Me still lists the template after its grant was removed");
     assert.deepEqual(errors, [], "uncaught browser errors on the reader's page");
   } finally {
