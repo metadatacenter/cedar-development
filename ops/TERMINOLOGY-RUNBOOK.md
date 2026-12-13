@@ -795,6 +795,8 @@ JOB=org.metadatacenter.terms.ingest.ranking.RefreshRankingSignalsJob
 # Supply BIOPORTAL_API_KEY via the profile or secret store. Keep shell tracing off.
 test -n "$BIOPORTAL_API_KEY"
 java -cp "$CP" "$JOB" --catalog "$CAND" --bioportal-url https://data.bioontology.org --obo
+# Record current source status separately so its ranking effect can be isolated.
+java -cp "$CP" "$JOB" --catalog "$CAND" --bioportal-status
 java -cp "$CP" "$JOB" --catalog "$CAND" --index "$STORE/search-index.sqlite" --snapshot-stats
 # Optional zero-weight inputs, only when the files exist
 # java -cp "$CP" "$JOB" --catalog "$CAND" --cedar-usage-tsv "$WORK/usage.tsv"
@@ -822,9 +824,33 @@ python3 tools/ranking/eval_ontology_ranking.py --catalog "$CAND" --index "$STORE
 ```
 
 The analytics fetch admits the current UTC month and the preceding 24 months. Upserts retain
-older rows. The prior calculator selects its own usable months. For offline recomputation omit the
-two portal flags and record the age of the saved evidence. Only the exact BioPortal URL above
-reads the environment credential.
+older rows. The prior calculator selects its own usable months. For offline recomputation omit
+`--bioportal-url`, `--bioportal-status` and `--obo`. Record the age of the saved evidence.
+
+`--bioportal-status` requests the latest submissions from the fixed BioPortal endpoint with
+redirects disabled. It reads `BIOPORTAL_API_KEY` or the native profile's `CEDAR_BIOPORTAL_API_KEY`
+from the environment. The analytics collector requires the first name. Never pass a key on the
+command line. The status collector writes paired `portal_retired` and `portal_status_submission`
+signals for recognized BioPortal sources only. Match the current publishing authority when
+computing the prior. This is source-level evidence. It leaves held releases, pins and individual
+concept obsolescence unchanged. A missing or unfamiliar status is unknown. Age alone cannot
+establish retirement.
+
+Check the `bioportal_status` run, both row counts and the actual changed sources. The collector
+rejects malformed submission identities, duplicate eligible sources, less than 90% recognized
+coverage, a missing previously recorded status or a backwards submission ID. Investigate a
+rejection with the reference intact. Never relax that check to get a deployment through.
+
+```bash
+sqlite3 -readonly -header "$CAND" <<'SQL'
+SELECT r.acronym, s.value AS submission, r.fetched_at
+FROM ontology_signal r LEFT JOIN ontology_signal s
+ ON s.authority=r.authority AND s.acronym=r.acronym
+ AND s.signal_kind='portal_status_submission' AND s.period=r.period
+WHERE r.authority='bioportal' AND r.signal_kind='portal_retired' AND r.value=1
+ORDER BY r.acronym;
+SQL
+```
 
 Discard a candidate on any failed command or non-ok collector. Missing previously observed
 in-window visit keys, OBO metrics or dashboard prefixes require review even for legitimate
@@ -835,6 +861,30 @@ Keep the index and snapshot selection fixed throughout. A definition-only backfi
 copy of the snapshots and index too. Use `IngestJob CATALOG SNAPSHOTS --backfill-definitions-from-raw
 --current-only NCIT UBERON` twice, check the second skips, then `SearchIndexJob CATALOG INDEX
 --acronyms NCIT,UBERON --force` before snapshot stats. The normal version check skips unchanged IDs.
+
+For a multi-file change, run the following checks with private paths for the frozen reference
+and the candidate store. List only reviewed sources whose current snapshots gained definitions.
+
+```bash
+python3 -B tools/ranking/verify_candidate.py "$REFERENCE_STORE" "$CANDIDATE_STORE" NCIT UBERON
+```
+
+Recompute snapshot stats and priors against the **candidate** index. Keep the original serving
+allowlist for comparison. Replay the same requests before repairs, after repairs and after the
+status refresh. See [the release comparison](../../cedar-terminology-server/tools/ranking/README.md#review-a-release-candidate).
+Check displaced specialist choices, explicit source narrowing, older pins, page boundaries
+and conflicting labels for shared identifiers. Compare source, version and IRI together.
+Metadata repairs can change both a source's prior and the definition bonus for individual hits.
+
+For a native promotion, stop writers and verify that the live file hashes still match the frozen
+reference. Stop only terminology with `cedarcli native stop microservice terminology`. Keep an
+intact rollback set of its binary, affected snapshots, index and catalog. Replace the files
+on the same filesystem with the service stopped, catalog last. Keep telemetry separate.
+Run `cedarcli native start microservice terminology`, check `cedarcli native status`, confirm
+the startup log and compare actual HTTP responses with the scoped replay. On failure stop
+the service, restore the matching set, restart and repeat the checks. Validate each deployment
+against its own source selection and release procedure. A development store can contain
+private evidence and is unsuitable for distribution.
 
 For a catalog-only refresh, after acceptance and with concurrent writers stopped, verify the
 reference still matches the selection, then promote on the same filesystem. Keep the backup for
