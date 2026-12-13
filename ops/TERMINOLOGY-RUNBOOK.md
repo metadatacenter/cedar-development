@@ -1605,6 +1605,21 @@ to filter changes or failed and unverified checks, then open a source for UTC ti
 The read-only `GET /terminology-report` adds `refreshEnabled` and `checks` keyed by acronym.
 Reload reads the current check map alongside the cached inventory. It never initiates an ingest.
 
+**Review changed releases before widening staging.** If an earlier batch retained a working
+catalog, raw archives, snapshots and per-source checks, compare them with current server decisions.
+Run from `cedar-development` with the paths to the live catalog and the retained batch.
+
+```bash
+python3 ops/terminology/cedar_refresh_review.py --catalog "$catalog" \
+  --candidate "$batch/store/work.sqlite" --checks "$batch/checks" --output "$batch/review.json"
+```
+
+The report binds each source to its served version and exact BioPortal submission or publisher
+digest. It rechecks file hashes and counts losses before carrying forward the recorded review
+reasons. Missing or mismatched evidence yields an unverified row and a nonzero exit. A match
+identifies an earlier extraction, so a new same-ID upload still requires direct verification.
+The report never approves a release.
+
 **Staging.** Build the current Java modules with `cedarcli build java`. From the native development
 profile with Java 17, prepare an absolute classpath for the isolated worker and test it offline.
 The worker and the server must come from the same build. For packaged deployments supply the
