@@ -128,6 +128,16 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual((attempts, error), (2, None))
         self.assertEqual(pauses, [acceptance.MCP_RETRY_SECONDS])
 
+    def test_mcp_build_survives_central_limiting_its_rate(self):
+        # The scheduled smoke of 2026-12-12 met this answer from Central.
+        limited = CENTRAL_FAILURE.replace('transfer failed\n', 'transfer failed for https://repo.maven.apache.org/'
+                                          'maven2/org/jacoco/jacoco-maven-plugin/0.8.16/jacoco-maven-plugin-0.8.16.pom, '
+                                          'status: 429 -> [Help 1]\n')
+        self.assertIn('status: 429', limited)
+        attempts, pauses, error = self.mcp_build([(1, limited), (1, limited), (0, '')])
+        self.assertEqual((attempts, error), (3, None))
+        self.assertEqual(pauses, [acceptance.MCP_RETRY_SECONDS, 2*acceptance.MCP_RETRY_SECONDS])
+
     def test_mcp_build_gives_up_after_its_bounded_attempts(self):
         attempts, pauses, error = self.mcp_build([(1, CENTRAL_FAILURE)]*acceptance.MCP_BUILD_ATTEMPTS)
         self.assertEqual(attempts, acceptance.MCP_BUILD_ATTEMPTS)

@@ -63,7 +63,7 @@ def smoke_sources(home, state, settings, maven_repository=None):
 # bounded number of times; a failure anywhere else, Nexus included, is reported at once, since
 # another attempt against Nexus spends more of its budget.
 MCP_BUILD_ATTEMPTS = 3
-MCP_RETRY_SECONDS = 30
+MCP_RETRY_SECONDS = 60
 # An idle connection fails after this many milliseconds, rather than after Maven's default of
 # thirty minutes, so a stalled download reaches the retry.
 MAVEN_REQUEST_TIMEOUT_MS = 120000
