@@ -623,17 +623,18 @@ publication-target health and resume the same train ID while its captured source
 Do not replace partially published versions. A source correction instead requires a new
 smoke-covered train, even when the earlier failure itself was only a transport problem.
 
-Docker verification builds the REST MCP jar from the MCP repository's `main` before the smoke
-tiers run. The train's Maven settings ask Maven Central before Nexus, to spare Nexus's daily
-request budget, so a slow or failing Central download can fail this build in the train's last
-step. The 3.0.7 train failed there on a Central transfer of the JaCoCo plugin, and the scheduled
-whole-stack smoke failed the day before when Central answered the same request with 429, its answer
-when it limits a client's request rate. Two measures now keep such a failure from reaching the train. The build's local repository is cached by the MCP head it
-builds, so most builds download nothing. A stalled download fails after two minutes rather than
-thirty, and a failed transfer from Central is retried twice, after one and then two minutes. A
-compilation failure, or a Nexus answer of 429 or 500, fails at once: Nexus gives those answers
-when its budget is spent, and another attempt would spend more of it. If the step still fails on
-Central, resume the train; nothing it builds is published.
+Docker verification builds the REST MCP jar from the MCP repository's `main` before the smoke tiers
+run. The train's Maven settings ask Maven Central before Nexus, to spare Nexus's daily request
+budget, so a slow or failing Central download can fail this build in the train's last step. The
+3.0.7 train failed there on a Central transfer of the JaCoCo plugin, and the scheduled whole-stack
+smoke failed the day before when Central answered the same request with 429, its answer when it
+limits a client's request rate. Two measures now keep such a failure from reaching the train. The
+build's local repository is cached by the MCP head it builds, so most builds download nothing. A
+stalled download fails after two minutes rather than thirty, and a failed transfer from Central is
+retried twice, after one and then two minutes. A compilation failure, or a Nexus answer of 429 or
+500, fails at once: Nexus gives those answers when its budget is spent, and another attempt would
+spend more of it. If the step still fails on Central, resume the train; nothing it builds is
+published.
 
 Follow the dispatched job with:
 
