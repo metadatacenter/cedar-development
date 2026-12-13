@@ -148,15 +148,25 @@ class RefreshBundleTest(unittest.TestCase):
                         con.execute("INSERT INTO concept VALUES(1,'urn:shared','shared',0)")
             old = {'acronym': acronym, 'version_id': 'old', 'file_path': f'snapshots/{acronym}/old.sqlite'}
             new = dict(old, version_id='new', file_path=f'snapshots/{acronym}/new.sqlite')
-            targets.append({'acronym': acronym, 'baseline': old,
+            targets.append({'acronym': acronym, 'baseline': old, 'target': {'submissionId': 17},
                             'baselineFileSha256': batch.sha(root / old['file_path'])})
             results.append({'acronym': acronym, 'status': status, 'issues': [] if status == 'validated' else ['held'],
                             'snapshot': new, 'snapshotFileSha256': batch.sha(root / new['file_path']),
-                            'event': {'raw_file_path': f'snapshots/{acronym}/raw.sqlite',
+                            'event': {'id': 'new-' + acronym, 'acronym': acronym, 'submission_id': 17,
+                                      'backend': 'bioportal', 'kind': 'ingest', 'status': 'succeeded',
+                                      'version_id': 'new', 'started_at': '2026-10-01T11:00:00Z',
+                                      'retrieved_at': '2026-10-01T11:00:01.234567890Z',
+                                      'completed_at': '2026-10-01T11:00:02.345678901Z',
+                                      'raw_file_path': f'snapshots/{acronym}/raw.sqlite',
                                       'raw_file_hash': batch.sha(folder / 'raw.sqlite')}})
         for catalog in [self.baseline, self.candidate]:
             with closing(sqlite3.connect(catalog)) as con, con:
                 con.executescript('CREATE TABLE snapshot(acronym TEXT,version_id TEXT,file_path TEXT); CREATE TABLE version_tag(acronym TEXT,tag TEXT,version_id TEXT); CREATE TABLE ontology_source(acronym TEXT,name TEXT);')
+                con.execute("""CREATE TABLE ingest_event(id TEXT PRIMARY KEY, acronym TEXT, submission_id INTEGER,
+                            backend TEXT, kind TEXT, status TEXT, version_id TEXT, started_at TEXT, retrieved_at TEXT,
+                            completed_at TEXT, raw_file_path TEXT, raw_file_hash TEXT)""")
+                con.execute('INSERT INTO ingest_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                            tuple(dict(results[0]['event'], id='earlier-X', version_id='old').values()))
                 for target in targets:
                     row = target['baseline']
                     con.execute('INSERT INTO snapshot VALUES(?,?,?)', tuple(row.values()))
@@ -166,6 +176,7 @@ class RefreshBundleTest(unittest.TestCase):
         with closing(sqlite3.connect(self.candidate)) as con, con:
             for result in results:
                 con.execute('INSERT INTO snapshot VALUES(?,?,?)', tuple(result['snapshot'].values()))
+                con.execute('INSERT INTO ingest_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', tuple(result['event'].values()))
             con.execute("UPDATE version_tag SET version_id='new' WHERE acronym='X' AND tag='latest'")
         self.plan, self.state = root / 'plan.json', root / 'state.json'
         batch.write_json(self.plan, {'baselineCatalog': str(self.baseline),
@@ -190,6 +201,51 @@ class RefreshBundleTest(unittest.TestCase):
         state['results'][0]['retention'] = dict(classCount=1, removed=[], missingDefinitions=0, blankLabels=0)
         batch.write_json(self.state, state)
         with self.assertRaisesRegex(ValueError, 'Content review required.*definition'):
+            batch.bundle(self.args)
+
+    def test_refresh_requires_a_new_download_for_this_attempt(self):
+        with closing(batch.read_db(self.baseline)) as before, closing(batch.read_db(self.candidate)) as after:
+            old = batch.event_ids(before, 'X')
+            self.assertEqual('new-X', batch.refresh_event(after, 'X', 17, old)['id'])
+            for seen in (set(), batch.event_ids(after)):
+                with self.assertRaisesRegex(ValueError, 'one new successful'):
+                    batch.refresh_event(after, 'X', 17, seen)
+
+    def test_unchanged_snapshot_preserves_new_download_and_completion_times(self):
+        state = json.loads(self.state.read_text())
+        result = state['results'][0]
+        result['snapshot'] = json.loads(self.plan.read_text())['targets'][0]['baseline']
+        result['snapshotFileSha256'] = batch.sha(self.root / 'snapshots/X/old.sqlite')
+        result['event']['version_id'] = 'old'
+        batch.write_json(self.state, state)
+        with closing(sqlite3.connect(self.candidate)) as con, con:
+            con.execute("UPDATE version_tag SET version_id='old' WHERE acronym='X'")
+            con.execute("UPDATE ingest_event SET version_id='old' WHERE id='new-X'")
+        batch.bundle(self.args)
+        manifest = json.loads((self.args.output / 'bundle-manifest.json').read_text())
+        self.assertEqual([result['event']], manifest['events'])
+        result['event']['id'] = 'earlier-X'
+        batch.write_json(self.state, state)
+        with self.assertRaisesRegex(ValueError, 'one new successful'):
+            batch.bundle(self.args)
+
+    def test_bundle_rejects_modified_timestamps_and_lost_history(self):
+        with closing(sqlite3.connect(self.candidate)) as con:
+            for field, value, problem in [('completed_at', '2026-11-01T11:00:00Z', 'event changed'),
+                                          ('retrieved_at', None, 'Invalid ingest timestamps'),
+                                          ('completed_at', '2025-01-01T00:00:00Z', 'Invalid ingest timestamps'),
+                                          ('kind', 'reextract', 'one new successful'),
+                                          ('status', 'failed', 'one new successful')]:
+                with self.subTest(field=field, value=value), con:
+                    con.execute(f"UPDATE ingest_event SET {field}=? WHERE id='new-X'", (value,))
+                with self.assertRaisesRegex(ValueError, problem):
+                    batch.bundle(self.args)
+                with con:
+                    original = json.loads(self.state.read_text())['results'][0]['event'][field]
+                    con.execute(f"UPDATE ingest_event SET {field}=? WHERE id='new-X'", (original,))
+            with con:
+                con.execute("DELETE FROM ingest_event WHERE id='earlier-X'")
+        with self.assertRaisesRegex(ValueError, 'Historical ingest events'):
             batch.bundle(self.args)
 
     def test_unrecorded_removed_identifier_cannot_be_packaged(self):
@@ -321,6 +377,8 @@ class RefreshBundleTest(unittest.TestCase):
         state = json.loads(self.state.read_text())
         result = state['results'][0]
         result['event']['raw_file_hash'] = batch.sha(raw)
+        with closing(sqlite3.connect(self.candidate)) as con, con:
+            con.execute("UPDATE ingest_event SET raw_file_hash=? WHERE id='new-X'", (batch.sha(raw),))
         evidence = self.root / 'coverage.json'
         evidence.write_text('{"missing": []}')
         review = self.root / 'archive-review.json'

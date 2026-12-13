@@ -58,6 +58,35 @@ def read_db(path):
     return con
 
 
+def event_ids(con, acronym=None):
+    # Older baselines acquire their audit table when the Java ingester opens the candidate.
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_event'").fetchone():
+        return set()
+    if acronym is None:
+        return {r[0] for r in con.execute('SELECT id FROM ingest_event')}
+    return {r[0] for r in con.execute('SELECT id FROM ingest_event WHERE acronym=?', (acronym,))}
+
+
+def refresh_event(con, acronym, submission, previous_ids, recorded_id=None):
+    """Require one new download for this invocation, even if its content hash already exists."""
+    rows = con.execute("""SELECT * FROM ingest_event WHERE acronym=? AND submission_id=?
+                          AND backend='bioportal' AND kind='ingest'""", (acronym, submission))
+    fresh = [dict(row) for row in rows if row['id'] not in previous_ids
+             and (recorded_id is None or row['id'] == recorded_id)]
+    if len(fresh) != 1 or fresh[0]['status'] != 'succeeded' or not fresh[0]['version_id']:
+        raise ValueError('Expected one new successful ingest for ' + acronym)
+    event = fresh[0]
+    try:
+        times = [datetime.fromisoformat(event[key].replace('Z', '+00:00'))
+                 for key in ('started_at', 'retrieved_at', 'completed_at')]
+        if any(t.tzinfo is None for t in times) or not times[0] <= times[1] <= times[2]:
+            raise ValueError('Missing timezone or out-of-order timestamps')
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError('Invalid ingest timestamps for ' + acronym) from exc
+    # Keep the exact timestamp strings, including all fractional digits emitted by Instant.
+    return event
+
+
 def store_file(catalog, relative):
     p = Path(relative)
     if p.is_absolute() or '..' in p.parts or not p.parts or p.parts[0] != 'snapshots':
@@ -292,6 +321,8 @@ def run_locked(args, plan, baseline, candidate, task):
             current = latest(acronym, key)
             if current.get('submissionId') != target:
                 raise ValueError('Searchable upstream release changed or cannot be verified')
+            with closing(read_db(candidate)) as con:
+                previous_ids = event_ids(con, acronym)
             with (task / (acronym + '.ingest.log')).open('w') as log:
                 completed_ingest = subprocess.run([java, '-Xmx' + args.heap, '-cp', classpath,
                     'org.metadatacenter.terms.ingest.IngestJob', str(candidate), str(candidate.parent / 'snapshots'),
@@ -300,11 +331,9 @@ def run_locked(args, plan, baseline, candidate, task):
             if completed_ingest.returncode:
                 raise ValueError('Ingest failed; see per-source log')
             with closing(read_db(candidate)) as con:
-                event = con.execute("SELECT * FROM ingest_event WHERE acronym=? AND submission_id=? AND backend='bioportal' AND status='succeeded' ORDER BY completed_at DESC,rowid DESC LIMIT 1", (acronym, target)).fetchone()
-                if not event:
-                    raise ValueError('No successful exact-submission provenance')
+                event = refresh_event(con, acronym, target, previous_ids)
                 snapshot = dict(con.execute('SELECT * FROM snapshot WHERE acronym=? AND version_id=?', (acronym, event['version_id'])).fetchone())
-                result['event'] = dict(event)
+                result['event'] = event
             new_file = store_file(candidate, snapshot['file_path'])
             check = retention(old_file, new_file)
             if len(check['removed']) <= args.max_removals:
@@ -378,6 +407,10 @@ def bundle(args):
             # Exact row comparison includes first-observed provenance and paths, not just IDs.
             if after.execute('SELECT * FROM previous.snapshot EXCEPT SELECT * FROM main.snapshot').fetchone():
                 raise ValueError('Historical snapshot metadata changed')
+            baseline_events = event_ids(before)
+            if baseline_events and after.execute(
+                    'SELECT * FROM previous.ingest_event EXCEPT SELECT * FROM main.ingest_event').fetchone():
+                raise ValueError('Historical ingest events changed')
             if after.execute("SELECT * FROM previous.version_tag WHERE tag<>'latest' EXCEPT SELECT * FROM main.version_tag WHERE tag<>'latest'").fetchone():
                 raise ValueError('Historical tags changed')
             validated = {a for a, r in results.items() if r['status'] == 'validated'}
@@ -416,8 +449,13 @@ def bundle(args):
                         raise ValueError('Recorded review evidence changed: ' + acronym + ': ' + category)
                 if archived_download_sha(raw) != result['event']['raw_file_hash']:
                     raise ValueError('Archived download differs from ingest provenance: ' + acronym)
+                # A resumed batch can contain earlier attempts. Only package the verified attempt.
+                event = refresh_event(after, acronym, target['target']['submissionId'], baseline_events,
+                                      result['event']['id'])
+                if event != result['event'] or event['version_id'] != row['version_id']:
+                    raise ValueError('Validated ingest event changed: ' + acronym)
                 manifest['snapshots'].append(row)
-                manifest['events'].append(result['event'])
+                manifest['events'].append(event)
                 manifest['sources'].append(dict(after.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()))
                 manifest['baselineVersions'][acronym] = target['baseline']['version_id']
                 manifest['readiness'][acronym] = target.get('target', {})

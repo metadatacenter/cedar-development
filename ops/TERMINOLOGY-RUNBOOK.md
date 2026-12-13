@@ -215,8 +215,9 @@ publisher or starts an ingestion.
 - **Storage** shows logical bytes in decimal units for the configured databases and their sidecars,
   referenced snapshot files, and other files under the catalog's sibling `snapshots/` directory.
   A hash-named SQLite file there without a catalog reference is reported separately. Another catalog
-  or an in-progress ingest may still need it. Treat this as inventory only. Check ownership before
-  considering cleanup. Backups elsewhere and filesystem free space are outside this total.
+  or an in-progress ingest may still need it. The report counts aliases of a file once. Use the
+  [cross-catalog dry run](#publication-interruption-and-cleanup) to check ownership before cleanup.
+  Backups elsewhere and filesystem free space are outside this total.
 - **Health** compares the active index's version IDs with the catalog's `latest` tags, checks for
   missing files and shows the latest failed attempts that have no later successful ingest.
   Local routing reflects the configured search and browse lists. **Current** means the index matches
@@ -642,14 +643,33 @@ when budgeting a full rebuild.
 
 ### Publication, interruption and cleanup
 
-Snapshot publication and `--prune-orphans --apply` share a SQLite writer reservation on the catalog.
-Ingestion and property enrichment build a private `.sqlite.tmp` file first, then atomically move it
-into place and register it while holding that reservation. Cleanup acquires the reservation before
-reading references or deleting files. A competing writer waits for its configured busy timeout or
-receives `SQLITE_BUSY`; retry the operation after the current writer finishes. A failed registration
-may leave an unreferenced complete file, which a later cleanup can remove. Dry-run cleanup remains
-read-only. This coordinates the Java ingest, enrichment and cleanup paths; manual file deletion
-bypasses the protocol.
+Run the read-only reference check with the [current ingest classpath](#ingesting).
+
+```bash
+STORE="$CEDAR_HOME/cedar-term"
+java -cp "$CP" org.metadatacenter.terms.ingest.IngestJob \
+  "$STORE/catalog.sqlite" "$STORE/snapshots" --prune-orphans
+```
+
+The output separates files referenced by the selected catalog, files protected by other catalogs
+and files with no reference found. Both `--verify` and `--prune-orphans` inspect SQLite files
+(`.sqlite`, `.sqlite3`, `.db` and their suffixed backups) beside the catalog and snapshot directory
+and in each immediate `backups/` directory. All snapshot rows count, including untagged versions.
+Relative paths are checked against the catalog's own location and the store roots so a relocated
+backup still protects the files needed to restore it. Add `--protect-catalog /path/to/file` once
+per additional catalog outside those locations or with other names. Unpack compressed backups
+separately and include them explicitly. No automatic discovery can account for an offline copy.
+
+Before considering `--apply`, review the reported paths and include every catalog sharing the
+directory. Stop catalog creation, relocation and replacement during cleanup. Ingestion and property
+enrichment build a private `.sqlite.tmp` file, then publish and register it under a SQLite writer
+reservation. Applying cleanup takes a writer reservation on every participating catalog, reads
+references under those reservations and rechecks the set of catalog files before deletion.
+It also opens every candidate snapshot read-only and checks for a readable concept table before
+deleting any files. An unexpected database, unreadable catalog, unavailable reservation or
+changed catalog set stops the operation.
+Retry after the writer finishes or the catalog is restored. Dry runs require no schema migration
+and make no deletion. Manual deletion bypasses these checks.
 
 Each ontology's classes, names/full-text postings, properties and version markers publish in
 one search-index transaction. Full-text postings are deleted in a batch before the old content rows
@@ -1526,12 +1546,19 @@ cases are excluded. Audit evidence is in
 2. `run --apply` copies the baseline to a separately named candidate catalog beside it. It refuses
    `catalog.sqlite` or the baseline as its output. Each ingest uses `--submission ID`, which does not
    move `latest`; only a passing gate moves the candidate's latest tag. It retains raw downloads,
-   provenance and all old snapshots. Resume skips completed sources and continues pending ones;
-   failed/review cases require investigation and a separate retry plan, not automatic promotion.
+   provenance and all old snapshots. Each attempt must produce a new successful `ingest` event
+   for the exact source and submission, even when the content hash stays the same. Start,
+   retrieval and completion timestamps must be present and ordered. Resume skips completed
+   sources and continues pending ones.
+   Failed or held cases require investigation and a separate retry plan.
 3. `bundle` refuses unfinished batches, checks that historical snapshot rows, old files and non-latest
    tags are unchanged, and verifies that held sources still point to their baseline. It exports only
    validated snapshot/provenance/source rows and exact snapshot/raw bytes, plus a checksum manifest
    and an excluded-source list. It never exports a replacement catalog or deploys anything.
+   The bundle checks the baseline event history and compares the selected event with its complete
+   candidate row. Carry that event ID and the original timestamp strings through promotion even
+   when a snapshot already exists. Preserve the snapshot's first-observed date. Candidate-only
+   attempts do not establish when the active deployment last ingested a source.
 
 The per-source gate checks SQLite integrity and immutable content identity; nonempty class content;
 nonblank labels (unchanged snapshot bytes retain a visible pre-existing-quality warning); retained definitions; every removed identifier (up to 20) against current BioPortal;
