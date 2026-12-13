@@ -77,6 +77,20 @@ python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --term 'https://
 python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --field "$FIELD" --side after --offset 0 --limit 10
 ```
 
+### Repeated queries on a saved comparison
+
+Build one derived SQLite file per verified run. Keep the files in a private directory outside source control. Use the inspector above as the reference reader.
+
+```bash
+DB="$WORK/indexes/$RUN.sqlite"
+python3 -B "$TOOLS/cedar_research_index.py" build --run-dir "$WORK/runs/$RUN" --output "$DB"
+python3 -B "$TOOLS/cedar_research_index.py" fields --db "$DB" --change membership --limit 5
+python3 -B "$TOOLS/cedar_research_index.py" fields --db "$DB" --term 'https://identifiers.org/RRID:SCR_016388'
+python3 -B "$TOOLS/cedar_research_index.py" members --db "$DB" --field "$FIELD" --side after --limit 10
+```
+
+The builder verifies both input hashes as it streams the files, rejects duplicate JSON keys and unmatched references, checks foreign keys and replaces the destination only on success. The version-1 schema stores the original report, field rows, side metadata, nullable difference counts and one evidence array per fingerprint, side and exact IRI. For raw difference arrays retain the original run. A reverse hit on a partial side is evidence of a match in one source. It cannot establish loss from the whole union. Each query opens the selected database read-only. The index remains historical when the source changes. Recheck the original receipt and verify the expected index digest before sharing any result.
+
 ### BioSample coverage fixture
 
 Use the same archive and index. The fixture locates the single Human Package demo revision with 120,012 instance bodies, checks the input digests and selects records containing both coded identifiers and the lung IRI. It sends cell-type IRIs to the local evaluator and prints aggregate results. It retains no instance bodies or accessions.

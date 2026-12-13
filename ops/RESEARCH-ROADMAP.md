@@ -13,7 +13,7 @@ Keep the standalone research application independent of the production editors a
 ## 2. Prepare impact analysis for shared use
 
 - Select a deployment schedule and resource limits for the isolated worker. Test concurrent traffic with several large cohorts and verify revocation when the permission service is unavailable.
-- Support streaming comparison for vocabularies beyond the expansion budget. Compare rendered picker options with API results and exact membership. Verify durable expanded-member lookup on the private runs.
+- Support streaming comparison for vocabularies beyond the expansion budget. Compare rendered picker options with API results and exact membership.
 - Ask curators to review consequential changes with and without the report. Measure missed effects and decision time before introducing any adoption rule.
 
 ## 3. Evaluate contextual recommendations
