@@ -1654,6 +1654,12 @@ Replan only after those IDs agree. PR's BioPortal download was truncated twice n
 advertised 1,279,414,670 bytes; its range endpoint returned JSON iterator metadata rather than file
 bytes. Do not append those responses to a partial file.
 
+BioPortal downloads require a complete HTTP 200 response. The downloader stages bytes in the
+destination directory and replaces the target atomically after checking the transfer. The PR
+submission 94 endpoint ignored gzip negotiation. Range probes on PR and the smaller BIN submission
+2 returned HTTP 206 with JSON range metadata instead of the requested bytes. Never concatenate
+those responses with an interrupted download.
+
 PR was recovered from the publisher's complete compressed source at
 `https://proconsortium.org/download/current/pro_reasoned.owl.gz`. Its gzip integrity, expanded byte
 count and the entire 1,074,749,440-byte available BioPortal prefix were verified; a complete BioPortal
@@ -2449,6 +2455,13 @@ whitespace; OBO and OWL/XML also use their native parsers. Those formats can sti
 heap. The corpus run uses `-Xmx24g` on a 64 GB workstation; smaller runs can use `-Xmx12g`.
 OWLAPI's automatic illegal-punning repair is disabled, retaining asserted property kinds and
 avoiding the expensive whole-signature repair encountered with DDSS.
+
+For BIN submission 2 and DRMO submission 1, the streaming Turtle parser rejects a date-only
+version literal and a malformed annotation respectively. On a parse error, the property extractor
+checks the expanded file length and SHA-256 against those two reviewed documents before using
+the native OWL reader on the original bytes. A changed file gets no exception. To verify a retry,
+compare classes, labels, definitions, hierarchy, property kinds, literals and parents with the
+previous snapshot. Identical content keeps its version and adds a successful ingest event.
 
 A snapshot's content hash includes its property content once extraction has been performed. An
 older snapshot without property extraction retains its original identifier and remains readable by

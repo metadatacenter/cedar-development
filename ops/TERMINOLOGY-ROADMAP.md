@@ -880,21 +880,21 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    passes the [searchable-release checks](TERMINOLOGY-RUNBOOK.md#searchable-release-refresh-workflow).
    Preserve historical pins and verify the new ingest event and indexed version in Monitoring.
 
-   - **AAT** — Restore HTTPS access to Getty’s `aatdownloads.getty.edu/VocabData/full.zip` or
-     confirm a replacement publisher URL. Connections time out before the archive downloads.
-   - **GEMET** — Retry `www.eionet.europa.eu/gemet/latest/gemet.rdf.gz` when the EEA endpoint
-     recovers from HTTP 503, or verify an equivalent EEA release archive.
-   - **CPONT** — Obtain a public OWL release or an authorized direct download. The OLS file URL
-     `https://w3id.org/cpont/cpont.owl` redirects to a GitLab sign-in page that returns HTTP 200
-     with HTML. Verify the response body before parsing.
-   - **BIN** — Obtain a corrected BioPortal submission. Submission 2 uses the date-only literal
-     `2019-05-01` as `xsd:dateTime` on line 17. Verify the datatype and rerun property extraction.
-   - **DRMO** — Resolve the Turtle syntax error in BioPortal submission 1 with the publisher.
-     CEDAR’s property parser fails at line 21 and an independent N3 parser rejects line 112.
-     Verify both class and property extraction against the corrected source.
-   - **PR direct transfer** — Investigate why BioPortal submission 94 stops after roughly 1 GiB
-     of 1,279,414,670 bytes. Until a full transfer can be verified, use the reviewed PRO Consortium
-     release and retain its publisher provenance. Never label the publisher file as a BioPortal download.
+   - **AAT** — Check [Getty’s data downloads](https://data.getty.edu/vocabularies/docs/#data-downloads)
+     when the new bulk exports are available. Verify whether the Linked Art JSON-LD or CSV distribution
+     preserves identifiers, multilingual labels and hierarchy before adapting the importer. The legacy
+     ZIP endpoint times out.
+   - **GEMET** — Retry the [EEA export](https://www.eionet.europa.eu/gemet/en/exports/rdf/) after
+     the service disruption. Both the latest and versioned downloads returned HTTP 503. Verify a
+     complete multilingual SKOS export before switching.
+   - **CPONT** — Obtain a public release or authorized direct download from the publisher.
+     Both the canonical OWL URL and the 2024-05-21 version IRI redirect to GitLab sign-in HTML
+     with HTTP 200. The [OLS record](https://www.ebi.ac.uk/ols4/api/ontologies/cpont) lists 9,119
+     terms. Check the actual file and content identity before recording a new ingest.
+   - **PR direct transfer** — Resolve the repeated cutoff near 1 GiB with BioPortal. Confirm that
+     the service returns actual file bytes for range requests before attempting resume. Compare a
+     complete 1,279,414,670-byte submission 94 with the reviewed publisher file and retain distinct
+     provenance for each source.
 
 - **11. Remaining multilingual read-side options (deferred by decision).** Done and in the "Built" list:
    capture, serving (search recall, synonyms, `lang=<code>` on the class and integrated-search endpoints),
