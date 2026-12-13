@@ -875,6 +875,27 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    bulk-harvest OLS `fileLocation`s, and OGG, whose PURL still 404s upstream (the 2026-07-29 snapshot
    stands). Labelling the OntoPortal authority moved out of this item to item 1, where being a dependency
    of the version-aware search puts it.
+
+   **Restore failed ontology refreshes.** Keep each current version available until its replacement
+   passes the [searchable-release checks](TERMINOLOGY-RUNBOOK.md#searchable-release-refresh-workflow).
+   Preserve historical pins and verify the new ingest event and indexed version in Monitoring.
+
+   - **AAT** — Restore HTTPS access to Getty’s `aatdownloads.getty.edu/VocabData/full.zip` or
+     confirm a replacement publisher URL. Connections time out before the archive downloads.
+   - **GEMET** — Retry `www.eionet.europa.eu/gemet/latest/gemet.rdf.gz` when the EEA endpoint
+     recovers from HTTP 503, or verify an equivalent EEA release archive.
+   - **CPONT** — Obtain a public OWL release or an authorized direct download. The OLS file URL
+     `https://w3id.org/cpont/cpont.owl` redirects to a GitLab sign-in page that returns HTTP 200
+     with HTML. Verify the response body before parsing.
+   - **BIN** — Obtain a corrected BioPortal submission. Submission 2 uses the date-only literal
+     `2019-05-01` as `xsd:dateTime` on line 17. Verify the datatype and rerun property extraction.
+   - **DRMO** — Resolve the Turtle syntax error in BioPortal submission 1 with the publisher.
+     CEDAR’s property parser fails at line 21 and an independent N3 parser rejects line 112.
+     Verify both class and property extraction against the corrected source.
+   - **PR direct transfer** — Investigate why BioPortal submission 94 stops after roughly 1 GiB
+     of 1,279,414,670 bytes. Until a full transfer can be verified, use the reviewed PRO Consortium
+     release and retain its publisher provenance. Never label the publisher file as a BioPortal download.
+
 - **11. Remaining multilingual read-side options (deferred by decision).** Done and in the "Built" list:
    capture, serving (search recall, synonyms, `lang=<code>` on the class and integrated-search endpoints),
    and the label backfill — `--backfill-labels-from-raw` (re-extract from the retained local raw matched by
