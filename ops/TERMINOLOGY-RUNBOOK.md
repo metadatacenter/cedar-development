@@ -34,6 +34,9 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 ## Research and analytics
 
+Start with [terminology lessons](TERMINOLOGY-LESSONS.md) for prior decisions, evidence limits
+and the conditions for repeating a study.
+
 This runbook and the [terminology roadmap](TERMINOLOGY-ROADMAP.md#research-and-analytics)
 govern the Monitoring science views and offline experiments. The [command appendix](RESEARCH-RUNBOOK.md)
 gives the exact invocations for a local checkout. The analysis tools have no cedarcli front end.

@@ -165,12 +165,11 @@ below have no CLI front end yet, so call them directly:
   server and an otherwise idle stack: a benchmark competing with the e2e smoke makes each look like
   a regression in the other.
 
-## Ops docs: roadmaps and runbooks
+## Ops docs: roadmaps, runbooks and research lessons
 
 The documents under `cedar-development/ops/` include paired roadmaps and runbooks by area: a runbook
-says how to run, build, release and deploy; a roadmap tracks open work. Findings and measurements sit
-with whichever of the pair they belong to rather than in files of their own, so start from the pair
-for your area and search within it.
+says how to run, build, release and deploy. A roadmap tracks open work. Keep operating measurements
+with the relevant procedure. Use the research guidance below for findings that inform future decisions.
 
 **A roadmap is forward-looking only.** It says what remains, never what was achieved. When work
 finishes, its item leaves the document rather than moving to a summary of what is built: the commits
@@ -184,7 +183,33 @@ rest and fix the cross-references that named them.** Number in document order. *
 numbered item — or to a phase number — in a commit or check-in message**; describe the concrete
 change and the surface it affects.
 
-Testing across the estate:
+### Preserve lessons from investigations
+
+Before a substantive investigation, read the area's lessons and prior findings. Check what evidence
+would justify reopening a parked question. For terminology, start with
+[TERMINOLOGY-LESSONS.md](ops/TERMINOLOGY-LESSONS.md) and, with authorized access, the
+[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+in the private `metadatacenter/cedar-terminology` repository (locally `$CEDAR_HOME/cedar-research/research`).
+Use the existing area documentation for other projects that have no notebook.
+
+When completing a substantive experiment or investigation, record the question, hypothesis,
+method, evidence, limitations, decision and conditions for reconsidering it. Include the baseline,
+sample and exclusions, uncertainty, negative results, code revision, input identities and a way
+to repeat the work. Distinguish measured behavior from inference and implementation from deployment.
+Routine fixes and test runs do not each need a research note.
+
+Use the notebook's `TEMPLATE.md` for a new question or add a dated update to an existing finding.
+Preserve earlier conclusions and link superseding evidence. Update `LESSONS.md` when the decision
+or evidence changes. Mark conclusions Established, Promising, Inconclusive or Parked and explain why.
+Keep `OPEN-QUESTIONS.md` limited to unanswered research questions. Track engineering work in the
+area roadmap. Link each finding from the index and check its links and reported numbers.
+
+Keep general methods and conclusions in the public lessons page. Verify repository visibility
+before adding authorized private evidence. Keep raw captures, individual answers, credentials,
+access policies and generated indexes outside Git. If private access is unavailable, preserve
+the safe public conclusion and report the missing private update.
+
+### Testing across the estate
 - [TESTING-RUNBOOK.md](ops/TESTING-RUNBOOK.md) — the cross-system testing entry point: change-to-check
   decisions, frontend/backend layers, model concordance, REST and journeys, captures and independent
   review, fuzzing, mutation and performance investigations, and retained/shared evidence. Detailed
@@ -233,11 +258,13 @@ sprite outside the check. Change shared values in that package and follow the co
 The terminology platform — the local content-addressed store, multi-authority ingestion, search and
 cross-ontology ranking, shadow selection telemetry, versioned constraints, and
 `cedar-embeddable-term-picker` (the Web Component replacing the Workbench's controlled-term picker):
+- [TERMINOLOGY-LESSONS.md](ops/TERMINOLOGY-LESSONS.md) — decisions, evidence limits and when
+  to revisit a research question.
 - [TERMINOLOGY-RUNBOOK.md](ops/TERMINOLOGY-RUNBOOK.md) — running it: the store on disk, ingesting
   and rebuilding the index, refreshing ranking signals and shadow telemetry, serving the store from
   the terminology server, and building, testing and running the picker.
-- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — everything else about terminology in one
-  document: the versioning model and why it is that (content-hash identity, the constraint shape,
+- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — the versioning model and rationale
+  (content-hash identity, the constraint shape,
   freeze-on-publish, multilingual labels), the numbered items still open across the model, store,
   ranking/telemetry, and picker, the request and response shapes of `POST /search`,
   `POST /search/selections` and `GET /search/hierarchy`, and the findings — what the picker

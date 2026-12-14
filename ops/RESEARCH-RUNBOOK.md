@@ -1,5 +1,7 @@
 # Terminology runbook appendix · Research commands
 
+Read the [terminology lessons](TERMINOLOGY-LESSONS.md) before repeating an investigation.
+
 Run read-only terminology experiments over an immutable generation of the usage index. The Python tools below are offline analysis utilities without a cedarcli command. The evaluator lives in the terminology server's Java core. The Java process opens the local catalog and snapshots read-only. No production handlers, editor settings or approval state change.
 
 Start with the [terminology runbook](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

@@ -6,6 +6,8 @@ selection telemetry, `cedar-embeddable-term-picker` (CETP) and
 [research and analytics](#research-and-analytics). Operating any of it — the store,
 ingest, ranking signal refresh, telemetry, server, and picker — is in
 [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md).
+Before proposing an experiment, check the [research lessons](TERMINOLOGY-LESSONS.md)
+for prior decisions and evidence gaps.
 
 This document supersedes the former `VERSIONING-ROADMAP.md` as the single roadmap for terminology
 work across `cedar-terminology-server` and `cedar-embeddable-term-picker`. Keeping the store,
