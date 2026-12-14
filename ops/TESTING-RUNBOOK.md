@@ -315,6 +315,12 @@ redacts it from the plan it records, and Schemathesis masks it in its own output
 whole-stack smoke passes it, and reaches the artifact server at its container address, since the
 Docker stack publishes no host port for that server's REST API.
 
+CI fuzzes with the Schemathesis in the acceptance harness image, which installs it from
+[schemathesis-requirements.txt](build/schemathesis-requirements.txt). That file pins Schemathesis
+and every package it imports, Hypothesis among them, with hashes, so the fuzzer CI runs changes
+only when the file does. To adopt another release, run the command in the file's header with
+the new version. The harness image's tag hashes the file, so the change builds a new image.
+
 ## Coverage and Assertion Strength
 
 Java's JaCoCo reports distinguish a module's own tests, its repository's tests and any test in the

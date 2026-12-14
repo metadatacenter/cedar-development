@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Manage and invoke the pre-baked Docker acceptance harness image.
 
-Computes a deterministic content tag from the Dockerfile, cedar-cli requirements, and ops/e2e
-lockfile. Pulls from Nexus (docker-cedar-internal) when present, or self-bootstraps by building
+Computes a deterministic content tag from the Dockerfile, cedar-cli requirements, the ops/e2e
+lockfile and the Schemathesis lock beside the Dockerfile. Pulls from Nexus (docker-cedar-internal) when present, or self-bootstraps by building
 from the pinned Playwright base image (optionally pushing back to Nexus on miss).
 """
 from __future__ import annotations
@@ -19,6 +19,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DOCKERFILE = ROOT / "acceptance-harness.Dockerfile"
+# Schemathesis and its dependencies, pinned with hashes. It sits beside the Dockerfile.
+SCHEMATHESIS_LOCK = "schemathesis-requirements.txt"
 DEFAULT_PREFIX = "ghcr.io/metadatacenter"
 DEFAULT_NEXUS_PREFIX = "nexus.bmir.stanford.edu/docker-cedar-internal"
 IMAGE_NAME = "cedar-acceptance-harness"
@@ -72,6 +74,7 @@ def compute_tag(
     requirements: Path,
     e2e_package: Path,
     e2e_lock: Path,
+    schemathesis_lock: Path,
 ) -> str:
     digest = hashlib.sha256()
     for label, path in (
@@ -79,6 +82,7 @@ def compute_tag(
         ("requirements.txt", requirements),
         ("package.json", e2e_package),
         ("package-lock.json", e2e_lock),
+        (SCHEMATHESIS_LOCK, schemathesis_lock),
     ):
         digest.update(label.encode("utf-8"))
         digest.update(b"\0")
@@ -87,7 +91,7 @@ def compute_tag(
     return f"{base_playwright_version(dockerfile)}-{digest.hexdigest()[:12]}"
 
 
-def input_paths(cedar_home: Path, dockerfile: Path) -> tuple[Path, Path, Path, Path]:
+def input_paths(cedar_home: Path, dockerfile: Path) -> tuple[Path, Path, Path, Path, Path]:
     requirements = cedar_home / "cedar-cli" / "requirements.txt"
     e2e_root = cedar_home / "cedar-development" / "ops" / "e2e"
     return (
@@ -95,6 +99,7 @@ def input_paths(cedar_home: Path, dockerfile: Path) -> tuple[Path, Path, Path, P
         requirements,
         e2e_root / "package.json",
         e2e_root / "package-lock.json",
+        dockerfile.parent / SCHEMATHESIS_LOCK,
     )
 
 
@@ -149,6 +154,7 @@ def build_image(
     requirements: Path,
     e2e_package: Path,
     e2e_lock: Path,
+    schemathesis_lock: Path,
 ) -> None:
     with tempfile.TemporaryDirectory(prefix="cedar-harness-ctx-") as tmp:
         ctx = Path(tmp)
@@ -156,6 +162,7 @@ def build_image(
         shutil.copy2(requirements, ctx / "requirements.txt")
         shutil.copy2(e2e_package, ctx / "package.json")
         shutil.copy2(e2e_lock, ctx / "package-lock.json")
+        shutil.copy2(schemathesis_lock, ctx / SCHEMATHESIS_LOCK)
         subprocess.run(["docker", "build", "-t", reference, str(ctx)], check=True)
 
 
