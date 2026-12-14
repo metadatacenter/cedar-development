@@ -1166,9 +1166,10 @@ The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchange
 testing the backend, then evaluate it separately against the picker targets and request volume.
 
 - **36. Test completion coverage and invalidation.** Choose commonly typed prefixes on
-    training workloads and measure coverage on independent sessions. Compare the
-    [bounded group replay](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with a partitioned
-    builder for a larger set of prefixes. Test synonym hits and exact identifiers across
+    training workloads and measure coverage on independent sessions. Measure whether the
+    [partitioned builder](TERMINOLOGY-RUNBOOK.md#building-an-offline-grouped-suggestion-index)
+    can meet the refresh budget for real prefixes within the 50,000 input ceiling.
+    Compare with serial output and decide whether to raise that ceiling. Test synonym hits and exact identifiers across
     communities, including source scope, pins and field constraints. Reject stale results
     during catalog, ranking, access and index changes. Include the cost of validating
     all participating snapshots at catalog scale. Measure refresh cost and time to

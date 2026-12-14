@@ -1146,6 +1146,29 @@ After a later ingest, repeat the whole procedure in the same order, manifest inc
 the terminology server. `rsync` replaces each file it updates, and a running server keeps reading
 the files it opened until it restarts.
 
+### Building an offline grouped suggestion index
+
+Use the shaded terminology application JAR. Start with a reviewed query list and
+the same ontology visibility and ranking configuration as the reference search.
+The default builder is serial. Compare its generation and payload digests against
+the partitioned producer in separate output directories before using any result.
+
+```bash
+java -jar "$JAR" build-suggestions --catalog "$STORE/catalog.sqlite" \
+  --index "$STORE/search-index.sqlite" --local-ontologies CL,GO,NCIT \
+  --queries "$WORK/queries.txt" --output "$WORK/partitioned" \
+  --partitions 4 --workers 3 --spill-dir "$WORK/checkpoint" --resume
+```
+
+Use a new private checkpoint directory per job. The same command can reuse verified
+shards after interruption if the inputs, bounds, partition plan and context still
+match. Use `--keep-work` to keep a successful checkpoint. Budget for both shards and
+the merged output. The hard ceiling remains 50,000 inputs. The worker budget
+`--working-bytes` covers planner and grouping work, separate from JVM and SQLite
+memory. Compare with `--disable-equivalence-reuse` when measuring prefix reuse.
+Keep build outputs outside the live store. Building publishes only inside the
+specified output directory and does not turn on serving.
+
 ## What a Lookup Costs
 
 `cedar_term_bench.py` times the lookup paths against whatever the server is serving, drawing its
@@ -1829,6 +1852,32 @@ SQLite transaction across the catalog and index. Both require DELETE journaling 
 A failure leaves the previous tag and index intact. An interrupted attempt can leave unreferenced
 files. Keep them until ownership has been checked. If a published release needs to be reversed,
 stop terminology, restore the backed-up pair together, remove approvals and restart.
+
+### Auditing release retention
+
+Use `ops/terminology/cedar_release_retention.py` for a read-only inventory and
+policy simulation. A policy needs a reviewed UTC `asOf`, expected usage scopes,
+retention windows, history depth and a storage budget. The policies in
+`ops/tests/fixtures/release_retention/` are synthetic test cases. Include all
+applicable catalogs, rollback roots, approvals, staging directories, queues,
+evidence roots and usage scopes. Store the derived graph outside every input tree.
+
+```bash
+retention=ops/terminology/cedar_release_retention.py
+inputs=(--catalog "$STORE/catalog.sqlite" --search-index "$STORE/search-index.sqlite"
+        --usage "$SCOPE" "$USAGE" --refresh-dir "$REFRESH" --evidence-root "$RUNS")
+python3 -B "$retention" inventory "${inputs[@]}" --policy "$POLICY" --output "$WORK/inventory"
+python3 -B "$retention" simulate --inventory "$WORK/inventory" --policy "$POLICY" --output "$WORK/plan"
+# Select the exact plan-<digest>.json written by simulate as PLAN.
+python3 -B "$retention" verify --inventory "$WORK/inventory" --policy "$POLICY" --plan "$PLAN" "${inputs[@]}"
+```
+
+Use `explain --help` to trace a release, candidate or file to its protection roots.
+Inspect missing, incomplete or stale scopes and ambiguous source identity before
+interpreting byte estimates. Coverage blockers protect catalog and shared assets.
+Unreferenced staging files may still contribute to conditional estimates. The
+projection that assumes catalog pruning is hypothetical. Verification checks
+integrity and, with the same inputs, freshness. No result authorizes file deletion.
 
 ### Searchable-release refresh workflow
 
