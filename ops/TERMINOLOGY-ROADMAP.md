@@ -1204,10 +1204,12 @@ testing the backend, then evaluate it separately against the picker targets and 
     Use a [warm, idle baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) separate from
     smoke tests and UI capture.
 
-- **38. Protect search relevance.** Build a representative set of queries with expected
-    terms and preferred ordering. Cover exact names, synonyms, identifiers, partial words
-    and labels shared across ontologies. Compare the first suggestions with the expected
-    results and full search. Track how often the intended term appears and at what rank.
+- **38. Protect search relevance.** Resolve exact identifier misses on indexed searches.
+    Test full IRIs, compact identifiers, imported terms, ambiguous namespaces and multiple
+    authorities. Specify how identifier hits should combine with label groups and counts.
+    Extend the [completion controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with
+    independently reviewed tasks across communities. Compare a proposed fast path against
+    full search for missed targets, preferred ordering, group rank and within-group position.
 
 - **39. Evaluate short-query indexes.** Compare prefix indexes for common and rare tokens,
     including short searches on pinned releases where no usable trigram exists. Measure
@@ -1222,11 +1224,12 @@ testing the backend, then evaluate it separately against the picker targets and 
     write costs and full refresh throughput, then verify pins and results against the same
     corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
-- **41. Assess sharing work across different pages.** Different offsets repeat grouping,
-    sorting and counting. Measure how often requests for the same query and scope overlap
-    at different offsets. Compare server CPU per batch and client latency for single,
-    same-page and mixed-page requests before deciding whether to share that work. Preserve
-    ranking, group membership, counts, page boundaries, pins and field constraints.
+- **41. Assess sharing work across different pages.** Measure how frequently requests
+    for the same query and scope overlap at different offsets in ordinary use. Pair the
+    [offline page controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with idle-stack
+    HTTP latency and server CPU measurements. Test whether sharing grouping work across
+    offsets is worthwhile at the observed concurrency. Preserve ranking, group membership,
+    counts, page boundaries, pins and field constraints.
 
 ## Research and analytics
 

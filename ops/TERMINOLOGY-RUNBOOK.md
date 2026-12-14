@@ -1147,6 +1147,17 @@ applies its own ranking and result cap. Completed pages are never cached here. D
 each pay for grouping and exact counts, even beyond the last page. Record both client latency
 and server CPU time per batch to distinguish waiting from repeated computation.
 
+For an offline control, use the [ranking tools](../../cedar-terminology-server/tools/ranking/README.md#concurrent-page-costs)
+in the sibling terminology server checkout. Compare each concurrent response to the entire
+serial page, then verify the repeated workloads and recalculate the CPU and latency summaries.
+These measurements exclude HTTP and rendering. Record actual request overlap separately.
+
+Run the [first-suggestion and identifier controls](../../cedar-terminology-server/tools/ranking/README.md#first-suggestions-and-exact-identifier-controls)
+before evaluating completion changes. Keep the query file, index, catalog, picker folding
+script and JAR fixed. Inspect exact source and IRI ranks separately from a matching label.
+For identifier misses, compare the named unpinned source with the same release explicitly
+pinned. The optional offline lookup experiment never changes the running service.
+
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
 
