@@ -12,6 +12,7 @@ import re
 import sqlite3
 import tempfile
 
+import cedar_large_branch_impact as large_impact
 from cedar_usage_index import digest, encoded, file_digest, open_index
 from cedar_observations import impact, private
 from cedar_research_replay import run, snapshot
@@ -186,16 +187,95 @@ def current(catalog, receipt):
     return receipt["summary"]
 
 
-def analyze(catalog, database, jar, output, acronym, policy, fixed, observations=None, fingerprint=None):
+def analyze(
+    catalog,
+    database,
+    jar,
+    output,
+    acronym,
+    policy,
+    fixed,
+    observations=None,
+    fingerprint=None,
+    *,
+    large_branches=False,
+    companion_evidence=False,
+    max_members=None,
+    max_path_depth=None,
+    max_temp_bytes=None,
+    timeout_seconds=None,
+    inline_member_limit=None,
+    sqlite_cache_kib=None,
+    java_max_heap=None,
+):
     private(output)
     binding = resolve(catalog, acronym, fingerprint)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         copy = Path(tmp) / "comparison.sqlite"
         overlay(catalog, binding, copy)
-        stats = run(database, copy, jar, output / "runs", acronym, binding["baseline"]["version"],
-                    binding["candidate"]["version"], policy, "template", fixed)
-        if observations:
-            stats["observations"] = impact(observations, output / "runs" / stats["run"], output / "impacts")
+        if large_branches:
+            stats = run(
+                database,
+                copy,
+                jar,
+                output / "runs",
+                acronym,
+                binding["baseline"]["version"],
+                binding["candidate"]["version"],
+                policy,
+                "template",
+                fixed,
+                large_branches=True,
+                companion_evidence=companion_evidence,
+                observations=observations,
+                max_members=max_members,
+                max_path_depth=max_path_depth,
+                max_temp_bytes=max_temp_bytes,
+                timeout_seconds=timeout_seconds,
+                inline_member_limit=inline_member_limit,
+                sqlite_cache_kib=sqlite_cache_kib,
+                java_max_heap=java_max_heap,
+            )
+            if observations:
+                obs_source = output / "runs" / stats["run"] / "observations_impact.json"
+                obs_payload = json.loads(obs_source.read_text(encoding="utf-8"))
+                impacts_dir = output / "impacts"
+                private(impacts_dir)
+                att_inputs = dict(
+                    run=stats["run"],
+                    observationsImpactDigest=file_digest(obs_source),
+                    reader=file_digest(Path(__file__)),
+                )
+                attachment_id = digest(encoded(att_inputs).encode())
+                att_target = impacts_dir / (attachment_id + ".json")
+                att_stage = Path(tmp) / "impact.json"
+                att_stage.touch(mode=0o600)
+                att_stage.write_text(
+                    encoded(dict(inputs=att_inputs, summary=stats["observations"], detail=obs_payload)) + "\n",
+                    encoding="utf-8",
+                )
+                if att_target.exists() and file_digest(att_stage) != file_digest(att_target):
+                    raise ValueError("Observation attachment changed on repeat")
+                os.replace(att_stage, att_target)
+                stats["observations"] = dict(attachment=attachment_id, **stats["observations"])
+        else:
+            if any(
+                val is not None
+                for val in (
+                    max_members,
+                    max_path_depth,
+                    max_temp_bytes,
+                    timeout_seconds,
+                    inline_member_limit,
+                    sqlite_cache_kib,
+                    java_max_heap,
+                )
+            ) or companion_evidence:
+                raise ValueError("Pass --large-branches to use companion-evidence or large-branch limit options")
+            stats = run(database, copy, jar, output / "runs", acronym, binding["baseline"]["version"],
+                        binding["candidate"]["version"], policy, "template", fixed)
+            if observations:
+                stats["observations"] = impact(observations, output / "runs" / stats["run"], output / "impacts")
         receipt = dict(binding=binding, summary=stats, analyzer=file_digest(Path(__file__)), advisory=True)
         receipt["reportDigest"] = file_digest(output / "runs" / stats["run"] / "manifest.json")
         if observations:
@@ -227,6 +307,7 @@ def check(catalog, receipt):
     for file in ("fields.jsonl", "evaluations.jsonl"):
         if file_digest(directory / file) != report["results"][file]:
             raise ValueError("Replay result changed")
+    large_impact.verify_companion_results(directory, report)
     return stats
 
 
@@ -244,6 +325,17 @@ if __name__ == "__main__":
     create.add_argument("--fingerprint", help="Exact retained copy for this advisory comparison")
     create.add_argument("--policy", choices=["DESCENDANTS", "INCLUSIVE"], required=True)
     create.add_argument("--fixed", nargs=2, action="append", default=[], metavar=("ACRONYM", "VERSION"))
+    create.add_argument("--large-branches", action="store_true",
+                        help="Opt in to the bounded-memory Java engine for large branches and direct-child value sets")
+    create.add_argument("--companion-evidence", action="store_true",
+                        help="Retain verified companion evidence.sqlite and delta files per definition (requires --large-branches)")
+    create.add_argument("--max-members", type=int, default=None)
+    create.add_argument("--max-path-depth", type=int, default=None)
+    create.add_argument("--max-temp-bytes", type=int, default=None)
+    create.add_argument("--timeout-seconds", type=int, default=None)
+    create.add_argument("--inline-member-limit", type=int, default=None)
+    create.add_argument("--sqlite-cache-kib", type=int, default=None)
+    create.add_argument("--java-max-heap", default=None)
     verify = cmds.add_parser("check")
     verify.add_argument("--catalog", type=Path, required=True)
     verify.add_argument("--receipt", type=Path, required=True)
@@ -251,5 +343,5 @@ if __name__ == "__main__":
     cmd = args.pop("command")
     try:
         print(encoded({"analyze": analyze, "check": check, "candidates": candidates}[cmd](**args)))
-    except (ValueError, OSError, sqlite3.Error) as error:
+    except (ValueError, OSError, RuntimeError, sqlite3.Error) as error:
         parser.error(str(error))
