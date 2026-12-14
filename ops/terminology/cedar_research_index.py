@@ -38,12 +38,22 @@ import hmac
 import json
 import os
 import re
+import signal
 import sqlite3
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NoReturn
+
+try:
+    import cedar_companion_index as _companion
+except ModuleNotFoundError:  # pragma: no cover
+    _script_dir = str(Path(__file__).resolve().parent)
+    if _script_dir not in sys.path:
+        sys.path.insert(0, _script_dir)
+    import cedar_companion_index as _companion
 
 SCHEMA_VERSION = 1
 
@@ -200,7 +210,9 @@ def _require_regular_file(path: Path, label: str) -> None:
         raise ResearchIndexError(f"{label}: expected a regular file")
 
 
-def _load_and_verify_manifest(run_dir: Path) -> tuple[str, dict[str, str], str]:
+def _load_and_verify_manifest(
+    run_dir: Path,
+) -> tuple[str, dict[str, str], str, dict[str, Any], str]:
     manifest_path = run_dir / MANIFEST_FILENAME
     _require_regular_file(manifest_path, MANIFEST_FILENAME)
 
@@ -208,6 +220,8 @@ def _load_and_verify_manifest(run_dir: Path) -> tuple[str, dict[str, str], str]:
         raw_bytes = manifest_path.read_bytes()
     except OSError as exc:
         raise ResearchIndexError(f"{MANIFEST_FILENAME}: could not read file") from exc
+
+    manifest_sha256 = hashlib.sha256(raw_bytes).hexdigest()
 
     try:
         manifest_text = raw_bytes.decode("utf-8")
@@ -249,7 +263,7 @@ def _load_and_verify_manifest(run_dir: Path) -> tuple[str, dict[str, str], str]:
             )
         expected_digests[filename] = digest
 
-    return run_id, expected_digests, manifest_text
+    return run_id, expected_digests, manifest_text, report, manifest_sha256
 
 
 def _stream_jsonl(
@@ -366,7 +380,12 @@ def _validate_field_record(
     return field_id, artifact_key, change, fingerprint, _compact_json(record)
 
 
-def _check_output_target(run_dir: Path, output_path: Path) -> None:
+def _check_output_target(
+    run_dir: Path,
+    output_path: Path,
+    *,
+    companion_jar: Path | None = None,
+) -> None:
     run_dir_resolved = run_dir.resolve()
     protected = {
         run_dir_resolved,
@@ -374,14 +393,126 @@ def _check_output_target(run_dir: Path, output_path: Path) -> None:
         (run_dir / FIELDS_FILENAME).resolve(),
         (run_dir / EVALUATIONS_FILENAME).resolve(),
     }
+    if companion_jar is not None:
+        protected.add(companion_jar.resolve())
+    if output_path.is_symlink():
+        raise ResearchIndexError("output path must not be a symbolic link")
     output_resolved = output_path.resolve()
-    if output_resolved in protected or (output_path.exists() and any(
-            p.exists() and output_path.samefile(p) for p in protected)):
+    if (
+        output_resolved in protected
+        or output_resolved.is_relative_to(run_dir_resolved)
+        or (output_path.exists() and any(p.exists() and output_path.samefile(p) for p in protected))
+    ):
         raise ResearchIndexError(
             "output path must not overwrite the run directory or source files"
         )
     if output_path.exists() and output_path.is_dir():
         raise ResearchIndexError("output path must not be a directory")
+
+
+def _unlink_staging_files(tmp_path: Path) -> None:
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        try:
+            Path(f"{tmp_path}{suffix}").unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _verify_reverse_lookup_plan(conn: sqlite3.Connection) -> None:
+    plan_rows = conn.execute(
+        "EXPLAIN QUERY PLAN "
+        "WITH matched_fingerprints AS ("
+        "  SELECT DISTINCT me.fingerprint FROM member_evidence AS me WHERE me.iri = ?"
+        ") "
+        "SELECT f.fingerprint, f.row_json "
+        "FROM matched_fingerprints AS mf "
+        "JOIN fields AS f ON f.fingerprint = mf.fingerprint "
+        "ORDER BY f.row_order ASC LIMIT ?",
+        ("https://example.org/probe", 25),
+    ).fetchall()
+    details = [str(row[-1]) for row in plan_rows]
+    if not any("idx_member_evidence_iri" in line for line in details):
+        raise ResearchIndexError("reverse lookup query plan does not use idx_member_evidence_iri")
+    if any(
+        "SCAN" in line.upper() and "member_evidence" in line and "INDEX" not in line.upper()
+        for line in details
+    ):
+        raise ResearchIndexError("reverse lookup query plan unexpectedly scans member_evidence")
+
+
+def _verify_member_counts(conn: sqlite3.Connection) -> None:
+    mismatched = conn.execute(
+        "SELECT COUNT(*) FROM evaluation_sides s "
+        "WHERE s.member_count != ("
+        "  SELECT COUNT(*) FROM member_evidence m "
+        "  WHERE m.fingerprint = s.fingerprint AND m.side = s.side"
+        ")"
+    ).fetchone()[0]
+    if mismatched != 0:
+        raise ResearchIndexError("evaluation_sides.member_count does not match member_evidence row counts")
+
+
+def _insert_inline_evaluation(
+    conn: sqlite3.Connection,
+    fingerprint: str,
+    record: dict[str, Any],
+    line_no: int,
+) -> tuple[str, str, str, int, int, int, int]:
+    diff_status, changes_json = _summarize_difference(record["difference"], line_no)
+    before_status, before_members, before_meta_json = _validate_side(
+        record["before"], "before", line_no
+    )
+    after_status, after_members, after_meta_json = _validate_side(
+        record["after"], "after", line_no
+    )
+    if diff_status == "complete" and (before_status != "complete" or after_status != "complete"):
+        raise ResearchIndexError(f"{EVALUATIONS_FILENAME} line {line_no}: incomplete side")
+
+    conn.execute(
+        "INSERT INTO evaluations (fingerprint, difference_status, changes_json) VALUES (?, ?, ?)",
+        (fingerprint, diff_status, changes_json),
+    )
+    conn.executemany(
+        "INSERT INTO evaluation_sides "
+        "(fingerprint, side, status, member_count, metadata_json) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (
+            (fingerprint, "before", before_status, len(before_members), before_meta_json),
+            (fingerprint, "after", after_status, len(after_members), after_meta_json),
+        ),
+    )
+
+    before_witnesses = 0
+    if before_members:
+        rows = []
+        for iri, paths in before_members.items():
+            before_witnesses += len(paths)
+            rows.append((fingerprint, "before", iri, _compact_json(paths)))
+        conn.executemany(
+            "INSERT INTO member_evidence (fingerprint, side, iri, evidence_json) "
+            "VALUES (?, ?, ?, ?)",
+            rows,
+        )
+    after_witnesses = 0
+    if after_members:
+        rows = []
+        for iri, paths in after_members.items():
+            after_witnesses += len(paths)
+            rows.append((fingerprint, "after", iri, _compact_json(paths)))
+        conn.executemany(
+            "INSERT INTO member_evidence (fingerprint, side, iri, evidence_json) "
+            "VALUES (?, ?, ?, ?)",
+            rows,
+        )
+    return (
+        diff_status,
+        before_status,
+        after_status,
+        len(before_members),
+        len(after_members),
+        before_witnesses,
+        after_witnesses,
+    )
 
 
 def _create_private_temp_sibling(output_path: Path) -> Path:
@@ -405,15 +536,412 @@ def _create_private_temp_sibling(output_path: Path) -> Path:
     return Path(tmp_name)
 
 
-def build(run_dir: Path, output: Path) -> dict[str, Any]:
+def _build_with_companion(
+    run_path: Path,
+    output_path: Path,
+    *,
+    companion_jar: Path,
+    java_max_heap: str | None,
+    max_temp_bytes: int | None,
+    sqlite_cache_kib: int | None,
+    timeout_seconds: int | None,
+    verify_jsonl: bool,
+) -> dict[str, Any]:
+    try:
+        opts = _companion.resolve_companion_options(
+            companion_jar=companion_jar,
+            java_max_heap=java_max_heap,
+            max_temp_bytes=max_temp_bytes,
+            sqlite_cache_kib=sqlite_cache_kib,
+            timeout_seconds=timeout_seconds,
+        )
+        _check_output_target(run_path, output_path, companion_jar=opts["jar_path"])
+        _companion.verify_run_structure_no_symlinks(run_path)
+        run_id, expected_digests, manifest_text, report, manifest_sha = _load_and_verify_manifest(run_path)
+        companion_digests = _companion.verify_companion_results_inventory(run_path, report)
+    except _companion.CompanionImportError as exc:
+        raise ResearchIndexError(str(exc)) from exc
+
+    tmp_path = _create_private_temp_sibling(output_path)
+    conn: sqlite3.Connection | None = None
+    prev_sigterm = None
+    in_main_thread = threading.current_thread() is threading.main_thread()
+    if in_main_thread and hasattr(signal, "SIGTERM"):
+        def _handle_sigterm(signum: int, _frame: Any) -> NoReturn:
+            raise KeyboardInterrupt(f"terminated by signal {signum}")
+
+        prev_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
+
+    try:
+        # Phase 1: stream & verify evaluations.jsonl, insert inline evaluations, queue companion stubs,
+        # and pre-validate fields.jsonl before launching any Java exporter worker.
+        conn = sqlite3.connect(str(tmp_path), isolation_level=None)
+        conn.execute("PRAGMA journal_mode = DELETE;")
+        conn.execute("PRAGMA synchronous = NORMAL;")
+        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute("PRAGMA temp_store = FILE;")
+        conn.execute(f"PRAGMA cache_size = -{opts['sqlite_cache_kib']};")
+        conn.execute("BEGIN IMMEDIATE;")
+        for stmt in _SCHEMA_TABLE_STATEMENTS:
+            conn.execute(stmt)
+
+        eval_fingerprints: set[str] = set()
+        eval_kinds: dict[str, str] = {}
+        companion_info_by_fp: dict[str, dict[str, Any]] = {}
+        pending_companion_exports: list[dict[str, Any]] = []
+        provenance_rows: list[tuple[Any, ...]] = []
+
+        for line_no, record in _stream_jsonl(
+            run_path / EVALUATIONS_FILENAME,
+            expected_digests[EVALUATIONS_FILENAME],
+            EVALUATIONS_FILENAME,
+        ):
+            fingerprint = record.get("fingerprint")
+            if not isinstance(fingerprint, str) or not fingerprint:
+                raise ResearchIndexError(
+                    f"{EVALUATIONS_FILENAME} line {line_no}: 'fingerprint' must be a non-empty string"
+                )
+            if fingerprint in eval_fingerprints:
+                raise ResearchIndexError(
+                    f"{EVALUATIONS_FILENAME} line {line_no}: duplicate fingerprint"
+                )
+            eval_fingerprints.add(fingerprint)
+
+            if "before" not in record or "after" not in record or "difference" not in record:
+                raise ResearchIndexError(
+                    f"{EVALUATIONS_FILENAME} line {line_no}: missing required evaluation keys"
+                )
+
+            kind = _companion.classify_evaluation_record(record, line_no)
+            eval_kinds[fingerprint] = kind
+
+            if kind in ("companion_stub", "inline_with_companion"):
+                info = _companion.verify_and_prepare_companion_definition(
+                    run_dir=run_path,
+                    report=report,
+                    companion_digests=companion_digests,
+                    fingerprint=fingerprint,
+                    eval_record=record,
+                    eval_kind=kind,
+                    verify_jsonl=verify_jsonl,
+                    timeout_seconds=opts["timeout_seconds"],
+                )
+                companion_info_by_fp[fingerprint] = info
+                if kind == "companion_stub":
+                    pending_companion_exports.append(info)
+                else:
+                    (
+                        _diff_s,
+                        _b_s,
+                        _a_s,
+                        b_mem,
+                        a_mem,
+                        b_wit,
+                        a_wit,
+                    ) = _insert_inline_evaluation(conn, fingerprint, record, line_no)
+                    provenance_rows.append(
+                        (
+                            fingerprint,
+                            "inline",
+                            info["overall_status"],
+                            info["before_status"],
+                            info["after_status"],
+                            info["engine_version"],
+                            info["schema_version"],
+                            info["mode"],
+                            info["manifest_sha256"],
+                            info["summary_sha256"],
+                            info["evidence_sha256"],
+                            info["added_sha256"],
+                            info["removed_sha256"],
+                            info["ordered_inputs_sha256"],
+                            b_mem,
+                            a_mem,
+                            b_wit,
+                            a_wit,
+                        )
+                    )
+            else:
+                _insert_inline_evaluation(conn, fingerprint, record, line_no)
+
+            _companion.check_staging_disk_limit(tmp_path, opts["max_temp_bytes"])
+
+        # Reject stray/unreferenced companion directories or downgraded companion definitions.
+        companion_fps = {
+            Path(rel).parts[1]
+            for rel in companion_digests
+            if len(Path(rel).parts) == 3 and Path(rel).parts[0] == "evidence"
+        }
+        stray_companion_fps = companion_fps - eval_fingerprints
+        if stray_companion_fps:
+            raise ResearchIndexError(
+                f"companionResults contains {len(stray_companion_fps)} unreferenced definition(s)"
+            )
+        if companion_fps != set(companion_info_by_fp.keys()):
+            raise ResearchIndexError(
+                "companionResults definitions do not match companion-backed evaluations in evaluations.jsonl"
+            )
+        run_lb = report["manifest"].get("largeBranch")
+        if isinstance(run_lb, dict) and run_lb.get("companionEvidence"):
+            if companion_fps != eval_fingerprints:
+                raise ResearchIndexError(
+                    "companion-enabled run is missing verified companion evidence for one or more definitions"
+                )
+
+        # Pre-validate fields.jsonl (digest, field IDs, fingerprint links, companion metadata)
+        # before launching the Java exporter worker so invalid runs fail fast.
+        seen_field_ids: set[int] = set()
+        used_fingerprints: set[str] = set()
+        for line_no, record in _stream_jsonl(
+            run_path / FIELDS_FILENAME,
+            expected_digests[FIELDS_FILENAME],
+            FIELDS_FILENAME,
+        ):
+            field_id, _key, _change, fp, _row_json = _validate_field_record(record, line_no)
+            if field_id in seen_field_ids:
+                raise ResearchIndexError(
+                    f"{FIELDS_FILENAME} line {line_no}: duplicate field ID {field_id}"
+                )
+            seen_field_ids.add(field_id)
+            used_fingerprints.add(fp)
+            if fp in eval_kinds:
+                _companion.validate_field_companion_consistency(
+                    record, line_no, companion_info_by_fp.get(fp), eval_kinds[fp]
+                )
+
+        missing_evals = used_fingerprints - eval_fingerprints
+        if missing_evals:
+            raise ResearchIndexError(
+                f"{FIELDS_FILENAME}: {len(missing_evals)} field fingerprint(s) missing from {EVALUATIONS_FILENAME}"
+            )
+        unreferenced_evals = eval_fingerprints - used_fingerprints
+        if unreferenced_evals:
+            raise ResearchIndexError(
+                f"{EVALUATIONS_FILENAME}: {len(unreferenced_evals)} evaluation fingerprint(s) not referenced by {FIELDS_FILENAME}"
+            )
+
+        conn.execute("COMMIT;")
+        conn.close()
+        conn = None
+
+        # Phase 2: stream all companion_stub definitions into tmp_path via ONE persistent bounded-heap JVM.
+        exporter_class = "none"
+        exporter_version = "none"
+        if pending_companion_exports:
+            with _companion.companion_export_worker(
+                jar_path=opts["jar_path"],
+                target_db=tmp_path,
+                java_max_heap=opts["java_max_heap"],
+                max_temp_bytes=opts["max_temp_bytes"],
+                sqlite_cache_kib=opts["sqlite_cache_kib"],
+                timeout_seconds=opts["timeout_seconds"],
+            ) as export_one:
+                for item in pending_companion_exports:
+                    res = export_one(item["export_request"])
+                    if (
+                        res.get("fingerprint") != item["fingerprint"]
+                        or res.get("status") != item["overall_status"]
+                        or res.get("beforeStatus") != item["before_status"]
+                        or res.get("afterStatus") != item["after_status"]
+                        or res.get("manifestSha256") != item["manifest_sha256"]
+                        or res.get("summarySha256") != item["summary_sha256"]
+                        or res.get("evidenceSha256") != item["evidence_sha256"]
+                    ):
+                        raise ResearchIndexError(
+                            f"companion export result mismatch for {item['fingerprint']}"
+                        )
+                    exporter_class = str(res.get("exporterClass", _companion.EXPORTER_MAIN))
+                    exporter_version = str(res.get("exporterVersion", _companion.IMPORTER_VERSION))
+                    provenance_rows.append(
+                        (
+                            item["fingerprint"],
+                            "companion",
+                            item["overall_status"],
+                            item["before_status"],
+                            item["after_status"],
+                            item["engine_version"],
+                            item["schema_version"],
+                            item["mode"],
+                            item["manifest_sha256"],
+                            item["summary_sha256"],
+                            item["evidence_sha256"],
+                            item["added_sha256"],
+                            item["removed_sha256"],
+                            item["ordered_inputs_sha256"],
+                            int(res["beforeMemberCount"]),
+                            int(res["afterMemberCount"]),
+                            int(res["beforeWitnessCount"]),
+                            int(res["afterWitnessCount"]),
+                        )
+                    )
+
+        # Phase 3: re-open staging DB, insert fields, run_meta, provenance, build indexes,
+        # verify SQLite invariants and input stability, then publish atomically.
+        _companion.check_staging_disk_limit(tmp_path, opts["max_temp_bytes"])
+        conn = sqlite3.connect(str(tmp_path), isolation_level=None)
+        conn.execute("PRAGMA journal_mode = DELETE;")
+        conn.execute("PRAGMA synchronous = FULL;")
+        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute("PRAGMA temp_store = FILE;")
+        conn.execute(f"PRAGMA cache_size = -{opts['sqlite_cache_kib']};")
+        conn.execute("BEGIN IMMEDIATE;")
+
+        field_count = 0
+        field_batch: list[tuple[int, int, str, str, str, str]] = []
+        for line_no, record in _stream_jsonl(
+            run_path / FIELDS_FILENAME,
+            expected_digests[FIELDS_FILENAME],
+            FIELDS_FILENAME,
+        ):
+            field_id, artifact_key, change, fingerprint, row_json = _validate_field_record(
+                record, line_no
+            )
+            field_batch.append(
+                (field_count, field_id, artifact_key, change, fingerprint, row_json)
+            )
+            field_count += 1
+            if len(field_batch) >= 500:
+                conn.executemany(
+                    "INSERT INTO fields "
+                    "(row_order, field_id, artifact_key, change, fingerprint, row_json) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    field_batch,
+                )
+                field_batch.clear()
+
+        if field_batch:
+            conn.executemany(
+                "INSERT INTO fields "
+                "(row_order, field_id, artifact_key, change, fingerprint, row_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                field_batch,
+            )
+            field_batch.clear()
+
+        eval_count = len(eval_fingerprints)
+        conn.execute(
+            "INSERT INTO run_meta "
+            "(id, schema_version, run_id, field_count, evaluation_count, manifest_json) "
+            "VALUES (1, ?, ?, ?, ?, ?)",
+            (SCHEMA_VERSION, run_id, field_count, eval_count, manifest_text),
+        )
+
+        _companion.write_companion_provenance(
+            conn,
+            run_id=run_id,
+            manifest_sha256=manifest_sha,
+            fields_sha256=expected_digests[FIELDS_FILENAME],
+            evaluations_sha256=expected_digests[EVALUATIONS_FILENAME],
+            companion_jar_sha256=opts["jar_sha256"],
+            exporter_class=exporter_class,
+            exporter_version=exporter_version,
+            java_max_heap=opts["java_max_heap"],
+            imported_definitions=len(pending_companion_exports),
+            inline_definitions=eval_count - len(pending_companion_exports),
+            total_definitions=eval_count,
+            definition_rows=provenance_rows,
+        )
+
+        for stmt in _SCHEMA_INDEX_STATEMENTS:
+            conn.execute(stmt)
+            _companion.check_staging_disk_limit(tmp_path, opts["max_temp_bytes"])
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
+
+        fk_violations = conn.execute("PRAGMA foreign_key_check;").fetchall()
+        if fk_violations:
+            raise ResearchIndexError("referential integrity check failed")
+        _verify_member_counts(conn)
+        _verify_reverse_lookup_plan(conn)
+
+        conn.execute("COMMIT;")
+        conn.execute("PRAGMA optimize;")
+        conn.close()
+        conn = None
+
+        _companion.check_staging_disk_limit(tmp_path, opts["max_temp_bytes"])
+        _companion.verify_inputs_unchanged(
+            run_dir=run_path,
+            expected_manifest_sha=manifest_sha,
+            expected_results_digests=expected_digests,
+            expected_companion_digests=companion_digests,
+            jar_path=opts["jar_path"],
+            expected_jar_sha=opts["jar_sha256"],
+        )
+
+        if os.name == "posix":
+            os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, output_path)
+    except _companion.CompanionImportError as exc:
+        if conn is not None:
+            try:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+            except sqlite3.Error:
+                pass
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        _unlink_staging_files(tmp_path)
+        raise ResearchIndexError(str(exc)) from exc
+    except BaseException:
+        if conn is not None:
+            try:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+            except sqlite3.Error:
+                pass
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        _unlink_staging_files(tmp_path)
+        raise
+    finally:
+        if prev_sigterm is not None:
+            signal.signal(signal.SIGTERM, prev_sigterm)
+
+    return {
+        "run": run_id,
+        "fields": field_count,
+        "evaluations": eval_count,
+        "companion": {
+            "importedDefinitions": len(pending_companion_exports),
+            "inlineDefinitions": eval_count - len(pending_companion_exports),
+            "companionJarSha256": opts["jar_sha256"],
+            "javaMaxHeap": opts["java_max_heap"],
+        },
+    }
+
+
+def build(
+    run_dir: Path,
+    output: Path,
+    *,
+    companion_jar: Path | None = None,
+    java_max_heap: str | None = None,
+    max_temp_bytes: int | None = None,
+    sqlite_cache_kib: int | None = None,
+    timeout_seconds: int | None = None,
+    verify_jsonl: bool = True,
+) -> dict[str, Any]:
     """Verify a saved comparison run and build a standalone SQLite index.
 
-    Returns ``{"run": run_id, "fields": field_count, "evaluations": eval_count}``.
+    Returns ``{"run": run_id, "fields": field_count, "evaluations": eval_count}`` for
+    ordinary builds, and includes a ``"companion"`` provenance summary when ``companion_jar``
+    is supplied.
     """
     if not isinstance(run_dir, (Path, str)):
         raise ResearchIndexError("run_dir must be a Path")
     if not isinstance(output, (Path, str)):
         raise ResearchIndexError("output must be a Path")
+
+    companion_only_set = any(
+        val is not None
+        for val in (java_max_heap, max_temp_bytes, sqlite_cache_kib, timeout_seconds)
+    )
+    if companion_jar is None and companion_only_set:
+        raise ResearchIndexError("pass --companion-jar to use companion export options")
 
     run_path = Path(run_dir)
     output_path = Path(output)
@@ -421,8 +949,20 @@ def build(run_dir: Path, output: Path) -> dict[str, Any]:
     if not run_path.exists() or not run_path.is_dir():
         raise ResearchIndexError("run_dir does not exist or is not a directory")
 
+    if companion_jar is not None:
+        return _build_with_companion(
+            run_path,
+            output_path,
+            companion_jar=Path(companion_jar),
+            java_max_heap=java_max_heap,
+            max_temp_bytes=max_temp_bytes,
+            sqlite_cache_kib=sqlite_cache_kib,
+            timeout_seconds=timeout_seconds,
+            verify_jsonl=verify_jsonl,
+        )
+
     _check_output_target(run_path, output_path)
-    run_id, expected_digests, manifest_text = _load_and_verify_manifest(run_path)
+    run_id, expected_digests, manifest_text, _report, _manifest_sha = _load_and_verify_manifest(run_path)
 
     tmp_path = _create_private_temp_sibling(output_path)
     conn: sqlite3.Connection | None = None
@@ -919,6 +1459,35 @@ def _build_parser() -> argparse.ArgumentParser:
     build_parser = subparsers.add_parser("build", help="Build a SQLite index from a run directory")
     build_parser.add_argument("--run-dir", required=True, type=Path, help="Saved comparison run directory")
     build_parser.add_argument("--output", required=True, type=Path, help="Output SQLite database path")
+    build_parser.add_argument(
+        "--companion-jar",
+        default=None,
+        type=Path,
+        help="Shaded terminology-server JAR to verify and stream companion evidence into the v1 index",
+    )
+    build_parser.add_argument(
+        "--java-max-heap",
+        default=None,
+        help="Bounded JVM heap size for companion export e.g. 256m (requires --companion-jar)",
+    )
+    build_parser.add_argument(
+        "--max-temp-bytes",
+        default=None,
+        type=int,
+        help="Maximum staging index disk bytes allowed during companion import (requires --companion-jar)",
+    )
+    build_parser.add_argument(
+        "--sqlite-cache-kib",
+        default=None,
+        type=int,
+        help="SQLite page cache size in KiB during companion import (requires --companion-jar)",
+    )
+    build_parser.add_argument(
+        "--timeout-seconds",
+        default=None,
+        type=int,
+        help="Per-definition companion export timeout in seconds (requires --companion-jar)",
+    )
 
     fields_parser = subparsers.add_parser("fields", help="Query field occurrences")
     fields_parser.add_argument("--db", required=True, type=Path, help="SQLite index database path")
@@ -958,7 +1527,15 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "build":
-            result = build(args.run_dir, args.output)
+            result = build(
+                args.run_dir,
+                args.output,
+                companion_jar=args.companion_jar,
+                java_max_heap=args.java_max_heap,
+                max_temp_bytes=args.max_temp_bytes,
+                sqlite_cache_kib=args.sqlite_cache_kib,
+                timeout_seconds=args.timeout_seconds,
+            )
         elif args.command == "fields":
             result = inspect(
                 args.db,

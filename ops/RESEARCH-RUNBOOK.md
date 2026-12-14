@@ -229,6 +229,25 @@ python3 -B "$TOOLS/cedar_research_index.py" members --db "$DB" --field "$FIELD" 
 
 The builder verifies both input hashes as it streams the files, rejects duplicate JSON keys and unmatched references, checks foreign keys and replaces the destination only on success. The version-1 schema stores the original report, field rows, side metadata, nullable difference counts and one evidence array per fingerprint, side and exact IRI. For raw difference arrays retain the original run. A reverse hit on a partial side is evidence of a match in one source. It cannot establish loss from the whole union. Each query opens the selected database read-only. The index remains historical when the source changes. Recheck the original receipt and verify the expected index digest before sharing any result.
 
+For a replay that put large membership sets in companion files, explicitly import
+the evidence with the trusted shaded terminology application JAR and Java 17.
+Without this option the inline reader preserves the incomplete stubs. A missing
+inline member cannot be interpreted as evidence that a term was lost.
+
+```bash
+python3 -B "$TOOLS/cedar_research_index.py" build --run-dir "$WORK/runs/$RUN" \
+  --output "$DB" --companion-jar "$JAR" --java-max-heap 256m \
+  --max-temp-bytes 2147483648 --timeout-seconds 600
+```
+
+The publisher verifies the file inventory, digests, definitions and side counts
+and records the exporting JAR digest separately from the replay identity. The
+published index is self-contained. Allow space for the old index, the new staging
+file and SQLite temporary work. The staging limit defaults to 2 GiB. Each Java
+export has a separate timeout. Retain the verified source run for audit and the
+original change lists. Rebuild into a separate location when changing import
+options. Never replace a live writable SQLite database.
+
 ### BioSample coverage fixture
 
 Use the same archive and index. The fixture locates the single Human Package demo revision with 120,012 instance bodies, checks the input digests and selects records containing both coded identifiers and the lung IRI. It sends cell-type IRIs to the local evaluator and prints aggregate results. It retains no instance bodies or accessions.
