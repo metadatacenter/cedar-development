@@ -1193,6 +1193,17 @@ Run the [catalog sample](../../cedar-terminology-server/tools/ranking/README.md#
 to check branch and class retrieval across sources. Report exclusions and coverage alongside
 the number verified. The optional offline point lookup remains separate from the full service.
 
+For a local trial of [grouped suggestions](../../cedar-terminology-server/examples/grouped-suggestions.md),
+build a generation from a reviewed list of queries with the same catalog, search index,
+local sources and ranking options as the server. Set both JVM properties
+`-DterminologyStore.suggestionsEnabled=true` and `-DterminologyStore.suggestionsDir=/path/to/generations-root`
+at startup. Point the directory at the builder's output containing `CURRENT`. The authenticated
+`POST /search/suggestions` route returns provisional first-page class and branch groups at
+limits 10 and 25. A valid miss, stale generation or unsupported scope returns 204. Use the
+original request with `POST /search` for fallback, full results and paging. The optional route
+is disabled by default (404). Compare ordered members, provenance and both window sizes
+against full search before assessing latency. Never treat a miss as an empty answer set.
+
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
 
@@ -1216,9 +1227,21 @@ java -cp "$JAR" org.metadatacenter.terms.store.SnapshotLabelIndex --history "$ST
 `check existing files` means an index file or manifest exists but the reader did not
 accept the pair. Check the two digests in the companion's `.sha256` file against the
 snapshot and the companion, in that order. An unchanged companion can be stale after
-a snapshot gets extra metadata. Test a rebuild on a copy using the same class with
-the copy's path as its only argument. Check the release identity and ordered results
-against the scan before replacing any derived files. Never edit the digests by hand.
+a snapshot gets extra metadata. Use the full version ID with the
+[maintenance CLI](../../cedar-terminology-server/cedar-terminology-server-store/README.md).
+
+```bash
+java -cp "$JAR" org.metadatacenter.terms.store.SnapshotLabelIndexCli inspect \
+  --catalog "$STORE/catalog.sqlite" --acronym NCIT --version "$VERSION"
+```
+
+An exit code of 3 flags repairable or orphaned files. `repair` with the same arguments
+is a dry run. Rehearse on a private copy with its own catalog and snapshot paths.
+Only a deliberate `repair --apply --expected-source-sha256 "$SOURCE_SHA"` with the
+inspected `sourceSha256` can replace that release's derived pair. The two file moves
+are separate and a failed validation triggers rollback. Retain any reported recovery
+directory. Reinspect the pair, check scan parity and reopen cached readers before
+measuring results. Never edit the digests by hand.
 
 The cross-snapshot index costs what the query matches instead, bounded by the ontology because the
 ontology is indexed alongside the text. Past about a quarter of a million terms that is much the

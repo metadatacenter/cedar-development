@@ -90,9 +90,35 @@ Use A→B and B→C to separate the two historical changes. Dates and publisher 
 - The simulation substitutes only unpinned and floating sources. Author-declared pins stay intact. The observed artifact never changes. An unpinned field's original historical version remains unknown.
 - For a separate adoption experiment, pass `--upgrade-baseline-pins` to the offline replay. Only pins matching both the selected acronym and the exact baseline version move to the candidate. Other pins remain fixed. Compare `simulatedPinFields` and the manifest with the ordinary run. A simulated upgrade preserves the declared release and the original floating flag. It requires a JAR that understands `upgradePinsFor`.
 - `DESCENDANTS` omits a branch root. `INCLUSIVE` admits it. Direct value-set children exclude their root in both modes. Scalar classes match exact identifiers. Branch depth is measured in edges, with omitted or zero meaning unlimited. Duplicate paths through a union retain per-source evidence and count once. Each source supplies a deterministic shortest path. Actions affect membership. The original definition retains presentation order.
-- The evaluator guards against cycles and bounds expansion at 25,000 evidence entries with a separate cumulative path budget. It reads whole ontologies in pages of 512 IRIs within the budget. Oversized expansions, unknown pins, absent targets and unsupported constraints produce diagnostics. Never interpret an incomplete comparison as an empty difference. Metadata and path changes are reported independently of additions and removals.
+- The default evaluator guards against cycles and bounds expansion at 25,000 evidence entries with a separate cumulative path budget. It reads whole ontologies in pages of 512 IRIs within the budget. Oversized expansions, unknown pins, absent targets and unsupported constraints produce diagnostics. Never interpret an incomplete comparison as an empty difference. Metadata and path changes are reported independently of additions and removals.
 - The Java adapter `org.metadatacenter.terms.research.ResearchReplay` accepts one JSON object per line with `constraints`, `before`, optional `after`, `policy`, optional `probes` and optional `observations` (an array of records, each an array of IRIs). Supply the catalog and allowed acronyms as process arguments. Results separate research decisions from exact verifier statuses. Observation codes absent from every selected snapshot are unresolved. For multivalued records, exclusion takes precedence over unresolved, then missing, then included. No picker lookup or scientific judgment is implied.
 - The bulk comparison groups by fingerprint within the current run. `fields.jsonl` maps results back to each occurrence. `evaluations.jsonl` holds one result per fingerprint. `manifest.json` contains checksums and counts. Artifact totals by change category may overlap. Default checks use coded `termUri` values. Bulk comparisons do not infer recorded-answer coverage.
+
+### Compare large branches and direct-child value sets
+
+Use `--large-branches` for disk-backed traversal. Add `--companion-evidence` to keep each definition's SQLite evidence and change lists. The same switches work with [retained candidates](#compare-a-retained-refresh-candidate) on `cedar_staged_impact.py analyze`. Keep the explicit companion bindings and root policy fixed. To measure recorded answers, add `--observations "$OBS"` with the [observation index](#observation-index-and-saved-impact) from the same scope, corpus and usage inventory.
+
+```bash
+python3 -B "$TOOLS/cedar_research_replay.py" --database "$INDEX" --catalog "$CATALOG" \
+  --jar "$JAR" --output "$WORK/runs" --acronym HRAVS --baseline "$A" --candidate "$C" \
+  --policy DESCENDANTS --large-branches --companion-evidence --java-max-heap 256m
+```
+
+Choose the run ID from the result and a numeric `field` from its `fields.jsonl`. For a staged analysis use `$WORK/staged/runs/$RUN` and recheck the receipt with `cedar_staged_impact.py check`. The temporary staged catalog is discarded. For an ordinary replay, add `--catalog "$CATALOG"` to `verify` to check the source files as well.
+
+```bash
+RUN_DIR="$WORK/runs/$RUN"
+python3 -B "$TOOLS/cedar_large_branch_impact.py" verify --jar "$JAR" \
+  --run-dir "$RUN_DIR" --field "$FIELD" --verify-jsonl
+python3 -B "$TOOLS/cedar_large_branch_impact.py" changes --jar "$JAR" \
+  --run-dir "$RUN_DIR" --field "$FIELD" --category removed --limit 25
+python3 -B "$TOOLS/cedar_large_branch_impact.py" explain --jar "$JAR" \
+  --run-dir "$RUN_DIR" --field "$FIELD" --iri "$IRI"
+```
+
+The defaults allow two million source witnesses per side, depth 256, ten minutes and a 2 GiB working budget per definition. Allow additional space for cached inputs, retained results and observation processing. Above 100,000 members on either side, read the companion evidence for details. Without that evidence the field comparison is unresolved. A missing list or null count cannot establish an empty difference. Whole-ontology sources still have a 25,000-concept limit in this mode.
+
+Read `observations_impact.json` separately. A coded occurrence, a distinct record and a field are different units. Report confirmed losses alongside unresolved slots and joins. A null total means the exact number is unknown. All retained evidence inherits the inventory's privacy requirements.
 
 ### Compare very large whole vocabularies
 

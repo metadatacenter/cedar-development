@@ -1195,7 +1195,8 @@ testing the backend, then evaluate it separately against the picker targets and 
     [bounded group replay](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with a partitioned
     builder for a larger set of prefixes. Test synonym hits and exact identifiers across
     communities, including source scope, pins and field constraints. Reject stale results
-    during catalog, ranking, access and index changes. Measure refresh cost and time to
+    during catalog, ranking, access and index changes. Include the cost of validating
+    all participating snapshots at catalog scale. Measure refresh cost and time to
     the first useful suggestion including transport and rendering. Keep full search
     responsible for definitions, hierarchy, counts and paging.
 
@@ -1249,8 +1250,9 @@ procedures. Keep these investigations separate from editor behavior and refresh 
   for the assay default. Resolve missing companion releases and targets.
 
 - **43. Establish what a release-impact report must catch.** Obtain an authorized exact SNOMED CT
-  release for NCIT unions and repeat the comparison. Test large branch and value-set constraints
-  where no whole-vocabulary source covers the expansion. Choose worker resource limits and a
+  release for NCIT unions and repeat the comparison. Independently verify the changes and
+  recorded-answer counts for representative large branches and value sets across releases.
+  Include mixed constraints and incomplete observations. Choose worker resource limits and a
   schedule after measuring concurrent interactive traffic across cohorts. Compare curator review
   time and missed changes with and without the report before proposing any adoption rule.
 
