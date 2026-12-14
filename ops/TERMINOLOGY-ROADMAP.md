@@ -1239,8 +1239,7 @@ procedures. Keep these investigations separate from editor behavior and refresh 
   containers and joins across template revisions before interpreting changes in coverage.
   Review absent HRAVS roots, enumerated targets, the CEDARPC release and the published dataset
   type default. Ask the OBI steward whether the imported CHMO identifier is still appropriate
-  for the assay default. Resolve missing companion releases and targets. Distinguish retained
-  refresh candidates that share a release identifier.
+  for the assay default. Resolve missing companion releases and targets.
 
 - **43. Establish what a release-impact report must catch.** Obtain an authorized exact SNOMED CT
   release for NCIT unions and repeat the comparison. Test large branch and value-set constraints

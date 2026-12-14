@@ -235,12 +235,16 @@ python3 -B "$TOOLS/cedar_staged_impact.py" analyze --catalog "$CATALOG" \
   --acronym OBI --policy DESCENDANTS --output "$WORK/staged"
 python3 -B "$TOOLS/cedar_staged_impact.py" check --catalog "$CATALOG" \
   --receipt "$WORK/staged/$RECEIPT.json"
+python3 -B "$TOOLS/cedar_staged_impact.py" candidates --catalog "$CATALOG" \
+  --acronym OBI --compare-content
 python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/staged/runs/$RUN" --change membership --limit 10
 ```
 
 Use the receipt and run IDs from `analyze`. Recheck the receipt before treating a saved report as current. The inspector alone reads historical output. The check compares the active tag and source provenance, re-derives the worker's fingerprint from catalog, snapshot and raw source bytes, checks the refresh decision and checksums the results. Any discrepancy requires a new analysis. Changing a candidate does not erase historical evidence.
 
-The analyzer reads `Ready` and `Review` entries, selecting the worker's exact fingerprint for a ready candidate. It rejects ambiguous retained copies, a candidate sharing the baseline version ID, and collisions with existing historical IDs. A private catalog copy contains absolute references to read-only snapshots. Neither the refresh state nor the live catalog, search index, approval or activation paths are modified. The analyzer does not run as a request handler or background scheduler.
+The analyzer reads `Ready` and `Review` entries. For `Ready` only the worker's exact approval fingerprint can match. For `Review`, use `candidates` to list verified copies. The optional `--compare-content` scans both the baseline and the copies, hashing concept identifiers with preferred labels, obsolete flags and replacements, and separately hashing asserted edges with predicates. The hashes ignore local numeric keys and SQLite layout. Equal hashes say nothing about definitions, synonyms, licensing or approval.
+
+If more than one copy matches, supply the full `--fingerprint` from the list to `analyze` after reviewing its provenance. This selects a copy for the simulation only. The receipt remembers that choice and fails rechecking if the selected copy stops matching. Without a selection any ambiguity blocks analysis. A `collision` with the baseline or history always blocks replay because a single catalog cannot distinguish these snapshots for a pinned reference. A private catalog copy contains absolute references to read-only snapshots. Neither refresh state nor the live catalog, search index, approval or activation paths are modified. The analyzer does not run as a request handler or background scheduler.
 
 ### Reconcile a retained-candidate queue
 
@@ -253,6 +257,8 @@ python3 -B "$TOOLS/cedar_research_queue.py" poll "${queue_args[@]}"
 python3 -B "$TOOLS/cedar_research_queue.py" work "${queue_args[@]}"
 python3 -B "$TOOLS/cedar_research_queue.py" current "${queue_args[@]}"
 ```
+
+For an explicitly selected copy add `--select ACRONYM FINGERPRINT` to the queue arguments on every call. Each selection must name a watched source. If that copy disappears, the queue blocks until the selection is reviewed. It never substitutes another copy.
 
 Polling reads the latest retained state. Intermediate events replaced between polls are skipped. A worker reconciles first, processes at most one pending item and verifies the result before publication. A second worker fails immediately. Interrupted jobs are retryable. Repeated checks of the same decision do not requeue it. Review blocked entries for ambiguous candidates, invalid ready revisions or changed source bytes. No scheduler is installed.
 

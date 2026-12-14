@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -52,7 +53,9 @@ def retained(directory, name, source, result):
                 version=version, upstream=upstream)
 
 
-def resolve(catalog, name):
+def candidates(catalog, acronym, compare_content=False):
+    """List only copies verified against the pending decision, without picking one."""
+    name = acronym
     catalog = catalog.resolve(strict=True)
     state = catalog.with_name(catalog.name + ".refresh")
     with closing(open_index(state / "state.sqlite")) as db:
@@ -90,11 +93,59 @@ def resolve(catalog, name):
         metadata = retained(folder, name, source, result)
         if metadata:
             matches.append(metadata)
+    version = result["candidate"]
+    with closing(open_index(catalog)) as db:
+        known = db.execute("SELECT 1 FROM snapshot WHERE acronym=? AND version_id=?", (name, version)).fetchone()
+    collision = "baseline" if version == base[0] else "history" if known else None
+    baseline = snapshot(catalog, name, base[0])
+    if compare_content:
+        baseline["content"] = content(catalog, name, baseline)
+        for item in matches:
+            directory = root / item["fingerprint"]
+            item["content"] = content(inside(directory, "catalog.sqlite"), name, item, directory)
+    return dict(acronym=name, status=result["status"], reason=result.get("reason"), source=source,
+                baseline=baseline, candidates=matches, collision=collision,
+                validationRevision=result.get("validationRevision"))
+
+
+def content(catalog, name, release, directory=None):
+    """Compare normalized lookup rows independently of SQLite page layout and local integer keys."""
+    with closing(open_index(catalog)) as db:
+        path, = db.execute("SELECT file_path FROM snapshot WHERE version_id=? AND acronym=?",
+                           (release["version"], name)).fetchone()
+    path = inside(directory, path) if directory else catalog.parent / path
+    result = {}
+    with closing(open_index(path)) as db:
+        for name, query in (
+            ("concepts", "SELECT iri,pref_label,obsolete,replaced_by FROM concept ORDER BY iri"),
+            ("edges", """SELECT c.iri,p.iri,e.source_pred FROM edge e
+                         JOIN concept c ON e.child_id=c.id JOIN concept p ON e.parent_id=p.id
+                         ORDER BY c.iri,p.iri,e.source_pred"""),
+        ):
+            total, checksum = 0, hashlib.sha256()
+            for row in db.execute(query):
+                total += 1
+                checksum.update((encoded(row) + "\n").encode())
+            result[name] = dict(rows=total, digest=checksum.hexdigest())
+    if file_digest(path) != release["sqlite"]:
+        raise ValueError("Snapshot changed while comparing content")
+    return result
+
+
+def resolve(catalog, name, fingerprint=None):
+    if fingerprint is not None and not HASH.fullmatch(fingerprint):
+        raise ValueError("Specify the full retained candidate fingerprint")
+    binding = candidates(catalog, name)
+    matches = binding.pop("candidates")
+    if fingerprint is not None:
+        matches = [m for m in matches if m["fingerprint"] == fingerprint]
+        binding["selectedFingerprint"] = fingerprint
     if len(matches) != 1:
         raise ValueError(f"Expected one verified retained candidate for {name}, found {len(matches)}")
-    return dict(acronym=name, status=result["status"], reason=result.get("reason"), source=source,
-                baseline=snapshot(catalog, name, base[0]), candidate=matches[0],
-                validationRevision=result.get("validationRevision"))
+    collision = binding.pop("collision")
+    if collision:
+        raise ValueError(f"Candidate version ID conflicts with the {collision} release")
+    return dict(binding, candidate=matches[0])
 
 
 def overlay(catalog, binding, dest):
@@ -129,14 +180,15 @@ def overlay(catalog, binding, dest):
 
 
 def current(catalog, receipt):
-    if receipt["binding"] != resolve(catalog, receipt["binding"]["acronym"]):
+    expected = receipt["binding"]
+    if expected != resolve(catalog, expected["acronym"], expected.get("selectedFingerprint")):
         raise ValueError("Candidate or baseline changed since analysis")
     return receipt["summary"]
 
 
-def analyze(catalog, database, jar, output, acronym, policy, fixed, observations=None):
+def analyze(catalog, database, jar, output, acronym, policy, fixed, observations=None, fingerprint=None):
     private(output)
-    binding = resolve(catalog, acronym)
+    binding = resolve(catalog, acronym, fingerprint)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         copy = Path(tmp) / "comparison.sqlite"
         overlay(catalog, binding, copy)
@@ -181,10 +233,15 @@ def check(catalog, receipt):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     cmds = parser.add_subparsers(dest="command", required=True)
+    listing = cmds.add_parser("candidates")
+    listing.add_argument("--catalog", type=Path, required=True)
+    listing.add_argument("--acronym", required=True)
+    listing.add_argument("--compare-content", action="store_true")
     create = cmds.add_parser("analyze")
     for key in ("database", "catalog", "jar", "output", "observations"):
         create.add_argument("--" + key, type=Path, required=key != "observations")
     create.add_argument("--acronym", required=True)
+    create.add_argument("--fingerprint", help="Exact retained copy for this advisory comparison")
     create.add_argument("--policy", choices=["DESCENDANTS", "INCLUSIVE"], required=True)
     create.add_argument("--fixed", nargs=2, action="append", default=[], metavar=("ACRONYM", "VERSION"))
     verify = cmds.add_parser("check")
@@ -192,4 +249,7 @@ if __name__ == "__main__":
     verify.add_argument("--receipt", type=Path, required=True)
     args = vars(parser.parse_args())
     cmd = args.pop("command")
-    print(encoded((analyze if cmd == "analyze" else check)(**args)))
+    try:
+        print(encoded({"analyze": analyze, "check": check, "candidates": candidates}[cmd](**args)))
+    except (ValueError, OSError, sqlite3.Error) as error:
+        parser.error(str(error))

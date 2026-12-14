@@ -52,10 +52,14 @@ def generation(database, observed, scope):
 class Queue:
     """One explicitly selected cohort and vocabulary watch list per output directory."""
 
-    def __init__(self, catalog, database, jar, output, scope, acronym, policy, fixed, observations=None):
+    def __init__(self, catalog, database, jar, output, scope, acronym, policy, fixed, observations=None, select=()):
         self.catalog, self.database, self.jar = catalog, database, jar
         self.output, self.scope, self.observations = output, scope, observations
         self.names, self.fixed, self.policy = sorted(set(acronym)), dict(fixed), policy
+        self.selected = dict(select)
+        if (len(self.selected) != len(select) or self.selected.keys() - set(self.names)
+                or any(not staged.HASH.fullmatch(value) for value in self.selected.values())):
+            raise ValueError("Specify one full candidate fingerprint per selected watched source")
         if not scope.strip() or not self.names or len(self.fixed) != len(fixed) or self.fixed.keys() & set(self.names):
             raise ValueError("Specify a scope, watched sources and distinct, unchanged companion releases")
         self.path = output / "queue.json"
@@ -115,7 +119,7 @@ class Queue:
         jobs = {}
         for name in self.names:
             try:
-                binding = staged.resolve(self.catalog, name)
+                binding = staged.resolve(self.catalog, name, self.selected.get(name))
             except (ValueError, OSError, sqlite3.Error, KeyError) as exc:
                 reason = str(exc) if type(exc) is ValueError else "Cannot verify retained refresh"
                 jobs[name] = dict(status="inactive" if reason == "No pending candidate" else "blocked", reason=reason)
@@ -156,9 +160,10 @@ class Queue:
                 save(self.path, jobs)
                 try:
                     result = staged.analyze(self.catalog, **files, output=self.output, acronym=name,
-                                            policy=self.policy, fixed=sorted(self.fixed.items()))
+                                            policy=self.policy, fixed=sorted(self.fixed.items()),
+                                            fingerprint=self.selected.get(name))
                     fresh, _ = self.inputs()
-                    binding = staged.resolve(self.catalog, name)
+                    binding = staged.resolve(self.catalog, name, self.selected.get(name))
                     if identity(dict(binding=binding, inputs=fresh)) != job["event"]:
                         raise ValueError("Candidate, cohort or policy changed during analysis")
                     run = self.validate(result["receipt"], binding, fresh)
@@ -183,6 +188,7 @@ if __name__ == "__main__":
     cli.add_argument("--acronym", action="append", required=True)
     cli.add_argument("--policy", choices=["DESCENDANTS", "INCLUSIVE"], required=True)
     cli.add_argument("--fixed", nargs=2, action="append", default=[], metavar=("ACRONYM", "VERSION"))
+    cli.add_argument("--select", nargs=2, action="append", default=[], metavar=("ACRONYM", "FINGERPRINT"))
     options = vars(cli.parse_args())
     action = options.pop("command")
     try:

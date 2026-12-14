@@ -4,6 +4,7 @@ from contextlib import closing, nullcontext
 import fcntl
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -210,6 +211,63 @@ class Staging(unittest.TestCase):
             db.execute("INSERT OR REPLACE INTO checks VALUES('EX',?)",(json.dumps(self.entry),))
             db.commit()
 
+    def second_copy(self):
+        folder = shutil.copytree(self.directory, self.directory.with_name("work"))
+        (folder / "data").write_bytes(b"second extraction")
+        fingerprint = digest("\n".join(["EX", "old", *(file_digest(folder / k) for k in
+                              ("catalog.sqlite", "data", "raw"))]).encode())
+        return folder.rename(folder.with_name(fingerprint))
+
+    def test_ambiguous_review_requires_verified_selection_even_when_raw_data_matches(self):
+        old = dict(binding=staged.resolve(self.catalog, "EX"), summary={})
+        other = self.second_copy()
+        result = staged.candidates(self.catalog, "EX")
+        self.assertEqual(sorted([self.directory.name, other.name]), [r["fingerprint"] for r in result["candidates"]])
+        self.assertEqual(1, len({r["raw"] for r in result["candidates"]}))
+        self.assertEqual(2, len({r["sqlite"] for r in result["candidates"]}))
+        with self.assertRaisesRegex(ValueError, "found 2"):
+            staged.current(self.catalog, old)
+        for invalid in ("0"*64, other.name[:8], "../work", ""):
+            with self.assertRaises(ValueError):
+                staged.resolve(self.catalog, "EX", invalid)
+        chosen = staged.resolve(self.catalog, "EX", other.name)
+        self.assertEqual(file_digest(other / "data"), chosen["candidate"]["sqlite"])
+        self.entry["result"].update(status="Ready", validationRevision=1, approval=self.directory.name)
+        self.update()
+        with self.assertRaisesRegex(ValueError, "found 0"):
+            staged.current(self.catalog, dict(binding=chosen, summary={}))
+        self.assertEqual(self.directory.name, staged.resolve(self.catalog, "EX")["candidate"]["fingerprint"])
+
+    def test_matching_history_blocks_even_an_explicit_choice(self):
+        with closing(sqlite3.connect(self.catalog)) as db:
+            db.execute("INSERT INTO snapshot VALUES('EX','next','bioportal','hash',3,'then','past','OWL')")
+            db.commit()
+        self.assertEqual("history", staged.candidates(self.catalog, "EX")["collision"])
+        with self.assertRaisesRegex(ValueError, "history"):
+            staged.resolve(self.catalog, "EX", self.directory.name)
+
+    def test_content_uses_exact_iris_instead_of_local_database_keys(self):
+        path = self.catalog.parent / "data"
+        path.write_bytes(b"")
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+              CREATE TABLE concept(id INTEGER PRIMARY KEY,iri TEXT,pref_label TEXT,obsolete INTEGER,replaced_by TEXT);
+              CREATE TABLE edge(child_id INTEGER,parent_id INTEGER,source_pred TEXT);
+              INSERT INTO concept VALUES(1,'root','same',0,NULL),(2,'leaf','same',0,NULL);
+              INSERT INTO edge VALUES(2,1,'subclass');
+            """)
+            def read():
+                db.commit()
+                return staged.content(self.catalog, "EX", replay.snapshot(self.catalog, "EX", "old"))
+            original = read()
+            db.execute("UPDATE concept SET id=5 WHERE id=1")
+            db.execute("UPDATE edge SET parent_id=5")
+            self.assertEqual(original, read())
+            db.execute("UPDATE edge SET source_pred='equivalentClass:genus'")
+            self.assertNotEqual(original["edges"], read()["edges"])
+            db.execute("UPDATE concept SET pref_label=NULL WHERE id=2")
+            self.assertNotEqual(original["concepts"], read()["concepts"])
+
     def test_overlay_leaves_both_original_catalogs_unchanged(self):
         originals=[self.catalog,self.directory/"catalog.sqlite",self.state/"state.sqlite"]
         before=list(map(file_digest,originals))
@@ -260,7 +318,7 @@ class Staging(unittest.TestCase):
         self.update()
         self.assertEqual("new", staged.resolve(self.catalog,"EX")["source"]["rawHash"])
 
-    def make_queue(self):
+    def make_queue(self, select=()):
         root = self.catalog.parent
         folder = root / "drafts"
         folder.mkdir()
@@ -275,7 +333,29 @@ class Staging(unittest.TestCase):
                         labelsChanged=[], pathsChanged=[], shared=[], metadataChanged=[]))
         self.worker = self.enterContext(patch.object(replay, "evaluator", side_effect=lambda *args: nullcontext(evaluate)))
         return queue.Queue(self.catalog, root / "index/active.sqlite", jar, root / "reports", "private",
-                           ["EX"], "INCLUSIVE", [])
+                           ["EX"], "INCLUSIVE", [], select=select)
+
+    def test_queue_keeps_selected_copy_and_never_substitutes_a_survivor(self):
+        second = self.second_copy()
+        q = self.make_queue([("EX", second.name)])
+        first = q.step("work")["EX"]
+        self.assertEqual(first, q.step("current")["EX"])
+        receipt = q.output / (first["receipt"] + ".json")
+        self.assertEqual(second.name, json.loads(receipt.read_text())["binding"]["selectedFingerprint"])
+        q.selected.clear()
+        self.assertEqual("blocked", q.step("poll")["EX"]["status"])
+        q.selected["EX"] = self.directory.name
+        following = q.step("work")["EX"]
+        self.assertNotEqual(first["event"], following["event"])
+        self.assertNotEqual(first["receipt"], following["receipt"])
+        (self.directory / "raw").write_bytes(b"changed")
+        self.assertEqual("blocked", q.step("poll")["EX"]["status"])
+        staged.check(self.catalog, receipt)
+
+    def test_queue_rejects_selection_outside_the_watch_list(self):
+        for selection in ([("OTHER", self.directory.name)], [("EX", "short")], [("EX", self.directory.name)]*2):
+            with self.assertRaisesRegex(ValueError, "fingerprint"):
+                queue.Queue(self.catalog, None, None, None, "scope", ["EX"], "INCLUSIVE", [], select=selection)
 
     def test_queue_deduplicates_rechecks_and_withdraws(self):
         q = self.make_queue()
