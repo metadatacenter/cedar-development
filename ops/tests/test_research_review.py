@@ -1,5 +1,7 @@
 """Evidence review must preserve original observations and incomplete mapping states."""
 from contextlib import closing
+from io import StringIO
+import json
 from pathlib import Path
 import sqlite3
 import sys
@@ -8,7 +10,54 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "terminology"))
 import cedar_biosample_review as review
 import cedar_observation_audit as audit
+import cedar_observations as observations
+import cedar_ontology_delta as delta
 from cedar_usage_index import SCHEMA, encoded, insert
+
+
+class StreamingDelta(unittest.TestCase):
+    def test_merge_emits_changed_rows_once_and_respects_both_ends(self):
+        old = [("a","old",0,None), ("b","B",0,None), ("d",None,0,None)]
+        new = [("b","Bee",1,"x"), ("c","new",0,None), ("d",None,0,None), ("e","E",0,None)]
+        out = StringIO()
+        summary = delta.merge(iter(old),iter(new),out)
+        self.assertEqual(dict(before=3,after=4,added=2,removed=1,shared=2,
+                              labelsChanged=1,metadataChanged=1),summary)
+        items = list(map(json.loads,out.getvalue().splitlines()))
+        self.assertEqual(["a","b","c","e"],[row["iri"] for row in items])
+        self.assertEqual("x",items[1]["after"]["replacedBy"])
+        self.assertEqual("shared",items[1]["membership"])
+        self.assertEqual(3,delta.merge(iter(old),iter([]),StringIO())["removed"])
+        self.assertEqual(0,delta.merge(iter([]),iter([]),StringIO())["shared"])
+
+    def test_unions_actions_and_unknown_bindings_remain_outside_the_comparison(self):
+        source = dict(acronym="EX")
+        self.assertEqual("eligible",delta.selected(dict(ontologies=[source]),"EX"))
+        self.assertEqual("eligible",delta.selected(dict(ontologies=[dict(source,version="latest")]),"EX"))
+        for vc in (dict(ontologies=[dict(source,version="old")]),dict(ontologies=[source,source]),
+                   dict(ontologies=[source],classes=[{}]),dict(ontologies=[source],actions=[{}]),
+                   dict(ontologies=[dict(source,sourceSystem="custom")]),dict(ontologies=[dict(source,version={})])):
+            self.assertNotEqual("eligible",delta.selected(vc,"EX"))
+
+    def test_distinct_losing_records_across_fields_and_repeated_values(self):
+        with closing(sqlite3.connect(":memory:")) as left, closing(sqlite3.connect(":memory:")) as right:
+            for db, iri in ((left,"x"),(right,"y")):
+                db.execute("CREATE TABLE concept(iri TEXT PRIMARY KEY)")
+                db.execute("INSERT INTO concept VALUES(?)",(iri,))
+            left.executescript(SCHEMA)
+            right.executescript(observations.SCHEMA)
+            field = {"_valueConstraints":{"ontologies":[{"acronym":"EX"}],"defaultValue":{"termUri":"x"}}}
+            template = {"@id":"t","properties":{"a":field,"b":field}}
+            insert(left,"template","t",encoded(template).encode(),None)
+            right.execute("INSERT INTO record VALUES(1,1,'joined',NULL)")
+            for n, fp in left.execute("SELECT field,fingerprint FROM field_occurrence"):
+                right.execute("INSERT INTO coded_field VALUES(?,1,'/','[]',?)",(n,fp))
+                right.executemany("INSERT INTO answer VALUES(1,?,'[]',?,?,'coded')",
+                                  [(n,0,"x"),(n,1,"x"),(n,2,"y")])
+            impact = delta.impact(left,right,"EX",left,right)
+            self.assertEqual(1,impact["losingRecords"])
+            self.assertEqual({"lost":4,"gained":2},impact["values"])
+            self.assertEqual(["included -> excluded"]*2,[f["default"] for f in impact["fields"]])
 
 
 class ShapeEvidence(unittest.TestCase):

@@ -67,6 +67,20 @@ Use A→B and B→C to separate the two historical changes. Dates and publisher 
 - The Java adapter `org.metadatacenter.terms.research.ResearchReplay` accepts one JSON object per line with `constraints`, `before`, optional `after`, `policy`, optional `probes` and optional `observations` (an array of records, each an array of IRIs). Supply the catalog and allowed acronyms as process arguments. Results separate research decisions from exact verifier statuses. Observation codes absent from every selected snapshot are unresolved. For multivalued records, exclusion takes precedence over unresolved, then missing, then included. No picker lookup or scientific judgment is implied.
 - The bulk comparison groups by fingerprint within the current run. `fields.jsonl` maps results back to each occurrence. `evaluations.jsonl` holds one result per fingerprint. `manifest.json` contains checksums and counts. Artifact totals by change category may overlap. Default checks use coded `termUri` values. Bulk comparisons do not infer recorded-answer coverage.
 
+### Compare very large whole vocabularies
+
+For a whole-ontology source above the evaluator's expansion limit, stream the two exact releases in binary IRI order. Use a matching private template inventory and observation generation. This example chooses specific NCIT snapshots for submissions 150 and 154.
+
+```bash
+python3 -B "$TOOLS/cedar_ontology_delta.py" --catalog "$CATALOG" \
+  --database "$WORK/november/active.sqlite" --observations "$WORK/observations/active.sqlite" \
+  --output "$WORK/deltas" --acronym NCIT \
+  --baseline 1342959bd4c8b66cd67720199d83c9c2fffff5cf249d8aef822deea8d1426ed0 \
+  --candidate b8d0c740da33ea43983d9d3e8787136d21fe784659e94ad8eef40514564f6afb
+```
+
+The comparison directory contains `summary.json` and `changes.jsonl`. Shared concepts appear in the change stream only when a preferred label, obsolete flag or replacement changes. The merge keeps one row per input in memory. The observation pass uses exact point lookups in each snapshot. Compare the eligible field count with all fields directly referencing the whole vocabulary. Only a single unmodified floating ontology can inherit the whole-source delta. Pinned sources, unions, actions and ambiguous identities are excluded and counted. The comparison uses its own output format and cannot stand in for a fully expanded field replay.
+
 ### Inspect results
 
 Set `RUN` to the run ID printed by the replay. Query by changed field, file key or expanded member. `--field` takes a numeric occurrence from the first command. Use `--side before` or `--side after` to page its members. The inspector verifies result hashes and reads saved output only.
