@@ -1,0 +1,40 @@
+{
+  "format": "cedar-context-task",
+  "version": 1,
+  "task": "assay-readout",
+  "scope": "synthetic-context-cases",
+  "cohort": "synthetic-assay-panel",
+  "template": {
+    "family": "synthetic-assay-panel",
+    "revisions": [
+      {
+        "key": "https://example.org/synthetic/templates/assay-panel",
+        "target": {"pointer": "/properties/samples/items/properties/assays/items/properties/readout/items"},
+        "context": {
+          "condition": {"pointer": "/properties/condition/items"},
+          "organism": {"pointer": "/properties/organism"},
+          "platform": {"pointer": "/properties/samples/items/properties/assays/items/properties/platform"},
+          "tissue": {"pointer": "/properties/samples/items/properties/tissue"}
+        }
+      }
+    ]
+  },
+  "target": {"values": "multiple", "eligibility": {"acronym": "EFO", "side": "after"}},
+  "context": [
+    {"key": "organism", "availability": "beforeTarget", "required": false, "multiple": "excludeCase",
+     "eligibility": {"acronym": "TAXON", "side": "after"}},
+    {"key": "condition", "availability": "beforeTarget", "required": false, "multiple": "multiplet",
+     "eligibility": {"acronym": "DOID", "side": "after"}},
+    {"key": "tissue", "availability": "beforeTarget", "required": false, "multiple": "excludeCase",
+     "eligibility": {"acronym": "UBERON", "side": "after"}},
+    {"key": "platform", "availability": "beforeTarget", "required": true, "multiple": "excludeCase",
+     "eligibility": {"acronym": "OBI", "side": "after"}}
+  ],
+  "grouping": {
+    "primary": "study",
+    "compare": ["project", "record"],
+    "reviewed": {"study": {}, "project": {}, "duplicates": {}}
+  },
+  "experiment": {"seed": 11, "folds": 4, "support": 3, "bootstrapSamples": 200},
+  "baseline": false
+}

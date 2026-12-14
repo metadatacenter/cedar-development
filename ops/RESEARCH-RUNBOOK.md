@@ -382,6 +382,51 @@ Use `--seed`, `--folds` and `--support` for sensitivity tests. The `abstain` met
 
 To hold out reviewed groups, pass `--group-map PATH` with a private JSON object containing `observations` and `database` from the input manifest, a `unit` of `study`, `project` or `templateFamily`, and `groups` as an array of pairs `[localRecordNumber, opaqueGroupDigest]`. Supply one lowercase 64-hex group token per assigned record. Use authorized group assignments. No raw accessions or group names are needed. The primary analysis uses whole reviewed groups. Both comparison splits use the same cases. Unassigned eligible records are counted and excluded everywhere. The demo uses one template, so family-level validation needs a broader cohort. Never substitute random groups when the requested split cannot be formed.
 
+## Compile and replay contextual tasks
+
+Use a private working directory. Run the following synthetic example from `CEDAR_HOME` in Bash
+after preparing the offline Java 17 engine per `cedar-research/context-engine/README.md`.
+The optional engine checkout is the private terminology repository. The compiler itself uses
+the existing usage and observation imports. The generated scenario and fixtures need no
+deployment or database credentials.
+
+```bash
+umask 077
+CASES=$(mktemp -d "$WORK/cases.XXXXXXXX")
+python3 -B "$TOOLS/cedar_case_synthetic.py" "$CASES/input"
+compiler=(python3 -B "$TOOLS/cedar_context_cases.py")
+inputs=(--usage "$CASES/input/usage/active.sqlite" --observations "$CASES/input/observations/active.sqlite"
+        --run "$CASES/input/runs/CL" --run "$CASES/input/runs/UBERON")
+"${compiler[@]}" keygen --output "$CASES/key"
+"${compiler[@]}" pin --task "$TOOLS/../tests/fixtures/context_cases/tissue_cell_type.json" \
+  "${inputs[@]}" --output "$CASES/task.json"
+inputs+=(--task "$CASES/task.json")
+"${compiler[@]}" validate "${inputs[@]}"
+"${compiler[@]}" build "${inputs[@]}" --key "$CASES/key" --output "$CASES/builds"
+builds=("$CASES"/builds/*)
+"${compiler[@]}" verify --build "${builds[0]}" "${inputs[@]}" --key "$CASES/key"
+"${compiler[@]}" inspect --build "${builds[0]}"
+"${compiler[@]}" replay --build "${builds[0]}" --engine cedar-research/context-engine/replay.sh \
+  --output "$CASES/results"
+```
+
+Start a fresh workspace per experiment and keep its private key for reproducible groups.
+Use a reviewed task and matching inputs for a real cohort. Specify each exact template
+revision, field pointer, repeated parent, and context available before the answer.
+`pin` records the resolved constraints, scope, generations, releases, side and branch policy
+in a new task file. Read the pinned task before proceeding. Use `--study-map`,
+`--project-map` or `--duplicate-map` at each binding step when the plan requires one.
+The assay fixture demonstrates multiple contexts and repeated measurements.
+
+`verify` without inputs checks the local files and manifest for changes. Supply all inputs
+as above to check freshness and reproduce the bytes. The manifest alone cannot authenticate
+the original data. Only complete inline expansions qualify. Companion-only evidence, a
+missing release, an ambiguous revision mapping or an unavailable primary split stops the
+experiment. Read the exclusion counts and unavailable comparison splits in the ledger before
+interpreting recovery. A held-out recorded answer establishes neither what was offered nor
+what a scientist should choose. Keep all generated files and results private. The editor
+does not load experiment data.
+
 ## Standalone demonstration
 
 The private application repository is `metadatacenter/cedar-terminology`. These commands assume
