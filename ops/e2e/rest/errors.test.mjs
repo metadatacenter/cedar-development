@@ -165,6 +165,28 @@ test('every anonymous check passes when each service answers 401 without credent
   assert.ok(verdicts.every(c => c.status === 'passed'), JSON.stringify(verdicts.filter(c => c.status !== 'passed')));
 });
 
+test('the optional suggestions route needs a matching authenticated 404 to establish absence', async t => {
+  // CI may have a sibling checkout from before this opt-in route. Exercise the same contract there.
+  const target = errors.SERVERS.find(s => s.server === 'terminology');
+  const post = { security: [{ api_key: [] }], requestBody: { content: { 'application/json': {} } } };
+  const verdict = async (anonymous, authenticated, path = '/search/suggestions') => {
+    stubStack(t, (url, options) => url.pathname.endsWith(path)
+      ? (options.headers?.Authorization ? authenticated : anonymous) : 404);
+    const name = `errors-stub-${stubbed++}`;
+    const coverage = { servers: [], answered: [], serverErrors: [], authenticatesFirst: [] };
+    const spec = { paths: { [path]: { post } } };
+    await withSuite(name, () => errors.probeServer(target, { user: user.auth }, coverage, { spec }));
+    const checks = summary([name]).checks.filter(c => c.name.includes('without credentials'));
+    return checks.find(c => c.name.startsWith('terminology:')).status;
+  };
+  assert.equal(await verdict(404, 404), 'passed');
+  assert.equal(await verdict(401, 400), 'passed');
+  assert.equal(await verdict(404, 400), 'failed');
+  assert.equal(await verdict(400, 404), 'failed');
+  assert.equal(await verdict(200, 404), 'failed');
+  assert.equal(await verdict(404, 404, '/search/other'), 'failed');
+});
+
 test('an operation named as validating first may answer its named status, and only that one', async t => {
   const entry = { server: 'terminology', method: 'GET', path: '/bioportal/property-search', status: 400,
     reason: 'an entry for this test' };
