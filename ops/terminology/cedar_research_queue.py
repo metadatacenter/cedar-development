@@ -11,6 +11,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
+import cedar_large_branch_impact as large
 import cedar_observations as observations
 import cedar_research_replay as replay
 import cedar_staged_impact as staged
@@ -52,7 +53,12 @@ def generation(database, observed, scope):
 class Queue:
     """One explicitly selected cohort and vocabulary watch list per output directory."""
 
-    def __init__(self, catalog, database, jar, output, scope, acronym, policy, fixed, observations=None, select=()):
+    def __init__(self, catalog, database, jar, output, scope, acronym, policy, fixed, observations=None, select=(),
+                 *, large_branches=False, large_ontologies=False, companion_evidence=False):
+        if (large_ontologies or companion_evidence) and not large_branches:
+            raise ValueError("Whole-ontology and companion options require --large-branches")
+        self.options = (dict(large_branches=True, large_ontologies=large_ontologies,
+                             companion_evidence=companion_evidence) if large_branches else {})
         self.catalog, self.database, self.jar = catalog, database, jar
         self.output, self.scope, self.observations = output, scope, observations
         self.names, self.fixed, self.policy = sorted(set(acronym)), dict(fixed), policy
@@ -69,10 +75,16 @@ class Queue:
         obs = self.observations.resolve(strict=True) if self.observations else None
         jar = self.jar.resolve(strict=True)
         sources = [Path(__file__), *(Path(m.__file__) for m in (replay, staged, observations))]
+        if self.options:
+            sources.append(Path(large.__file__))
         data = dict(generation=generation(usage, obs, self.scope), policy=self.policy,
                     jar=file_digest(jar), code={p.name: file_digest(p) for p in sources},
                     companions=[replay.snapshot(self.catalog, k, v) for k, v in sorted(self.fixed.items())])
-        return data, dict(database=usage, observations=obs, jar=jar)
+        if self.options:
+            data["largeBranch"] = dict(mode=large.comparison_mode(self.options["large_ontologies"]),
+                                       companionEvidence=self.options["companion_evidence"],
+                                       limits=large.resolve_limits())
+        return data, dict(database=usage, observations=obs, jar=jar, **self.options)
 
     def validate(self, receipt, binding, data):
         if not staged.HASH.fullmatch(receipt):
@@ -92,6 +104,14 @@ class Queue:
                 or run.get("upgradePinsFor") or run["kind"] != "template" or run["acronym"] != name
                 or any(s not in run["snapshots"] for s in data["companions"])):
             raise ValueError("Report does not match the selected queue inputs")
+        if self.options:
+            mode = run.get("largeBranch", {})
+            if (mode.get("enabled") is not True or run.get("adapter") != data["code"][Path(large.__file__).name]
+                    or mode.get("largeOntologies") is not self.options["large_ontologies"]
+                    or any(mode.get(key) != val for key, val in data["largeBranch"].items())):
+                raise ValueError("Report uses a different large-source comparison mode")
+        elif "largeBranch" in run:
+            raise ValueError("Expected an ordinary replay")
         for source in run["snapshots"]:
             if source["acronym"] == name and source["version"] == binding["candidate"]["version"]:
                 if source["sqlite"] != binding["candidate"]["sqlite"]:
@@ -109,9 +129,18 @@ class Queue:
             raise ValueError("Observation selection changed")
         if self.observations:
             file = self.output / "impacts" / (attachment["attachment"] + ".json")
-            evidence = json.loads(file.read_text())["inputs"]
-            if (evidence["database"] != cohort["observationBytes"] or evidence["observations"] != cohort["observations"]
-                    or evidence["run"] != stats["run"]):
+            payload = json.loads(file.read_text())
+            evidence = payload["inputs"]
+            if evidence["run"] != stats["run"]:
+                raise ValueError("Observation run differs")
+            if self.options:
+                detail = self.output / "runs" / stats["run"] / "observations_impact.json"
+                if (run.get("observations") != {"sha256": cohort["observationBytes"]}
+                        or file_digest(detail) != evidence["observationsImpactDigest"]
+                        or json.loads(detail.read_text()) != payload["detail"]):
+                    raise ValueError("Observation detail differs")
+                evidence = payload["detail"]["inputs"]
+            if evidence["database"] != cohort["observationBytes"] or evidence["observations"] != cohort["observations"]:
                 raise ValueError("Observation evidence differs")
         return stats["run"]
 
@@ -189,6 +218,9 @@ if __name__ == "__main__":
     cli.add_argument("--policy", choices=["DESCENDANTS", "INCLUSIVE"], required=True)
     cli.add_argument("--fixed", nargs=2, action="append", default=[], metavar=("ACRONYM", "VERSION"))
     cli.add_argument("--select", nargs=2, action="append", default=[], metavar=("ACRONYM", "FINGERPRINT"))
+    cli.add_argument("--large-branches", action="store_true")
+    cli.add_argument("--large-ontologies", action="store_true")
+    cli.add_argument("--companion-evidence", action="store_true")
     options = vars(cli.parse_args())
     action = options.pop("command")
     try:

@@ -116,7 +116,9 @@ python3 -B "$TOOLS/cedar_large_branch_impact.py" explain --jar "$JAR" \
   --run-dir "$RUN_DIR" --field "$FIELD" --iri "$IRI"
 ```
 
-The defaults allow two million source witnesses per side, depth 256, ten minutes and a 2 GiB working budget per definition. Allow additional space for cached inputs, retained results and observation processing. Above 100,000 members on either side, read the companion evidence for details. Without that evidence the field comparison is unresolved. A missing list or null count cannot establish an empty difference. Whole-ontology sources still have a 25,000-concept limit in this mode.
+The defaults allow two million source witnesses per side, depth 256, ten minutes and a 2 GiB working budget per definition. Allow additional space for cached inputs, retained results and observation processing. Above 100,000 members on either side, read the companion evidence for details. Without that evidence the field comparison is unresolved. A missing list or null count cannot establish an empty difference. The default whole-ontology limit is 25,000 concepts.
+
+For a larger ontology in a field, pass `--large-branches --large-ontologies --companion-evidence` to replay or staged analysis. Both sides use the same disk-backed evaluator. Budget for every source witness, including duplicate support for one IRI across multiple sources. A term removed from one ontology may remain permitted through another branch, value set or exact class. Review the field's actual change lists and witnesses before counting losses. The source-only comparison below is useful for an independent check. It cannot establish the change in a mixed field by itself.
 
 Read `observations_impact.json` separately. A coded occurrence, a distinct record and a field are different units. Report confirmed losses alongside unresolved slots and joins. A null total means the exact number is unknown. All retained evidence inherits the inventory's privacy requirements.
 
@@ -278,6 +280,7 @@ For `impact`, use a template run computed from that exact November inventory. A 
 - For each captured instance, match the exact `schema:isBasedOn` key to one captured template revision, cross-checking the archive index. An exact join describes the captured pair. It cannot recover earlier edits made in place to an unversioned draft. Missing, conflicting or ambiguous inputs count separately.
 - `record` uses a local sequence number. `answer` stores exact coded identifiers by record, field, parent repetition indices and value ordinal. The `frequencies` view counts records separately from occurrences. Missing values, literals without a code and cardinality mismatches have separate states. No free text, original instance bodies or raw accession values enter these tables. Coded observations remain sensitive.
 - Paired observations require sibling fields in one revision, the same parent repetition and single answers. The BioSample demo uses a hashed accession prefix and numeric block for folding. This is a proxy for nearby accessions. It is neither de-identification nor evidence that studies are independent.
+- Ordinary observation impact includes `distinctRecords` for each state in each field and in the summary. Summary counts deduplicate across fields. A record with repeated answers can contribute several occurrences in one state and one record to each of several states. Read `summary.observedRecords` for the union. Never sum the states to estimate that denominator. Keep unavailable support in older attachments unknown. Recompute from the matching observation index for a new registration. Restrict access to the entire cohort even when small counts are suppressed.
 - `lost` means an exact identifier is inside the baseline expansion and outside the candidate. `outsideBoth` means neither expansion contains the IRI. That alone cannot distinguish a wrong vocabulary, missing mapping and a true exclusion. `unresolved` marks an incomplete comparison. Do not infer safety from zero confirmed losses with incomplete evidence. Count distinct affected records across fields.
 
 ### Reconcile missing bodies and unexpected shapes
@@ -335,6 +338,8 @@ python3 -B "$TOOLS/cedar_research_queue.py" poll "${queue_args[@]}"
 python3 -B "$TOOLS/cedar_research_queue.py" work "${queue_args[@]}"
 python3 -B "$TOOLS/cedar_research_queue.py" current "${queue_args[@]}"
 ```
+
+For large mixed constraints, add `--large-branches --large-ontologies --companion-evidence` to `queue_args` for all three commands. The latter two switches require `--large-branches`. Changing the mode, retained evidence setting or evaluator invalidates the current decision. When observations are selected, the queue also checks the saved detail against the attachment and the exact observation index.
 
 For an explicitly selected copy add `--select ACRONYM FINGERPRINT` to the queue arguments on every call. Each selection must name a watched source. If that copy disappears, the queue blocks until the selection is reviewed. It never substitutes another copy.
 

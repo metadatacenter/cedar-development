@@ -59,7 +59,7 @@ def build_strict_observations_db(
 
     with closing(sqlite3.connect(obs_path)) as odb:
         odb.executescript(obs.SCHEMA)
-        obs_meta = dict(corpus=corpus, inventory=summary["logicalDigest"], scope=info["scope"])
+        obs_meta = dict(corpus=corpus, inventory=summary["logicalDigest"], scope=info["scope"], archive=info["archive"])
         oid = digest(encoded(obs_meta).encode())
         odb.execute(
             "INSERT INTO metadata VALUES(?, ?, ?, ?)",
@@ -1000,6 +1000,37 @@ class WholeOntologyImpactAcceptanceTest(unittest.TestCase):
         self.assertEqual(store_before, snapshot_tree_digests(store_dir))
         self.assertEqual(usage_before, file_digest(usage_db))
         self.assertEqual(obs_before, file_digest(obs_db))
+
+    def test_queue_binds_mode_and_rechecks_companion_observations(self) -> None:
+        fx = self._build_200k_staged_fixture(26_000)
+        out = self.root / "queue"
+        args = [
+            "--database", str(fx["usage_db"]), "--catalog", str(fx["catalog"]),
+            "--jar", str(self.jar), "--observations", str(fx["obs_db"]),
+            "--scope", "synthetic-200k", "--acronym", "BIG", "--output", str(out),
+            "--policy", "DESCENDANTS", "--fixed", "COMPW", "w1",
+            "--fixed", "COMPB", "b1", "--fixed", "VS", "v1",
+        ]
+        options = ["--large-branches", "--large-ontologies", "--companion-evidence"]
+
+        def job(action, *flags):
+            return json.loads(self._run_py("cedar_research_queue.py", action, *args, *flags).stdout)["BIG"]
+
+        refused = self._run_py("cedar_research_queue.py", "work", *args, "--large-ontologies", check=False)
+        self.assertNotEqual(0, refused.returncode)
+        self.assertFalse((out / "queue.json").exists())
+        ordinary = job("poll")
+        report = job("work", *options)
+        self.assertEqual("current", report["status"])
+        self.assertNotEqual(ordinary["event"], report["event"])
+        self.assertEqual(report, job("current", *options))
+        self.assertEqual(report, job("work", *options))
+        receipt = json.loads((out / (report["receipt"] + ".json")).read_text())
+        self.assertEqual("large-branches+large-ontologies", receipt["summary"]["mode"])
+        detail = out / "runs" / report["run"] / "observations_impact.json"
+        detail.write_text("{}")
+        self.assertEqual("pending", job("poll", *options)["status"])
+        self.assertEqual("pending", job("poll")["status"])
 
     def test_opt_in_refusal_legacy_preservation_tampering_and_resource_exhaustion(self) -> None:
         """Enforces --large-ontologies opt-in, rejects tampering/incompatibility/resource exhaustion, preserves legacy 1.0.0."""
