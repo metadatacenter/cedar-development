@@ -35,7 +35,7 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 ## Research and analytics
 
 This runbook and the [terminology roadmap](TERMINOLOGY-ROADMAP.md#research-and-analytics)
-govern the standalone application and the offline experiments. The [command appendix](RESEARCH-RUNBOOK.md)
+govern the Monitoring science views and offline experiments. The [command appendix](RESEARCH-RUNBOOK.md)
 gives the exact invocations for a local checkout. The analysis tools have no cedarcli front end.
 
 | Question | Procedure | Interpretation |
@@ -48,13 +48,54 @@ gives the exact invocations for a local checkout. The analysis tools have no ced
 | Which recorded answers would be affected? | [Join observations](RESEARCH-RUNBOOK.md#observation-index-and-saved-impact) | Separate values, fields and distinct records. A simulation cannot reconstruct an unknown historical release. |
 | What could someone select? | [Compare retrieval, browser options and verification](RESEARCH-RUNBOOK.md#live-branch-offers) | Check the pinned request and selected IRI. A passed verification does not establish scientific appropriateness. |
 | Can context help a scientist? | [Run grouped baselines](RESEARCH-RUNBOOK.md#compare-frequency-baselines) | Check leakage and abstention independently of picker source ranking. |
-| How can I inspect a report? | [Run the isolated application](RESEARCH-RUNBOOK.md#standalone-demonstration) | Only demonstration data is accessible over HTTP. |
+| Where do reviewed reports appear? | [Release impact in Monitoring](#release-impact-in-monitoring) | The private [research fixture](RESEARCH-RUNBOOK.md#standalone-demonstration) remains for offline experimentation. |
 
 Keep the public repositories limited to methods, source code and tests with synthetic examples.
 Only explicitly approved comparison outputs and aggregate reports belong in the restricted
 research repository. Check private visibility and access first. Keep raw captures, instance
 rows, credentials and machine registrations outside Git. Store locally generated indexes in an
 owner-only directory. Never point a file server at a checkout containing research data.
+
+### Release impact in Monitoring
+
+Use the existing **Terminology** page in CEDAR Monitoring. Its optional **Release impact**
+tab reads a single simulation from the Monitor server. There is no separate production
+research service. The normal tabs require only monitor access. The science endpoint
+also requires `USER_UPDATE` and an exact authenticated user IRI matching the designated
+administrator. The application does not get that IRI from the browser. An unconfigured
+server shows no tab.
+
+Review the capture scope and the complete, verified simulation before approving the
+exact SHA-256 of its manifest. Use only a non-sensitive template comparison in which one
+vocabulary changes and pins are preserved. Assess any overlapping reports for disclosure
+by differencing. The publisher omits all counts if a nonempty outcome or its nonempty
+complement represents fewer than five templates. That check alone cannot establish that
+a report is safe to share.
+
+```bash
+umask 077
+mkdir -m 700 "$WORK/approved"
+python3 -B ops/terminology/cedar_science_report.py --run-dir "$WORK/runs/$RUN" \
+  --approved-manifest-sha256 "$REVIEWED_MANIFEST_SHA256" --scope "$SCOPE" \
+  --output "$WORK/approved/$RUN.json"
+```
+
+Inspect the new structural report before selecting it. Keep the publisher's output digest
+with the approval. Serve only a private, read-only copy of that file, outside the web
+root. Configure the Monitor server's Dropwizard settings `releaseImpactAdministrator`
+(exact CEDAR administrator IRI), `releaseImpactFile` (absolute canonical file path)
+and `releaseImpactSha256` (the approved **report** digest). Keep these settings outside
+Git. Restart the Monitor server after changing them. An authorized
+`GET /release-impact` returns the projection without corpus or run identifiers.
+A missing, altered or expired report returns 204. Files expire seven days after export.
+Removing the selected file disables the projection on the next request. Clear the settings
+and restart to remove the integration. A displayed report is checked again within a minute
+while the page is visible. A fresh request is needed when returning to the page.
+
+Interpret field occurrences within the selected capture. Incomplete inventory coverage
+and fields that could not be resolved are separate limitations. No observation counts,
+raw answers, labels, template names or user identities are carried into the dashboard.
+The simulation has no effect on refresh approval or the live catalog.
 
 ## Exact identifier membership verification
 
@@ -451,11 +492,19 @@ the response at 512 KiB and shares a resolved release for repeated lookups withi
 
 CEE keeps stored labels readable while resolving links. It deduplicates references, limits
 concurrent requests to four, retries smaller batches on HTTP 413 and uses the single route
-when the batch route returns 404, 405 or 501. An HTTP 401 or 403 for the request clears
-the editor's cached descriptions and cancels outstanding lookups. A per-item refusal
-removes only the affected description. A successful floating description is eligible for revalidation
-after one minute and a pin after five minutes. Description resolution proves neither
-field membership nor the scientific suitability of an answer.
+when the batch route returns 404, 405 or 501. HTTP 401 or 403 clears the editor's cache and
+cancels outstanding lookups. A per-item refusal removes only that description.
+
+Clients can request `application/vnd.cedar.resource-revision+json` on the existing batch
+route. For a server that issues validators, send each validator alongside its original
+reference using the negotiated request type. Only the matching cached description can
+satisfy an unchanged result. `GET /resources/revision?source=NCIT&source=CL` accepts up to
+100 distinct sources and supports `If-None-Match`. CEE checks visible sources about once a
+minute, pauses background work on hidden pages and rechecks descriptions after a source
+change. A validated description expires after 15 minutes even without a source signal.
+This bounds staleness for presentation edits on older pins. With legacy servers, successful
+floating descriptions expire after one minute and pins after five minutes. Description
+resolution establishes neither field membership nor scientific suitability.
 
 The endpoint schema is
 `cedar-terminology-server-core/src/main/resources/contracts/terminology-links.schema.json`.

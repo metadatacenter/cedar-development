@@ -1084,10 +1084,10 @@ here can be finished without the component being finished first.
     constraints. Keep Java and TypeScript readers and validators aligned. Do not add another version
     category or provider-specific link keywords.
 
-- **30. Revalidate public links across catalog and access changes.** Decide how to
-    propagate catalog and presentation revisions or ETags to open editors and invalidate
-    affected links promptly after ingest. Measure request counts and latency when reopening
-    large artifacts with mixed providers and multiple pins of one source. Review reuse in
+- **30. Measure public link freshness at scale.** Check revision negotiation and 304
+    responses through deployed proxies. Measure requests and latency when reopening
+    large artifacts with mixed providers and multiple pins. Decide when separate embedded
+    fields should share polls without crossing access contexts. Review reuse in
     consumers outside CEE, especially where several providers or releases could describe
     the same identifier. Preserve that ambiguity, the stored label and the original
     selection. Decide separately whether a CEDAR-hosted fallback landing page is useful.
@@ -1239,18 +1239,14 @@ procedures. Keep these investigations separate from editor behavior and refresh 
   Compare contextual choices with ordinary search on entry time, corrections and inappropriate
   selections across communities. Keep this evaluation distinct from ranking picker sources.
 
-- **45. Connect the standalone app to authorized evidence.** Bind the evidence API to
-  current CEDAR permissions for listings, detail, observation counts, caches and exports. Use
-  opaque handles. Verify denial during outages, revocation, small-count suppression, generated
-  OpenAPI contracts and cold and warm lookup costs on real cohorts before exposing private
-  reports. Review disclosure through combinations of three or more fields, related cohorts
-  and overlapping runs.
-  Regenerate older attachments for cohorts approved for restricted viewing and check
-  suppression against the resulting record counts. Connect the Angular views to authorized results and show
-  denominators, provenance and reasons for unresolved comparisons. Register the
-  app in the frontend reactor and design-token checks. Independently review desktop and phone
-  journeys. Use research sessions to decide which capabilities belong in CED, CETP, CEE or
-  the Value Set Workbench.
+- **45. Validate scientific reports in Monitoring.** Review the first administrator-only
+  comparison with curators on desktop and phone. Decide which further structural aggregates
+  merit publication and how operators should renew or withdraw approval. Before exposing
+  any cohort detail or observations, enforce current CEDAR permissions on listings, detail,
+  caches and exports. Use opaque handles, verify revocation and outages, and review
+  disclosure across related cohorts, repeated runs and combinations of three or more
+  fields. Recheck suppression on approved record counts. Measure cold and warm costs on
+  representative cohorts. Keep the private research tools for offline analysis.
 
 ## The Search API
 
