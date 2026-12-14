@@ -3,7 +3,7 @@
 Forward-looking plan for CEDAR's terminology platform — the local content-addressed store,
 multi-authority ingestion, versioned value constraints, cross-ontology search and ranking, shadow
 selection telemetry, `cedar-embeddable-term-picker` (CETP) and
-[standalone research and analytics](#research-and-analytics). Operating any of it — the store,
+[research and analytics](#research-and-analytics). Operating any of it — the store,
 ingest, ranking signal refresh, telemetry, server, and picker — is in
 [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md).
 
@@ -1247,6 +1247,19 @@ procedures. Keep these investigations separate from editor behavior and refresh 
   disclosure across related cohorts, repeated runs and combinations of three or more
   fields. Recheck suppression on approved record counts. Measure cold and warm costs on
   representative cohorts. Keep the private research tools for offline analysis.
+
+- **46. Evaluate the authoring previews with curators.** Ask authors to predict which
+  terms appear, which pass membership and which are scientifically appropriate before
+  and after comparing an explicit root. Repeat for mixed release pins and unresolved
+  answers. Check whether curators can import a reusable field, identify a change in
+  branch depth or pin, select only intended changes and preserve the default. Measure
+  errors and time against the existing picker. Keep cohort observations out of CED.
+
+- **47. Test operation at the limits of the evidence.** Verify companion-only membership
+  in the contextual case compiler before admitting large branches or ontologies. Reconcile
+  mismatched historical label indexes, unowned files and ambiguous references before any
+  retention decision. Require an independently reviewed recovery procedure before any
+  deletion.
 
 ## The Search API
 

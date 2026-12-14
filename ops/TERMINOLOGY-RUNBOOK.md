@@ -26,7 +26,7 @@ Sibling runbooks:
 | Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
-| Measure the effect of a staged release, inspect past answers or run the research demo | [Research and analytics](#research-and-analytics) |
+| Measure the effect of a staged release, inspect past answers or inspect the science dashboard | [Research and analytics](#research-and-analytics) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
 | Develop and distribute the term picker | [Run](#running-the-picker), [build and test](#building-and-testing-the-picker), [release](#releasing-the-picker) |
 
@@ -55,6 +55,46 @@ Only explicitly approved comparison outputs and aggregate reports belong in the 
 research repository. Check private visibility and access first. Keep raw captures, instance
 rows, credentials and machine registrations outside Git. Store locally generated indexes in an
 owner-only directory. Never point a file server at a checkout containing research data.
+
+### Authoring and entry previews
+
+In the designer, open a controlled field and choose **Constraints → Preview choices**.
+The ordinary summary and **Edit** control remain available. Expanding the preview
+requests bounded pages from the existing integrated search endpoint. Check the default
+or an exact example separately with `POST /bioportal/validate-term`. A search result,
+a membership verdict, a recorded answer and a scientifically appropriate answer are
+four different observations. A truncated count describes results for this query.
+Unavailable or unresolved replies leave the existing editing path available.
+
+For a single eligible branch compare the field with a temporary copy that adds its
+root as an explicit class. Keep release and depth fixed. Try `CL_0000066` using
+`http://purl.obolibrary.org/obo/CL_0000066` in the filter and exact check. The root
+can pass membership without appearing in the branch list. The explicit class makes
+it retrievable by IRI. This comparison changes neither the saved constraint nor
+the branch policy. Recheck with a pinned release and record its hash when reporting
+a result.
+
+On an editable controlled field **Value set → Open workbench** opens a local draft.
+Start with the field, import a standalone controlled field, or review pasted coded
+terms. A repository source is available only in hosts that supply it. Inspect the
+proposed changes, pins, actions and duplicates before applying. A changed branch
+definition is a structural difference. Use the offline evaluator to quantify the
+membership impact. If the current default would be lost, decide explicitly whether
+to clear it. Undo applies to the unchanged target in the current session. Export
+produces a draft field for the ordinary CEDAR artifact workflow. Saving, versioning
+and publishing still use the host's normal permissions.
+
+In CEE a host can configure `config.contextualSuggestions` with approved rules or a
+local provider. See the [editor examples](https://github.com/metadatacenter/cedar-embeddable-editor/blob/develop/README.md#contextual-suggestions).
+Leave it unset to retain ordinary search alone. Bind each rule to its template,
+release or constraint digest, target path and declared coded siblings. Verify the
+reviewed model and support threshold before enabling it. The host is responsible
+for the provider and the authorization to use its inputs. Only up to three choices
+appear on empty-field focus. Suggestions never fill an answer automatically.
+Typing, timeout, failed verification or lack of evidence leave search available.
+No live editor needs the private research tool or its indexes. Use
+[held-out replay](RESEARCH-RUNBOOK.md#compile-and-replay-contextual-tasks) to evaluate
+a proposed model independently of these UI checks.
 
 ### Release impact in Monitoring
 
