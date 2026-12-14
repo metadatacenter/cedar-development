@@ -1,6 +1,7 @@
 """Unit tests for the Schemathesis OpenAPI fuzzing harness."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,6 +75,17 @@ class CedarOpenApiFuzzTest(unittest.TestCase):
             self.assertTrue(doc["authenticated"])
             self.assertEqual(["GET", "HEAD", "OPTIONS"], doc["methods"])
             self.assertEqual(["resource", "terminology"], [s["service"] for s in doc["services"]])
+
+    def test_nightly_smoke_reaches_the_artifact_server_at_its_container_address(self):
+        # The Docker stack publishes no host port for the artifact server's REST API, so the
+        # default of 127.0.0.1:9001 is refused and the pass fails without testing anything.
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/whole-stack-smoke.yml").read_text()
+        step = workflow.split("- name: Run bounded read-only OpenAPI fuzzing", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn('"artifact"', step)
+        self.assertIn("docker inspect", step)
+        self.assertIn('CEDAR_ARTIFACT_BASE="http://$artifact_address:9001"', step)
+        with patch.dict("os.environ", {"CEDAR_ARTIFACT_BASE": "http://172.19.0.2:9001/"}):
+            self.assertEqual("http://172.19.0.2:9001", fuzz.SERVICE_BY_NAME["artifact"].default_base_url(dict(os.environ)))
 
 
 if __name__ == "__main__":
