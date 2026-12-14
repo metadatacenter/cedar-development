@@ -59,31 +59,19 @@ research repository. Check private visibility and access first. Keep raw capture
 rows, credentials and machine registrations outside Git. Store locally generated indexes in an
 owner-only directory. Never point a file server at a checkout containing research data.
 
-### Authoring and entry previews
+### Controlled terms in the designer and editor
 
 In the designer, choose **Constraints → Edit** on a controlled field to open CETP.
-Use **Select** to edit the draft. Opening **Preview choices** in the picker
-requests bounded pages from the existing integrated search endpoint. Check the default
-or an exact example separately with `POST /bioportal/validate-term`. A search result,
-a membership verdict, a recorded answer and a scientifically appropriate answer are
-four different observations. A truncated count describes results for this query.
-Unavailable or unresolved replies leave the existing editing path available.
+**Selected terms** lists the draft constraints. Use the search below it to add
+individual terms, branches, ontologies or value sets. **Done** returns the draft
+to CED, which checks the existing default and asks before clearing one that would
+be lost. **Cancel** leaves the field unchanged.
 
-For a branch, check the release and depth, filter the sample by a known term and
-verify its identifier separately. Use **Select** to adjust the field, then reopen
-**Preview choices** to inspect the draft. The preview never changes the selection.
-Record the release hash when reporting a result.
-
-In CETP, **Value Set Workbench** opens a copy of the picker draft.
-Start with the field, import a standalone controlled field, or review pasted coded
-terms. A repository source is available only in hosts that supply it. Inspect the
-proposed changes, pins, actions and duplicates before applying. A changed branch
-definition is a structural difference. Use the offline evaluator to quantify the
-membership impact. **Apply selected** updates the picker draft and can be undone
-before another edit. **Done** sends that draft to CED. If the current default would
-be lost, CED asks whether to clear it. Cancelling the picker leaves the field intact. Export
-produces a draft field for the ordinary CEDAR artifact workflow. Saving, versioning
-and publishing still use the host's normal permissions.
+To check data entry, open the field in CEE and search for an expected answer.
+Record the release and branch depth when reporting a result. Search and exact
+membership verification answer different questions. A search result, a membership
+verdict, a recorded answer and a scientifically appropriate answer are four
+different observations.
 
 In CEE a host can configure `config.contextualSuggestions` with approved rules or a
 local provider. See the [editor examples](https://github.com/metadatacenter/cedar-embeddable-editor/blob/develop/README.md#contextual-suggestions).
