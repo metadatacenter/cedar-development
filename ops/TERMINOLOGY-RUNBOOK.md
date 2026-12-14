@@ -69,13 +69,10 @@ a membership verdict, a recorded answer and a scientifically appropriate answer 
 four different observations. A truncated count describes results for this query.
 Unavailable or unresolved replies leave the existing editing path available.
 
-For a single eligible branch compare the field with a temporary copy that adds its
-root as an explicit class. Keep release and depth fixed. Try `CL_0000066` using
-`http://purl.obolibrary.org/obo/CL_0000066` in the filter and exact check. The root
-can pass membership without appearing in the branch list. The explicit class makes
-it retrievable by IRI. This comparison changes neither the saved constraint nor
-the branch policy. Recheck with a pinned release and record its hash when reporting
-a result.
+For a branch, check the release and depth, filter the sample by a known term and
+verify its identifier separately. Use **Select** to adjust the field, then reopen
+**Preview choices** to inspect the draft. The preview never changes the selection.
+Record the release hash when reporting a result.
 
 In CETP, **Value Set Workbench** opens a copy of the picker draft.
 Start with the field, import a standalone controlled field, or review pasted coded
