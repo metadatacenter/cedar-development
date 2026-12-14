@@ -135,6 +135,33 @@ python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --term 'https://
 python3 -B "$TOOLS/cedar_research_inspect.py" "$WORK/runs/$RUN" --field "$FIELD" --side after --offset 0 --limit 10
 ```
 
+### Trace missing targets and default failures
+
+Use a saved bulk replay and an owner-only output directory. This investigation is offline.
+For example, for the historical HRAVS comparison supply a separately verified NCIT snapshot.
+
+```bash
+python3 -B "$TOOLS/cedar_release_review.py" --run "$WORK/runs/$RUN" \
+  --catalog "$CATALOG" --output "$WORK/reviews" --history \
+  --reference NCIT 1342959bd4c8b66cd67720199d83c9c2fffff5cf249d8aef822deea8d1426ed0
+```
+
+`--history` checks every catalogued snapshot of the changing source. Repeat `--reference`
+to check specific exact releases, including other vocabularies. The tool verifies the replay
+in a temporary index and records the bytes of each snapshot inspected. A retained candidate
+outside the catalog contributes its saved verdict only. Check its receipt separately before
+treating it as current. The original comparison remains unchanged.
+
+The command prints aggregate counts. The private file named by `review` groups field numbers
+by definition with both sides' diagnostics, source routes and default checks. One field may
+have several reasons. Multiple source routes for the same missing target remain ambiguous.
+`exactMatches` uses zero-based indices into `inputs.releases`. The history, reference-only
+and no-match counts partition distinct IRIs. The all, some and none counts partition fields
+with missing targets by how many of their missing identifiers were found anywhere in the
+selected snapshots. A match elsewhere, even for every target, cannot establish membership in
+the field. Check the original source, version, scope, obsolescence and steward intent before
+proposing changes. Catalog options for unassigned companions are leads for a new simulation.
+
 ### Repeated queries on a saved comparison
 
 Build one derived SQLite file per verified run. Keep the files in a private directory outside source control. Use the inspector above as the reference reader.
