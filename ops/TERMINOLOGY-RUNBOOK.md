@@ -1147,16 +1147,31 @@ applies its own ranking and result cap. Completed pages are never cached here. D
 each pay for grouping and exact counts, even beyond the last page. Record both client latency
 and server CPU time per batch to distinguish waiting from repeated computation.
 
-For an offline control, use the [ranking tools](../../cedar-terminology-server/tools/ranking/README.md#concurrent-page-costs)
+Use the [offline page comparison](../../cedar-terminology-server/tools/ranking/README.md#concurrent-page-costs)
+and [native HTTP comparison](../../cedar-terminology-server/tools/ranking/README.md#local-http-page-measurements)
 in the sibling terminology server checkout. Compare each concurrent response to the entire
-serial page, then verify the repeated workloads and recalculate the CPU and latency summaries.
-These measurements exclude HTTP and rendering. Record actual request overlap separately.
+serial page, then verify repeated workloads and recalculate the CPU and latency summaries.
+Keep results from the two transports separate. Neither establishes how frequently offsets
+overlap in ordinary use.
+
+Use the [interactive picker timing procedure](../../cedar-terminology-server/tools/ranking/README.md#interactive-picker-timing)
+on the idle native stack to measure dispatch, HTTP and decoding, the first visible target
+and the complete page with counts. Record the picker bundle digest, Chromium version, client
+count and actual request overlap. The delayed-response check is a correctness control and
+stays outside the timed samples. Compare identical prompts, scopes and releases.
 
 Run the [first-suggestion and identifier controls](../../cedar-terminology-server/tools/ranking/README.md#first-suggestions-and-exact-identifier-controls)
 before evaluating completion changes. Keep the query file, index, catalog, picker folding
 script and JAR fixed. Inspect exact source and IRI ranks separately from a matching label.
 For identifier misses, compare the named unpinned source with the same release explicitly
-pinned. The optional offline lookup experiment never changes the running service.
+pinned. Use `identifier_paths.py STORE RESPONSES --require-first` for a regression check.
+It fails for a missing or repeated target, wrong source or release, a lower rank or a
+misleading match explanation. Without the switch it can measure the earlier behavior.
+For branch and class requests, [identifier matching](TERMINOLOGY-ROADMAP.md#class--a-specific-term)
+uses the existing IRI and name indexes. A rebuild of the terminology store is unnecessary.
+Run the [catalog sample](../../cedar-terminology-server/tools/ranking/README.md#exact-identifiers-across-the-catalog)
+to check branch and class retrieval across sources. Report exclusions and coverage alongside
+the number verified. The optional offline point lookup remains separate from the full service.
 
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.

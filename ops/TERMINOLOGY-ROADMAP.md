@@ -1197,17 +1197,17 @@ testing the backend, then evaluate it separately against the picker targets and 
     groups, definitions, hierarchy details, pagination and exact or explicitly capped counts.
     Honour source scope, release pins and field constraints on both paths.
 
-- **37. Benchmark interactive typing.** Replay sequences such as `cel` → `cell` → `cellu` →
-    `cellular` with realistic pauses, cancellations and concurrent users. Include broad,
-    scoped and pinned searches. Record median and 95th-percentile times for the server and
-    both visible milestones. Check that late responses cannot replace newer suggestions.
-    Use a [warm, idle baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) separate from
-    smoke tests and UI capture.
+- **37. Evaluate interactive typing.** Compare completion candidates against the
+    [idle picker baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs). Extend the
+    sequences through `cellu` and `cellular`, vary pauses, and test Firefox, WebKit and
+    representative network delays. Pair browser timings with server request timings and
+    repeat enough trials to estimate the 95th percentile. Measure a shorter debounce
+    separately, including requests per edit, cancellations and stale answers.
 
-- **38. Protect search relevance.** Resolve exact identifier misses on indexed searches.
-    Test full IRIs, compact identifiers, imported terms, ambiguous namespaces and multiple
-    authorities. Specify how identifier hits should combine with label groups and counts.
-    Extend the [completion controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with
+- **38. Protect search relevance.** Determine which non-OBO compact forms have an
+    authoritative, release-specific expansion. Test conflicting prefix claims and avoid
+    assigning an owner from a matching suffix. Extend the
+    [completion controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with
     independently reviewed tasks across communities. Compare a proposed fast path against
     full search for missed targets, preferred ordering, group rank and within-group position.
 
@@ -1225,9 +1225,9 @@ testing the backend, then evaluate it separately against the picker targets and 
     corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
 - **41. Assess sharing work across different pages.** Measure how frequently requests
-    for the same query and scope overlap at different offsets in ordinary use. Pair the
-    [offline page controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with idle-stack
-    HTTP latency and server CPU measurements. Test whether sharing grouping work across
+    for the same query and scope overlap at different offsets in ordinary use. Use the
+    [offline and HTTP controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) to estimate
+    avoidable CPU at that frequency. Test whether sharing grouping work across
     offsets is worthwhile at the observed concurrency. Preserve ranking, group membership,
     counts, page boundaries, pins and field constraints.
 
@@ -1613,7 +1613,21 @@ the one step above it, which is what the index holds; a hit resolved against a s
 chain from a root. The step is the one the release's own path takes, the first parent by IRI less a
 genus edge another parent implies, so the chain a hit names is the chain its tree draws.
 
-`matchType` is `termLabel` or `synonym`, and `matchedLabels` carries what actually matched, in
+`matchType` is `identifier` for an exact stored IRI or a numeric OBO spelling such as
+`CL:0000066` or `CL_0000066`. Literal keys preserve case, escaping and leading zeroes.
+The index checks the literal and, for either numeric spelling, the canonical OBO IRI.
+It makes no inference about ownership from the selected acronym. Every eligible source
+holding that IRI can contribute its own hit, including an importing source. Normal lifecycle
+flags and replacement information remain visible. No synonym explanation is invented.
+
+An identifier and a name matching the same term in one source contribute once. The index
+merges both paths before counting terms and vocabularies, filtering branch leaves and paging
+whole label groups. A group with an exact identifier precedes groups matching names alone.
+Inside that group exact identifiers precede name-only alternatives, with usual source ranking
+among ties. A pinned request uses the selected snapshot and retains its term-based pagination
+and broader local-identifier matching. A suffix alone does not establish an exact IRI.
+
+For name matches, `matchType` is `termLabel` or `synonym`, and `matchedLabels` carries what actually matched, in
 the language it matched. Together they are what stops a synonym hit reading as a defect: a row
 labelled *melanoma* found by a French search needs to say so. Today's `/bioportal/search`
 supplies `matchType` and `matchedSynonyms` but no language, and ignores `lang` on its output
