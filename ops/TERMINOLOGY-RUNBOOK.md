@@ -41,6 +41,7 @@ gives the exact invocations for a local checkout. The analysis tools have no ced
 | Question | Procedure | Interpretation |
 | --- | --- | --- |
 | Which templates depend on a source? | [Build and query the usage index](RESEARCH-RUNBOOK.md#scope-and-inputs) | Keep the capture scope, missing bodies and floating bindings visible. |
+| How often are references pinned? | [Survey version bindings](RESEARCH-RUNBOOK.md#survey-version-bindings) | Count exact catalog matches separately from declarations. Draft-to-publication transitions alone cannot establish who set a pin. |
 | Does the field change if its target survives? | [Replay a pair](RESEARCH-RUNBOOK.md#replay-a-change) or [a staged candidate](RESEARCH-RUNBOOK.md#compare-a-retained-refresh-candidate) | The refresh tool's stored-target check only verifies the targets. Compare the entire field union and defaults separately. |
 | Why is a comparison unresolved? | [Trace missing targets and default failures](RESEARCH-RUNBOOK.md#trace-missing-targets-and-default-failures) | Check the exact identifier across selected releases. Keep other source matches separate from field eligibility. |
 | Is a vocabulary too large to expand? | [Stream membership differences](RESEARCH-RUNBOOK.md#compare-very-large-whole-vocabularies) | Check changed identifiers against every source and action. Missing companion releases leave an unknown result. |

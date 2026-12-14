@@ -45,6 +45,31 @@ sqlite3 -readonly "$WORK/november/active.sqlite" \
 
 `usage` has one row per declared terminology source. Match exact, case-sensitive identifiers. The original entry preserves source metadata and structured pins. `unpinned` includes omitted and blank legacy strings, `floating` means explicit latest, `declared` means a version token exists, and `invalid` needs review. Only a matching exact version ID establishes a fixed release for replay. Count distinct revisions and field occurrences separately. Standalone fields are independent artifacts. Query `field_occurrence` for literal-only fields. JSON Pointers address the source schema including nested array items. Fingerprints hash the full constraint object, including order and default values. Field numbers are local to a generation.
 
+### Survey version bindings
+
+Run this on an authorized inventory captured after the rollout to measure adoption. An older
+inventory is useful as a control. Keep the aggregate output private.
+
+```bash
+python3 -B "$TOOLS/cedar_pin_survey.py" --database "$INDEX" --catalog "$CATALOG"
+```
+
+The survey verifies the logical rows, reports missing bodies, and partitions the indexed
+references by artifact kind and publication status. `catalogId` requires the exact acronym
+and version ID in the selected catalog. It measures a catalog match only. It does not test
+the snapshot bytes, source authority or field membership. A declared token that fails this
+test stays separate from floating, omitted and invalid versions. Each field contributes once
+to its coverage bucket even when it names several sources.
+
+Optionally add `--prior PATH` for an earlier inventory of the same input type, artifact kinds
+and permission scope. Verify the capture order and authorization separately. The comparison
+requires the same artifact key and nonempty identifier, field pointer and field ID (if
+present), source kind, ordinal and entry apart from version. A draft-to-published change from
+absent, null or textual latest to a matching version object is consistent with the current
+freezer. Blank strings and structured latest objects do not meet that rule. Neither this
+pattern nor a pin already visible in a draft identifies its author. Without an earlier capture,
+the transition counts are null.
+
 ## Replay a change
 
 Build the shaded application JAR from the same checkout as the core evaluator. The focused repository verification under the normal CEDAR development profile is `(cd cedar-terminology-server && ./mvnw verify)`. Use `cedarcli build java` for the complete estate. Select the resulting application JAR explicitly, excluding any original unshaded or stale version.
