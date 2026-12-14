@@ -1084,39 +1084,14 @@ here can be finished without the component being finished first.
     constraints. Keep Java and TypeScript readers and validators aligned. Do not add another version
     category or provider-specific link keywords.
 
-- **30. Batch descriptions when reopening artifacts.** Add `POST /resources/describe` over the shared
-    constraint-reference and links contract. Accept a bounded array of references plus client
-    correlation keys; use the same `type`, source, `termIri`/`termBaseIri` and `version` keys as the
-    single-resource endpoint. Return one independent result per key, with either its resolved
-    constraint and generic links or a normal CEDAR error. Do not add errors or provider
-    extensions inside the links object. One bad reference must not discard the others.
-    Description is not membership validation,
-    and resolving a label must never alter the saved constraint, selected value, or published pin.
-
-    Gather references from the current visible editor view, deduplicate, and issue one bounded request
-    rather than one request per field. Reuse the same descriptors and renderer for search, hierarchy,
-    defaults, selected values, specification sources and reopened artifacts. For two selected sets,
-    resolve two descriptors; a field's union is not a third resource with an invented landing page.
-    Reconstruct source and version context from the existing template constraints when an instance
-    carries only an identifier and label. If several providers or pins could describe that identifier,
-    preserve the ambiguity rather than silently choosing the first; this does not justify adding
-    links to the instance format.
-
-    Cache by deployment and access context as well as kind, canonical source identity, resource IRI,
-    exact resolved version. Immutable pinned content may live longer than unpinned
-    latest results, but public URLs and access rules need their own revision/ETag and revalidation.
-    Keep transient failures short-lived; clear relevant entries on host/account changes and ingest
-    refresh. Do not share licensed or private descriptions across users. Bound both batch size and
-    cache size, cancel obsolete requests, and prevent late answers from replacing a newer reference.
-
-    Render the stored label immediately. If resolution fails, retain readable text and omit an unknown
-    link; an unavailable pinned release must not silently use latest. Keep public page navigation
-    independent of pin resolution without another version category, routine dialogs or per-provider
-    controls. A CEDAR-hosted fallback landing page is
-    a separate decision, not a prerequisite for batch resolution. Validate the design with mixed
-    providers, different pins of one source, offline reopen, partial failures and stale responses.
-    Current single-resource operation and ingest profiles are described in
-    [the runbook](./TERMINOLOGY-RUNBOOK.md#resource-descriptions-and-public-links).
+- **30. Revalidate public links across catalog and access changes.** Decide how to
+    propagate catalog and presentation revisions or ETags to open editors and invalidate
+    affected links promptly after ingest. Measure request counts and latency when reopening
+    large artifacts with mixed providers and multiple pins of one source. Review reuse in
+    consumers outside CEE, especially where several providers or releases could describe
+    the same identifier. Preserve that ambiguity, the stored label and the original
+    selection. Decide separately whether a CEDAR-hosted fallback landing page is useful.
+    See [resource descriptions and public links](./TERMINOLOGY-RUNBOOK.md#resource-descriptions-and-public-links).
 
 ### Ontology Ranking & Telemetry
 
@@ -1267,8 +1242,10 @@ procedures. Keep these investigations separate from editor behavior and refresh 
   current CEDAR permissions for listings, detail, observation counts, caches and exports. Use
   opaque handles. Verify denial during outages, revocation, small-count suppression, generated
   OpenAPI contracts and cold and warm lookup costs on real cohorts before exposing private
-  reports. Review longitudinal disclosure across related cohorts and provide distinct-record
-  support per observation state. Connect the Angular views to authorized results and show
+  reports. Review disclosure through combinations of three or more fields, related cohorts
+  and overlapping runs.
+  Regenerate older attachments for cohorts approved for restricted viewing and check
+  suppression against the resulting record counts. Connect the Angular views to authorized results and show
   denominators, provenance and reasons for unresolved comparisons. Register the
   app in the frontend reactor and design-token checks. Independently review desktop and phone
   journeys. Use research sessions to decide which capabilities belong in CED, CETP, CEE or

@@ -440,6 +440,23 @@ sources, resources or exact pins return 404; invalid references return 400. A mi
 substituted with latest. Unpinned legacy BioPortal references outside the store retain their public
 link convention; that link does not assert membership or remote availability.
 
+For multiple visible references, `POST /resources/describe` accepts one to 100 items
+in at most 256 KiB. Each item has a unique, nonblank `key` of at most 128 UTF-16 units
+and a `reference` with the single-resource shape. For example, send
+`{"items":[{"key":"source","reference":{"type":"ontology","sourceAcronym":"NCIT"}}]}`.
+A successful response contains `results` in request order. Each echoes its key with either
+`description` or a CEDAR `error`. Check each result even on HTTP 200. A duplicate key
+invalidates the envelope. A missing release affects only its reference. The server bounds
+the response at 512 KiB and shares a resolved release for repeated lookups within a batch.
+
+CEE keeps stored labels readable while resolving links. It deduplicates references, limits
+concurrent requests to four, retries smaller batches on HTTP 413 and uses the single route
+when the batch route returns 404, 405 or 501. An HTTP 401 or 403 for the request clears
+the editor's cached descriptions and cancels outstanding lookups. A per-item refusal
+removes only the affected description. A successful floating description is eligible for revalidation
+after one minute and a pin after five minutes. Description resolution proves neither
+field membership nor the scientific suitability of an answer.
+
 The endpoint schema is
 `cedar-terminology-server-core/src/main/resources/contracts/terminology-links.schema.json`.
 Its links definition is checked against the core model fragment, and generated client types import
