@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from contextlib import closing
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,22 @@ import sqlite3
 import tempfile
 
 from cedar_usage_index import Snapshot, digest, encoded, file_digest, open_index
+
+KNOWN_STATES = (
+    "retained",
+    "lost",
+    "gained",
+    "outsideBoth",
+    "unresolved",
+    "uncoded",
+    "malformed",
+    "missing",
+)
+NON_CODED_STATES = frozenset({"uncoded", "malformed", "missing"})
+ALLOWED_SIDE_STATUSES = frozenset({"complete", "partial", "unavailable"})
+STATE_BITS = {state: 1 << idx for idx, state in enumerate(KNOWN_STATES)}
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+BATCH_SIZE = 8192
 
 SCHEMA = """
 PRAGMA foreign_keys=ON;
@@ -203,73 +221,345 @@ def build(database, archive, output):
     return dict(id=identity, **counts)
 
 
-def field_effects(db, field, evaluation):
-    """Measure observed membership transitions. Never report a loss for an incomplete union."""
+def _reject_json_constant(value):
+    raise ValueError(f"Unsupported JSON constant: {value}")
+
+
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON key")
+    return result
+
+
+def _parse_json_object(text, label):
+    try:
+        parsed = json.loads(text, parse_constant=_reject_json_constant, object_pairs_hook=_unique_keys)
+    except (ValueError, UnicodeError) as exc:
+        raise ValueError(f"Malformed JSON in {label}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Expected JSON object in {label}")
+    return parsed
+
+
+def _is_exact_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_sha256_hex(value):
+    return isinstance(value, str) and bool(_SHA256_HEX_RE.fullmatch(value))
+
+
+def _stream_jsonl(path, expected_digest, label):
+    if not path.is_file():
+        raise ValueError(f"Missing regular file: {label}")
+    hasher = hashlib.sha256()
+    with path.open("rb") as fh:
+        for line_no, raw_line in enumerate(fh, start=1):
+            hasher.update(raw_line)
+            try:
+                text = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"Invalid UTF-8 in {label} line {line_no}") from exc
+            if not text.rstrip("\r\n"):
+                raise ValueError(f"Unexpected blank line in {label} line {line_no}")
+            yield _parse_json_object(text, f"{label} line {line_no}")
+    if not hmac.compare_digest(hasher.hexdigest(), expected_digest):
+        raise ValueError("Replay evidence changed")
+
+
+def _is_membership_container(members):
+    return (
+        members is not None
+        and not isinstance(members, (str, bytes, bytearray, list, tuple, int, float, bool))
+        and hasattr(members, "__contains__")
+    )
+
+
+def _is_complete_inline_evaluation(evaluation):
+    """Return True only when an evaluation carries independently sufficient complete before/after member sets."""
+    if not isinstance(evaluation, dict):
+        return False
+    inline_mode = evaluation.get("inlineMode")
+    if inline_mode is not None and inline_mode != "inline":
+        return False
+    diff = evaluation.get("difference")
+    if diff is not None:
+        if not isinstance(diff, dict):
+            return False
+        diff_status = diff.get("status")
+        if diff_status is not None and diff_status != "complete":
+            return False
+    for side_name in ("before", "after"):
+        side = evaluation.get(side_name)
+        if not isinstance(side, dict) or side.get("status") != "complete":
+            return False
+        if side.get("companionEvidence") is not None:
+            return False
+        members = side.get("members")
+        if not _is_membership_container(members):
+            return False
+        if isinstance(members, dict):
+            declared_count = side.get("memberCount")
+            if _is_exact_int(declared_count) and declared_count != len(members):
+                return False
+    return True
+
+
+def _validate_evaluation_for_impact(evaluation):
+    """Reject summary-only batch formats or malformed evaluations; preserve uncertainty on stubs."""
+    if not isinstance(evaluation, dict):
+        raise ValueError("Unsupported evaluation format")
+    if "before" not in evaluation or "after" not in evaluation:
+        raise ValueError("Unsupported evaluation format: missing before/after sides")
+    for side_name in ("before", "after"):
+        side = evaluation.get(side_name)
+        if not isinstance(side, dict):
+            raise ValueError(f"Unsupported evaluation format: '{side_name}' must be an object")
+        if side.get("status") not in ALLOWED_SIDE_STATUSES:
+            raise ValueError(f"Unsupported evaluation format: invalid '{side_name}' status")
+        if "members" in side and side["members"] is not None and not isinstance(side["members"], dict):
+            raise ValueError(f"Unsupported evaluation format: '{side_name}.members' must be an object")
+    diff = evaluation.get("difference")
+    if diff is not None:
+        if not isinstance(diff, dict):
+            raise ValueError("Unsupported evaluation format: 'difference' must be an object")
+        if diff.get("status") not in ALLOWED_SIDE_STATUSES:
+            raise ValueError("Unsupported evaluation format: invalid 'difference' status")
+
+
+def field_effects(db, field, evaluation, *, batch_size=BATCH_SIZE, record_sink=None):
+    """Measure observed membership transitions and exact per-state distinct-record support.
+    Never report a loss for an incomplete union."""
+    if not _is_exact_int(batch_size) or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
     counts = Counter()
+    distinct_counts = Counter()
     affected = set()
-    records = set()
     by_term = Counter()
-    before, after = evaluation["before"], evaluation["after"]
-    complete = before["status"] == after["status"] == "complete"
-    for record, iri, status in db.execute("SELECT record,iri,status FROM answer WHERE field=?", (field,)):
-        records.add(record)
-        if status != "coded":
-            counts[status] += 1
-        elif not complete:
-            counts["unresolved"] += 1
-        else:
-            old, new = iri in before["members"], iri in after["members"]
-            effect = ("retained" if new else "lost") if old else ("gained" if new else "outsideBoth")
-            counts[effect] += 1
-            if effect == "lost":
-                affected.add(record)
-                by_term[iri] += 1
-    return dict(values=dict(counts), observedRecords=len(records), losingRecords=len(affected),
-                lostIdentifiers=dict(by_term)), affected
+    complete = _is_complete_inline_evaluation(evaluation)
+    before_members = evaluation["before"]["members"] if complete else None
+    after_members = evaluation["after"]["members"] if complete else None
+
+    observed_records = 0
+    current_record = None
+    record_mask = 0
+    sink_batch = []
+
+    def flush_record():
+        nonlocal observed_records
+        if current_record is None:
+            return
+        observed_records += 1
+        for state, bit in STATE_BITS.items():
+            if record_mask & bit:
+                distinct_counts[state] += 1
+        if record_sink is not None:
+            sink_batch.append((current_record, record_mask))
+            if len(sink_batch) >= batch_size:
+                record_sink(sink_batch)
+                sink_batch.clear()
+        elif record_mask & STATE_BITS["lost"]:
+            affected.add(current_record)
+
+    cursor = db.execute("SELECT record,iri,status FROM answer WHERE field=? ORDER BY record", (field,))
+    try:
+        while True:
+            rows = cursor.fetchmany(batch_size)
+            if not rows:
+                break
+            for record, iri, status in rows:
+                if not _is_exact_int(record):
+                    raise ValueError("Observation index contains non-integer record identifier")
+                if record != current_record:
+                    flush_record()
+                    current_record = record
+                    record_mask = 0
+                if status != "coded":
+                    if status not in NON_CODED_STATES:
+                        raise ValueError(f"Unsupported answer status in observation index: {status!r}")
+                    state = status
+                elif not isinstance(iri, str) or not iri.strip():
+                    raise ValueError("Coded answer in observation index is missing a valid IRI")
+                elif not complete:
+                    state = "unresolved"
+                else:
+                    old, new = iri in before_members, iri in after_members
+                    state = ("retained" if new else "lost") if old else ("gained" if new else "outsideBoth")
+                counts[state] += 1
+                record_mask |= STATE_BITS[state]
+                if state == "lost":
+                    by_term[iri] += 1
+    finally:
+        cursor.close()
+    flush_record()
+    if record_sink is not None and sink_batch:
+        record_sink(sink_batch)
+        sink_batch.clear()
+
+    values_map = {state: counts[state] for state in KNOWN_STATES if counts[state] > 0}
+    distinct_map = {state: distinct_counts[state] for state in KNOWN_STATES if distinct_counts[state] > 0}
+    losing_records = distinct_map.get("lost", 0)
+    return dict(
+        values=values_map,
+        observedRecords=observed_records,
+        losingRecords=losing_records,
+        distinctRecords=distinct_map,
+        lostIdentifiers=dict(sorted(by_term.items())),
+    ), affected
 
 
-def impact(observations, run, output):
+def impact(observations, run, output, *, batch_size=BATCH_SIZE):
+    if not _is_exact_int(batch_size) or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
     private(output)
-    report = json.loads((run / "manifest.json").read_text())
-    for name in ("fields.jsonl", "evaluations.jsonl"):
-        if file_digest(run / name) != report["results"][name]:
-            raise ValueError("Replay evidence changed")
-    manifest = report["manifest"]
-    if digest(encoded(manifest).encode()) != report["run"] or manifest["kind"] != "template":
+    manifest_path = run / "manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError("Missing run manifest.json")
+    try:
+        manifest_text = manifest_path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError("Unreadable run manifest.json") from exc
+    report = _parse_json_object(manifest_text, "manifest.json")
+    results_meta = report.get("results")
+    if not isinstance(results_meta, dict):
         raise ValueError("Use a verified template replay")
+    verified_results = {}
+    for name in ("fields.jsonl", "evaluations.jsonl"):
+        expected = results_meta.get(name)
+        target_file = run / name
+        if (
+            not _is_sha256_hex(expected)
+            or not target_file.is_file()
+            or not hmac.compare_digest(file_digest(target_file), expected)
+        ):
+            raise ValueError("Replay evidence changed")
+        verified_results[name] = expected
+    manifest = report.get("manifest")
+    run_id = report.get("run")
+    if (
+        not isinstance(manifest, dict)
+        or not _is_sha256_hex(run_id)
+        or not hmac.compare_digest(digest(encoded(manifest).encode()), run_id)
+        or manifest.get("kind") != "template"
+        or not isinstance(manifest.get("corpus"), str)
+        or not isinstance(manifest.get("input"), dict)
+        or not isinstance(manifest["input"].get("scope"), str)
+        or not isinstance(manifest.get("inventory"), dict)
+        or not isinstance(manifest["inventory"].get("logicalDigest"), str)
+    ):
+        raise ValueError("Use a verified template replay")
+
     observations = observations.resolve(strict=True)
+    if not observations.is_file():
+        raise ValueError("Observation index must be a regular file")
+    obs_digest = file_digest(observations)
+
     with closing(open_index(observations)) as db:
-        identity, corpus, info, counts = db.execute("SELECT * FROM metadata").fetchone()
-        if (corpus != manifest["corpus"] or json.loads(info)["inventory"] != manifest["inventory"]["logicalDigest"]
-                or json.loads(info)["scope"] != manifest["input"]["scope"]):
+        meta_rows = db.execute("SELECT id,corpus,manifest,counts FROM metadata").fetchall()
+        if len(meta_rows) != 1:
+            raise ValueError("Observation index metadata must contain exactly one row")
+        identity, corpus, info_raw, counts_raw = meta_rows[0]
+        if not isinstance(identity, str) or not identity:
+            raise ValueError("Observation index metadata has invalid id")
+        info = _parse_json_object(info_raw, "observation metadata.manifest")
+        counts_meta = _parse_json_object(counts_raw, "observation metadata.counts")
+        if (
+            corpus != manifest["corpus"]
+            or (info.get("corpus") is not None and info.get("corpus") != corpus)
+            or (info.get("schema") is not None and info.get("schema") != 1)
+            or info.get("inventory") != manifest["inventory"]["logicalDigest"]
+            or info.get("scope") != manifest["input"]["scope"]
+        ):
             raise ValueError("Observation index belongs to another corpus or scope")
+        unresolved_joins = counts_meta.get("unresolvedJoins")
+        if not _is_exact_int(unresolved_joins) or unresolved_joins < 0:
+            raise ValueError("Observation index metadata has invalid unresolvedJoins")
+
         pending = defaultdict(list)
-        with (run / "fields.jsonl").open() as lines:
-            for row in map(json.loads, lines):
-                pending[row["fingerprint"]].append(row["field"])
-        results, losses, totals = {}, set(), Counter()
-        with (run / "evaluations.jsonl").open() as lines:
-            for evaluation in map(json.loads, lines):
-                fingerprint = evaluation["fingerprint"]
-                for field in pending.pop(fingerprint):
-                    if db.execute("SELECT fingerprint FROM coded_field WHERE field=?", (field,)).fetchone() != (fingerprint,):
-                        raise ValueError("Field identity mismatch")
-                    result, affected = field_effects(db, field, evaluation)
-                    results[field] = result
-                    losses.update(affected)
-                    totals.update(result["values"])
-        if pending:
-            raise ValueError("Missing evaluations")
-        summary = dict(fields=len(results), fieldsWithRecords=sum(bool(v["observedRecords"]) for v in results.values()),
-                       recordsLosingChoices=len(losses), values=dict(totals), unresolvedJoins=json.loads(counts)["unresolvedJoins"])
-        inputs = dict(run=report["run"], results=report["results"], observations=identity,
-                      database=file_digest(observations), reader=file_digest(Path(__file__)))
-        attachment = digest(encoded(inputs).encode())
-        target = output / (attachment + ".json")
+        seen_fields = set()
+        for row in _stream_jsonl(run / "fields.jsonl", verified_results["fields.jsonl"], "fields.jsonl"):
+            field_id = row.get("field")
+            fp = row.get("fingerprint")
+            if not _is_exact_int(field_id) or field_id < 0 or not isinstance(fp, str) or not fp:
+                raise ValueError("Malformed field entry in fields.jsonl")
+            if field_id in seen_fields:
+                raise ValueError("Duplicate field ID in fields.jsonl")
+            seen_fields.add(field_id)
+            pending[fp].append(field_id)
+
+        results, totals = {}, Counter()
         with tempfile.TemporaryDirectory(dir=output) as tmp:
+            scratch_path = Path(tmp) / "run_states.sqlite"
+            scratch_path.touch(mode=0o600)
+            scratch_path.chmod(0o600)
+            with closing(sqlite3.connect(scratch_path)) as scratch:
+                scratch.execute("PRAGMA journal_mode=OFF")
+                scratch.execute("PRAGMA synchronous=OFF")
+                scratch.execute("CREATE TABLE run_record_states(record INTEGER PRIMARY KEY, mask INTEGER NOT NULL)")
+
+                def upsert_batch(batch):
+                    scratch.executemany(
+                        "INSERT INTO run_record_states(record, mask) VALUES(?, ?) "
+                        "ON CONFLICT(record) DO UPDATE SET mask = mask | excluded.mask",
+                        batch,
+                    )
+
+                seen_evals = set()
+                for evaluation in _stream_jsonl(
+                    run / "evaluations.jsonl", verified_results["evaluations.jsonl"], "evaluations.jsonl"
+                ):
+                    fingerprint = evaluation.get("fingerprint")
+                    if not isinstance(fingerprint, str) or not fingerprint:
+                        raise ValueError("Malformed evaluation entry in evaluations.jsonl")
+                    if fingerprint in seen_evals:
+                        raise ValueError("Duplicate evaluation fingerprint in evaluations.jsonl")
+                    seen_evals.add(fingerprint)
+                    _validate_evaluation_for_impact(evaluation)
+                    if fingerprint not in pending:
+                        raise ValueError("Unexpected evaluation fingerprint")
+                    for field in sorted(pending.pop(fingerprint)):
+                        if db.execute("SELECT fingerprint FROM coded_field WHERE field=?", (field,)).fetchone() != (fingerprint,):
+                            raise ValueError("Field identity mismatch")
+                        result, _ = field_effects(db, field, evaluation, batch_size=batch_size, record_sink=upsert_batch)
+                        results[field] = result
+                        totals.update(result["values"])
+
+                if pending:
+                    raise ValueError("Missing evaluations")
+                if not hmac.compare_digest(file_digest(observations), obs_digest):
+                    raise ValueError("Observation index changed during impact computation")
+
+                bit_cols = ", ".join(f"coalesce(sum((mask & {STATE_BITS[s]}) != 0), 0)" for s in KNOWN_STATES)
+                agg = scratch.execute(f"SELECT count(*), {bit_cols} FROM run_record_states").fetchone()
+                run_observed = agg[0]
+                run_distinct = {state: count for state, count in zip(KNOWN_STATES, agg[1:]) if count > 0}
+                run_losing = run_distinct.get("lost", 0)
+
+            summary = dict(
+                fields=len(results),
+                fieldsWithRecords=sum(bool(v["observedRecords"]) for v in results.values()),
+                observedRecords=run_observed,
+                recordsLosingChoices=run_losing,
+                values={state: totals[state] for state in KNOWN_STATES if totals[state] > 0},
+                distinctRecords=run_distinct,
+                unresolvedJoins=unresolved_joins,
+            )
+            inputs = dict(
+                run=run_id,
+                corpus=corpus,
+                scope=info["scope"],
+                results=verified_results,
+                observations=identity,
+                database=obs_digest,
+                reader=file_digest(Path(__file__)),
+            )
+            attachment = digest(encoded(inputs).encode())
+            target = output / (attachment + ".json")
             stage = Path(tmp) / "impact.json"
-            stage.write_text(encoded(dict(inputs=inputs, summary=summary, fields=results)) + "\n")
+            stage.touch(mode=0o600)
             stage.chmod(0o600)
+            stage.write_text(encoded(dict(inputs=inputs, summary=summary, fields=results)) + "\n", encoding="utf-8")
             if target.exists() and file_digest(stage) != file_digest(target):
                 raise ValueError("Impact changed on repeat")
             os.replace(stage, target)
