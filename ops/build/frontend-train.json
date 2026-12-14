@@ -24,6 +24,10 @@
       "id": "tokens",
       "repository": "cedar-design-tokens",
       "publishedName": "@org.metadatacenter/cedar-design-tokens",
+      "workspaceConsumers": [
+        { "repository": "cedar-research", "name": "cedar-research" },
+        { "repository": "cedar-terminology", "name": "cedar-research" }
+      ],
       "sourceManifest": "package.json",
       "sourceLock": "package-lock.json",
       "stagedPackage": ".",

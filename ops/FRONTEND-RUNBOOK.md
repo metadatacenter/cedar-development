@@ -70,6 +70,14 @@ moving dist-tag. To advance tracked registry pins, use [Recording a Pin](#record
 The local reactor instead wires packages built from current sources into isolated consumers,
 leaving tracked pins unchanged. Both routes must verify the installed and served bytes.
 
+The token inventory also names optional local checkouts under `workspaceConsumers`.
+Only a matching private npm package that lists the dependency in `cedarWorkspacePins`
+participates in registry pin updates. The standard publication command updates its
+manifest and lock in isolation with scripts disabled. Review the plan before applying
+or pushing it. An absent checkout has no effect. These tools are outside the frontend
+reactor, build trains and deployments. A pin without a matching registration remains
+an error in `cedarcli check components`.
+
 ### The Reactor
 
 **Mandatory: a frontend reactor build and every development E2E acceptance run must use packages
