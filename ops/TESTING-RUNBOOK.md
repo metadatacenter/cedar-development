@@ -306,6 +306,15 @@ Schemathesis OpenAPI contract fuzzing against local service specs/endpoints, and
 Java YAML/JSON readers and validators in a disposable scratch harness. Turn any reproducible crash
 or contract failure into a deterministic unit or integration regression.
 
+The artifact server answers its business routes only to an internal caller, which proves itself
+with the installation's artifact service key. Without that key the OpenAPI pass gets 401 from
+nearly every artifact route and tests none of their logic. Pass
+`--artifact-service-key-file $CEDAR_HOME/.cedar/secrets/artifact-service.sh`, the file
+`cedarcli env artifact-key init` writes. The harness sends the key to the artifact server alone and
+redacts it from the plan it records, and Schemathesis masks it in its own output. The nightly
+whole-stack smoke passes it, and reaches the artifact server at its container address, since the
+Docker stack publishes no host port for that server's REST API.
+
 ## Coverage and Assertion Strength
 
 Java's JaCoCo reports distinguish a module's own tests, its repository's tests and any test in the

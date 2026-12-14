@@ -8,7 +8,11 @@ and exercises it against the running local or Docker stack.
 Safety defaults:
 - Read-only methods (GET, HEAD, OPTIONS) by default; mutating HTTP methods require
   ``--include-mutations`` explicitly so a routine fuzz pass cannot destroy developer state.
-- Credentials come only from ``--api-key-file`` (never CLI arguments or persisted reports).
+- Credentials come only from ``--api-key-file`` and ``--artifact-service-key-file`` (never CLI
+  arguments or persisted reports).
+- The artifact server answers its business routes only to an internal caller, which proves itself
+  with the installation's artifact service key. Without ``--artifact-service-key-file`` those routes
+  answer 401 and the pass reaches none of their logic.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -68,6 +73,9 @@ SERVICE_BY_NAME: dict[str, ServiceSpec] = {s.name: s for s in SERVICES}
 READ_ONLY_METHODS = ("GET", "HEAD", "OPTIONS")
 ALL_METHODS = ("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE")
 DEFAULT_CHECKS = "not_a_server_error,response_schema_conformance"
+ARTIFACT_SERVICE_HEADER = "X-CEDAR-Artifact-Service-Key"
+# The file `cedarcli env artifact-key init` writes, and the key form it accepts.
+ARTIFACT_SERVICE_KEY_LINE = re.compile(r'export CEDAR_ARTIFACT_SERVICE_API_KEY="([A-Za-z0-9_-]{43})"')
 
 
 def resolve_runner(preferred: str = "auto") -> list[str]:
@@ -116,6 +124,7 @@ def build_schemathesis_command(
     seed: Optional[int],
     junit_path: Path,
     api_key: Optional[str] = None,
+    artifact_service_key: Optional[str] = None,
     tls_verify: bool = True,
 ) -> list[str]:
     cmd = [
@@ -141,20 +150,23 @@ def build_schemathesis_command(
         cmd.extend(["--tls-verify", "false"])
     if api_key:
         cmd.extend(["-H", f"Authorization: apiKey {api_key}"])
+    if artifact_service_key:
+        cmd.extend(["-H", f"{ARTIFACT_SERVICE_HEADER}: {artifact_service_key}"])
     return cmd
 
 
 def redact_command(cmd: list[str]) -> list[str]:
-    """Strip Authorization header values before printing or persisting a plan."""
+    """Strip every header value before printing or persisting a plan, since each one is a credential."""
     redacted: list[str] = []
-    skip_auth = False
+    header_follows = False
     for token in cmd:
-        if skip_auth:
-            redacted.append("Authorization: apiKey <REDACTED>" if token.startswith("Authorization:") else token)
-            skip_auth = False
+        if header_follows:
+            name = token.split(":", 1)[0]
+            redacted.append("Authorization: apiKey <REDACTED>" if name == "Authorization" else f"{name}: <REDACTED>")
+            header_follows = False
             continue
         if token == "-H":
-            skip_auth = True
+            header_follows = True
         redacted.append(token)
     return redacted
 
@@ -168,12 +180,26 @@ def read_api_key(path: Optional[Path]) -> Optional[str]:
     return key
 
 
+def read_artifact_service_key(path: Optional[Path]) -> Optional[str]:
+    """The current key from the file `cedarcli env artifact-key` manages, never printed."""
+    if path is None:
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = ARTIFACT_SERVICE_KEY_LINE.fullmatch(line.strip())
+        if match:
+            return match.group(1)
+    raise ValueError(f"No current artifact service key in {path}")
+
+
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fuzz CEDAR microservices from their OpenAPI specs with Schemathesis.")
     parser.add_argument("--cedar-home", type=Path, default=Path(os.environ.get("CEDAR_HOME", Path.home() / "CEDAR")))
     parser.add_argument("--service", action="append", default=[], help="Service name (repeatable) or 'all'.")
     parser.add_argument("--base-url", help="Override base URL when targeting a single service.")
     parser.add_argument("--api-key-file", type=Path, help="File holding a CEDAR API key (never logged or printed).")
+    parser.add_argument("--artifact-service-key-file", type=Path,
+                        help="The installation's artifact service key file, as cedarcli env artifact-key writes it "
+                             "under .cedar/secrets; sent only to the artifact server, never logged or printed.")
     parser.add_argument("--include-mutations", action="store_true", help="Also fuzz POST, PUT, PATCH, and DELETE endpoints.")
     parser.add_argument("--checks", default=DEFAULT_CHECKS, help="Comma-separated Schemathesis checks (or 'all').")
     parser.add_argument("--max-examples", type=int, default=25, help="Max generated examples per OpenAPI operation.")
@@ -194,6 +220,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     methods = ALL_METHODS if args.include_mutations else READ_ONLY_METHODS
     api_key = read_api_key(args.api_key_file)
+    artifact_service_key = read_artifact_service_key(args.artifact_service_key_file)
     runner_prefix = resolve_runner(args.runner)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     report_dir = args.output or (args.cedar_home / ".cedar" / "reports" / "openapi-fuzz" / stamp)
@@ -216,6 +243,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             seed=args.seed,
             junit_path=junit_path,
             api_key=api_key,
+            artifact_service_key=artifact_service_key if svc.name == "artifact" else None,
             tls_verify=not args.insecure_tls,
         )
         entries.append((svc, spec_path, base_url, junit_path, cmd))
@@ -227,6 +255,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "maxExamples": args.max_examples,
         "seed": args.seed,
         "authenticated": api_key is not None,
+        "artifactServiceAuthenticated": artifact_service_key is not None,
         "reportDir": str(report_dir),
         "services": [
             {
