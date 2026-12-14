@@ -9,8 +9,6 @@ it, and `cedar-embeddable-term-picker` (CETP). Open work, design models, and API
 
 Sibling runbooks:
 
-- [RESEARCH-RUNBOOK.md](./RESEARCH-RUNBOOK.md) — the offline field usage index, constraint evaluation,
-  version comparisons and BioSample coverage fixture.
 - [BACKEND-RUNBOOK.md](./BACKEND-RUNBOOK.md) — running the CEDAR stack the terminology server sits
   in, and the port map.
 - [FRONTEND-RUNBOOK.md](./FRONTEND-RUNBOOK.md#cee) — the CEDAR Embeddable Editor, the other Angular Web Component
@@ -28,10 +26,33 @@ Sibling runbooks:
 | Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
+| Measure the effect of a staged release, inspect past answers or run the research demo | [Research and analytics](#research-and-analytics) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
 | Develop and distribute the term picker | [Run](#running-the-picker), [build and test](#building-and-testing-the-picker), [release](#releasing-the-picker) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
+
+## Research and analytics
+
+This runbook and the [terminology roadmap](TERMINOLOGY-ROADMAP.md#research-and-analytics)
+govern the standalone application and the offline experiments. The [command appendix](RESEARCH-RUNBOOK.md)
+gives the exact invocations for a local checkout. The analysis tools have no cedarcli front end.
+
+| Question | Procedure | Interpretation |
+| --- | --- | --- |
+| Which templates depend on a source? | [Build and query the usage index](RESEARCH-RUNBOOK.md#scope-and-inputs) | Keep the capture scope, missing bodies and floating bindings visible. |
+| Does the field change if its target survives? | [Replay a pair](RESEARCH-RUNBOOK.md#replay-a-change) or [a staged candidate](RESEARCH-RUNBOOK.md#compare-a-retained-refresh-candidate) | The refresh tool's stored-target check only verifies the targets. Compare the entire field union and defaults separately. |
+| Is a vocabulary too large to expand? | [Stream membership differences](RESEARCH-RUNBOOK.md#compare-very-large-whole-vocabularies) | Check changed identifiers against every source and action. Missing companion releases leave an unknown result. |
+| Which recorded answers would be affected? | [Join observations](RESEARCH-RUNBOOK.md#observation-index-and-saved-impact) | Separate values, fields and distinct records. A simulation cannot reconstruct an unknown historical release. |
+| What could someone select? | [Compare retrieval, browser options and verification](RESEARCH-RUNBOOK.md#live-branch-offers) | Check the pinned request and selected IRI. A passed verification does not establish scientific appropriateness. |
+| Can context help a scientist? | [Run grouped baselines](RESEARCH-RUNBOOK.md#compare-frequency-baselines) | Check leakage and abstention independently of picker source ranking. |
+| How can I inspect a report? | [Run the isolated application](RESEARCH-RUNBOOK.md#standalone-demonstration) | Only demonstration data is accessible over HTTP. |
+
+Keep the public repositories limited to methods, source code and tests with synthetic examples.
+Only explicitly approved comparison outputs and aggregate reports belong in the restricted
+research repository. Check private visibility and access first. Keep raw captures, instance
+rows, credentials and machine registrations outside Git. Store locally generated indexes in an
+owner-only directory. Never point a file server at a checkout containing research data.
 
 ## Exact identifier membership verification
 

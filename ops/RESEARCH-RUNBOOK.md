@@ -1,12 +1,14 @@
-# CEDAR Research & Analytics · Offline investigations
+# Terminology runbook appendix · Research commands
 
 Run read-only terminology experiments over an immutable generation of the usage index. The Python tools below are offline analysis utilities without a cedarcli command. The evaluator lives in the terminology server's Java core. The Java process opens the local catalog and snapshots read-only. No production handlers, editor settings or approval state change.
 
-See the [research roadmap](RESEARCH-ROADMAP.md), [terminology runbook](TERMINOLOGY-RUNBOOK.md) and [testing runbook](TESTING-RUNBOOK.md).
+Start with the [terminology runbook](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
+Open work belongs in the [terminology roadmap](TERMINOLOGY-ROADMAP.md#research-and-analytics).
+See the [testing runbook](TESTING-RUNBOOK.md) for the verification layers.
 
 ## Scope and inputs
 
-Use a single authorized local user. The permission scope is the scope of the captured archive. The index retains definitions and defaults. The reports contain identifiers, names and paths. Keep each cohort and its runs in owner-only directories outside Git. A scope string records provenance and does not enforce current permissions. Never serve these files on a shared endpoint. Recheck authorization before any reuse.
+Use a single authorized local user. The permission scope is the scope of the captured archive. The index retains definitions and defaults. The reports contain identifiers, names and paths. Work in owner-only directories outside Git. The [research data rules](TERMINOLOGY-RUNBOOK.md#research-and-analytics) apply when packaging approved outputs. A scope string records provenance and does not enforce current permissions. Never serve these files on a shared endpoint. Recheck authorization before any reuse.
 
 Start at `$CEDAR_HOME` with Java 17, Python 3.11 or later, and zstd. Use the exact archive name instead of a moving symlink. The examples use the local pilot inputs. Adjust paths to suit another authorized capture.
 
@@ -81,6 +83,48 @@ python3 -B "$TOOLS/cedar_ontology_delta.py" --catalog "$CATALOG" \
 
 The comparison directory contains `summary.json` and `changes.jsonl`. Shared concepts appear in the change stream only when a preferred label, obsolete flag or replacement changes. The merge keeps one row per input in memory. The observation pass uses exact point lookups in each snapshot. Compare the eligible field count with all fields directly referencing the whole vocabulary. Only a single unmodified floating ontology can inherit the whole-source delta. Pinned sources, unions, actions and ambiguous identities are excluded and counted. The comparison uses its own output format and cannot stand in for a fully expanded field replay.
 
+#### Mixed fields and controls
+
+For a floating whole ontology combined with other sources or actions, add `--mixed-jar "$JAR"`
+and one `--fixed ACRONYM VERSION` per available companion to the preceding command. Validate the
+exact release IDs first. Preserve the selection across runs. For example, prepare the common
+arguments and supply each reviewed companion in a shell array.
+
+```bash
+common=(--catalog "$CATALOG" --database "$WORK/november/active.sqlite"
+  --observations "$WORK/observations/active.sqlite" --output "$WORK/deltas" --acronym NCIT
+  --baseline 1342959bd4c8b66cd67720199d83c9c2fffff5cf249d8aef822deea8d1426ed0
+  --candidate b8d0c740da33ea43983d9d3e8787136d21fe784659e94ad8eef40514564f6afb)
+fixed=(--fixed LOINC "${LOINC_VERSION:?supply the reviewed release ID}")
+python3 -B "$TOOLS/cedar_ontology_delta.py" "${common[@]}"
+python3 -B "$TOOLS/cedar_ontology_delta.py" "${common[@]}" --mixed-jar "$JAR" \
+  --policy DESCENDANTS "${fixed[@]}"
+python3 -B "$TOOLS/cedar_delta_controls.py" --catalog "$CATALOG" --jar "$JAR" \
+  --reference "$WORK/deltas/$REFERENCE" --mixed "$WORK/deltas/$MIXED"
+```
+
+Set `REFERENCE` and `MIXED` to the two printed comparison IDs before the control command.
+Each saved mixed summary records its full `inputs.sources.fixed` map. Unspecified companion
+versions stay unresolved. Declared pins remain fixed. The Java adapter accepts `membershipOnly`
+with both version maps and a bounded array of IRIs. The response gives `included` only within
+that batch. An unresolved side returns null. Do not combine this mode with expansion options.
+
+Since the changing whole source contributes every concept it contains, only its added or
+removed IRIs can change union membership when all other releases stay fixed. The tool checks
+them in batches of 512 against the original constraints, including actions. It also checks
+target existence when no membership changed. Each fingerprint has separate counts for net
+additions and removals, removals preserved through another source, already available additions,
+and terms excluded on both sides. The source stream retains label and metadata changes.
+Defaults and observed codes are checked independently, even outside the change stream.
+The field result remains unknown when the evaluator cannot resolve a source or a branch exceeds
+its limit. Inspect `confirmedLosingRecords` alongside unresolved coded values. A null
+`losingRecords` means the complete count is unknown.
+
+The controls compare every eligible single-source result against the independent SQLite point
+lookups. On a release pair with membership changes, they also test real changed IRIs on
+synthetic fields with both releases pinned alongside the floating source and with deletions.
+These controls do not assert that any author created such a field.
+
 ### Inspect results
 
 Set `RUN` to the run ID printed by the replay. Query by changed field, file key or expanded member. `--field` takes a numeric occurrence from the first command. Use `--side before` or `--side after` to page its members. The inspector verifies result hashes and reads saved output only.
@@ -129,6 +173,14 @@ python3 -B "$TOOLS/cedar_branch_offers.py" --catalog "$CATALOG" --jar "$JAR" \
 ```
 
 Repeat at depth 1. Inspect the ordered identifiers from integrated retrieval and typed search, the root verdict from exact verification and the two offline expansions. The typed response depends on query text. A missing search match alone says nothing about eligibility. The probe rejects changing page counts, offsets and duplicate identifiers on a single branch. Capped or oversized responses leave absence unknown. These API results do not establish which options a browser displayed or a researcher chose.
+
+For the rendered control, run `node tools/check-picker.mjs` from the private application
+checkout with the local service up. The probe verifies the installed Workspace editor bundle
+digest, uses the sibling CEE controlled-term fixture and passes the pin as a template version
+object. It checks the first search page, selectable labels, clicked IRI in emitted metadata
+and exact membership with the actual outgoing constraints. Repeat with the root explicitly
+listed as a class. A synthetic selection measures what the client can record. It is separate
+from what a scientist chose historically and what they should choose for a given experiment.
 
 ## Observation index and saved impact
 
@@ -224,4 +276,23 @@ To hold out reviewed groups, pass `--group-map PATH` with a private JSON object 
 
 ## Standalone demonstration
 
-Use the [cedar-research instructions](../../cedar-research/README.md) for the local Angular and Dropwizard demo and Playwright checks. Only bundled demonstration data is served. Keep the observation database, stage reports and private field identities outside the browser build.
+The private application repository is `metadatacenter/cedar-terminology`. These commands assume
+the local checkout is named `cedar-research`. Use its README for prerequisites. From the checkout
+root run `npm ci`, `npm run build`, `npm run build:server`, then `npm test`. Run `npm start` to
+inspect the demo on loopback port 4397. Restart any older demo process before checking a new
+build. The Maven host inherits the CEDAR parent. It generates Swagger JSON and YAML from
+Jakarta REST resources and the OpenAPI base. Keep both generated copies with their source.
+Playwright checks the served contract and rejects direct requests for private data.
+
+The seven read-only evidence operations are protected separately from the demonstration.
+The local host has an empty registry and default-deny policy. An anonymous call to
+`/api/research/evidence/runs` must return 401 with no-store headers. Never mount the test
+principal in the web application.
+
+For an approved offline comparison use `python3 -B tools/prepare-evidence.py` in that checkout.
+Add `--output ../pilot-indexes` to rebuild from the compressed evidence into a new local
+directory with a local registration file. Run
+`python3 -B tools/check-evidence.py ../pilot-indexes/registration.json` to compare the
+Java test driver with the original JSON Lines and generated OpenAPI schemas in memory.
+Only bundled demonstration data is served. Keep
+the observation database, staged reports and private field identities outside the browser build.

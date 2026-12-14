@@ -2,7 +2,8 @@
 
 Forward-looking plan for CEDAR's terminology platform — the local content-addressed store,
 multi-authority ingestion, versioned value constraints, cross-ontology search and ranking, shadow
-selection telemetry, and `cedar-embeddable-term-picker` (CETP). Operating any of it — the store,
+selection telemetry, `cedar-embeddable-term-picker` (CETP) and
+[standalone research and analytics](#research-and-analytics). Operating any of it — the store,
 ingest, ranking signal refresh, telemetry, server, and picker — is in
 [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md).
 
@@ -1226,6 +1227,44 @@ testing the backend, then evaluate it separately against the picker targets and 
     at different offsets. Compare server CPU per batch and client latency for single,
     same-page and mixed-page requests before deciding whether to share that work. Preserve
     ranking, group membership, counts, page boundaries, pins and field constraints.
+
+## Research and analytics
+
+Use the [terminology runbook](TERMINOLOGY-RUNBOOK.md#research-and-analytics) for the operating
+procedures. Keep these investigations separate from editor behavior and refresh approval.
+
+- **42. Reconcile the evidence for release comparisons.** Measure current pin usage on an
+  authorized post-release capture. Distinguish author choices, publication pins and floating
+  references wherever provenance permits. Reconcile missing archive bodies, unexpected repeated
+  containers and joins across template revisions before interpreting changes in coverage.
+  Review absent HRAVS roots, enumerated targets, the CEDARPC release and the published dataset
+  type default. Ask the OBI steward whether the imported CHMO identifier is still appropriate
+  for the assay default. Resolve missing companion releases and targets. Distinguish retained
+  refresh candidates that share a release identifier.
+
+- **43. Establish what a release-impact report must catch.** Obtain an authorized exact SNOMED CT
+  release for NCIT unions and repeat the comparison. Test large branch and value-set constraints
+  where no whole-vocabulary source covers the expansion. Choose worker resource limits and a
+  schedule after measuring concurrent interactive traffic across cohorts. Compare curator review
+  time and missed changes with and without the report before proposing any adoption rule.
+
+- **44. Test the scientific value of suggestions.** Have domain reviewers resolve the lung
+  identifiers and distinguish cell types, cell lines, diseases and qualities. Specify when a
+  broad epithelial-cell answer is scientifically appropriate. Use reviewed study and project
+  groups across template families to measure leakage, held-out recovery and abstention.
+  Compare contextual choices with ordinary search on entry time, corrections and inappropriate
+  selections across communities. Keep this evaluation distinct from ranking picker sources.
+
+- **45. Connect the standalone app to authorized evidence.** Bind the evidence API to
+  current CEDAR permissions for listings, detail, observation counts, caches and exports. Use
+  opaque handles. Verify denial during outages, revocation, small-count suppression, generated
+  OpenAPI contracts and cold and warm lookup costs on real cohorts before exposing private
+  reports. Review longitudinal disclosure across related cohorts and provide distinct-record
+  support per observation state. Connect the Angular views to authorized results and show
+  denominators, provenance and reasons for unresolved comparisons. Register the
+  app in the frontend reactor and design-token checks. Independently review desktop and phone
+  journeys. Use research sessions to decide which capabilities belong in CED, CETP, CEE or
+  the Value Set Workbench.
 
 ## The Search API
 

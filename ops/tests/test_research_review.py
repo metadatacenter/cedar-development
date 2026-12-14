@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "terminology"))
@@ -12,6 +13,7 @@ import cedar_biosample_review as review
 import cedar_observation_audit as audit
 import cedar_observations as observations
 import cedar_ontology_delta as delta
+import cedar_delta_controls as controls
 from cedar_usage_index import SCHEMA, encoded, insert
 
 
@@ -58,6 +60,88 @@ class StreamingDelta(unittest.TestCase):
             self.assertEqual(1,impact["losingRecords"])
             self.assertEqual({"lost":4,"gained":2},impact["values"])
             self.assertEqual(["included -> excluded"]*2,[f["default"] for f in impact["fields"]])
+
+
+class ProjectedImpact(unittest.TestCase):
+    @staticmethod
+    def complete(keys):
+        def side(included):
+            return dict(status="complete", diagnostics=[], included=sorted(set(keys) & included))
+        return dict(before=side({"lost","preserved","already","both"}),
+                    after=side({"new","preserved","already","both"}))
+
+    def test_unchanged_companion_and_delete_are_distinct_from_a_membership_change(self):
+        rows = [("already","added"), ("both","shared"), ("drop","removed"), ("lost","removed"),
+                ("new","added"), ("preserved","removed")]
+        stream = StringIO("".join(encoded(dict(iri=i, membership=k)) + "\n" for i,k in rows))
+        batches = list(delta.membership_blocks(stream, 2))
+        self.assertEqual([2,2,1], [len(b) for b in batches])
+        result = delta.projected_delta(self.complete, batches)
+        self.assertEqual(dict(added=1, removed=1, alreadyIncluded=1, preserved=1, excludedBoth=1),
+                         result["changes"])
+        self.assertEqual(["preserved"], result["examples"]["preserved"])
+        self.assertEqual(["drop"], result["examples"]["excludedBoth"])
+        with self.assertRaisesRegex(ValueError, "contradicts"):
+            delta.projected_delta(self.complete, [{"new":"removed"}])
+
+    def test_incomplete_pages_discard_partial_counts_even_when_delta_is_empty(self):
+        def request(keys, fail_on_empty):
+            page = self.complete(keys)
+            if keys == ["new"] or fail_on_empty:
+                page["after"] = dict(status="unresolved", included=None, diagnostics=["Missing release"])
+            return page
+        for batches in ([{"lost":"removed"}, {"new":"added"}], []):
+            result = delta.projected_delta(lambda keys: request(keys, not batches), batches)
+            self.assertEqual("unresolved", result["status"])
+            self.assertIsNone(result["changes"])
+            self.assertEqual(["Missing release"], result["diagnostics"])
+
+    def test_controls_reject_an_evaluator_that_ignores_fixed_pins(self):
+        sample = {"new":"added", "lost":"removed"}
+        def ignores_pins(**request):
+            return self.complete(request["membershipOnly"])
+        with self.assertRaisesRegex(ValueError, "Synthetic controls failed"):
+            controls.controls(ignores_pins, "EX", "old", "new", sample)
+
+    def test_default_observations_pins_and_incomplete_union(self):
+        def definition(name, version=None):
+            return {"_valueConstraints":dict(ontologies=[dict(acronym="EX",version=version), dict(acronym=name)],
+                                             defaultValue=dict(termUri="both"))}
+        with closing(sqlite3.connect(":memory:")) as usage, closing(sqlite3.connect(":memory:")) as observed, \
+                tempfile.TemporaryDirectory() as tmp:
+            usage.executescript(SCHEMA)
+            observed.executescript(observations.SCHEMA)
+            template = {"@id":"t","properties":{"a":definition("Y"), "b":definition("Y"),
+                        "c":definition("UNKNOWN"),"d":definition("Y", {"id":"pinned"})}}
+            insert(usage,"template","t",encoded(template).encode(),None)
+            observed.execute("INSERT INTO record VALUES(1,1,'joined',NULL)")
+            for field, fp in usage.execute("SELECT field,fingerprint FROM field_occurrence"):
+                observed.execute("INSERT INTO coded_field VALUES(?,1,'/','[]',?)",(field,fp))
+                observed.executemany("INSERT INTO answer VALUES(1,?,'[]',?,?,'coded')",
+                                     [(field,0,"lost"),(field,1,"both")])
+            changes = Path(tmp) / "changes.jsonl"
+            changes.write_text(encoded(dict(iri="lost",membership="removed"))+"\n")
+            calls = []
+            def engine(**request):
+                keys = request["membershipOnly"]
+                calls.append(keys)
+                result = self.complete(keys)
+                if request["constraints"]["ontologies"][1]["acronym"] == "UNKNOWN":
+                    result["before"] = dict(status="unresolved", included=None, diagnostics=["Unavailable"])
+                return result
+            result = delta.mixed_impact(usage, observed, "EX", changes, engine, {}, {}, "INCLUSIVE")
+            self.assertEqual(2, calls.count([]))
+            self.assertEqual(1, calls.count(["lost"]))
+            self.assertEqual(dict(complete=2, unresolved=1, outsideScenario=1), result["selection"])
+            self.assertEqual(dict(lost=2, retained=2, unresolved=2), result["values"])
+            self.assertIsNone(result["losingRecords"])
+            self.assertEqual(1, result["confirmedLosingRecords"])
+            for field in result["fields"]:
+                if field["status"] == "complete":
+                    self.assertEqual("included -> included", field["default"])
+                else:
+                    self.assertIsNone(field["losingRecords"])
+                    self.assertEqual("unresolved", field["default"])
 
 
 class ShapeEvidence(unittest.TestCase):
