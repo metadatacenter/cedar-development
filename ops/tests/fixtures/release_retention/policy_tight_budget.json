@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "policyName": "tight-unsatisfiable-budget",
+  "asOf": "2026-12-01T00:00:00Z",
+  "retentionWindowDays": 30,
+  "historyDepth": 1,
+  "stagingRetentionDays": 7,
+  "abandonedPendingDays": 3,
+  "workingCopyGraceDays": 1,
+  "maxInventoryAgeDays": 7,
+  "diskBudgetBytes": 1024,
+  "expectedScopes": [
+    "prod-elements",
+    "prod-templates"
+  ],
+  "perSourceOverrides": {},
+  "protectedSources": [],
+  "protectedReleases": [],
+  "scenarioMode": "both"
+}
