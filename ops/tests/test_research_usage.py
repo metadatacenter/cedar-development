@@ -1,5 +1,5 @@
 """Regression cases for the private usage index and replay boundaries."""
-from contextlib import closing
+from contextlib import closing, nullcontext
 import json
 from pathlib import Path
 import sqlite3
@@ -116,6 +116,36 @@ class IndexTest(unittest.TestCase):
         self.out.chmod(0o755)
         with self.assertRaises(ValueError):
             self.build()
+
+    def test_companion_pins_resolve_independently_without_assigning_floating_sources(self):
+        self.constraints["valueSets"][0]["version"] = {"id": "v-pin"}
+        self.constraints["ontologies"][0]["version"] = "lost"
+        self.template["properties"]["unrelated"] = {"_valueConstraints": {
+            "classes": [{"source": "ZZ", "uri": "other", "version": "unused"}]}}
+        (self.folder / "a.json").write_text(json.dumps(self.template))
+        self.build()
+        jar = self.root / "worker.jar"
+        jar.write_bytes(b"worker")
+        def snapshot(catalog, acronym, version):
+            if acronym == "ALL":
+                raise ValueError("Unavailable")
+            return dict(acronym=acronym, version=version)
+        def evaluate(**kw):
+            self.assertEqual({"EX": "old"}, kw["before"])
+            self.assertEqual({"EX": "new"}, kw["after"])
+            side = dict(checks={"child": {"decision": "unresolved"}})
+            return dict(before=side, after=side, difference=dict(status="unavailable"))
+        with patch.object(replay, "snapshot", side_effect=snapshot), \
+                patch.object(replay, "evaluator", return_value=nullcontext(evaluate)) as launch:
+            result = replay.run(self.active, self.root, jar, self.root/"runs", "EX", "old", "new",
+                                "INCLUSIVE", "template", [])
+        launch.assert_called_once_with(jar, self.root, {"EX", "V", "ALL"})
+        report = json.loads((self.root/"runs"/result["run"]/"manifest.json").read_text())
+        self.assertEqual([dict(acronym="ALL", version="lost", unavailable=True),
+                          dict(acronym="EX", version="new"), dict(acronym="EX", version="old"),
+                          dict(acronym="EX", version="v2"), dict(acronym="V", version="v-pin")],
+                         report["manifest"]["snapshots"])
+        self.assertEqual({"unresolved": 1}, result["byChange"])
 
     def test_upgrade_uses_effective_resolution_without_changing_floating_flag(self):
         (self.folder/"pin.json").write_text(json.dumps({"properties":{"x":{"_valueConstraints":{

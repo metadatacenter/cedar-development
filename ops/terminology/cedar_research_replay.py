@@ -140,11 +140,11 @@ def run(database, catalog, jar, output, acronym, baseline, candidate, policy, ki
         corpus, info, summary = db.execute("SELECT id,manifest,summary FROM corpus").fetchone()
         # Retain provenance for declared pins, including any explicitly simulated upgrade.
         releases = set(before.items()) | set(after.items())
-        declared = db.execute("""SELECT DISTINCT acronym,version FROM constraint_source
-          WHERE binding='declared' AND field IN (SELECT field FROM constraint_source WHERE acronym=?)""", (acronym,))
-        for name, version in declared:
-            if name in before:
-                releases.add((name, version))
+        # A pinned companion needs no floating assignment. Only include pins from
+        # fields in this replay, never from unrelated revisions or artifact kinds.
+        releases.update(db.execute("""SELECT DISTINCT acronym,version FROM usage
+          WHERE artifact_kind=? AND binding='declared' AND acronym IS NOT NULL
+          AND field IN (SELECT field FROM constraint_source WHERE acronym=?)""", (kind, acronym)))
         def identities():
             rows = []
             for name, version in sorted(releases):
@@ -166,7 +166,7 @@ def run(database, catalog, jar, output, acronym, baseline, candidate, policy, ki
                             scenario="simulate floating sources and upgrade exact baseline pins for the changed vocabulary")
         run_id = digest(encoded(manifest).encode())
         stage = Path(tmp)
-        with evaluator(jar, catalog, before) as engine:
+        with evaluator(jar, catalog, {name for name, _ in releases}) as engine:
             stats = replay(db, stage, manifest, engine)
         stats["complete"] = (manifest["inventory"]["status"] == "complete"
                              and not stats["byChange"].get("unresolved"))
