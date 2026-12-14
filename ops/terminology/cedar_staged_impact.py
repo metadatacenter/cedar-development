@@ -199,6 +199,7 @@ def analyze(
     fingerprint=None,
     *,
     large_branches=False,
+    large_ontologies=False,
     companion_evidence=False,
     max_members=None,
     max_path_depth=None,
@@ -208,6 +209,8 @@ def analyze(
     sqlite_cache_kib=None,
     java_max_heap=None,
 ):
+    if large_ontologies and not large_branches:
+        raise ValueError("Pass --large-branches to use --large-ontologies")
     private(output)
     binding = resolve(catalog, acronym, fingerprint)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
@@ -226,6 +229,7 @@ def analyze(
                 "template",
                 fixed,
                 large_branches=True,
+                large_ontologies=large_ontologies,
                 companion_evidence=companion_evidence,
                 observations=observations,
                 max_members=max_members,
@@ -327,6 +331,8 @@ if __name__ == "__main__":
     create.add_argument("--fixed", nargs=2, action="append", default=[], metavar=("ACRONYM", "VERSION"))
     create.add_argument("--large-branches", action="store_true",
                         help="Opt in to the bounded-memory Java engine for large branches and direct-child value sets")
+    create.add_argument("--large-ontologies", action="store_true",
+                        help="Opt in to bounded whole-ontology and mixed-source expansion above 25,000 concepts (requires --large-branches)")
     create.add_argument("--companion-evidence", action="store_true",
                         help="Retain verified companion evidence.sqlite and delta files per definition (requires --large-branches)")
     create.add_argument("--max-members", type=int, default=None)

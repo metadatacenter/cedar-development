@@ -141,12 +141,19 @@ def replay(db, directory, manifest, engine):
 
 
 def _update_delta_terms(evidence_dir: Path, terms: sqlite3.Connection) -> None:
-    """Deduplicate across definitions on disk. A repeated field does not repeat the scan."""
+    """Deduplicate across definitions on disk in bounded batches. A repeated field does not repeat the scan."""
+    batch: list[tuple[str, str]] = []
     for key in ("added", "removed"):
         with (evidence_dir / f"{key}.jsonl").open(encoding="utf-8") as stream:
-            terms.executemany("INSERT OR IGNORE INTO delta VALUES (?,?)",
-                              ((key, json.loads(line)) for line in stream))
-    terms.commit()
+            for line in stream:
+                batch.append((key, json.loads(line)))
+                if len(batch) >= 8192:
+                    terms.executemany("INSERT OR IGNORE INTO delta VALUES (?,?)", batch)
+                    terms.commit()
+                    batch.clear()
+    if batch:
+        terms.executemany("INSERT OR IGNORE INTO delta VALUES (?,?)", batch)
+        terms.commit()
 
 
 def _replay_large(
@@ -158,6 +165,7 @@ def _replay_large(
     limits: dict,
     companion_evidence: bool,
     keep_evidence_for_observations: bool,
+    large_ontologies: bool,
 ):
     totals = Counter()
     artifacts = defaultdict(set)
@@ -219,6 +227,7 @@ def _replay_large(
                     sqliteCacheKib=limits["sqlite_cache_kib"],
                     inlineMemberLimit=limits["inline_member_limit"],
                     publishCompanion=bool(companion_evidence),
+                    largeOntologies=bool(large_ontologies),
                 )
                 response = engine(
                     constraints=definition,
@@ -231,6 +240,11 @@ def _replay_large(
                 )
                 if response.get("fingerprint") != previous:
                     raise ValueError("Evaluator returned a different constraint fingerprint")
+                expected_mode = large_impact.comparison_mode(bool(large_ontologies))
+                if "mode" in response and response.get("mode") != expected_mode:
+                    raise ValueError(
+                        f"Evaluator returned mismatched mode {response.get('mode')!r} (expected {expected_mode!r})"
+                    )
                 large_impact.append_file_bytes(export_tmp, evals_fh)
                 export_tmp.unlink(missing_ok=True)
                 summary = response["summary"]
@@ -297,6 +311,8 @@ def _replay_large(
         fieldDiagnostics={k: dict(v) for k, v in diagnostics.items()},
         distinctChangedTerms=distinct_terms,
         inlineModes=dict(inline_modes),
+        mode=large_impact.comparison_mode(bool(large_ontologies)),
+        largeOntologies=bool(large_ontologies),
         observations="not measured",
     )
     return stats, field_to_evidence, field_fingerprints
@@ -321,6 +337,7 @@ def run(
     upgrade_baseline_pins=False,
     *,
     large_branches=False,
+    large_ontologies=False,
     companion_evidence=False,
     staged_candidate=None,
     observations=None,
@@ -332,6 +349,8 @@ def run(
     sqlite_cache_kib=None,
     java_max_heap=None,
 ):
+    if large_ontologies and not large_branches:
+        raise ValueError("Pass --large-branches to use --large-ontologies")
     large_only_used = any(
         val is not None
         for val in (
@@ -464,6 +483,31 @@ def run(
                     rows.append(dict(acronym=name, version=version, unavailable=True))
             return rows
 
+        snaps = identities()
+        evaluator_sha = file_digest(jar)
+        runner_sha = file_digest(Path(__file__))
+        adapter_sha = file_digest(Path(large_impact.__file__))
+        effective_catalog_sha = file_digest(effective_catalog)
+        mode = large_impact.comparison_mode(bool(large_ontologies))
+        budgets = large_impact.effective_budgets(limits, large_ontologies=bool(large_ontologies))
+        ordered_inputs: dict = dict(
+            databaseSha256=database_sha,
+            catalogSha256=effective_catalog_sha,
+            fixed=[[k, before[k]] for k in sorted(before) if k != acronym],
+            releases=[[s["acronym"], s["version"]] for s in snaps],
+        )
+        if obs_sha_before is not None:
+            ordered_inputs["observationsSha256"] = obs_sha_before
+        if staged_info is not None:
+            ordered_inputs["stagedCandidate"] = staged_info
+        worker = dict(
+            mainClass=MAIN,
+            evaluatorSha256=evaluator_sha,
+            runnerSha256=runner_sha,
+            adapterSha256=adapter_sha,
+            mode=mode,
+        )
+
         manifest = dict(
             corpus=corpus,
             input=json.loads(info),
@@ -473,13 +517,22 @@ def run(
             before=before,
             after=after,
             policy=policy,
-            snapshots=identities(),
-            evaluator=file_digest(jar),
-            runner=file_digest(Path(__file__)),
-            adapter=file_digest(Path(large_impact.__file__)),
-            catalogSha256=file_digest(effective_catalog),
+            snapshots=snaps,
+            evaluator=evaluator_sha,
+            runner=runner_sha,
+            adapter=adapter_sha,
+            catalogSha256=effective_catalog_sha,
             scenario="simulate unpinned and floating sources, preserve declared releases",
-            largeBranch=dict(enabled=True, companionEvidence=bool(companion_evidence), limits=limits),
+            largeBranch=dict(
+                enabled=True,
+                largeOntologies=bool(large_ontologies),
+                mode=mode,
+                companionEvidence=bool(companion_evidence),
+                limits=limits,
+                effectiveBudgets=budgets,
+                worker=worker,
+                orderedInputs=ordered_inputs,
+            ),
         )
         if staged_info is not None:
             manifest["stagedCandidate"] = staged_info
@@ -495,11 +548,16 @@ def run(
 
         run_id = digest(encoded(manifest).encode())
         with large_impact.large_branch_evaluator(
-            jar, effective_catalog, {name for name, _ in releases}, limits["java_max_heap"]
+            jar,
+            effective_catalog,
+            {name for name, _ in releases},
+            limits["java_max_heap"],
+            large_ontologies=bool(large_ontologies),
         ) as engine:
             stats, field_to_evidence, field_fingerprints = _replay_large(
                 db, stage, scratch, manifest, engine, limits,
                 bool(companion_evidence), obs_resolved is not None,
+                bool(large_ontologies),
             )
 
         if obs_resolved is not None:
@@ -587,6 +645,8 @@ def main():
                         help="Also simulate moving exact baseline pins of the selected vocabulary to the candidate")
     parser.add_argument("--large-branches", action="store_true",
                         help="Opt in to the bounded-memory Java engine for large branches and direct-child value sets")
+    parser.add_argument("--large-ontologies", action="store_true",
+                        help="Opt in to bounded whole-ontology and mixed-source expansion above 25,000 concepts (requires --large-branches)")
     parser.add_argument("--companion-evidence", action="store_true",
                         help="Retain verified companion evidence.sqlite and delta files per definition (requires --large-branches)")
     parser.add_argument("--staged-candidate", type=Path, default=None,

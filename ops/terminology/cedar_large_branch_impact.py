@@ -26,6 +26,10 @@ from cedar_usage_index import digest, encoded, file_digest, open_index
 
 MAIN = "org.metadatacenter.terms.research.ResearchReplay"
 HEAP_RE = re.compile(r"^[1-9][0-9]*[kKmMgG]$")
+SUPPORTED_SCHEMA_VERSIONS = frozenset({1})
+SUPPORTED_ENGINE_VERSIONS = frozenset({"1.0.0", "1.1.0"})
+SUPPORTED_MODES = frozenset({"large-branches", "large-branches+large-ontologies"})
+DEFAULT_MAX_WHOLE_ONTOLOGY_CONCEPTS = 25_000
 
 DEFAULT_LIMITS = dict(
     max_members=2_000_000,
@@ -36,6 +40,27 @@ DEFAULT_LIMITS = dict(
     sqlite_cache_kib=16_384,
     java_max_heap="256m",
 )
+
+
+def comparison_mode(large_ontologies: bool = False) -> str:
+    return "large-branches+large-ontologies" if large_ontologies else "large-branches"
+
+
+def effective_budgets(limits: dict[str, Any], *, large_ontologies: bool = False) -> dict[str, Any]:
+    return dict(
+        allowLargeOntologies=bool(large_ontologies),
+        maxMembers=int(limits["max_members"]),
+        maxPathDepth=int(limits["max_path_depth"]),
+        maxTempBytes=int(limits["max_temp_bytes"]),
+        timeoutMillis=int(limits["timeout_seconds"]) * 1000,
+        inlineMemberLimit=int(limits["inline_member_limit"]),
+        sqliteCacheKib=int(limits["sqlite_cache_kib"]),
+        javaMaxHeap=str(limits["java_max_heap"]),
+        maxWholeOntologyConcepts=DEFAULT_MAX_WHOLE_ONTOLOGY_CONCEPTS,
+        effectiveWholeOntologyConceptLimit=(
+            int(limits["max_members"]) if large_ontologies else DEFAULT_MAX_WHOLE_ONTOLOGY_CONCEPTS
+        ),
+    )
 
 
 def validate_heap(heap: str) -> str:
@@ -180,10 +205,20 @@ def verify_staged_candidate_unchanged(staged_dir: Path, acronym: str, candidate:
 
 
 @contextmanager
-def large_branch_evaluator(jar: Path, catalog: Path, allowed: set[str] | list[str], java_max_heap: str = "256m"):
+def large_branch_evaluator(
+    jar: Path,
+    catalog: Path,
+    allowed: set[str] | list[str],
+    java_max_heap: str = "256m",
+    *,
+    large_ontologies: bool = False,
+):
     """Persistent bounded-heap Java worker invoking ResearchReplay in largeBranch mode."""
     heap = validate_heap(java_max_heap)
-    cmd = ["java", f"-Xmx{heap}", "-cp", str(jar), MAIN, str(catalog), *sorted(set(allowed))]
+    cmd = ["java", f"-Xmx{heap}", "-cp", str(jar), MAIN, "--large-branches"]
+    if large_ontologies:
+        cmd.append("--large-ontologies")
+    cmd.extend([str(catalog), *sorted(set(allowed))])
     worker = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -256,6 +291,65 @@ def collect_companion_digests(run_dir: Path) -> dict[str, str]:
     return digests
 
 
+def verify_companion_manifest(
+    ev_manifest: dict[str, Any],
+    run_large_branch: dict[str, Any] | None = None,
+    *,
+    expected_fingerprint: str | None = None,
+    expected_corpus: str | None = None,
+    expected_scope: str | None = None,
+) -> None:
+    """Validate companion manifest schema, engine version, mode, worker identity, and provenance."""
+    if not isinstance(ev_manifest, dict):
+        raise ValueError("Companion manifest must be a JSON object")
+    schema_version = ev_manifest.get("schemaVersion")
+    if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
+        raise ValueError(f"Unsupported companion evidence schemaVersion: {schema_version!r}")
+    engine_version = ev_manifest.get("engineVersion")
+    if engine_version not in SUPPORTED_ENGINE_VERSIONS:
+        raise ValueError(f"Unsupported companion evidence engineVersion: {engine_version!r}")
+
+    if expected_fingerprint is not None and ev_manifest.get("fingerprint") != expected_fingerprint:
+        raise ValueError("Companion evidence does not match this definition or corpus")
+    if expected_corpus is not None and ev_manifest.get("corpus") != expected_corpus:
+        raise ValueError("Companion evidence does not match this definition or corpus")
+    if expected_scope is not None and ev_manifest.get("scope") != expected_scope:
+        raise ValueError("Companion evidence does not match this definition or corpus")
+
+    if engine_version == "1.0.0":
+        ev_mode = ev_manifest.get("mode", "large-branches")
+        if ev_mode != "large-branches":
+            raise ValueError(f"Incompatible mode for legacy 1.0.0 companion evidence: {ev_mode!r}")
+        if ev_manifest.get("limits", {}).get("allowLargeOntologies") or ev_manifest.get("request", {}).get("largeOntologies"):
+            raise ValueError("Legacy 1.0.0 companion evidence cannot declare largeOntologies enabled")
+    else:
+        ev_mode = ev_manifest.get("mode")
+        if ev_mode not in SUPPORTED_MODES:
+            raise ValueError(f"Unsupported companion evidence mode: {ev_mode!r}")
+        allow_large_ont = ev_mode == "large-branches+large-ontologies"
+        req_flag = ev_manifest.get("request", {}).get("largeOntologies")
+        lim_flag = ev_manifest.get("limits", {}).get("allowLargeOntologies")
+        if req_flag is not allow_large_ont or lim_flag is not allow_large_ont:
+            raise ValueError("Companion evidence largeOntologies metadata does not match mode")
+        worker = ev_manifest.get("worker")
+        if (
+            not isinstance(worker, dict)
+            or worker.get("engineVersion") != engine_version
+            or worker.get("schemaVersion") != schema_version
+            or not isinstance(worker.get("mainClass"), str)
+            or not worker["mainClass"]
+        ):
+            raise ValueError("Companion evidence worker identity is missing or inconsistent")
+
+    if isinstance(run_large_branch, dict):
+        run_large_ont = bool(run_large_branch.get("largeOntologies", False))
+        run_mode = run_large_branch.get("mode", comparison_mode(run_large_ont))
+        if run_mode not in SUPPORTED_MODES:
+            raise ValueError(f"Unsupported run comparison mode: {run_mode!r}")
+        if ev_mode != run_mode:
+            raise ValueError(f"Companion evidence mode mismatch: expected {run_mode}, got {ev_mode}")
+
+
 def verify_companion_results(run_dir: Path, report: dict[str, Any]) -> None:
     expected = report.get("companionResults")
     if not expected:
@@ -267,11 +361,25 @@ def verify_companion_results(run_dir: Path, report: dict[str, Any]) -> None:
     actual = collect_companion_digests(run_dir)
     if actual.keys() != expected.keys():
         raise ValueError("Companion artifact inventory mismatch")
+    definition = report.get("manifest", {})
+    run_large_branch = definition.get("largeBranch") if isinstance(definition, dict) else None
+    expected_corpus = definition.get("corpus") if isinstance(definition, dict) else None
+    expected_scope = definition.get("input", {}).get("scope") if isinstance(definition, dict) else None
     for rel, expected_digest in sorted(expected.items()):
         if not isinstance(rel, str) or rel.startswith("/") or ".." in Path(rel).parts:
             raise ValueError(f"Unsafe companion artifact path: {rel!r}")
         if actual[rel] != expected_digest:
             raise ValueError(f"Companion artifact digest mismatch: {rel}")
+        parts = Path(rel).parts
+        if len(parts) == 3 and parts[0] == "evidence" and parts[2] == "manifest.json":
+            ev_manifest = json.loads((run_dir / rel).read_text(encoding="utf-8"))
+            verify_companion_manifest(
+                ev_manifest,
+                run_large_branch,
+                expected_fingerprint=parts[1],
+                expected_corpus=expected_corpus,
+                expected_scope=expected_scope,
+            )
 
 
 def export_sqlite_observations_for_fields(
@@ -435,9 +543,13 @@ def resolve_evidence_dir(run_dir: Path, *, field_id: int | None = None, fingerpr
         raise ValueError(f"Companion evidence directory absent for fingerprint {target_fp}")
     manifest = json.loads((ev_dir / "manifest.json").read_text(encoding="utf-8"))
     definition = report["manifest"]
-    if (manifest.get("fingerprint") != target_fp or manifest.get("corpus") != definition["corpus"]
-            or manifest.get("scope") != definition["input"].get("scope")):
-        raise ValueError("Companion evidence does not match this definition or corpus")
+    verify_companion_manifest(
+        manifest,
+        definition.get("largeBranch"),
+        expected_fingerprint=target_fp,
+        expected_corpus=definition["corpus"],
+        expected_scope=definition["input"].get("scope"),
+    )
     return ev_dir
 
 
