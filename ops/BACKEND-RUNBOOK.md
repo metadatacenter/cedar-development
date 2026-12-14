@@ -9136,6 +9136,28 @@ browser-local AngularJS state remains origin-specific and cross-application retu
 the validated `returnTo` URL. Starting or stopping the frontend Compose project changes neither the
 backend containers nor stored CEDAR data.
 
+### Can OpenView, Bridging and Monitoring determine the CEDAR domain at runtime?
+
+**Proposed change.** Today these three apps compile `environment.cedarDomain` into tracked
+JavaScript. The staging override can block `git pull`, and resetting it temporarily points the
+served apps at production. Until a release supports runtime selection, follow the
+[staging reset and reconfiguration procedure](DEPLOYMENT-RUNBOOK.md#clear-staging-hostnames-before-pulling).
+
+Resolve the domain once at startup from the browser's `window.location.hostname`, before
+initializing Keycloak, API clients or the embedded editor. Match the app's expected prefix
+(`openview.`, `bridging.` or `monitoring.`) and preserve the entire deployment suffix. For example,
+`openview.staging.metadatacenter.org` must yield `staging.metadatacenter.org`, so the API is
+`https://open.staging.metadatacenter.org/`. Use the same value for OpenView's CEE settings and
+each app's URL templates. Support approved custom domains and local development explicitly.
+On an unknown host, show a configuration error before sending requests. Never default to production.
+
+Retire `cedarcli prod reset-frontends` and `cedarcli prod configure-frontends` for these releases
+only after the same unmodified bundles pass browser checks on staging, production and development
+origins. Verify API requests, sign-in redirects and editor service URLs stay in the intended
+environment, and that all three Git checkouts stay clean across an update and rollback. Update
+the [build train](BUILD-RUNBOOK.md#create-a-train) and [Docker startup checks](DOCKER-RUNBOOK.md#frontend-images)
+that currently require rewriting the compiled domain. Keep the existing procedure for older bundles.
+
 ### Native Staging Payloads (No Docker)
 
 Staging follows the existing monolith deployment model. Build trains and releases publish the npm

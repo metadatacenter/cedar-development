@@ -11,12 +11,16 @@ restart services and verify served frontend bytes. First cut the release using
 
 ## Find the Procedure
 
+For routine releases on native hosts serving all three frontend trees, use the
+[staging and production checklist](DEPLOYMENT-RUNBOOK.md). Review the release-specific steps
+below before pulling. Use one build sequence per deployment.
+
 | Task | Start here |
 | --- | --- |
 | Review release-specific prerequisites | [Deployment sequence](#the-sequence) — review the migration notes before connecting |
 | Connect and reconcile the host | [Connect](#a--connect), [local changes](#1--reconcile-local-changes), [release checkout](#2--pull-the-release-onto-main) |
 | Build, stop and deploy | [Build](#4--build-before-stopping-java), [stop/configure](#5--stop-services-and-configure-frontends), [frontend payloads](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
-| Migrate and restart | [Database migrations](#7--database-migrations), [startup](#8--start-java-then-bounce-nginx) |
+| Migrate and restart | [Database migrations](#7--database-migrations), [startup](#8--start-java-and-check-routing) |
 | Accept or diagnose the deployment | [Verification](#verify), [gotchas](#gotchas) |
 | Change split-frontend routing or undo that change | [Cutover and rollback](#split-frontend-cutover-and-rollback-migration-only) |
 
@@ -83,13 +87,12 @@ it since Universal Analytics left the frontends in September 2026. Keep a copy o
 rollback runs the previous release, which needs them. The NCBI and ImmPort accounts behind those
 credentials then serve nothing in CEDAR. Retire them with their providers.
 
-**In step 8, remove their nginx vhosts between stopping and starting nginx.** As root, find each
-vhost by its hostname, keep a copy of the file for a rollback, delete it, and validate before
-starting nginx:
+**In step 8, retire the affected nginx vhosts.** Find each vhost by its hostname, preserve a
+rollback copy outside the active includes and remove the retired vhosts from the configuration.
+Then [test and reload nginx](DEPLOYMENT-RUNBOOK.md#when-to-reload-nginx) before verification.
 
 ```bash
-grep -l -E 'server_name[[:space:]]+(valuerecommender|submission)\.' /etc/nginx/sites-enabled/*
-nginx -t
+sudo grep -l -E 'server_name[[:space:]]+(valuerecommender|submission)\.' /etc/nginx/sites-enabled/*
 ```
 
 Add `schema` to that pattern only once the precondition holds. If configuration management maintains
@@ -205,9 +208,12 @@ Then confirm that the OpenSearch log no longer gains lines naming `SearchPhaseNa
 after a deep search. An upgrade of a host to 2.19 needs this step with it.
 
 ### A · Connect
+See [SSH and the service account](DEPLOYMENT-RUNBOOK.md#connect-from-your-mac) for the macOS
+Keychain login and the separate sudo prompt.
+
 ```bash
 ssh youruser@<prod-app-host>
-sudo su - cedar
+sudo -iu cedar
 tmux ls            # reuse an existing session if one is running
 tmux               # else start one
 gocedar            # cd $CEDAR_HOME
@@ -223,6 +229,11 @@ deployment using that mode has been identified and stopped through its own comma
 <a id="1--reconcile-local-state--revert-any-hot-patches"></a>
 
 ### 1 · Reconcile Local Changes
+On staging, the three generated domain overrides are expected. Follow the
+[staging reset and reconfiguration steps](DEPLOYMENT-RUNBOOK.md#clear-staging-hostnames-before-pulling)
+around the checkout and pull in step 2. `cedarcli prod reset-frontends` restores the complete
+configuration modules, so preserve any exceptional manual patch first.
+
 Inspect local edits before pulling. Reconcile each known hot-patch with the release; retain a copy
 and restore only the paths whose changes are already accounted for. Investigate unexplained edits.
 ```bash
@@ -404,7 +415,7 @@ cedarcli native stop microservices
 cedarcli native status                 # confirm Java services are down
 cedarcli dev copy-keycloak-listener    # copy the event-listener jar into Keycloak, then kc.sh build
 cedarcli prod configure-frontends      # write CEDAR_HOST into each Angular payload's configuration module
-cedarcli git status                    # all green; release is on main
+cedarcli git status                    # on main, only expected domain overrides on staging
 ```
 
 `copy-keycloak-listener` refuses when the installed Keycloak is another major release than the one
@@ -415,21 +426,29 @@ continues with the next command.
 
 ### 6 · Verify and Rebuild Every CEE Host to the Intended Version
 
-CEE propagation belongs in source control before deployment; do not hand-edit a package manifest on
-the production host. The release's consumer commits must have been produced by the checked helper,
-which includes Workspace and all existing consumers. Verify all seven pins, then build both CEDAR
-hosts while they coexist:
+CEE propagation belongs in source control before deployment. The release's consumer commits must
+come from the propagation helper. Do not hand-edit a package manifest on the production host.
+Verify every consumer declared in [the frontend train](build/frontend-train.json) using the
+release's CEE version.
 
 ```bash
-export CEDAR_CEE_VERSION=<CEE_VERSION>
-node $CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs --check "$CEDAR_CEE_VERSION"
+read -r -p 'CEE version for this release: ' CEDAR_CEE_VERSION
+node "$CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs" --check "$CEDAR_CEE_VERSION"
+```
 
+Where Template Editor, Workspace and Designer coexist, build all three once with
+`cedarcli build server-frontends --server-payload` as in the
+[deployment checklist](DEPLOYMENT-RUNBOOK.md#build-while-the-services-are-running).
+The server profile must provide the exact HTTPS origins and `CEDAR_FRONTEND_BEHAVIOR=server`.
+If the release predates that command, use the older sequence below. On a monolith-only host,
+run only the Template Editor commands.
+
+```bash
 cd $CEDAR_HOME/cedar-template-editor
 npm ci
 npx gulp
 
-# Only after Workspace and Designer are deployed in this environment. The production profile must
-# provide their exact HTTPS origins and CEDAR_FRONTEND_BEHAVIOR=server.
+# Only where Workspace and Designer are also deployed
 cedarcli build split-frontends --server-payload
 ```
 
@@ -561,17 +580,17 @@ production-sized copy of ~305k resources took ~48 minutes, while search keeps se
 until the rebuild finishes). Verify final role counts and representative direct, group and inherited
 access paths for artifacts, folders and categories.
 
-### 8 · Start Java, Then Bounce nginx
+<a id="8--start-java-then-bounce-nginx"></a>
+
+### 8 · Start Java and Check Routing
 ```bash
 cedarcli native start microservices    # end of the downtime window
 ```
-nginx runs as root, not `cedar`:
-```bash
-exit                                   # leave the cedar shell
-sudo su -
-service nginx stop
-service nginx start
-```
+
+Leave nginx running when the frontend roots, upstream addresses, configuration and certificates
+are unchanged. For a routing or certificate change, including vhost retirement, use a separate
+SUNet login to [test and reload nginx](DEPLOYMENT-RUNBOOK.md#when-to-reload-nginx). Keep the
+`cedar` session open for verification.
 
 ## Verify
 
@@ -773,7 +792,8 @@ accounts have been provisioned requires repair on 26 rather than returning to th
 | `cedarcli prod provision-artifact-key` | Creates or reuses the private service-key file on the native production application host; the launcher supplies it to artifact, resource and worker on their next start. Does not restart services. |
 | `cedarcli dev copy-keycloak-listener` | Copies `cedar-keycloak-event-listener.jar` into Keycloak's `providers/`, then runs `kc.sh build` so Keycloak picks up the provider. |
 | `cedarcli prod configure-frontends` | Writes `CEDAR_HOST` into the compiled `cedarDomain` in OpenView, Bridging, and Monitoring, from which each application derives its other URLs. Starts at each payload's single `main-*.js` and follows static and lazy imports: code splitting can move the setting into a shared `chunk-*.js`. Refuses missing imports or anything other than exactly one compiled value in the reachable modules, and changes none until all three payloads pass. Unreferenced old chunks cannot supply configuration. `cedarcli prod reset-frontends` restores the same configuration modules from Git. |
-| `propagate-cee-release.mjs --check` | Proves all seven CEE manifests and lockfiles—including Workspace—pin the exact release from the correct registry. |
+| `propagate-cee-release.mjs --check` | Verifies the CEE release and registry in each configured consumer's manifest and lockfile. |
+| `cedarcli build server-frontends --server-payload` | Builds the static Template Editor, Workspace and Template Designer trees and writes their build identities. |
 | `cedarcli release start` / `resume` | Versions and publishes Workspace and Designer with the other platform repositories; stable npm tarballs go to CEDAR Nexus. |
 | `cedarcli build split-frontends --server-payload` | On a native host, refuses dirty split checkouts, names any locked Nexus tarball that is gone, runs `npm ci` and each application's own payload build, and writes the static payload identities nginx serves. |
 | `gulp` (in template-editor) | Copies the pinned CEE bundle and builds that AngularJS host. |
