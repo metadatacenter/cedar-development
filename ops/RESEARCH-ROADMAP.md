@@ -7,8 +7,8 @@ Keep the standalone research application independent of the production editors a
 - Measure current pin usage from an authorized post-release capture. Distinguish author choices, publication pins and floating references where provenance permits. Reconcile the six missing schema bodies and four missing instance bodies from the November archive.
 - Review the six absent HRAVS roots, individually enumerated targets and missing CEDARPC release. Trace the published derived dataset type default against the intended vocabulary version before proposing any repair.
 - Review the OBI mass spectrometry assay default with the steward. Verify the intended replacement or continued use of the imported CHMO identifier. Investigate the missing roots and companion vocabularies that prevent four comparisons. Resolve retained copies sharing a version ID through stronger candidate identity in refresh state.
-- Review the 283 array-versus-singleton discrepancies. Compare against earlier template revisions where possible before deciding whether to normalize a stored value. Expand observation coverage to explicit, reviewed mappings between revisions.
-- Review mappings for the 20 unresolved cell identifiers in the lung cohort. Compare exact and mapped coverage separately, preserving original identifiers. Ask experts when the epithelial-cell root is appropriate.
+- Trace the 256 malformed containers in 36 records to their authoring or import path before considering normalization. Expand observation coverage to explicit, reviewed mappings between revisions.
+- Review the 20 unresolved lung identifiers with domain experts. Distinguish cell lines, diseases and qualities from cell types before proposing equivalences. Ask when the epithelial-cell root is appropriate.
 
 ## 2. Prepare impact analysis for shared use
 
@@ -18,7 +18,7 @@ Keep the standalone research application independent of the production editors a
 
 ## 3. Evaluate contextual recommendations
 
-- Obtain study and project identifiers suitable for holding out whole studies and template families. Quantify leakage relative to accession grouping. Compare methods on the same held-out cases and test abstention separately from frequency fallback.
+- Obtain reviewed study and project identities and multiple template families. Measure overlap with accession groups and evaluate held-out recovery and abstention across these independent groups.
 - Evaluate the eligible choice list against current search. Measure entry time, corrections, inappropriate selections and differences across communities with independent scientific review.
 
 ## 4. Connect the app to authorized research evidence

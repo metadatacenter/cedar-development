@@ -129,6 +129,50 @@ class Observations(unittest.TestCase):
         self.assertEqual(result,context.experiment(rows))
         self.assertEqual(200,context.experiment(rows,support=1000)["fallback"])
 
+    def test_abstention_keeps_all_cases_in_the_primary_denominator(self):
+        rows = [(str(i), "tissue" if i < 99 else "rare", "same") for i in range(100)]
+        result = context.experiment(rows)
+        self.assertEqual(1, result["fallbackHits"])
+        self.assertEqual(100, result["pairedTop3"]["both"])
+        self.assertEqual(1, result["scores"]["tissue"]["top3"])
+        abstain = result["scores"]["abstain"]
+        self.assertEqual((99, .99, .99, 1), (abstain["issued"], abstain["coverage"],
+                                            abstain["top3"], abstain["top3WhenIssued"]))
+        never = context.experiment(rows, support=1000)["scores"]["abstain"]
+        self.assertIsNone(never["top3WhenIssued"])
+        self.assertIsNone(never["mrrWhenIssued"])
+        self.assertEqual(0, never["top3"])
+
+    def test_reviewed_groups_hold_out_whole_studies_and_compare_identical_cases(self):
+        rows = [(i, f"proxy-{i}", "tissue", f"answer-{i//3}") for i in range(301)]
+        group_ids = {i: digest(str(i//3).encode()) for i in range(300)}
+        results, missing = context.compare_splits(rows, group_ids, 2, 5, 50)
+        self.assertEqual(1, missing)
+        self.assertEqual({300}, {r["n"] for r in results.values()})
+        self.assertEqual(300, results["reviewed"]["unseen"])
+        self.assertEqual(0, results["reviewed"]["overlap"]["exposedCases"])
+        for method in ("record", "accession"):
+            self.assertGreater(results[method]["overlap"]["splitGroups"], 0)
+            self.assertEqual(300 - results[method]["unseen"], results[method]["overlap"]["exposedCases"])
+        self.assertNotIn(group_ids[1], encoded(results))
+        with self.assertRaisesRegex(ValueError, "Insufficient"):
+            context.compare_splits(rows, {1:"only"}, 2, 5, 50)
+
+    def test_group_map_is_bound_to_the_observation_generation_and_local_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "groups.json"
+            data = dict(observations="id",database="bytes",unit="study",groups=[[1,"a"*64]])
+            path.write_text(encoded(data))
+            groups, details = context.grouping(path, "id", "bytes", {1})
+            self.assertEqual({1:"a"*64},groups)
+            self.assertEqual(file_digest(path),details["digest"])
+            for changes in (dict(database="different"),dict(unit="unsupported"),
+                            dict(groups=data["groups"]*2),dict(groups=[[2,"b"*64]]),
+                            dict(groups=[[1,"sensitive"]]),dict(groups=[[True,"a"*64]])):
+                path.write_text(encoded({**data,**changes}))
+                with self.assertRaises(ValueError):
+                    context.grouping(path, "id", "bytes", {1})
+
 
 class Staging(unittest.TestCase):
     def setUp(self):

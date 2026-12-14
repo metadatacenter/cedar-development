@@ -136,6 +136,29 @@ For `impact`, use a template run computed from that exact November inventory. A 
 - Paired observations require sibling fields in one revision, the same parent repetition and single answers. The BioSample demo uses a hashed accession prefix and numeric block for folding. This is a proxy for nearby accessions. It is neither de-identification nor evidence that studies are independent.
 - `lost` means an exact identifier is inside the baseline expansion and outside the candidate. `outsideBoth` means neither expansion contains the IRI. That alone cannot distinguish a wrong vocabulary, missing mapping and a true exclusion. `unresolved` marks an incomplete comparison. Do not infer safety from zero confirmed losses with incomplete evidence. Count distinct affected records across fields.
 
+### Reconcile missing bodies and unexpected shapes
+
+```bash
+python3 -B "$TOOLS/cedar_observation_audit.py" --database "$DATABASE" --observations "$OBS" \
+  --archive "$ARCHIVE" --compare .cedar/snapshots/production/2026-10-25T0237Z.tar.zst
+```
+
+Repeat `--compare` for other authorized captures of the same deployment. The audit reproduces malformed slots from archive bodies and groups them by the first failing parent or leaf in the same repeated context. It compares explicit previous versions separately from earlier captures at the same logical keys. The report distinguishes absent entries, 404 responses and changed bytes. Equal cardinality at a path does not prove equivalence between versions. No value is normalized.
+
+### Review exact and mapped lung coverage
+
+Run against the same demo generation used for the coverage fixture. Supply each additional vocabulary by exact version to look up original IRIs. Keep the result private. It contains the original codes, reference vocabulary labels, counts, obsolete flags and any replacement pointers. The recorded text stays out of the report.
+
+```bash
+python3 -B "$TOOLS/cedar_biosample_review.py" --database "$DATABASE" --observations "$OBS" \
+  --archive "$ARCHIVE" --catalog "$CATALOG" --jar "$JAR" \
+  --cl b7f8737b79453d6e5736901ff74362e6b0918e27ad285a2fb1d07669dec9979b \
+  --fixed EFO b5eea11a140f75a5ae27eeea411a570b7afc730b264394c315a640d287ad792e \
+  --fixed BTO 5a52f18d177cb04053b4ec957719e5857ba1e2e04660981624c0b53874ce7707
+```
+
+The result's `exact` counts use only CL. Presence in another vocabulary or a matching label never substitutes an identifier. With no review, `mapped` is null. To simulate reviewed equivalences, supply `--decisions PATH` containing the original `selection` object and a `decisions` array. Each entry requires `original`, `target`, `decision` equal to `equivalent`, and a nonempty `evidence` reference. Only unresolved originals and active targets under the pinned CL cell branch are eligible. The tool checks the input binding and structure. The scientific judgment and evidence review remain the curator's responsibility.
+
 ## Compare a retained refresh candidate
 
 Use `cedar_staged_impact.py` for an on-demand advisory report. The example operates on OBI if a unique matching candidate exists. Add one `--fixed ACRONYM VERSION_ID` for each companion vocabulary whose release is known. Keep unassigned components explicit. A complete example with exact companion versions is in the private local investigation report.
@@ -180,6 +203,10 @@ python3 -B -m unittest discover -s cedar-development/ops/tests -p 'test_research
 ```
 
 The research subset requires the tissue identifier in the chosen UBERON release and the recorded cell type under CL_0000000, descendants only. Both methods see the same eligible cases. The saved template can allow a wider union. Five folds keep each accession block together. Train on the other four folds, rank positive counts by decreasing frequency and exact IRI for ties, and use global ranks when tissue support falls below five. Unseen or unranked answers contribute zero to top-three recovery and reciprocal rank. The output includes the fold assignment digest and counts of excluded, unseen and fallback cases. This protocol measures recovery of historical choices before typing.
+
+Use `--seed`, `--folds` and `--support` for sensitivity tests. The `abstain` method withholds the list below training support. Its primary rates retain every eligible case in the denominator. The conditional rates use issued lists only and remain null if none were issued. The paired table compares tissue with fallback against global frequency. Record-level splitting is a sensitivity check. `overlap.exposedCases` counts held-out examples with another member of their reference group in training.
+
+To hold out reviewed groups, pass `--group-map PATH` with a private JSON object containing `observations` and `database` from the input manifest, a `unit` of `study`, `project` or `templateFamily`, and `groups` as an array of pairs `[localRecordNumber, opaqueGroupDigest]`. Supply one lowercase 64-hex group token per assigned record. Use authorized group assignments. No raw accessions or group names are needed. The primary analysis uses whole reviewed groups. Both comparison splits use the same cases. Unassigned eligible records are counted and excluded everywhere. The demo uses one template, so family-level validation needs a broader cohort. Never substitute random groups when the requested split cannot be formed.
 
 ## Standalone demonstration
 
