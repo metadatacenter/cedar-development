@@ -2160,12 +2160,12 @@ diacritics, so `aquifere` finds `aquifère`. Ranking happens in SQL because the 
 before a caller can reorder; ordering by label length alone filled it with coded vocabularies'
 numeric ids and dropped the terms named after the query.
 
-**Hits rank on what matched.** An exact preferred label first, then an exact synonym, then any
-other exact name, then a prefix, with hidden labels last, and length only as a tie-break within a
-tier. Obsolete terms rank second, so a retired term is shown and marked but sits below the live
-terms that answer as well — not below every live term that answers worse, which would bury an
-exact hit on a retired label. A query for melanoma now leads with the three ontologies that call a
-class exactly that; before, it led with "Malignant Melanoma".
+**Exact identifiers lead, then active terms, then obsolete terms.** An exact match on a
+retired label or synonym stays below every active text match. Within each group, the index
+ranks exact preferred labels ahead of exact synonyms, other exact names, whole words and
+prefixes. Hidden labels come last within the group. For example, searching for `melanoma`
+puts *Malignant melanoma* above *obsolete_melanoma* even though the retired class has
+`melanoma` as an exact synonym. Searching for its full IRI still finds it directly.
 
 **A version reads as its ontology declares it.** No synthesised `v`, which was wrong about the
 string as often as not: the catalog holds `V2`, `v1.0.0`, `2026-07-06` and `latest`, rendered as

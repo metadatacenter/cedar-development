@@ -1448,7 +1448,7 @@ The paths differ in matching, ranking and totals:
 | --- | --- | --- |
 | Matching | Whole-token prefixes | Every query word anywhere in one preferred label or captured name |
 | Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier and hidden labels come last | Exact preferred labels, then whole-word matches, then word parts; synonym-only matches come last |
-| Obsolete terms | Retained, demoted within their match tier | Retained, demoted within their match tier |
+| Obsolete terms | After all active text matches, except exact identifiers | After all active text matches, except exact identifiers |
 | Large totals | Capped; MESH reported 10,000 | Exact; the same query reported 21,297 |
 
 Measured comparisons returned 4,392 versus 4,509 PR hits and 6,101 versus 6,120 LOINC hits.
