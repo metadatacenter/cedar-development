@@ -1160,6 +1160,26 @@ and the complete page with counts. Record the picker bundle digest, Chromium ver
 count and actual request overlap. The delayed-response check is a correctness control and
 stays outside the timed samples. Compare identical prompts, scopes and releases.
 
+For controlled typing trials, use the [timing harness](../../cedar-terminology-server/tools/ranking/typing/README.md)
+from the terminology checkout. Its gate builds isolated variants against the sibling
+picker, checks their asset digests, and exercises slow responses, selection and recovery
+in Chromium, Firefox and WebKit. The synthetic timing report includes waits supplied by
+the fixture. Repeat the comparison on the idle native service using the
+[variant directory argument](../../cedar-terminology-server/tools/ranking/README.md#offline-search-and-typing-experiments)
+and compare the bundle digests, intended release, visible target, counts and requests
+per completed query. Keep the shipped picker unchanged during the experiment.
+
+Use the [offline Java trials](../../cedar-terminology-server/tools/ranking/experiments/README.md)
+with the same shaded server JAR throughout. Run the differential tests first. The
+`prefixes` command builds and queries a private SQLite file for specific literal inputs.
+Report the number of supported queries, group sizes, build time and bytes alongside lookup
+time. The preview has no counts or paging. The `pinned` command compares the current
+verified trigram index and a candidate containing both trigrams and short-query postings
+on an isolated snapshot copy. Check ordered class and branch windows and separate
+successful narrowing from fallback scans. Compare the two index sizes directly. Each
+trial requires a new output directory outside the repositories. Neither writes a
+catalog, changes release activation or enables an experimental reader on the server.
+
 Run the [first-suggestion and identifier controls](../../cedar-terminology-server/tools/ranking/README.md#first-suggestions-and-exact-identifier-controls)
 before evaluating completion changes. Keep the query file, index, catalog, picker folding
 script and JAR fixed. Inspect exact source and IRI ranks separately from a matching label.
@@ -1176,10 +1196,29 @@ the number verified. The optional offline point lookup remains separate from the
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
 
-A snapshot carries no text index. It answers by comparing every label it holds against the query, so
-it costs what the ontology is large: 3 ms in UO's 574 terms, 10 in DOID's 19,578, 61 in NCIT's
-206,860. Page size does not enter into it, since 10 results and 100 cost the same, and a shorter
-prefix costs more than a longer one for the obvious reason.
+A pinned snapshot can use an embedded FTS5 trigram index or a verified companion in
+`.label-index/`. A query without usable trigrams can still require a scan. Check both
+the index and its verification state before interpreting measurements. With an
+unindexed snapshot the earlier scan benchmark took 3 ms for UO's 574 terms, 10 ms
+for DOID's 19,578 and 61 ms for NCIT's 206,860. Those figures describe that scan.
+
+To inspect historical index coverage without changing it, run the following against
+the local catalog with the shaded application JAR. The planner uses selectable
+releases and the 100,000-class threshold. Leave the apply switch off when measuring
+an existing installation. The experimental pinned replay builds both alternatives
+on a separate copy.
+
+```bash
+STORE="$CEDAR_HOME/cedar-term"
+java -cp "$JAR" org.metadatacenter.terms.store.SnapshotLabelIndex --history "$STORE/catalog.sqlite" NCIT MESH
+```
+
+`check existing files` means an index file or manifest exists but the reader did not
+accept the pair. Check the two digests in the companion's `.sha256` file against the
+snapshot and the companion, in that order. An unchanged companion can be stale after
+a snapshot gets extra metadata. Test a rebuild on a copy using the same class with
+the copy's path as its only argument. Check the release identity and ordered results
+against the scan before replacing any derived files. Never edit the digests by hand.
 
 The cross-snapshot index costs what the query matches instead, bounded by the ontology because the
 ontology is indexed alongside the text. Past about a quarter of a million terms that is much the

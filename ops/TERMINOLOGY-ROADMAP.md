@@ -1190,19 +1190,21 @@ from the last keystroke, including debounce, network transfer and rendering.
 The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchanged while
 testing the backend, then evaluate it separately against the picker targets and request volume.
 
-- **36. Build a fast path for search completion.** Prototype a dedicated SQLite index for
-    the best 10–25 grouped suggestions. Test precomputed label and synonym prefixes, ontology
-    membership, ranking signals and branch eligibility. Avoid ranking and counting every
-    match before showing the first suggestions. Keep full search responsible for complete
-    groups, definitions, hierarchy details, pagination and exact or explicitly capped counts.
-    Honour source scope, release pins and field constraints on both paths.
+- **36. Test completion coverage and invalidation.** Choose commonly typed prefixes on
+    training workloads and measure coverage on independent sessions. Compare the
+    [bounded group replay](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with a partitioned
+    builder for a larger set of prefixes. Test synonym hits and exact identifiers across
+    communities, including source scope, pins and field constraints. Reject stale results
+    during catalog, ranking, access and index changes. Measure refresh cost and time to
+    the first useful suggestion including transport and rendering. Keep full search
+    responsible for definitions, hierarchy, counts and paging.
 
-- **37. Evaluate interactive typing.** Compare completion candidates against the
-    [idle picker baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs). Extend the
-    sequences through `cellu` and `cellular`, vary pauses, and test Firefox, WebKit and
-    representative network delays. Pair browser timings with server request timings and
-    repeat enough trials to estimate the 95th percentile. Measure a shorter debounce
-    separately, including requests per edit, cancellations and stale answers.
+- **37. Evaluate interactive typing under load.** Pair the [controlled picker builds](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs)
+    with server timings and CPU counters for simultaneous users. Measure how much work
+    continues after a cancellation. Compare burst, paste and deletion sequences on real
+    releases in all three browsers with representative network delays. Rotate the builds
+    and collect enough independent sessions for a credible 95th percentile. Decide on
+    a delay policy using request amplification, stale responses and visibility budgets.
 
 - **38. Protect search relevance.** Determine which non-OBO compact forms have an
     authoritative, release-specific expansion. Test conflicting prefix claims and avoid
@@ -1211,11 +1213,13 @@ testing the backend, then evaluate it separately against the picker targets and 
     independently reviewed tasks across communities. Compare a proposed fast path against
     full search for missed targets, preferred ordering, group rank and within-group position.
 
-- **39. Evaluate short-query indexes.** Compare prefix indexes for common and rare tokens,
-    including short searches on pinned releases where no usable trigram exists. Measure
-    changes in the anonymous `terminology.search.pinnedLabels` counters (`one`, `two`, `three`,
-    `longer`) over a representative period, excluding test traffic and accounting for restarts.
-    Weigh latency gains against common-query costs, build time and storage.
+- **39. Determine where short-query indexes pay off.** Measure changes in
+    `terminology.search.pinnedLabels` counters (`one`, `two`, `three`, `longer`) over a
+    representative period, excluding test traffic and accounting for restarts. Extend
+    the [paired snapshot trial](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) to multiple
+    releases with dense synonyms, large taxonomies, cold opens and concurrent reads.
+    Investigate fallbacks when few branches match, and compare incremental disk and
+    rebuild costs to the measured short-query savings before selecting releases.
 
 - **40. Test index maintenance and historical growth.** Model a tenfold increase in stored
     versions while keeping the current corpus roughly stable. Measure catalog latency, cold
