@@ -61,8 +61,8 @@ owner-only directory. Never point a file server at a checkout containing researc
 
 ### Authoring and entry previews
 
-In the designer, open a controlled field and choose **Constraints → Preview choices**.
-The ordinary summary and **Edit** control remain available. Expanding the preview
+In the designer, choose **Constraints → Edit** on a controlled field to open CETP.
+Use **Select** to edit the draft. Opening **Preview choices** in the picker
 requests bounded pages from the existing integrated search endpoint. Check the default
 or an exact example separately with `POST /bioportal/validate-term`. A search result,
 a membership verdict, a recorded answer and a scientifically appropriate answer are
@@ -77,13 +77,14 @@ it retrievable by IRI. This comparison changes neither the saved constraint nor
 the branch policy. Recheck with a pinned release and record its hash when reporting
 a result.
 
-On an editable controlled field **Value set → Open workbench** opens a local draft.
+In CETP, **Value Set Workbench** opens a copy of the picker draft.
 Start with the field, import a standalone controlled field, or review pasted coded
 terms. A repository source is available only in hosts that supply it. Inspect the
 proposed changes, pins, actions and duplicates before applying. A changed branch
 definition is a structural difference. Use the offline evaluator to quantify the
-membership impact. If the current default would be lost, decide explicitly whether
-to clear it. Undo applies to the unchanged target in the current session. Export
+membership impact. **Apply selected** updates the picker draft and can be undone
+before another edit. **Done** sends that draft to CED. If the current default would
+be lost, CED asks whether to clear it. Cancelling the picker leaves the field intact. Export
 produces a draft field for the ordinary CEDAR artifact workflow. Saving, versioning
 and publishing still use the host's normal permissions.
 
