@@ -354,7 +354,7 @@
       "repository": "cedar-embeddable-editor",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "3befff92c9701d1461c301ac44595af4cc2d00240a66fc56008b23bb8b31b7b3",
+      "sha256": "be1d0e32098485490f8fae7ed4d12b124cfad0630f77ee529ab4c79db735959e",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
