@@ -12,14 +12,12 @@
 // route no service declares is asked for too. A second section repeats refusals that once answered a
 // body of their own and can be reached without changing anything.
 //
-// A registered operation must answer the request without credentials with 401. It carries a body that
+// The request without credentials must be answered 401 and nothing else. It carries a body that
 // parses, so an operation that authenticates first has no other reason to refuse it, and a 404 for
 // the identifier or a 400 for the body would mean the operation looked before it authenticated. The
 // request also carries every required query parameter and a required If-Match header, since an
 // operation may check those before it authenticates. An operation that still reads its input first
 // is named, with the reason, in VALIDATES_FIRST below, and may answer the status named there instead.
-// The opt-in terminology suggestions route appears in the static spec even when unregistered.
-// Only its paired authenticated and anonymous 404 responses can establish that it is absent.
 //
 // Nothing a probe sends can change state. A probe names identifiers that do not exist, so there is
 // nothing for it to change. A credentialed body is not JSON, so it cannot be stored, and the body
@@ -338,8 +336,9 @@ const histogram = statuses => Object.entries(statuses.reduce((counts, status) =>
   return counts;
 }, {})).sort().map(([status, count]) => `${status}×${count}`).join(' ');
 
-export async function probeServer({ server, base }, credentials, coverage, { spec, file, error } = readSpec(server)) {
+async function probeServer({ server, base }, credentials, coverage) {
   suite(`errors: ${server} answers every refusal in the shared error body`);
+  const { spec, file, error } = readSpec(server);
   if (!check(!!spec, `${server}: the committed OpenAPI document is read`, `${file}: ${error}`)) {
     for (const { what } of KINDS) skip(`${server}: ${what}`, 'no OpenAPI document');
     return;
@@ -361,14 +360,6 @@ export async function probeServer({ server, base }, credentials, coverage, { spe
   // The artifact server takes the installation's service key beside a user's credential. Without it,
   // only the requests that carry no credentials at all can be sent.
   const keyless = server === 'artifact' && !env.CEDAR_ARTIFACT_SERVICE_API_KEY;
-  // Reuse the authenticated malformed-body probe. With the route enabled this reaches the
-  // validator (400), even when the suggestion store is empty. Check both CedarErrors as usual.
-  const suggestions = probe => server === 'terminology' && probe.request.method === 'POST'
-    && probe.request.path === '/search/suggestions';
-  const bodyIndex = byKind.body.findIndex(probe => suggestions(probe) && probe.request.auth === 'user');
-  const bodyAnswers = bodyIndex >= 0 ? await answerAll(base, byKind.body, credentials) : null;
-  const confirmation = bodyAnswers?.[bodyIndex][0];
-  const suggestionsAbsent = confirmation?.status === 404 && !cedarErrorProblem(confirmation, server);
   const counts = [];
   for (const { kind, what } of KINDS) {
     // A server with no operation of a kind has nothing to refuse, so it gets no check of that kind.
@@ -382,16 +373,16 @@ export async function probeServer({ server, base }, credentials, coverage, { spe
       skip(`${server}: ${what}`, 'CEDAR_ARTIFACT_SERVICE_API_KEY is unset');
       continue;
     }
-    const answers = kind === 'body' && bodyAnswers ? bodyAnswers : await answerAll(base, probes, credentials);
+    const answers = await answerAll(base, probes, credentials);
     const failures = [];
     const statuses = [];
     answers.forEach((tried, index) => tried.forEach(res => {
       const probe = probes[index];
       statuses.push(res.failed ? 'none' : res.status);
-      const permitted = suggestionsAbsent && suggestions(probe) ? 404 : probe.validatesFirst?.status;
+      const permitted = probe.validatesFirst?.status;
       if (kind === 'anonymous' && !res.failed && res.status !== 401 && res.status !== permitted) {
         failures.push(`${describe(probe, res)} (a request without credentials must be answered 401)`);
-      } else if (kind === 'anonymous' && res.status === 401 && probe.validatesFirst) {
+      } else if (kind === 'anonymous' && res.status === 401 && permitted) {
         coverage.authenticatesFirst.push(`${server}: ${probe.request.method} ${probe.request.path.slice(0, 100)} `
           + `now answers 401, so its VALIDATES_FIRST entry can go`);
       } else if (!res.failed && res.status < 400 && probe.answered) {

@@ -342,12 +342,6 @@ class FrontendTrainTest(unittest.TestCase):
     def test_shared_tokens_follow_every_ui_consumer(self):
         config = json.loads((Path(__file__).resolve().parents[1] / "build/frontend-train.json").read_text())
         tokens = next(c for c in config['components'] if c['id'] == 'tokens')
-        self.assertEqual(tokens['workspaceConsumers'], [
-            {'repository': 'cedar-research', 'name': 'cedar-research'},
-            {'repository': 'cedar-terminology', 'name': 'cedar-research'},
-        ])
-        private = {c['repository'] for c in tokens['workspaceConsumers']}
-        self.assertTrue(private.isdisjoint(f['repository'] for f in config['frontends']))
         consumers = {c['repository']: c for c in tokens['consumers']}
         self.assertEqual(set(consumers), {
             'cedar-embeddable-editor', 'cedar-embeddable-designer',

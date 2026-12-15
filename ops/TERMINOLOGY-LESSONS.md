@@ -4,7 +4,7 @@ Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADM
 
 ## What a field means
 
-**A surviving target is a weak refresh check.** A branch can retain its root while gaining descendants or losing an imported default. Compare the complete field before and after, including pinned companions, unions and actions. Verify defaults separately. Then ask which recorded answers would be affected. Keep missing sources and unresolved joins visible. Zero confirmed losses has limited meaning when part of the comparison is unknown. See [release replay](RESEARCH-RUNBOOK.md#replay-a-change).
+**A surviving target is a weak refresh check.** A branch can retain its root while gaining descendants or losing an imported default. Compare the complete field before and after, including pinned companions, unions and actions. Verify defaults separately. Then ask which recorded answers would be affected. Keep missing sources and unresolved joins visible. Zero confirmed losses has limited meaning when part of the comparison is unknown.
 
 **Count the thing the reader cares about.** Evaluate a shared definition once, trace it to every field occurrence, then count distinct affected templates. For observations, distinguish coded occurrences from distinct records. A repeated field or a template that uses two changed branches can otherwise inflate impact. A floating constraint does not identify the release used at entry.
 
@@ -19,7 +19,7 @@ Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADM
 | What was observed? | Recorded identifiers in the authorized cohort, with unresolved values separated |
 | What is scientifically justified? | Protocol, sample evidence and informed judgment |
 
-A branch root can pass verification yet be absent from a descendants list. Test both behaviors before changing policy. Adding a broad parent can increase historical coverage and reduce required specificity. The author needs to see that trade-off. See [live branch offers](RESEARCH-RUNBOOK.md#live-branch-offers).
+A branch root can pass verification yet be absent from a descendants list. Test both behaviors before changing policy. Adding a broad parent can increase historical coverage and reduce required specificity. The author needs to see that trade-off.
 
 ## What a ranking should optimize
 
@@ -27,9 +27,9 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 
 **Protect historical lookup.** Prefer active text results while retaining the exact identifier path for obsolete terms. Test that a mixed constraint can retrieve the identifier before testing its rank. Preserve source and release identity. A missing candidate cannot be repaired by changing its score.
 
-**Measure below the winner.** A ranker can move a disease above a pathway without changing first place. Check how many changed pairs were actually judged. Report gains, losses, ties and unjudged changes. Weight queries equally as a sensitivity check. A single topic with many judgments can dominate an average. Use [independent review](https://github.com/metadatacenter/cedar-terminology-server/tree/develop/tools/ranking/concepts#review-results-below-first-place) on fresh topics after using regressions to design a rule.
+**Measure below the winner.** A ranker can move a disease above a pathway without changing first place. Check how many changed pairs were actually judged. Report gains, losses, ties and unjudged changes. Weight queries equally as a sensitivity check. A single topic with many judgments can dominate an average. Use independent review on fresh topics after using regressions to design a rule.
 
-**Context needs a control.** Compare matching context with plausible alternatives for the same query. Repeated imports can share one assertion. Related templates can share design conventions. Hold out connected families, isolate shared creators where possible and freeze historical preferences before scoring. [Offline replay](https://github.com/metadatacenter/cedar-terminology-server/tree/develop/tools/ranking/experiments) separates candidate generation, prediction and scoring.
+**Context needs a control.** Compare matching context with plausible alternatives for the same query. Repeated imports can share one assertion. Related templates can share design conventions. Hold out connected families, isolate shared creators where possible and freeze historical preferences before scoring. Separate candidate generation, prediction and scoring in offline replay.
 
 ## Decisions from the December 2026 investigation
 

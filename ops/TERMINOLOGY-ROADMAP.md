@@ -1167,32 +1167,21 @@ from the last keystroke, including debounce, network transfer and rendering.
 The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchanged while
 testing the backend, then evaluate it separately against the picker targets and request volume.
 
-- **36. Test completion coverage and invalidation.** Choose commonly typed prefixes on
-    training workloads and measure coverage on independent sessions. Measure whether the
-    [partitioned builder](TERMINOLOGY-RUNBOOK.md#building-an-offline-grouped-suggestion-index)
-    can meet the refresh budget for real prefixes within the 50,000 input ceiling.
-    Compare with serial output and decide whether to raise that ceiling. Test synonym hits and exact identifiers across
-    communities, including source scope, pins and field constraints. Reject stale results
-    during catalog, ranking, access and index changes. Include the cost of validating
-    all participating snapshots at catalog scale. Measure refresh cost and time to
-    the first useful suggestion including transport and rendering. Keep full search
-    responsible for definitions, hierarchy, counts and paging.
-
-- **37. Evaluate interactive typing under load.** Pair the [controlled picker builds](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs)
+- **36. Evaluate interactive typing under load.** Pair the [controlled picker builds](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs)
     with server timings and CPU counters for simultaneous users. Measure how much work
     continues after a cancellation. Compare burst, paste and deletion sequences on real
     releases in all three browsers with representative network delays. Rotate the builds
     and collect enough independent sessions for a credible 95th percentile. Decide on
     a delay policy using request amplification, stale responses and visibility budgets.
 
-- **38. Protect search relevance.** Determine which non-OBO compact forms have an
+- **37. Protect search relevance.** Determine which non-OBO compact forms have an
     authoritative, release-specific expansion. Test conflicting prefix claims and avoid
     assigning an owner from a matching suffix. Extend the
     [completion controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with
     independently reviewed tasks across communities. Compare a proposed fast path against
     full search for missed targets, preferred ordering, group rank and within-group position.
 
-- **39. Determine where short-query indexes pay off.** Measure changes in
+- **38. Determine where short-query indexes pay off.** Measure changes in
     `terminology.search.pinnedLabels` counters (`one`, `two`, `three`, `longer`) over a
     representative period, excluding test traffic and accounting for restarts. Extend
     the [paired snapshot trial](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) to multiple
@@ -1200,14 +1189,14 @@ testing the backend, then evaluate it separately against the picker targets and 
     Investigate fallbacks when few branches match, and compare incremental disk and
     rebuild costs to the measured short-query savings before selecting releases.
 
-- **40. Test index maintenance and historical growth.** Model a tenfold increase in stored
+- **39. Test index maintenance and historical growth.** Model a tenfold increase in stored
     versions while keeping the current corpus roughly stable. Measure catalog latency, cold
     historical lookups, storage, backup and restore time. Compare incremental grouping-key
     maintenance with offline rebuilds across representative ontology replacements. Measure
     write costs and full refresh throughput, then verify pins and results against the same
     corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
-- **41. Assess sharing work across different pages.** Measure how frequently requests
+- **40. Assess sharing work across different pages.** Measure how frequently requests
     for the same query and scope overlap at different offsets in ordinary use. Use the
     [offline and HTTP controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) to estimate
     avoidable CPU at that frequency. Test whether sharing grouping work across
@@ -1216,56 +1205,10 @@ testing the backend, then evaluate it separately against the picker targets and 
 
 ## Research and analytics
 
-Use the [terminology runbook](TERMINOLOGY-RUNBOOK.md#research-and-analytics) for the operating
-procedures. Keep these investigations separate from editor behavior and refresh approval.
-
-- **42. Reconcile the evidence for release comparisons.** Measure current pin usage on an
-  authorized post-release capture. Distinguish author choices, publication pins and floating
-  references wherever provenance permits. Reconcile missing archive bodies, unexpected repeated
-  containers and joins across template revisions before interpreting changes in coverage.
-  Review absent HRAVS roots, enumerated targets, the CEDARPC release and the published dataset
-  type default. Ask the OBI steward whether the imported CHMO identifier is still appropriate
-  for the assay default. Resolve missing companion releases and targets.
-
-- **43. Establish what a release-impact report must catch.** Obtain an authorized exact SNOMED CT
-  release for NCIT unions and repeat the comparison. Independently verify the changes and
-  recorded-answer counts for representative large branches and value sets across releases.
-  Include mixed constraints and incomplete observations. Choose worker resource limits and a
-  schedule after measuring concurrent interactive traffic across cohorts. Compare curator review
-  time and missed changes with and without the report before proposing any adoption rule.
-
-- **44. Test the scientific value of suggestions.** Have domain reviewers resolve the lung
-  identifiers and distinguish cell types, cell lines, diseases and qualities. Specify when a
-  broad epithelial-cell answer is scientifically appropriate. Use reviewed study and project
-  groups across template families to measure leakage, held-out recovery and abstention.
-  Compare ordinary search with a separate prototype on the same realistic records.
-  Before explaining the prototype, ask scientists what is already selected, why a
-  choice appears and what they would do next. Include a case where the tissue alone
-  gives too little information to suggest a cell type. Measure entry time, corrections
-  and inappropriate selections across communities before proposing a change to CEE.
-  Keep this evaluation distinct from ranking picker sources.
-
-- **45. Validate scientific reports in Monitoring.** Review the first administrator-only
-  comparison with curators on desktop and phone. Decide which further structural aggregates
-  merit publication and how operators should renew or withdraw approval. Before exposing
-  any cohort detail or observations, enforce current CEDAR permissions on listings, detail,
-  caches and exports. Use opaque handles, verify revocation and outages, and review
-  disclosure across related cohorts, repeated runs and combinations of three or more
-  fields. Recheck suppression on approved record counts. Measure cold and warm costs on
-  representative cohorts. Keep the private research tools for offline analysis.
-
-- **46. Evaluate the authoring previews with curators.** Ask authors to predict which
-  terms appear, which pass membership and which are scientifically appropriate before
-  and after comparing an explicit root. Repeat for mixed release pins and unresolved
-  answers. Check whether curators can import a reusable field, identify a change in
-  branch depth or pin, select only intended changes and preserve the default. Measure
-  errors and time against the existing picker. Keep cohort observations out of CED.
-
-- **47. Test operation at the limits of the evidence.** Verify companion-only membership
-  in the contextual case compiler before admitting large branches or ontologies. Reconcile
-  mismatched historical label indexes, unowned files and ambiguous references before any
-  retention decision. Require an independently reviewed recovery procedure before any
-  deletion.
+See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
+[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+for the lessons retained from the December 2026 investigations before proposing new
+R50 terminology or value-set experiments.
 
 ## The Search API
 

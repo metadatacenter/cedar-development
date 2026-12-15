@@ -26,7 +26,7 @@ Sibling runbooks:
 | Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
-| Measure the effect of a staged release, inspect past answers or inspect the science dashboard | [Research and analytics](#research-and-analytics) |
+| Review prior terminology research lessons | [Terminology lessons](TERMINOLOGY-LESSONS.md) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
 | Develop and distribute the term picker | [Run](#running-the-picker), [build and test](#building-and-testing-the-picker), [release](#releasing-the-picker) |
 
@@ -35,29 +35,12 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 ## Research and analytics
 
 Start with [terminology lessons](TERMINOLOGY-LESSONS.md) for prior decisions, evidence limits
-and the conditions for repeating a study.
-
-This runbook and the [terminology roadmap](TERMINOLOGY-ROADMAP.md#research-and-analytics)
-govern the Monitoring science views and offline experiments. The [command appendix](RESEARCH-RUNBOOK.md)
-gives the exact invocations for a local checkout. The analysis tools have no cedarcli front end.
-
-| Question | Procedure | Interpretation |
-| --- | --- | --- |
-| Which templates depend on a source? | [Build and query the usage index](RESEARCH-RUNBOOK.md#scope-and-inputs) | Keep the capture scope, missing bodies and floating bindings visible. |
-| How often are references pinned? | [Survey version bindings](RESEARCH-RUNBOOK.md#survey-version-bindings) | Count exact catalog matches separately from declarations. Draft-to-publication transitions alone cannot establish who set a pin. |
-| Does the field change if its target survives? | [Replay a pair](RESEARCH-RUNBOOK.md#replay-a-change) or [a staged candidate](RESEARCH-RUNBOOK.md#compare-a-retained-refresh-candidate) | The refresh tool's stored-target check only verifies the targets. Compare the entire field union and defaults separately. |
-| Why is a comparison unresolved? | [Trace missing targets and default failures](RESEARCH-RUNBOOK.md#trace-missing-targets-and-default-failures) | Check the exact identifier across selected releases. Keep other source matches separate from field eligibility. |
-| Is a vocabulary too large to expand? | [Stream membership differences](RESEARCH-RUNBOOK.md#compare-very-large-whole-vocabularies) | Check changed identifiers against every source and action. Missing companion releases leave an unknown result. |
-| Which recorded answers would be affected? | [Join observations](RESEARCH-RUNBOOK.md#observation-index-and-saved-impact) | Separate values, fields and distinct records. A simulation cannot reconstruct an unknown historical release. |
-| What could someone select? | [Compare retrieval, browser options and verification](RESEARCH-RUNBOOK.md#live-branch-offers) | Check the pinned request and selected IRI. A passed verification does not establish scientific appropriateness. |
-| Can context help a scientist? | [Run grouped baselines](RESEARCH-RUNBOOK.md#compare-frequency-baselines) | Check leakage and abstention independently of picker source ranking. |
-| Where do reviewed reports appear? | [Release impact in Monitoring](#release-impact-in-monitoring) | The private [research fixture](RESEARCH-RUNBOOK.md#standalone-demonstration) remains for offline experimentation. |
+and the conditions for repeating a study, and the private
+[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+for the preserved December 2026 findings.
 
 Keep the public repositories limited to methods, source code and tests with synthetic examples.
-Only explicitly approved comparison outputs and aggregate reports belong in the restricted
-research repository. Check private visibility and access first. Keep raw captures, instance
-rows, credentials and machine registrations outside Git. Store locally generated indexes in an
-owner-only directory. Never point a file server at a checkout containing research data.
+Keep raw captures, instance rows, credentials and machine registrations outside Git.
 
 ### Controlled terms in the designer and editor
 
@@ -77,51 +60,6 @@ CEE searches the controlled-term field's constraints without using answers from
 other fields to promote choices. Remove `config.contextualSuggestions` from host
 configuration when upgrading. The updated editor ignores that key. CEE 2.0.48
 and development builds that included the feature retain it until replaced.
-
-Use [held-out replay](RESEARCH-RUNBOOK.md#compile-and-replay-contextual-tasks)
-to evaluate contextual recommendations offline. The editor does not depend on
-the research tools or their indexes.
-
-### Release impact in Monitoring
-
-Use the existing **Terminology** page in CEDAR Monitoring. Its optional **Release impact**
-tab reads a single simulation from the Monitor server. There is no separate production
-research service. The normal tabs require only monitor access. The science endpoint
-also requires `USER_UPDATE` and an exact authenticated user IRI matching the designated
-administrator. The application does not get that IRI from the browser. An unconfigured
-server shows no tab.
-
-Review the capture scope and the complete, verified simulation before approving the
-exact SHA-256 of its manifest. Use only a non-sensitive template comparison in which one
-vocabulary changes and pins are preserved. Assess any overlapping reports for disclosure
-by differencing. The publisher omits all counts if a nonempty outcome or its nonempty
-complement represents fewer than five templates. That check alone cannot establish that
-a report is safe to share.
-
-```bash
-umask 077
-mkdir -m 700 "$WORK/approved"
-python3 -B ops/terminology/cedar_science_report.py --run-dir "$WORK/runs/$RUN" \
-  --approved-manifest-sha256 "$REVIEWED_MANIFEST_SHA256" --scope "$SCOPE" \
-  --output "$WORK/approved/$RUN.json"
-```
-
-Inspect the new structural report before selecting it. Keep the publisher's output digest
-with the approval. Serve only a private, read-only copy of that file, outside the web
-root. Configure the Monitor server's Dropwizard settings `releaseImpactAdministrator`
-(exact CEDAR administrator IRI), `releaseImpactFile` (absolute canonical file path)
-and `releaseImpactSha256` (the approved **report** digest). Keep these settings outside
-Git. Restart the Monitor server after changing them. An authorized
-`GET /release-impact` returns the projection without corpus or run identifiers.
-A missing, altered or expired report returns 204. Files expire seven days after export.
-Removing the selected file disables the projection on the next request. Clear the settings
-and restart to remove the integration. A displayed report is checked again within a minute
-while the page is visible. A fresh request is needed when returning to the page.
-
-Interpret field occurrences within the selected capture. Incomplete inventory coverage
-and fields that could not be resolved are separate limitations. No observation counts,
-raw answers, labels, template names or user identities are carried into the dashboard.
-The simulation has no effect on refresh approval or the live catalog.
 
 ## Exact identifier membership verification
 
@@ -145,9 +83,8 @@ provisional 404 remains unavailable; only a wholly definitive absence can fail m
 class or hierarchy responses are unavailable evidence, not empty result sets.
 
 The local SQLite branch search and integrated retrieval honor finite `maxDepth` values and omit
-the branch root. Exact membership can accept the root. Check each operation independently with the
-[live branch probe](RESEARCH-RUNBOOK.md#live-branch-offers).
-Use a genuinely permitted term when a journey expects all quality findings to clear.
+the branch root. Exact membership can accept the root. Check each operation independently and
+use a genuinely permitted term when a journey expects all quality findings to clear.
 
 Integrated-search move actions use the constraint source's release when a term needs a fallback
 lookup. A term absent from that snapshot is omitted, even if latest contains it. A missing release
@@ -1221,29 +1158,6 @@ After a later ingest, repeat the whole procedure in the same order, manifest inc
 the terminology server. `rsync` replaces each file it updates, and a running server keeps reading
 the files it opened until it restarts.
 
-### Building an offline grouped suggestion index
-
-Use the shaded terminology application JAR. Start with a reviewed query list and
-the same ontology visibility and ranking configuration as the reference search.
-The default builder is serial. Compare its generation and payload digests against
-the partitioned producer in separate output directories before using any result.
-
-```bash
-java -jar "$JAR" build-suggestions --catalog "$STORE/catalog.sqlite" \
-  --index "$STORE/search-index.sqlite" --local-ontologies CL,GO,NCIT \
-  --queries "$WORK/queries.txt" --output "$WORK/partitioned" \
-  --partitions 4 --workers 3 --spill-dir "$WORK/checkpoint" --resume
-```
-
-Use a new private checkpoint directory per job. The same command can reuse verified
-shards after interruption if the inputs, bounds, partition plan and context still
-match. Use `--keep-work` to keep a successful checkpoint. Budget for both shards and
-the merged output. The hard ceiling remains 50,000 inputs. The worker budget
-`--working-bytes` covers planner and grouping work, separate from JVM and SQLite
-memory. Compare with `--disable-equivalence-reuse` when measuring prefix reuse.
-Keep build outputs outside the live store. Building publishes only inside the
-specified output directory and does not turn on serving.
-
 ## What a Lookup Costs
 
 `cedar_term_bench.py` times the lookup paths against whatever the server is serving, drawing its
@@ -1280,20 +1194,9 @@ from the terminology checkout. Its gate builds isolated variants against the sib
 picker, checks their asset digests, and exercises slow responses, selection and recovery
 in Chromium, Firefox and WebKit. The synthetic timing report includes waits supplied by
 the fixture. Repeat the comparison on the idle native service using the
-[variant directory argument](../../cedar-terminology-server/tools/ranking/README.md#offline-search-and-typing-experiments)
+[variant directory argument](../../cedar-terminology-server/tools/ranking/README.md#interactive-typing-harness)
 and compare the bundle digests, intended release, visible target, counts and requests
 per completed query. Keep the shipped picker unchanged during the experiment.
-
-Use the [offline Java trials](../../cedar-terminology-server/tools/ranking/experiments/README.md)
-with the same shaded server JAR throughout. Run the differential tests first. The
-`prefixes` command builds and queries a private SQLite file for specific literal inputs.
-Report the number of supported queries, group sizes, build time and bytes alongside lookup
-time. The preview has no counts or paging. The `pinned` command compares the current
-verified trigram index and a candidate containing both trigrams and short-query postings
-on an isolated snapshot copy. Check ordered class and branch windows and separate
-successful narrowing from fallback scans. Compare the two index sizes directly. Each
-trial requires a new output directory outside the repositories. Neither writes a
-catalog, changes release activation or enables an experimental reader on the server.
 
 Run the [first-suggestion and identifier controls](../../cedar-terminology-server/tools/ranking/README.md#first-suggestions-and-exact-identifier-controls)
 before evaluating completion changes. Keep the query file, index, catalog, picker folding
@@ -1308,17 +1211,6 @@ Run the [catalog sample](../../cedar-terminology-server/tools/ranking/README.md#
 to check branch and class retrieval across sources. Report exclusions and coverage alongside
 the number verified. The optional offline point lookup remains separate from the full service.
 
-For a local trial of [grouped suggestions](../../cedar-terminology-server/examples/grouped-suggestions.md),
-build a generation from a reviewed list of queries with the same catalog, search index,
-local sources and ranking options as the server. Set both JVM properties
-`-DterminologyStore.suggestionsEnabled=true` and `-DterminologyStore.suggestionsDir=/path/to/generations-root`
-at startup. Point the directory at the builder's output containing `CURRENT`. The authenticated
-`POST /search/suggestions` route returns provisional first-page class and branch groups at
-limits 10 and 25. A valid miss, stale generation or unsupported scope returns 204. Use the
-original request with `POST /search` for fallback, full results and paging. The optional route
-is disabled by default (404). Compare ordered members, provenance and both window sizes
-against full search before assessing latency. Never treat a miss as an empty answer set.
-
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
 
@@ -1331,8 +1223,7 @@ for DOID's 19,578 and 61 ms for NCIT's 206,860. Those figures describe that scan
 To inspect historical index coverage without changing it, run the following against
 the local catalog with the shaded application JAR. The planner uses selectable
 releases and the 100,000-class threshold. Leave the apply switch off when measuring
-an existing installation. The experimental pinned replay builds both alternatives
-on a separate copy.
+an existing installation.
 
 ```bash
 STORE="$CEDAR_HOME/cedar-term"
@@ -1927,32 +1818,6 @@ SQLite transaction across the catalog and index. Both require DELETE journaling 
 A failure leaves the previous tag and index intact. An interrupted attempt can leave unreferenced
 files. Keep them until ownership has been checked. If a published release needs to be reversed,
 stop terminology, restore the backed-up pair together, remove approvals and restart.
-
-### Auditing release retention
-
-Use `ops/terminology/cedar_release_retention.py` for a read-only inventory and
-policy simulation. A policy needs a reviewed UTC `asOf`, expected usage scopes,
-retention windows, history depth and a storage budget. The policies in
-`ops/tests/fixtures/release_retention/` are synthetic test cases. Include all
-applicable catalogs, rollback roots, approvals, staging directories, queues,
-evidence roots and usage scopes. Store the derived graph outside every input tree.
-
-```bash
-retention=ops/terminology/cedar_release_retention.py
-inputs=(--catalog "$STORE/catalog.sqlite" --search-index "$STORE/search-index.sqlite"
-        --usage "$SCOPE" "$USAGE" --refresh-dir "$REFRESH" --evidence-root "$RUNS")
-python3 -B "$retention" inventory "${inputs[@]}" --policy "$POLICY" --output "$WORK/inventory"
-python3 -B "$retention" simulate --inventory "$WORK/inventory" --policy "$POLICY" --output "$WORK/plan"
-# Select the exact plan-<digest>.json written by simulate as PLAN.
-python3 -B "$retention" verify --inventory "$WORK/inventory" --policy "$POLICY" --plan "$PLAN" "${inputs[@]}"
-```
-
-Use `explain --help` to trace a release, candidate or file to its protection roots.
-Inspect missing, incomplete or stale scopes and ambiguous source identity before
-interpreting byte estimates. Coverage blockers protect catalog and shared assets.
-Unreferenced staging files may still contribute to conditional estimates. The
-projection that assumes catalog pruning is hypothetical. Verification checks
-integrity and, with the same inputs, freshness. No result authorizes file deletion.
 
 ### Searchable-release refresh workflow
 
