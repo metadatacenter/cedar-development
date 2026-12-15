@@ -400,7 +400,7 @@ export async function collectDesigner(session, record, options={}) {
           };
           requestAnimationFrame(frame);
         });
-        await click(terms.getByRole('button', {name: 'Edit controlled-term constraints', exact: true}));
+        await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
         await waitForPage(page, () => window.__cedarReviewSearchTiming?.feedback !== null && window.__cedarReviewSearchTiming?.feedback !== undefined);
         const timing = await page.evaluate(() => {
           const {visible, feedback, text} = window.__cedarReviewSearchTiming;
@@ -421,7 +421,7 @@ export async function collectDesigner(session, record, options={}) {
         const expand = terms.getByRole('button', {name: 'Expand field settings', exact: true});
         if (await expand.isVisible()) await click(expand);
         await click(terms.getByRole('tab', {name: 'Constraints', exact: true}));
-        await click(terms.getByRole('button', {name: 'Edit controlled-term constraints', exact: true}));
+        await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
         await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).waitFor();
       }, 'The harness temporarily holds the initial search response so the opening and loading states can be inspected separately.');
       await record(`term-picker-loading-${width}`, async () => {

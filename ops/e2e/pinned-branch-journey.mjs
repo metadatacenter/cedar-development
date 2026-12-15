@@ -116,7 +116,7 @@ export async function pinnedBranchJourney(args) {
   const toggle = settings.locator(".settings-toggle");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
   await settings.getByRole("tab", { name: "Constraints", exact: true }).click();
-  await page.getByRole("button", { name: /Edit controlled-term constraints/ }).click();
+  await page.getByRole("button", { name: /Select controlled-term constraints/ }).click();
 
   const picker = page.locator("cedar-embeddable-term-picker");
   await picker.locator("input[type=search]").fill(BRANCH.label);
@@ -130,12 +130,12 @@ export async function pinnedBranchJourney(args) {
   const release = picker.locator(".history button.release").filter({ hasText: RELEASE.declaredVersion });
   // The release list says which release each entry is, by the hash that a pin records.
   await release.filter({ hasText: RELEASE.id.slice(0, 12) }).click();
-  const chosen = picker.locator(".chosen");
+  const chosen = source.locator(".version.pinned");
   await chosen.filter({ hasText: RELEASE.declaredVersion }).waitFor();
   await picker.locator(".hierarchy-choice").getByRole("button", { name: "Select", exact: true }).click();
   const table = picker.locator(".constraint-table").first();
   await table.locator("tbody tr").filter({ hasText: BRANCH.label }).filter({ hasText: RELEASE.declaredVersion }).waitFor();
-  assert.equal(await table.locator("tbody tr").count(), 1, "the field has one constraint, the branch");
+  assert.equal(await table.locator(".constraint-toggle").count(), 1, "the field has one constraint, the branch");
   await picker.getByRole("button", { name: "Done", exact: true }).click();
   await picker.waitFor({ state: "detached" });
   await editorSave(page, write, "PUT", "templates");
