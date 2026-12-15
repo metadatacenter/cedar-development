@@ -422,7 +422,7 @@ export async function collectDesigner(session, record, options={}) {
         if (await expand.isVisible()) await click(expand);
         await click(terms.getByRole('tab', {name: 'Constraints', exact: true}));
         await click(terms.getByRole('button', {name: 'Edit controlled-term constraints', exact: true}));
-        await picker.getByRole('searchbox', {name: 'Find terms', exact: true}).waitFor();
+        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).waitFor();
       }, 'The harness temporarily holds the initial search response so the opening and loading states can be inspected separately.');
       await record(`term-picker-loading-${width}`, async () => {
         await heldSearch.waitForSearch();
@@ -439,7 +439,7 @@ export async function collectDesigner(session, record, options={}) {
         await picker.locator('.tail').filter({hasText: 'reading more'}).waitFor({state: 'hidden'});
       }, 'The original initial query has finished against the local terminology service. Inspect the settled results, empty message or error feedback before changing the query.');
       await record(`term-picker-results-${width}`, async () => {
-        await picker.getByRole('searchbox', {name: 'Find terms', exact: true}).fill('melanoma');
+        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).fill('melanoma');
         await firstTerm.waitFor();
       }, 'Searching the local terminology store for melanoma.');
       await record(`term-picker-term-${width}`, async () => {
@@ -458,7 +458,7 @@ export async function collectDesigner(session, record, options={}) {
       });
       await scrollResult('ontologies', width);
       await record(`term-picker-search-restored-${width}`, async () => {
-        const search = picker.getByRole('searchbox', {name: 'Find terms', exact: true});
+        const search = picker.getByRole('searchbox', {name: 'Find constraints', exact: true});
         await reveal(search);
         assert.equal(await search.inputValue(), 'melanoma');
       }, 'Returned to the existing search field by ordinary scrolling and verified that the full field and unchanged query are visible.');
