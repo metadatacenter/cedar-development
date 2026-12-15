@@ -73,17 +73,14 @@ membership verification answer different questions. A search result, a membershi
 verdict, a recorded answer and a scientifically appropriate answer are four
 different observations.
 
-In CEE a host can configure `config.contextualSuggestions` with approved rules or a
-local provider. See the [editor examples](https://github.com/metadatacenter/cedar-embeddable-editor/blob/develop/README.md#contextual-suggestions).
-Leave it unset to retain ordinary search alone. Bind each rule to its template,
-release or constraint digest, target path and declared coded siblings. Verify the
-reviewed model and support threshold before enabling it. The host is responsible
-for the provider and the authorization to use its inputs. Only up to three choices
-appear on empty-field focus. Suggestions never fill an answer automatically.
-Typing, timeout, failed verification or lack of evidence leave search available.
-No live editor needs the private research tool or its indexes. Use
-[held-out replay](RESEARCH-RUNBOOK.md#compile-and-replay-contextual-tasks) to evaluate
-a proposed model independently of these UI checks.
+CEE searches the controlled-term field's constraints without using answers from
+other fields to promote choices. Remove `config.contextualSuggestions` from host
+configuration when upgrading. The updated editor ignores that key. CEE 2.0.48
+and development builds that included the feature retain it until replaced.
+
+Use [held-out replay](RESEARCH-RUNBOOK.md#compile-and-replay-contextual-tasks)
+to evaluate contextual recommendations offline. The editor does not depend on
+the research tools or their indexes.
 
 ### Release impact in Monitoring
 

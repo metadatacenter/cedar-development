@@ -1238,8 +1238,12 @@ procedures. Keep these investigations separate from editor behavior and refresh 
   identifiers and distinguish cell types, cell lines, diseases and qualities. Specify when a
   broad epithelial-cell answer is scientifically appropriate. Use reviewed study and project
   groups across template families to measure leakage, held-out recovery and abstention.
-  Compare contextual choices with ordinary search on entry time, corrections and inappropriate
-  selections across communities. Keep this evaluation distinct from ranking picker sources.
+  Compare ordinary search with a separate prototype on the same realistic records.
+  Before explaining the prototype, ask scientists what is already selected, why a
+  choice appears and what they would do next. Include a case where the tissue alone
+  gives too little information to suggest a cell type. Measure entry time, corrections
+  and inappropriate selections across communities before proposing a change to CEE.
+  Keep this evaluation distinct from ranking picker sources.
 
 - **45. Validate scientific reports in Monitoring.** Review the first administrator-only
   comparison with curators on desktop and phone. Decide which further structural aggregates
