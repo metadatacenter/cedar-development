@@ -401,6 +401,9 @@ export async function collectDesigner(session, record, options={}) {
           requestAnimationFrame(frame);
         });
         await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
+        const search = picker.getByRole('searchbox', {name: 'Find constraints', exact: true});
+        assert.equal(await search.inputValue(), '');
+        await search.fill('disease');
         await waitForPage(page, () => window.__cedarReviewSearchTiming?.feedback !== null && window.__cedarReviewSearchTiming?.feedback !== undefined);
         const timing = await page.evaluate(() => {
           const {visible, feedback, text} = window.__cedarReviewSearchTiming;
@@ -408,7 +411,7 @@ export async function collectDesigner(session, record, options={}) {
         });
         session.actions.push({label: 'Frame-sampled initial search feedback without holding or delaying responses', width, ...timing});
         await session.flush();
-      }, 'Opened the picker with the real service response unmodified and measured the interval from its first visible frame to visible search feedback or results.');
+      }, 'Entered disease in the empty picker with the real service response unmodified and measured the interval from its first visible frame to visible search feedback or results.');
       await action('Close the unmodified initial search after it settles', async () => {
         await page.waitForLoadState('networkidle');
         await picker.locator('.working').waitFor({state: 'hidden'});
@@ -425,6 +428,7 @@ export async function collectDesigner(session, record, options={}) {
         await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).waitFor();
       }, 'The harness temporarily holds the initial search response so the opening and loading states can be inspected separately.');
       await record(`term-picker-loading-${width}`, async () => {
+        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).fill('disease');
         await heldSearch.waitForSearch();
         await picker.locator('.working:not(.idle)').waitFor({state: 'visible'});
       },
@@ -444,7 +448,7 @@ export async function collectDesigner(session, record, options={}) {
       }, 'Searching the local terminology store for melanoma.');
       await record(`term-picker-term-${width}`, async () => {
         await click(firstTerm);
-        await picker.getByRole('heading', {name: 'Term details', exact: true}).waitFor();
+        await picker.locator('#cetp-results .children.terms .child').first().waitFor();
       });
       await scrollResult('term', width);
       await record(`term-picker-branches-${width}`, async () => {
