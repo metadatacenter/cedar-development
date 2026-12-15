@@ -1,0 +1,22 @@
+{
+  "completedAt": "2026-12-15T23:04:52.974597+00:00",
+  "expected": {
+    "name": "@org.metadatacenter/cedar-model-typescript-library",
+    "repository": "cedar-model-typescript-library",
+    "revision": "c638a21ffdc5485a8789cb1cc321871bfa2f5c98",
+    "version": "1.0.39-dev.20261215.gc638a21ffdc5.t2302"
+  },
+  "package": {
+    "integrity": "sha512-SQwmEVVDx17JKf4JBI1jIXqXkA4HSYWOt2RTCNYtOuklT9RZLy2Flsq1608wWWRTbns4Leh4/qwY4ZWF8Kajrg==",
+    "name": "@org.metadatacenter/cedar-model-typescript-library",
+    "repository": "cedar-model-typescript-library",
+    "revision": "c638a21ffdc5485a8789cb1cc321871bfa2f5c98",
+    "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-model-typescript-library/-/cedar-model-typescript-library-1.0.39-dev.20261215.gc638a21ffdc5.t2302.tgz",
+    "tarballSha256": "19f5b3fe1950687a3cca0516dcf248a299d7d05c8eae41ccc699e8c287eeca67",
+    "version": "1.0.39-dev.20261215.gc638a21ffdc5.t2302"
+  },
+  "schemaVersion": 1,
+  "sourceManifestSha256": "14d89d500978377e0ba558466995be654dfcb6d602bad2a8f62cb2fcc2047c85",
+  "stage": "model",
+  "version": "3.0.9-dev.20261215.2302"
+}
