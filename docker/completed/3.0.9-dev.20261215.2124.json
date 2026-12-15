@@ -1,0 +1,375 @@
+{
+  "backendManifestSha256": "29fa4f103df0f17f795a866118116ca26c45c3be95118f6e56f32d3f5c5625be",
+  "completedAt": "2026-12-15T21:56:54.829735+00:00",
+  "freshStackAcceptance": {
+    "applicationPages": "deployment-nginx",
+    "compatibilityMounts": false,
+    "completedAt": "2026-12-15T22:02:05.180Z",
+    "emptyVolumes": true,
+    "reportSha256": "8045495225f6c8808d4d45c599ea598ef58833f5f7ccf7fa17bba8d843fd897e",
+    "resourceLimits": {
+      "infrastructure": {
+        "services": {
+          "keycloak": {
+            "environment": {
+              "JAVA_OPTS_APPEND": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "1024m"
+          },
+          "neo4j": {
+            "environment": {
+              "NEO4J_dbms_memory_heap_initial__size": "256m",
+              "NEO4J_dbms_memory_heap_max__size": "512m",
+              "NEO4J_dbms_memory_pagecache_size": "256m"
+            },
+            "mem_limit": "1536m"
+          },
+          "opensearch": {
+            "environment": {
+              "OPENSEARCH_JAVA_OPTS": "-Xms512m -Xmx512m"
+            },
+            "mem_limit": "1536m"
+          }
+        }
+      },
+      "microservices": {
+        "services": {
+          "server-artifact": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-bridge": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-group": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-messaging": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-monitor": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-openview": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-repo": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-resource": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-terminology": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-user": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          },
+          "server-worker": {
+            "environment": {
+              "JAVA_TOOL_OPTIONS": "-Xms64m -Xmx512m -XX:ActiveProcessorCount=2"
+            },
+            "mem_limit": "768m"
+          }
+        }
+      }
+    },
+    "run": "https://github.com/metadatacenter/cedar-development/actions/runs/49651220607",
+    "scenarios": [
+      "bridging-dashboard",
+      "ced-integrated-large",
+      "ced-integrated-small",
+      "ced-standalone-large",
+      "ced-standalone-small",
+      "cee-standalone-large",
+      "cee-standalone-small",
+      "content-index",
+      "designer-large",
+      "designer-small",
+      "monitoring-dashboard",
+      "openview-large",
+      "openview-small",
+      "term-picker",
+      "workspace-dashboard",
+      "workspace-editor-large",
+      "workspace-editor-small"
+    ],
+    "status": "passed",
+    "successfulSamples": 34,
+    "timingsReportingOnly": true,
+    "tooling": {
+      "cedar-cli": "4da59689682b3474bf810fc16020d988e280815a",
+      "cedar-docker-build": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6",
+      "cedar-docker-deploy": "440b7bc988b62bc51338231ebb46fd20f0b10f40"
+    }
+  },
+  "frontendManifestSha256": "5b231450985892a56edb0b4e3ec6514ae9023a6e88e4dea68400e7a5c6831455",
+  "images": [
+    {
+      "digest": "sha256:3947ecbbead998950e801f08e107d2980d6bd5112c0b534989c4966addeb1413",
+      "image": "cedar-java",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-java:3.0.9-dev.20261215.2124",
+      "seconds": 66.943,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:341dc302e6ff3a30f1944d274bc39ab5ee4086d279055de336a176bdb6724564",
+      "image": "cedar-microservice",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-microservice:3.0.9-dev.20261215.2124",
+      "seconds": 71.851,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:3cc943d866945b3ac59ff5397c6d88ddba77a9f8c1ed6fc0d9583dbb06723498",
+      "image": "cedar-infra-keycloak",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-keycloak:3.0.9-dev.20261215.2124",
+      "seconds": 57.425,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:ea4f6e5587eaa99f92bd3412dc6f44ec59ce53ff233b753d61d5ddd1e2a3d769",
+      "image": "cedar-infra-mongo",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mongo:3.0.9-dev.20261215.2124",
+      "seconds": 94.633,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:2cb4efc0239f073379aa58373c4fa2bc172ed462e554414131952f95b2bc0404",
+      "image": "cedar-infra-mysql",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mysql:3.0.9-dev.20261215.2124",
+      "seconds": 185.879,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:e37518baec80a2b1d57a6738ae86de5bb0d8f2d991bc49ffce2aeb331aeaa67f",
+      "image": "cedar-infra-neo4j",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-neo4j:3.0.9-dev.20261215.2124",
+      "seconds": 12.764,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:b1e21dbe2d80c7fa823b16bc2744f73ac2b72d9506c700e2868d95bcbf1c22cb",
+      "image": "cedar-infra-nginx",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-nginx:3.0.9-dev.20261215.2124",
+      "seconds": 42.466,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:6af50665ba3349dd6d770f2b1de4b5a7536a43aa9ab8b59a300e0b06d5049045",
+      "image": "cedar-infra-opensearch",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-opensearch:3.0.9-dev.20261215.2124",
+      "seconds": 28.938,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:2315c82259b326f1e6a76e1e30bc8c6584153c235b8e85981858f7d0938ffbee",
+      "image": "cedar-infra-redis-persistent",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-redis-persistent:3.0.9-dev.20261215.2124",
+      "seconds": 14.416,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:54a5af4aee540e62a06764877c91ba3ac605eee8f98de3d94b6cf5f91f7e1977",
+      "image": "cedar-server-artifact",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-artifact:3.0.9-dev.20261215.2124",
+      "seconds": 135.645,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:f6bd0136bd43b580c51cf31cb82a08ce5b7924813c2389f00b42f92e52a321a2",
+      "image": "cedar-server-bridge",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-bridge:3.0.9-dev.20261215.2124",
+      "seconds": 141.567,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:5d1804492393b6044ab8cb44dacdc2ec68e73906c27de104d6f8eb8a17c2acd5",
+      "image": "cedar-server-group",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-group:3.0.9-dev.20261215.2124",
+      "seconds": 125.142,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:8eb4cdd75216e06cc2bfb5fc977fd59981aa689ea110ca110f165439e38f98fd",
+      "image": "cedar-server-messaging",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-messaging:3.0.9-dev.20261215.2124",
+      "seconds": 3.997,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:567e0953c808ed48a3992ecbbcb6174be6cf5a0ab5b21e6f2c7b14c7e3378df2",
+      "image": "cedar-server-monitor",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-monitor:3.0.9-dev.20261215.2124",
+      "seconds": 156.753,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:2f9553cd1dc595b57b32825efda34be6b5a18afcb78f1f12e6670e5f296095d0",
+      "image": "cedar-server-openview",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-openview:3.0.9-dev.20261215.2124",
+      "seconds": 3.545,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:6c788aa8fc98617eb63313df09abd14adc15190c407b7054770c13f7aa94802c",
+      "image": "cedar-server-repo",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-repo:3.0.9-dev.20261215.2124",
+      "seconds": 3.394,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:a4a15e0bf1fe950ddb561ee24305acc1f765fb815854965319aebee881c00627",
+      "image": "cedar-server-resource",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource:3.0.9-dev.20261215.2124",
+      "seconds": 6.61,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:b9532ae030f76f18b5a8f4377265ea8ebd032dcf5c9b3783e7d7e50d47e49c92",
+      "image": "cedar-server-terminology",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-terminology:3.0.9-dev.20261215.2124",
+      "seconds": 5.403,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:8c0e77a48925e797f89f5ac12e41d659dad77f7666c3e0604d04687f71a2e0a4",
+      "image": "cedar-server-user",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-user:3.0.9-dev.20261215.2124",
+      "seconds": 4.395,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:5c9b8d0d8704fbb8f853dfc8eb6b90c6dd9739c4b80d42b945142676f6be48da",
+      "image": "cedar-server-worker",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-worker:3.0.9-dev.20261215.2124",
+      "seconds": 5.606,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:222a6c415768d6c174c4c32f8c5640291996317adb073147004e8115d49e600d",
+      "image": "cedar-frontend-content",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-content:3.0.9-dev.20261215.2124",
+      "seconds": 2.294,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:f24536136ccd57afdc2d4b584953975dbed3a834e4bdb403a5a9edb0b4d68b4c",
+      "image": "cedar-frontend-main",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-main:3.0.9-dev.20261215.2124",
+      "seconds": 57.745,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:25a1f554d9f5ccce6a33804b53bc91718a7cf6219febe5f6fe2416c6f3bd158e",
+      "image": "cedar-frontend-monitoring",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-monitoring:3.0.9-dev.20261215.2124",
+      "seconds": 6.869,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:fb46ad495f82fcfdc70265649a1875a0df87310f10a5bc0086003e3187a19766",
+      "image": "cedar-frontend-bridging",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-bridging:3.0.9-dev.20261215.2124",
+      "seconds": 5.878,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:e57172f16041cdc02a075348691cdebd9c153f8a679e1e3cee1e3d54a2c2ec20",
+      "image": "cedar-frontend-openview",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-openview:3.0.9-dev.20261215.2124",
+      "seconds": 4.929,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:555d376a179979b25c881e4342f7d2b9e79bacd08e81ce20bd7d1e03eaec96e7",
+      "image": "cedar-frontend-workspace",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-workspace:3.0.9-dev.20261215.2124",
+      "seconds": 26.865,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    },
+    {
+      "digest": "sha256:bd77c82621199d818b1e696c7c15e88e30bb853de3b3539cb096debed59a7c00",
+      "image": "cedar-frontend-template-designer",
+      "platform": "linux/amd64",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-template-designer:3.0.9-dev.20261215.2124",
+      "seconds": 113.595,
+      "sourceRevision": "d65c4750697320a0bc36d5ae4ad9fb52546e95f6"
+    }
+  ],
+  "npmPlanSha256": "e119de76c097399c372032178f1e9f980bb262880a714ac94efc5210a2105f1d",
+  "plan": "docker/trains/3.0.9-dev.20261215.2124.json",
+  "schemaVersion": 3,
+  "sourceManifestSha256": "bae87cc89c6e7e7daaeb7060efcba0b2df53987cfb6cb3c7cf37af79755bbf46",
+  "version": "3.0.9-dev.20261215.2124",
+  "wholeStackSmoke": {
+    "blocking": true,
+    "completedAt": "2026-12-15T22:19:45+00:00",
+    "durationSeconds": 1020.3,
+    "findings": [],
+    "reportSha256": "1c8ba7c04023083cc9dee257f14496d1617ee522b5cc5145ce6da7744ad470de",
+    "run": "https://github.com/metadatacenter/cedar-development/actions/runs/49651220607",
+    "sourcesDigest": "57828b5d2d726f3a",
+    "status": "passed",
+    "tiers": {
+      "browser": "PASS",
+      "rest": "PASS",
+      "search": "PASS",
+      "split": "PASS"
+    }
+  }
+}
