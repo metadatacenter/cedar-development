@@ -49,6 +49,8 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 
 **Established for the direct importer.** A reusable temporal definition supplies the datatype. Each field supplies its own granularity on creation. Check year-only and month-only inputs explicitly. Treat unknown clock formats, durations and quantities as unresolved until the source semantics are clear. An offline import plan alone cannot verify the initial request. Publish a sample through the API, read the fields back and replay it with both the original and a fresh ledger.
 
+**Established for the audited caDSR exports.** Count repeated codes within a domain revision, then count affected fields separately. Only offer a shared code when it has one current meaning or all current rows agree on the display and the full ordered concept mapping. Preserve the underlying rows. Withhold a domain if any code remains ambiguous. Never use a shared label or a matching count as proof of the meaning of an earlier answer. Exercise a fresh import and both forms of replay against isolated stores.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
