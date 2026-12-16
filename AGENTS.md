@@ -55,6 +55,11 @@ Choose the guide by task:
 
 - **Choose tests, understand the layers, inspect evidence or review results:**
   `cedar-development/ops/TESTING-RUNBOOK.md`
+- **Delegate to another machine when requested:** read the
+  [remote agents runbook](ops/REMOTE-AGENTS-RUNBOOK.md) first. Use the private settings under
+  `$CEDAR_HOME/.cedar/remote-agents/` on each host. Verify the target checkout and commit, give
+  each writer a separate checkout, and review the returned diff and tests before integration.
+  Keep machine identities, settings, prompts and job output out of Git.
 - **Native backend and native stack:** `cedar-development/ops/BACKEND-RUNBOOK.md`
 - **Open work for the main browser applications:** `cedar-development/ops/FRONTEND-ROADMAP.md`
 - **Maven and Docker build trains:** `cedar-development/ops/BUILD-RUNBOOK.md`

@@ -4,6 +4,9 @@ Use `cedarcli` for builds, checks, runtime control and releases. This directory 
 implementation, the test harnesses, and separately invoked audit and repair tools. Runbooks and
 roadmaps stay here; executable files and their inputs live with the workflow they support.
 
+For authorized work on another Mac, the [remote agents runbook](REMOTE-AGENTS-RUNBOOK.md)
+covers SSH, local sign-in, one-time jobs, result collection and integration.
+
 | Directory | Purpose and callers |
 | --- | --- |
 | [build](build/) | Java, frontend and Docker train controllers, build inventories, packaging and publication helpers. Called by `cedarcli` and build/train CI. |
