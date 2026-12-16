@@ -135,6 +135,25 @@ administrator adds it to a user, so the deploy itself changes no one's access. G
 then run `cedarat userProfile-updateAll-updatePermissions`. Run that task only on a release that has
 the role, because an older admin tool doesn't recognize the role and leaves the user without the grant.
 
+### First deployment with standalone value constraints
+
+Existing users have permissions stored on their profiles. Updating the application alone
+leaves those profiles unchanged, even when both write switches remain off. Use the admin
+tool built from the same release as the services. Keep definition and binding writes off.
+
+1. Pause writers and verify backups of MongoDB and Neo4j. An incomplete artifact export
+   cannot serve as the backup. If the exporter rejects old grant labels, review the
+   [legacy relationship migration](#neo4j-legacy-role-relationship-migration) separately.
+2. Run `cedarat artifactServer-initDB` and check that all five artifact collections pass
+   the index checks. Resolve any duplicate identities or predecessor links before continuing.
+3. Run `cedarat userProfile-upgradeValueConstraintPermissions` to count affected accounts.
+   Review the count before adding `--apply`. The upgrade gives existing template creators
+   the value constraint permissions corresponding to their field permissions. It preserves
+   roles and unrelated permissions. Repeat the count and require zero pending accounts.
+4. Restart the services to refresh cached permissions. Verify artifact store health and
+   check the [disabled-write behavior](TESTING-RUNBOOK.md#reusable-value-constraints) on
+   staging. Qualify write-enabled workflows on an isolated catalog before enabling them.
+
 ### Search fixes: trusted proxy and possible-value data prerequisites
 
 Before deploying the search corrections following 2.9.25, install the forwarding-header rules from

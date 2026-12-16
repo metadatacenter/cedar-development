@@ -246,8 +246,14 @@ are required by the hosted train; see [CI and release evidence](#ci-trains-and-r
 
 ### Reusable value constraints
 
-The normal REST smoke checks that definition writes are disabled. Run the additional
-checks below on a local candidate with definition and field binding writes enabled. Use an
+The normal REST smoke checks that definition writes are disabled. Existing local stores
+need the [index and permission upgrade](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
+even for this check. A creator looking up a nonexistent constraint should get a 404.
+A disabled create should return 403 with `valueConstraintNotCreated`. A 403 with
+`permissionMissing` means authorization stopped the request before either check.
+Run `cedarat userProfile-upgradeValueConstraintPermissions` to count pending accounts.
+
+Run the additional checks below on a local candidate with definition and field binding writes enabled. Use an
 isolated catalog and index, local Keycloak and current Workspace, Designer and metadata editor
 builds. Source the native development profile before running npm directly. Run the commands
 separately from `cedar-development/ops/e2e` and keep the switch scoped to each command.
