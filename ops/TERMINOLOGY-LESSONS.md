@@ -53,6 +53,13 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 
 **Separate answers for new fields.** A repeated code can represent several choices when each current row supplies a distinct value meaning ID and version. Keep the full answer IRI through storage and export. A consumer that keeps only the submitted code loses the distinction. Use the [direct importer’s opt-in policy](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision) only after checking those consumers. Compare the proposed revision history as well as the rules. An earlier revision becoming eligible can shift later publication numbers in an empty destination.
 
+**Established for duration text.** A clock reading cannot express elapsed time such as
+`1 day, 2 hours`. The [duration text trial](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#experimental-duration-text)
+preserves written units. A pattern mismatch marks a value invalid while still allowing a save.
+Test both verdicts. Generic instance readers can preserve a typed `xsd:duration` literal, but that
+round trip alone establishes neither a field type nor an enforceable value constraint. Check which
+units survive conversion and whether a compound answer retains its meaning before migrating data.
+
 ## Finding reusable constraints
 
 **Established for explicit lists.** A name or description can omit every answer someone searches for. Distinguish finding a definition by its metadata, finding one that lists several answers, and verifying that it permits exactly those answers. A list can contain additional choices or different codes with the same display label. For an exact set, compare distinct answer identities within a revision. Evaluating branches, exclusions or ranges also requires the effective rules and any applicable terminology release.
