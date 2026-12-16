@@ -83,9 +83,10 @@ listener only when the listener is built for the installed Keycloak's major rele
 Otherwise the installed listener stays, as in the
 [manual procedure](PROD-DEPLOY-RUNBOOK.md#5--stop-services-and-configure-frontends), and the
 run records that it kept it. The worker then builds and configures server frontends and checks
-the three served build records before restarting microservices. It checks health, current
-binaries and the served records again. It leaves nginx and Keycloak running. Complete
-[browser acceptance](#restart-and-verify) after the automated checks pass.
+the three build records this host's nginx serves before restarting microservices. It asks nginx
+at 127.0.0.1, because staging's load balancer resets connections from the host to itself.
+It checks health, current binaries and the served records again. It leaves nginx and Keycloak
+running. Complete [browser acceptance](#restart-and-verify) after the automated checks pass.
 
 ### Production approval
 
