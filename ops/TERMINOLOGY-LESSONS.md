@@ -1,6 +1,6 @@
 # CEDAR terminology lessons
 
-Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research) for the studies, sample sizes, counterexamples and evidence behind these decisions.
+Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research) for the studies, sample sizes, counterexamples and evidence behind these decisions.
 
 ## What a field means
 

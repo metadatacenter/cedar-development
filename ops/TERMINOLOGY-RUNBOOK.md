@@ -36,7 +36,7 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 Start with [terminology lessons](TERMINOLOGY-LESSONS.md) for prior decisions, evidence limits
 and the conditions for repeating a study, and the private
-[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
 for the preserved December 2026 findings.
 
 Keep the public repositories limited to methods, source code and tests with synthetic examples.

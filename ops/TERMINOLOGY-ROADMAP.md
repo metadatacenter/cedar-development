@@ -1216,7 +1216,7 @@ testing the backend, then evaluate it separately against the picker targets and 
 ## Research and analytics
 
 See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
-[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
 for the lessons retained from the December 2026 investigations before proposing new
 R50 terminology or value-set experiments.
 
