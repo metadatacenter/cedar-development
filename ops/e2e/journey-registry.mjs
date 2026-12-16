@@ -51,6 +51,7 @@ import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, wor
   workspaceListingPreferencesJourney, workspacePaginationJourney, workspaceSearchReturnJourney,
   workspaceRenamedBreadcrumbJourney } from "./workspace-navigation-journey.mjs";
 
+import { durationJourney } from "./duration-journey.mjs";
 import { valueConstraintJourney } from "./value-constraint-journey.mjs";
 import { OPT_IN_VARIABLE as VALUE_CONSTRAINT_VARIABLE } from "./value-constraint-fixtures.mjs";
 
@@ -168,6 +169,7 @@ export const ORDINARY = [
 // skips it. Any other value is refused, so a misspelled switch cannot pass a run that never ran it.
 export const OPT_IN = [
   { key: "value-constraint", run: valueConstraintJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
+  { key: "duration", run: durationJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));
 
 /** Every journey, enabled or not. The scenario inventory covers all of them. */

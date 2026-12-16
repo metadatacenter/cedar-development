@@ -101,7 +101,7 @@ const SWITCH = "CEDAR_VALUE_CONSTRAINT_JOURNEY";
 
 test("the value-constraint journey is registered as opt-in under its own switch, apart from the ordinary journeys", () => {
   assert.deepEqual(OPT_IN.map(entry => [entry.key, entry.enabledBy, entry.authentication]),
-    [["value-constraint", SWITCH, null]]);
+    [["value-constraint", SWITCH, null], ["duration", SWITCH, null]]);
   assert.equal(OPT_IN[0].run.name, "valueConstraintJourney");
   assert.ok(Object.isFrozen(OPT_IN[0]));
   assert.ok(ORDINARY.every(entry => !entry.enabledBy), "an ordinary journey has no switch");
@@ -121,7 +121,7 @@ test("switched off, every run executes exactly the ordinary journeys", () => {
 
 test("switched on, the journey joins every run after the ordinary journeys", () => {
   const keys = enabledJourneys({[SWITCH]: "1"}).map(entry => entry.key);
-  assert.deepEqual(keys, [...ORDINARY.map(entry => entry.key), "value-constraint"]);
+  assert.deepEqual(keys, [...ORDINARY.map(entry => entry.key), "value-constraint", "duration"]);
   assert.equal(optInRefusal("value-constraint", {[SWITCH]: "1"}), undefined);
 });
 
@@ -143,11 +143,11 @@ test("the registry and the engines follow this process's switch", async () => {
   }
 });
 
-test("the value-constraint journey passes its inventoried scenarios in order, each once", async () => {
+for (const { key } of OPT_IN) test(key + " passes its inventoried scenarios in order, each once", async () => {
   const { inventory } = await import("./journey-contract.mjs");
-  const source = readFileSync(join(here, "value-constraint-journey.mjs"), "utf8");
+  const source = readFileSync(join(here, key + "-journey.mjs"), "utf8");
   const passed = [...source.matchAll(/\bpass\(\s*"([a-z0-9-]+)"/g)].map(match => match[1]);
-  assert.deepEqual(passed, inventory()["value-constraint"].map(item => item.id));
+  assert.deepEqual(passed, inventory()[key].map(item => item.id));
 });
 
 test("an enabled value-constraint journey that stops early fails its run", async () => {
@@ -169,7 +169,7 @@ test("the value-constraint journey refuses to run when its switch is off, before
   try {
     const touched = [];
     const spy = new Proxy({}, { get: (_, key) => { touched.push(key); return undefined; } });
-    await assert.rejects(OPT_IN[0].run({ page: spy, base: "https://workspace.metadatacenter.orgx",
+    for (const entry of OPT_IN) await assert.rejects(entry.run({ page: spy, base: "https://workspace.metadatacenter.orgx",
       designer: "https://designer.metadatacenter.orgx", user: spy, folderId: "root", name: "n", created: [],
       write: () => assert.fail("no write"), pass: () => assert.fail("no scenario") }), new RegExp(`${SWITCH}=1`));
     assert.deepEqual(touched, []);

@@ -357,7 +357,9 @@ test('the journey inventory runs the preflight, every enabled suite in order, th
   const suites = ids.slice(1, -1).map(([suite]) => suite);
   assert.deepEqual([...new Set(suites)], ENABLED_ORDER);
   assert.deepEqual(suites, [...suites].sort((a, b) => ENABLED_ORDER.indexOf(a) - ENABLED_ORDER.indexOf(b)));
-  for (const [suite, section] of ids.slice(1, -1)) assert.ok(SECTIONS.enabled[suite].includes(section), section);
+  const sections = { ...SECTIONS.enabled,
+    artifacts: [...SECTIONS.enabled.artifacts, 'artifacts: duration and temporal profiles'] };
+  for (const [suite, section] of ids.slice(1, -1)) assert.ok(sections[suite].includes(section), section);
   const standard = new Set(inventory('./expected-checks.json').map(id => id.join(SEPARATOR)));
   assert.ok(ids.slice(1, -1).every(id => !standard.has(id.join(SEPARATOR))),
       'no journey identity is also a standard identity');

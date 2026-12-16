@@ -53,6 +53,7 @@ try {
   exit(2);
 }
 const { actors, call, cleanup, teardown, summary, check, suite, beginSuite, withSuite, enc, RUN } = lib;
+const { durationCases } = await import('./duration.mjs');
 const { enabledCases, ENABLED_ORDER } = await import('./value-constraints.mjs');
 
 const identity = item => [item.suite, item.section, item.name].join(SEPARATOR);
@@ -126,7 +127,9 @@ try {
             { folderId: workId, 'schema:name': folderName, 'schema:description': 'Isolated value-constraint working folder' });
         if (own.status !== 201) throw new Error(`case folder creation returned ${own.status}`);
         cleanup('folder', `/folders/${enc(own.body['@id'])}`, folderName);
-        await enabledCases[name]({ user1, user2, homeFolderId, folderId: own.body['@id'] });
+        const context = { user1, user2, homeFolderId, folderId: own.body['@id'] };
+        await enabledCases[name](context);
+        if (name === 'artifacts') await durationCases(context);
       } catch (error) {
         suite(name);
         check(false, `suite "${name}" threw`, error.stack ?? error.message);
