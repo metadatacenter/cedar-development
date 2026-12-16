@@ -9,7 +9,7 @@
 // It runs only against a loopback or local `.orgx` development stack and only when
 // CEDAR_VALUE_CONSTRAINT_JOURNEY=1. The default smoke tiers leave it off.
 //
-//   CEDAR_VALUE_CONSTRAINT_JOURNEY=1 node value-constraint-journey.mjs
+//   CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
 //
 // Output reports counts, statuses and timings, never identities, names, tokens or response bodies.
 import assert from "node:assert/strict";

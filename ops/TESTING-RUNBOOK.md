@@ -275,6 +275,15 @@ their owner and as an unrelated reader. Check the stored reference, version and 
 the denied responses, and each route's latency. Setup and cleanup writes are outside the timed
 read workload. Recheck latency on an idle machine before using it for capacity planning.
 These checks supplement the normal smoke run while creation remains disabled by default.
+
+When rehearsing a restore, record the populations for archive preflight, restore, and search
+rebuild separately. Confirm that the resource service handling the reindex request is connected
+to the restored stores. A database port override on the admin client alone cannot redirect the
+running service. Wait for the queued job's terminal status. Legacy caDSR references require the
+historical ontology in both indexing processes, as described in the
+[backend runbook](BACKEND-RUNBOOK.md#a-rebuild-that-answers-409-and-taking-the-index-back).
+An index built from a subset can verify the new bindings but cannot establish legacy coverage.
+
 ## Screens, Accessibility and Independent Review
 
 Pixel regressions compare against an approved rendering. Run them in their prescribed container,
