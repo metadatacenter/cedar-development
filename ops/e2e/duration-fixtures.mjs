@@ -99,7 +99,15 @@ export function resources({ auth, folderId, register, request = call }) {
       const child = published.properties[key];
       assert.equal(child.type, field.type);
       if (field.type === "array") {
-        assert.ok(isDeepStrictEqual(child, field), "Publication changed the repeated field");
+        // The server timestamps the newly embedded item independently of the source field.
+        // Check those timestamps separately and compare the entire remaining schema.
+        const expected = structuredClone(field);
+        for (const stamp of ["pav:createdOn", "pav:lastUpdatedOn"]) {
+          const time = child.items[stamp];
+          assert.ok(typeof time === "string" && Number.isFinite(Date.parse(time)), key + " " + stamp);
+          expected.items[stamp] = time;
+        }
+        assert.deepEqual(child, expected, key + " repeated field");
         continue;
       }
       assert.equal(child["schema:schemaVersion"], field["schema:schemaVersion"]);

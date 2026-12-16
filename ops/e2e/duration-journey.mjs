@@ -33,6 +33,16 @@ export async function durationJourney(args) {
       assert.equal(await select.inputValue(), "", name + " defaults to unrestricted");
       assert.equal(await select.isDisabled(), bound, name + " follows rule ownership");
     }
+    // Published bounds belong to the definition. A local default stays editable.
+    for (const name of ["Minimum value", "Maximum value", "Default value"]) {
+      const group = settings.getByRole("group", { name, exact: true });
+      const locked = bound && name !== "Default value";
+      assert.equal(await group.getByRole("combobox", { name: "Sign" }).isDisabled(), locked, name + " sign");
+      for (const unit of units) {
+        const amount = group.getByRole("textbox", { name: unit, exact: true });
+        assert.equal(await amount.isDisabled(), locked, name + " " + unit);
+      }
+    }
     await capture(bound ? "designer-bound" : "designer-inline", settings.getByLabel("Finest granularity"));
   }
   const folderId = await journeyFolder(args, "duration");
@@ -185,11 +195,14 @@ export async function durationJourney(args) {
     await keep.fill(value);
     await save();
   }
-  await submit({ Count: "PT1H30M" });
+  // Both display forms differ from the saved literals. Saving another answer must preserve both.
+  await submit({ Count: "PT1H30M", Offset: "PT.25S" });
   assert.equal(await box("Minutes", "Count").inputValue(), "90");
+  assert.equal(await box("Seconds").inputValue(), "0.25");
   await quality([]);
   await unrelated("Preserve spelling");
   assert.equal(await box("Minutes", "Count").inputValue(), "90");
+  assert.equal(await box("Seconds").inputValue(), "0.25");
   await submit({ Count: "PT30S" });
   await quality(["Count"]);
   await cee.getByText("PT30S", { exact: true }).waitFor();
