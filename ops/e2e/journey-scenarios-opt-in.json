@@ -1,0 +1,20 @@
+{
+  "value-constraint": [
+    {
+      "id": "workspace-definition",
+      "promise": "Workspace lists a seeded value constraint beside its bound field with its own icon and type, offers no editor or Create action for it, and shows it in the information panel"
+    },
+    {
+      "id": "designer-bound-field",
+      "promise": "Designer saves and reopens a description edit of a bound field, keeping its reference, its materialized rules and the rest of the stored field"
+    },
+    {
+      "id": "designer-bound-template",
+      "promise": "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template"
+    },
+    {
+      "id": "editor-bound-answer",
+      "promise": "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding"
+    }
+  ]
+}

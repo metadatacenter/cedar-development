@@ -20,13 +20,14 @@ export class Fixtures {
     assert.ok(item, `No created fixture ${alias}`);
     return `/${item.collection}/${enc(item.id)}`;
   }
-  async create(alias, collection, body, { folder, server = 'resource', actor = 'owner', createPath, statuses = [201] } = {}) {
+  async create(alias, collection, body, { folder, server = 'resource', actor = 'owner', createPath, statuses = [201], contentType } = {}) {
     assert.ok(!this.bodies.has(alias), `Duplicate create ${alias}`);
     const intent = { alias, collection, body: structuredClone(body), state: 'requested' };
     this.report.fixtures.push(intent);
     this.checkpoint();
     const path = createPath ?? `/${collection}${folder ? '?folder_id=' + enc(folder) : ''}`;
-    const response = await this.request(actor, 'POST', path, body, { server });
+    // A YAML create states its form; every other create keeps the default JSON request.
+    const response = await this.request(actor, 'POST', path, body, { server, ...(contentType ? { contentType } : {}) });
     if ([400, 401, 403, 404, 405, 415, 422].includes(response.status)) {
       Object.assign(intent, { state: 'rejected', status: response.status });
       this.checkpoint();

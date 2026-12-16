@@ -95,6 +95,23 @@ export function performanceResourceDescriptor(resource) {
   };
 }
 
+/**
+ * Order post-order folder-tree descendants for dependency-safe deletion: ordinary artifacts first
+ * (so any field binding a value constraint is removed before the definition it pins), then value
+ * constraints, and folders last in their existing bottom-up order.
+ */
+export function orderCleanupResources(resources) {
+  const artifacts = [];
+  const definitions = [];
+  const folders = [];
+  for (const resource of resources) {
+    if (resource.kind === 'folder') folders.push(resource);
+    else if (resource.kind === 'value-constraint') definitions.push(resource);
+    else artifacts.push(resource);
+  }
+  return [...artifacts, ...definitions, ...folders];
+}
+
 export function authHeader(token) {
   return token.split('.').length === 3 ? `Bearer ${token}` : `apiKey ${token}`;
 }

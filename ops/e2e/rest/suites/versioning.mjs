@@ -1,6 +1,7 @@
 // Publish and create-draft: two-service writes that no test exercised before these suites.
 import { isDeepStrictEqual } from 'node:util';
 import { suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, mintId, poll, RUN, RESOURCE } from '../lib.mjs';
+import { valueConstraintCases } from '../value-constraints.mjs';
 
 export const name = 'versioning';
 
@@ -637,6 +638,9 @@ export async function run({ user1, user2, folderId, homeFolderId }) {
       }
     }
   }
+
+  // Publication and binding of standalone value constraints, refused by a default deployment.
+  await valueConstraintCases(name, { user1, user2, folderId, homeFolderId });
 
   return {};
 }

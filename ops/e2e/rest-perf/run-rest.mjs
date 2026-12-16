@@ -19,6 +19,7 @@ const profile = arg('profile', 'quick');
 const defaultUsers = {
   permissions: 5, quick: 10, contention: 20, hotset: 20, resilience: 10, churn: 10, burst: 50, soak: 50,
   formats: 10, authoring: 10, terminology: 16, finding: 20, lifecycle: 10, 'value-constraints': 2,
+  'value-constraints-contention': 2,
 };
 if (!defaultUsers[profile]) {
   throw new Error(`--profile must be one of ${Object.keys(defaultUsers).join(', ')}; got ${profile}`);
@@ -34,7 +35,7 @@ const passThrough = ['authoring-instances', 'finding-artifacts', 'sources', 'ter
     .map(name => `--${name}=${arg(name)}`);
 const users = intArg('users', defaultUsers[profile], { max: 500 });
 const rounds = intArg('rounds', 3, { max: 20 });
-const minimumPool = profile === 'value-constraints' ? 2 : 50;
+const minimumPool = profile === 'value-constraints' || profile === 'value-constraints-contention' ? 2 : 50;
 const poolSize = intArg('pool-size', minimumPool, { min: minimumPool, max: 500 });
 const domain = arg('domain');
 if (domain !== undefined && !/^[a-z0-9][a-z0-9-]{0,61}\.test$/.test(domain)) {
@@ -42,6 +43,9 @@ if (domain !== undefined && !/^[a-z0-9][a-z0-9-]{0,61}\.test$/.test(domain)) {
 }
 if (profile === 'value-constraints' && users < 2) {
   throw new Error('The value-constraints profile needs an owner and an unrelated reader');
+}
+if (profile === 'value-constraints-contention' && users < 2) {
+  throw new Error('The value-constraints-contention profile needs an owner and an unrelated user');
 }
 const ensuredUsers = Math.max(users, poolSize);
 const id = arg('run-id', runId());
@@ -62,7 +66,9 @@ const burstPhaseDuration = arg('phase-duration', '30s');
 const burstRecoveryPercent = intArg('recovery-p95-percent', 150, { min: 100, max: 300 });
 const slowRequestMs = intArg('slow-request-ms', 500, { min: 100, max: 60000 });
 const slowRequestLogLimit = intArg('slow-request-log-limit', 3, { min: 0, max: 20 });
-const vus = Number(arg('vus', String(profile === 'permissions' ? 1 : users)));
+const valueConstraintWriters = intArg('contention-writers', 4, { min: 2, max: 16 });
+const vus = Number(arg('vus', String(
+    profile === 'permissions' || profile === 'value-constraints-contention' ? 1 : users)));
 if (!Number.isInteger(vus) || vus < 1 || vus > users) {
   throw new Error(`--vus must be an integer from 1 to the selected user count (${users}); got ${vus}`);
 }
@@ -180,6 +186,7 @@ try {
     ...(duration ? { CEDAR_PERF_DURATION: duration } : {}),
     CEDAR_PERF_VUS: String(vus),
     CEDAR_PERF_ROUNDS: String(rounds),
+    CEDAR_PERF_VALUE_CONSTRAINT_WRITERS: String(valueConstraintWriters),
     CEDAR_PERF_SEED: seed,
     CEDAR_PERF_CHURN_RATE: String(churnRate),
     CEDAR_PERF_LIFECYCLE_RATE: String(lifecycleRate),

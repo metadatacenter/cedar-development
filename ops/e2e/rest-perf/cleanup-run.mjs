@@ -4,8 +4,8 @@
 import { existsSync } from 'node:fs';
 import { env } from 'node:process';
 import {
-  absolute, arg, assertSafeTargets, currentMutation, performanceResourceDescriptor, readJson,
-  request, userToken, writeJson,
+  absolute, arg, assertSafeTargets, currentMutation, orderCleanupResources,
+  performanceResourceDescriptor, readJson, request, userToken, writeJson,
 } from './lib.mjs';
 
 assertSafeTargets();
@@ -63,7 +63,7 @@ for (let actorIndex = 0; actorIndex < manifest.actors.length; actorIndex++) {
     failures.push(`${actor.username}: dynamic-residue discovery: ${error.message}`);
     continue;
   }
-  for (const resource of descendants.filter(candidate => !knownIds.has(candidate.id))) {
+  for (const resource of orderCleanupResources(descendants.filter(candidate => !knownIds.has(candidate.id)))) {
     try {
       // An interrupted lifecycle iteration leaves a version chain. Deleting one version rewrites
       // its successor's link to it, which moves the successor's revision on a moment later, so a
@@ -102,6 +102,10 @@ for (const resource of [...manifest.resources].reverse()) {
   let deletion;
   try {
     deletion = await currentMutation(token, 'DELETE', resource.path, undefined, { base });
+    for (let attempt = 1; deletion.status === 412 && attempt < 4; attempt++) {
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 500 * attempt));
+      deletion = await currentMutation(token, 'DELETE', resource.path, undefined, { base });
+    }
   } catch (error) {
     failures.push(`${resource.kind} ${resource.name}: ${error.message}`);
     continue;

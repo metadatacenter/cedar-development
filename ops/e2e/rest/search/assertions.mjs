@@ -117,9 +117,9 @@ export async function walkSearch(request, test, scope, expectedIds, { continuati
 // document of a resource deleted while it ran, so the document came back after an empty first read:
 // read twice, apart, for each actor.
 export async function deletedFixturesStayUnsearchable(request, scope, { settleMs = 3000,
-  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), types = 'folder,template,element,field,instance' } = {}) {
   assert.match(scope, /^SearchCorpus[0-9a-f]+$/, 'Scope must be one safe, unique token');
-  const path = `/search?${new URLSearchParams({ q: scope, resource_types: 'folder,template,element,field,instance',
+  const path = `/search?${new URLSearchParams({ q: scope, resource_types: types,
     version: 'all', publication_status: 'all', limit: '100' })}`;
   const failures = [];
   for (const pass of [1, 2]) {

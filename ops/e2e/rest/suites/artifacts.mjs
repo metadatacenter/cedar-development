@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   suite, check, checkStatus, call, updateArtifact, cleanup, artifactBody, KINDS, enc, mintId, RUN, HOST, ARTIFACT_SERVER,
 } from '../lib.mjs';
+import { valueConstraintCases } from '../value-constraints.mjs';
 
 export const name = 'artifacts';
 
@@ -359,6 +360,9 @@ export async function run({ user1, user2, admin, folderId }) {
     check(total === KINDS.length, 'the folder holds exactly the artifacts created in it',
         `it holds ${total} resources, expected ${KINDS.length}`);
   }
+
+  // Standalone value constraints, which a default deployment refuses to write.
+  await valueConstraintCases(name, { user1, user2, folderId });
 
   return made;
 }

@@ -5,6 +5,7 @@ import { definitions, byAlias, corpusDigest } from './corpus.mjs';
 import { queries, expectedAliases, journeyInventory as journeyScenarios, openContracts, resolvedContracts } from './queries.mjs';
 import { transitionChecks } from './transitions.mjs';
 import { maintenanceChecks } from './maintenance.mjs';
+import { valueConstraintChecks } from './value-constraints.mjs';
 
 export const actors = ['owner', 'reader'];
 export const endpoints = ['search', 'search-deep'];
@@ -52,7 +53,8 @@ export function validateInventory() {
   const aliases = definitions.map(item => item.alias);
   assert.equal(new Set(aliases).size, aliases.length, 'Duplicate artifact alias');
   assert.equal(new Set(queries.map(test => test.id)).size, queries.length, 'Duplicate query case');
-  const ids = [...contentMatrix, ...accessMatrix, ...pagingMatrix, ...protocolMatrix].map(row => row.id).concat(lifecycleChecks, transitionChecks);
+  const ids = [...contentMatrix, ...accessMatrix, ...pagingMatrix, ...protocolMatrix].map(row => row.id)
+    .concat(lifecycleChecks, transitionChecks, maintenanceChecks, valueConstraintChecks);
   assert.equal(new Set(ids).size, ids.length, 'Duplicate matrix cell');
   for (const test of queries) {
     assert.ok(test.query && test.family && test.matches && test.types.length, test.id);
@@ -66,8 +68,9 @@ export function validateInventory() {
   }
   return true;
 }
-export function plan({ isolated = false, maintenance = false, tier = 'rest', workers = 4 } = {}) {
+export function plan({ isolated = false, maintenance = false, tier = 'rest', workers = 4, valueConstraints = false } = {}) {
   validateInventory();
+  assert.ok(!valueConstraints || tier !== 'journey', 'Value-constraint search coverage runs in the REST tier; use --tier=rest or --tier=all');
   const inputHashes = Object.fromEntries(readdirSync(new URL('./', import.meta.url)).filter(name => /\.(mjs|json)$/.test(name)).sort()
     .map(name => [name, createHash('sha256').update(readFileSync(new URL(name, import.meta.url))).digest('hex')]));
   for (const name of ['minimal-template.json', 'minimal-element.json', 'minimal-field.json', 'minimal-instance.json'])
@@ -75,7 +78,7 @@ export function plan({ isolated = false, maintenance = false, tier = 'rest', wor
   const harnessDigest = createHash('sha256').update(JSON.stringify(inputHashes)).digest('hex');
   const lifecycle = [...lifecycleChecks, ...transitionChecks, ...(maintenance ? maintenanceChecks : [])];
   const limitations = exclusions.filter(item => !(maintenance && item.startsWith('Index rebuilds')) && !(isolated && item.startsWith('Run-scoped mode')));
-  return { status: 'OFFLINE_PLAN_NOT_EXECUTED', corpusDigest, harnessDigest, inputHashes, scope: isolated ? 'isolated-unwrapped' : 'unique-run-token', tier, workers, maintenance,
+  const result = { status: 'OFFLINE_PLAN_NOT_EXECUTED', corpusDigest, harnessDigest, inputHashes, scope: isolated ? 'isolated-unwrapped' : 'unique-run-token', tier, workers, maintenance,
     artifacts: Object.fromEntries(['field', 'element', 'template', 'instance'].map(kind => [kind, definitions.filter(item => item.kind === kind).length])),
     queries: queries.length, matrixCells: { content: contentMatrix.length, access: accessMatrix.length,
       paging: pagingMatrix.length, protocol: protocolMatrix.length, lifecycle: lifecycle.length, journey: journeyScenarios.length },
@@ -91,4 +94,12 @@ export function plan({ isolated = false, maintenance = false, tier = 'rest', wor
     cells: { content: contentMatrix.map(({ test, ...row }) => ({ ...row, query: test.query, family: test.family, types: test.types, parameters: test.parameters ?? {} })),
       access: accessMatrix, paging: pagingMatrix.map(({ test, ...row }) => ({ ...row, query: test.query })),
       protocol: protocolMatrix, lifecycle, journey: journeyScenarios } };
+  // The opt-in phase only adds to the plan. Without it the plan keeps its exact default shape.
+  if (valueConstraints) {
+    result.valueConstraints = true;
+    result.matrixCells.valueConstraint = valueConstraintChecks.length;
+    result.plannedWrites.valueConstraintArtifacts = { definitions: 1, boundFields: 1 };
+    result.cells.valueConstraint = valueConstraintChecks;
+  }
+  return result;
 }

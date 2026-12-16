@@ -12,31 +12,23 @@
 //   CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
 //
 // Output reports counts, statuses and timings, never identities, names, tokens or response bodies.
+//
+// The seeding and the Workspace checks live in value-constraint-fixtures.mjs, which the registered
+// value-constraint journey (value-constraint-journey.mjs) shares.
 import assert from "node:assert/strict";
-import { lookup } from "node:dns/promises";
 import { randomUUID } from "node:crypto";
 import { env, exit } from "node:process";
+import { assertLocal, checkWorkspaceDefinition, optedIn, seedBoundField, VERSION, YAML }
+  from "./value-constraint-fixtures.mjs";
 
 const HOST = env.CEDAR_HOST ?? "metadatacenter.orgx";
 const BASE = env.CEDAR_WORKSPACE_BASE ?? env.CEDAR_BASE ?? `https://workspace.${HOST}`;
 const KEYCLOAK = env.CEDAR_KEYCLOAK_BASE
   ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? "127.0.0.1"}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? "8080"}`;
-const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
-if (env.CEDAR_VALUE_CONSTRAINT_JOURNEY !== "1") {
+if (!optedIn(env)) {
   console.error("value-constraint journey: not enabled; set CEDAR_VALUE_CONSTRAINT_JOURNEY=1 to run it");
   exit(2);
-}
-
-/** Refuses every address that is neither loopback nor a local `.orgx` name resolving to loopback. */
-async function assertLocal(label, address) {
-  const host = new URL(address).hostname.replace(/^\[|\]$/g, "");
-  if (!LOCAL_NAMES.has(host) && !host.endsWith(".orgx"))
-    throw new Error(`${label} is not a loopback or local .orgx address; refusing to run`);
-  const resolved = await lookup(host, { all: true });
-  const loopback = a => a.family === 4 ? a.address.startsWith("127.") : a.address === "::1";
-  if (!resolved.length || !resolved.every(loopback))
-    throw new Error(`${label} does not resolve only to loopback; refusing to run`);
 }
 
 // Import the REST harness only after the opt-in check, since it relaxes TLS verification for the
@@ -48,8 +40,6 @@ for (const [label, address] of [["Workspace", BASE], ["resource server", RESOURC
 const { chromium } = await import("playwright");
 const { listing, signIn } = await import("./workspace-journey-fixtures.mjs");
 
-const YAML = "application/yaml";
-const VERSION = "1.0.0";
 const tag = randomUUID().slice(0, 8);
 const names = {
   folder: `Value constraint journey ${tag}`,
@@ -100,44 +90,11 @@ try {
       "schema:description": "Isolated temporary value constraint journey fixtures",
     });
     const folderId = folder.body["@id"];
-    const definition = [
-      "type: value-constraint",
-      `name: ${names.constraint}`,
-      "description: Synthetic codes begin with SP- and contain uppercase letters or digits.",
-      "datatype: xsd:string",
-      "minLength: 6",
-      "maxLength: 16",
-      "regex: ^SP-[A-Z0-9]+$",
-      "",
-    ].join("\n");
-    const draft = await create("value-constraints", user1.auth,
-      `/value-constraints?folder_id=${enc(folderId)}`, definition, YAML);
-    const constraintId = draft.body["@id"];
-    ok(String(constraintId).includes("/value-constraints/"), "The created definition is a value constraint");
-    const etag = draft.headers.get("etag");
-    ok(Boolean(etag), "Creating a value constraint returns its revision");
-    expect("publish value constraint", await call(user1.auth, "PATCH",
-      pathOf("value-constraints", constraintId) + "/publication", { newVersion: VERSION },
-      { headers: { "If-Match": etag } }), 200);
-    const published = expect("read published", await call(user1.auth, "GET", pathOf("value-constraints", constraintId)), 200);
-    ok(published.body?.["bibo:status"] === "bibo:published", "The definition is published");
-    ok(published.body?.["pav:version"] === VERSION, "The definition carries the published version");
-
-    const binding = [
-      "type: text-field",
-      `name: ${names.field}`,
-      "description: Synthetic consumer of the journey's definition.",
-      "constraint:",
-      `  id: ${constraintId}`,
-      `  version: ${VERSION}`,
-      "",
-    ].join("\n");
-    const field = await create("template-fields", user1.auth,
-      `/template-fields?folder_id=${enc(folderId)}`, binding, YAML);
-    ok(field.body?._valueConstraintRef?.id === constraintId, "The field refers to the definition");
-    ok(field.body?._valueConstraintRef?.version === VERSION, "The field pins the published version");
-    ok(field.body?._valueConstraints?.maxLength === 16, "The field carries the published rules");
-    return { folderId, constraintId, fieldId: field.body["@id"] };
+    const { constraintId, fieldId } = await seedBoundField({
+      call, enc, auth: user1.auth, folderId, names, expect, ok,
+      create: (collection, path, body, contentType) => create(collection, user1.auth, path, body, contentType),
+    });
+    return { folderId, constraintId, fieldId };
   });
 
   // ── Workspace as the owner ─────────────────────────────────────────────────
@@ -151,49 +108,7 @@ try {
 
   icon = await timed("workspace", async () => {
     await listing(page, BASE, folderId);
-    const row = page.locator(`tbody tr[data-resource-id="${constraintId}"]`);
-    await row.waitFor();
-    ok((await row.textContent()).includes(names.constraint), "Workspace lists the definition by name in its folder");
-    await page.locator(`tbody tr[data-resource-id="${fieldId}"]`).waitFor();
-    ok(await page.locator(`tbody tr[data-resource-id="${fieldId}"]`).getByText(names.field, { exact: true }).isVisible(),
-      "Workspace lists the bound field beside it");
-
-    const icon = row.locator('.resource-icon[data-type="value-constraint"] svg');
-    const glyph = await icon.getAttribute("data-cedar-icon");
-    ok(glyph === "field-multi-list" && await icon.isVisible(), "The row uses the shared list icon");
-    ok((await row.locator(".sr-only").allTextContents()).some(text => text.trim() === "Value constraint"),
-      "The row identifies its type as a value constraint");
-
-    // A definition opens no editor. Workspace links only the artifacts an editor can open.
-    const hrefs = await row.locator("a[href]").evaluateAll(links => links.map(link => link.getAttribute("href")));
-    ok(!hrefs.some(href => /\/edit\/|designer|\/(?:templates|elements|fields|instances)\//i.test(href)),
-      "The definition's row carries no editor link");
-
-    // Inspecting: selecting the row shows the definition in the information panel.
-    await row.locator("td").nth(1).click();
-    const information = page.locator(".information");
-    await information.filter({ hasText: names.constraint }).waitFor();
-    await information.getByRole("tab", { name: "Details", exact: true }).waitFor();
-    ok((await information.textContent()).includes("Value constraint"), "Information identifies the definition type");
-    ok(await information.locator('h2 svg[data-cedar-icon="field-multi-list"]').isVisible(),
-      "The information panel repeats the folder icon");
-
-    // The action menu offers no editing action.
-    await row.getByRole("button", { name: "Actions for " + names.constraint, exact: true }).click();
-    const actions = page.locator(".resource-menu");
-    await actions.waitFor();
-    const labels = (await actions.getByRole("button").allTextContents()).map(label => label.trim());
-    ok(labels.length > 0, "The definition offers an action menu");
-    ok(!labels.some(label => /edit|designer/i.test(label)), "The action menu offers no editor");
-    await page.keyboard.press("Escape");
-
-    // New offers no way to create a value constraint.
-    await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("button", { name: "Folder", exact: true }).waitFor();
-    const offered = await page.locator("button:visible, [role=menuitem]:visible").allTextContents();
-    ok(!offered.some(label => /constraint/i.test(label)), "New offers no Create value constraint action");
-    await page.keyboard.press("Escape");
-
+    const glyph = await checkWorkspaceDefinition(page, { constraintId, fieldId, names, ok });
     ok(owner.errors.length === 0, "Workspace raised no uncaught errors");
     return glyph;
   });

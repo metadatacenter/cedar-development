@@ -432,7 +432,8 @@ function restStandIn(items, {accounts = {}} = {}) {
   const userOf = {u1: "user1", u2: "user2"};
   const under = id => [...store.values()].filter(item => item.parent === id);
   const treeOf = id => under(id).flatMap(item => item.collection === "folders" ? [item, ...treeOf(item.id)] : [item]);
-  const kinds = {folders: "folder", templates: "template", "template-instances": "instance", "template-fields": "field"};
+  const kinds = {folders: "folder", templates: "template", "template-instances": "instance", "template-fields": "field",
+    "value-constraints": "value-constraint"};
   const calls = [];
   const accountStore = new Map(Object.entries(accounts).map(([path, account]) =>
     [path, {...account, apiKeys: [...(account.apiKeys ?? [])]}]));
@@ -481,12 +482,45 @@ function restStandIn(items, {accounts = {}} = {}) {
       if (!stored) return {status: 404};
       if (stored.owner !== userOf[auth]) return {status: 403};
       if (under(item.id).length) return {status: 400, text: "nonEmptyFolder"};
+      // A value constraint cannot be deleted while an artifact binds it.
+      if ([...store.values()].some(other => other.binds === item.id)) return {status: 409, text: "bound"};
       store.delete(item.id);
       return {status: 204};
     },
   };
   return {rest, store, accounts: accountStore, calls};
 }
+
+test("a sweep removes a value constraint only after every artifact that binds it", async () => {
+  const {sweep, ORDER} = await import("./split-sweep.mjs");
+  const consumers = ["template-instances", "templates", "template-elements", "template-fields"];
+  assert.ok(Math.max(...consumers.map(collection => ORDER.indexOf(collection))) < ORDER.indexOf("value-constraints"));
+  assert.ok(ORDER.indexOf("value-constraints") < ORDER.indexOf("folders"));
+  const {rest, store, calls} = restStandIn([
+    {id: "root", collection: "folders", owner: "user1", parent: "home1", name: "Focused journey 2 general-1"},
+    {id: "journey", collection: "folders", owner: "user1", parent: "root", name: "Focused journey 2 general-1 value constraints"},
+    // Another user's template keeps the root from going recursively, so its tree goes item by item.
+    {id: "transferred", collection: "templates", owner: "user2", parent: "journey"},
+    {id: "vc", collection: "value-constraints", owner: "user1", parent: "journey"},
+    {id: "bound-field", collection: "template-fields", owner: "user1", parent: "journey", binds: "vc"},
+    {id: "bound-template", collection: "templates", owner: "user1", parent: "journey", binds: "vc"},
+    {id: "record", collection: "template-instances", owner: "user1", parent: "journey"},
+    {id: "ledger-folder", collection: "folders", owner: "user1", parent: "home1", name: "Elsewhere"},
+    {id: "ledger-vc", collection: "value-constraints", owner: "user1", parent: "ledger-folder"},
+    {id: "ledger-field", collection: "template-fields", owner: "user1", parent: "ledger-folder", binds: "ledger-vc"},
+  ]);
+  // The ledger holds them in creation order: the definition before the field that binds it.
+  const result = await sweep({rest, root: {id: "root", name: "Focused journey 2 general-1"}, fixtures: [
+    {collection: "folders", id: "ledger-folder"}, {collection: "value-constraints", id: "ledger-vc"},
+    {collection: "template-fields", id: "ledger-field"},
+  ]});
+  assert.equal(result.root.how, "item by item");
+  assert.deepEqual(result.failed, []);
+  assert.deepEqual([...store.keys()], []);
+  const deleted = id => calls.indexOf(`user1 DELETE ${id}`);
+  for (const [binding, definition] of [["bound-field", "vc"], ["bound-template", "vc"], ["ledger-field", "ledger-vc"]])
+    assert.ok(deleted(binding) >= 0 && deleted(binding) < deleted(definition), `${binding} goes before ${definition}`);
+});
 
 test("a sweep removes the root, the second user's fixtures named after it, and what the ledger recorded", async () => {
   const {sweep} = await import("./split-sweep.mjs");

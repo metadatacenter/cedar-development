@@ -246,16 +246,38 @@ are required by the hosted train; see [CI and release evidence](#ci-trains-and-r
 
 ### Reusable value constraints
 
-These two opt-in checks exercise a local candidate with definition and field binding writes
-enabled. Use an isolated catalog, local Keycloak, and a current Workspace build. Keep the switches
-off in the default stack. Source the native development profile before running npm directly.
-From `cedar-development/ops/e2e`, run the following commands separately.
+The normal REST smoke checks that definition writes are disabled. Run the additional
+checks below on a local candidate with definition and field binding writes enabled. Use an
+isolated catalog and index, local Keycloak and current Workspace, Designer and metadata editor
+builds. Source the native development profile before running npm directly. Run the commands
+separately from `cedar-development/ops/e2e` and keep the switch scoped to each command.
 
 ```bash
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
+npm run test:journey-harness
+npm run test:rest-harness
+npm run test:search-harness
 npm run test:rest-perf
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:rest:value-constraints
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:search
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- value-constraint
 npm run perf:rest:value-constraints -- --duration=60s --vus=2
+npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writers=4
 ```
+
+The [REST inventory](e2e/rest/value-constraint-checks.json) covers creation, conditional writes,
+publication, binding, sharing, revocation and deletion. The public `/versions` endpoint returns
+history. Exercise exact version resolution by attempting to bind a field to a draft, a published
+revision and a version that does not exist. A query parameter on an ordinary GET cannot establish
+that behavior. The [search cases](e2e/rest/search/value-constraints.mjs) check result identities,
+type filters and visibility before and after permission and deletion changes.
+
+The [registered journey](e2e/value-constraint-journey.mjs) checks Workspace, edits the bound field
+and template in Designer, then enters an invalid and a valid answer in the metadata editor. It
+saves and reopens the record and checks the stored reference, effective rules and untouched data.
+The switch adds this journey to the split browser run. Its [opt-in scenarios](e2e/journey-scenarios-opt-in.json)
+are verified separately so the normal whole-stack gate still requires every ordinary scenario.
+Use the focused command above on the write-enabled stack. Run the standard gate with writes disabled.
 
 The [browser journey](e2e/value-constraint-smoke.mjs) creates a private folder, publishes a
 string definition and saves a field with an exact reference through the local API. Playwright
@@ -274,7 +296,24 @@ Setup publishes one definition and binds one field. Timed requests read the two 
 their owner and as an unrelated reader. Check the stored reference, version and effective rules,
 the denied responses, and each route's latency. Setup and cleanup writes are outside the timed
 read workload. Recheck latency on an idle machine before using it for capacity planning.
+The contention profile sends a batch of PUTs with one revision to a fresh draft in each round.
+Require one successful update, a precondition failure for each stale writer and a readback of
+the winning revision. Inspect the k6 thresholds and cleanup report before accepting a run.
+
 These checks supplement the normal smoke run while creation remains disabled by default.
+
+For a generated case failure, copy the reported base seed into `CEDAR_VC_FUZZ_SEED` and
+run `npx --no-install jest ValueConstraintGenerated.spec.ts --runInBand` from the TypeScript
+model library. The suite derives a different input for each case from that seed and its group.
+The MongoDB tests in `ValueConstraintConcurrencyTest` run as part of the template operations
+library suite and include a reproducible sequence of competing edits and deletions.
+
+For mutation testing, select `ValueConstraintResolver.ts` and `ValueConstraintReference.ts`
+in the TypeScript library. Target `StrictValueConstraintFreezer`, `MapValueConstraintResolver`,
+`ValueConstraintBindings` and `SourceExclusions` in the artifact library. In the resource
+server application module, select `SchemaBindingWrite`, `ValueConstraintLifecycle`,
+`ValueConstraintCommandSource` and `ValueConstraintPublicationRecovery`.
+Record surviving changes and uncovered lines separately. See [Mutation testing](#mutation-testing).
 
 When rehearsing a restore, record the populations for archive preflight, restore, and search
 rebuild separately. Confirm that the resource service handling the reindex request is connected

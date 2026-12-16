@@ -13,7 +13,8 @@ import { categoryAcl, filesystemAcl } from './permission-model.js';
 import { authoringInstance, authoringOntology, authoringTemplate, authoringValues } from './authoring-model.js';
 import { sampleTerminology } from './terminology-sample.mjs';
 import {
-  boundFieldYaml, isBoundField, isPublishedDefinition, valueConstraintVersion, valueConstraintYaml,
+  boundFieldYaml, isBoundField, isDraftDefinition, isPublishedDefinition, refusalDiscloses,
+  valueConstraintVersion, valueConstraintYaml,
 } from './value-constraint-model.js';
 
 assertSafeTargets();
@@ -55,6 +56,9 @@ if (profile === 'soak' && selected.length < 2) {
 }
 if (profile === 'value-constraints' && selected.length < 2) {
   throw new Error('the value-constraints profile needs two users: the owner and an unrelated reader');
+}
+if (profile === 'value-constraints-contention' && selected.length < 2) {
+  throw new Error('the value-constraints-contention profile needs two users: the owner and an unrelated user');
 }
 if (profile === 'permissions' && selected.length < 5) {
   throw new Error('the permissions profile needs five users for owner, Viewer, Classifier, Editor and Manager coverage');
@@ -228,9 +232,9 @@ const actors = await parallelLimit(selected, concurrency, async (record, index) 
   };
   writeJson(output, manifest);
   const root = await createFolder(actor, cedarProfile.homeFolderId, `User ${record.sequence}`);
-  if (profile === 'terminology' || profile === 'value-constraints') {
-    // The terminology profile asks about terms and stores nothing. The value-constraints profile
-    // seeds its fixtures under the owner's root below. The root keeps the manifest and the cleanup
+  if (profile === 'terminology' || profile === 'value-constraints' || profile === 'value-constraints-contention') {
+    // The terminology profile asks about terms and stores nothing. The value-constraints profiles
+    // seed their fixtures under the owner's root below. The root keeps the manifest and the cleanup
     // audit the same shape as every other profile's.
     manifest.actors[index] = { ...manifest.actors[index], rootFolderId: root };
     writeJson(output, manifest);
@@ -696,6 +700,80 @@ if (profile === 'value-constraints') {
   };
   writeJson(output, manifest);
   console.log('  prepared one published value constraint and one bound field');
+}
+
+if (profile === 'value-constraints-contention') {
+  // Bounded synthetic disposable drafts owned by the first participant inside a dedicated folder
+  // under its stamped root. Each draft is recorded in the manifest immediately upon creation so a
+  // setup failure or interrupted load still tears down every created draft and folder. Nothing is
+  // published or shared: the second participant stays an unrelated authenticated identity.
+  const outsider = actors[1];
+  const YAML = 'application/yaml';
+  const description = `${PERF_PREFIX} fixture for ${id}`;
+  const folderId = await createFolder(owner, owner.rootFolderId, 'Value constraints contention');
+  const inFolder = `folder_id=${enc(folderId)}`;
+  const status = (label, response, expected) => {
+    if (response.status !== expected) throw new Error(`${label}: expected ${expected}, received ${response.status}`);
+    return response;
+  };
+
+  const drafts = [];
+  for (let round = 0; round < matrixRounds; round++) {
+    const draftName = `${PERF_PREFIX} Value constraint draft ${owner.sequence}-${round + 1} ${id}`;
+    const created = await request(owner.token, 'POST', `/value-constraints?${inFolder}`,
+        valueConstraintYaml(draftName, description), { contentType: YAML });
+    const draftId = created.body?.['@id'];
+    if (created.status === 201 && draftId) {
+      remember({
+        kind: 'value-constraint',
+        id: draftId,
+        path: `/value-constraints/${enc(draftId)}`,
+        name: draftName,
+        actor: owner.index,
+      });
+    }
+    status(`create disposable value constraint draft ${round + 1}`, created, 201);
+    if (!String(draftId).includes('/value-constraints/')) {
+      throw new Error(`create disposable value constraint draft ${round + 1}: the created identifier is not a value constraint`);
+    }
+    if (!created.headers.get('etag')) {
+      throw new Error(`create disposable value constraint draft ${round + 1}: the response carries no ETag`);
+    }
+    const draft = {
+      kind: 'value-constraint',
+      id: draftId,
+      path: `/value-constraints/${enc(draftId)}`,
+      name: draftName,
+    };
+    const readback = status(`read disposable value constraint draft ${round + 1}`,
+        await request(owner.token, 'GET', draft.path), 200);
+    if (!readback.headers.get('etag')) {
+      throw new Error(`read disposable value constraint draft ${round + 1}: the response carries no ETag`);
+    }
+    if (!isDraftDefinition(readback.body, draft)) {
+      throw new Error(`read disposable value constraint draft ${round + 1}: the definition is not the synthetic draft fixture`);
+    }
+    drafts.push(draft);
+  }
+
+  for (const draft of drafts) {
+    const hidden = await request(outsider.token, 'GET', draft.path);
+    if (![403, 404].includes(hidden.status)) {
+      throw new Error(`unrelated user reads disposable draft: expected 403 or 404, received ${hidden.status}`);
+    }
+    if (refusalDiscloses(hidden.text, draft, drafts)) {
+      throw new Error('unrelated user refusal disclosed synthetic draft details during setup');
+    }
+  }
+
+  manifest.valueConstraintContention = {
+    ownerIndex: owner.index,
+    outsiderIndex: outsider.index,
+    folder: { kind: 'folder', id: folderId, path: `/folders/${enc(folderId)}` },
+    drafts,
+  };
+  writeJson(output, manifest);
+  console.log(`  prepared ${drafts.length} disposable value constraint draft(s) for contention`);
 }
 
 manifest.setupComplete = true;
