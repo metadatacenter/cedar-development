@@ -267,6 +267,7 @@ CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:rest:value-constraints
 CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:search
 CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
 CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- value-constraint
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- duration
 npm run perf:rest:value-constraints -- --duration=60s --vus=2
 npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writers=4
 ```
@@ -284,6 +285,13 @@ saves and reopens the record and checks the stored reference, effective rules an
 The switch adds this journey to the split browser run. Its [opt-in scenarios](e2e/journey-scenarios-opt-in.json)
 are verified separately so the normal whole-stack gate still requires every ordinary scenario.
 Use the focused command above on the write-enabled stack. Run the standard gate with writes disabled.
+
+The [Duration journey](e2e/duration-journey.mjs) creates a field in Designer, binds it through
+the API and reopens it in Designer. Check that the field's unit settings are editable before
+binding and locked afterward. The journey saves and reopens compound, repeated and signed
+answers in the metadata editor and reads them back as JSON and YAML. It also checks that an
+unrelated edit preserves an answer the permitted units cannot express exactly. To save screenshots
+of the synthetic examples, set `CEDAR_UI_SCREENSHOTS` to a private directory for that command.
 
 The [browser journey](e2e/value-constraint-smoke.mjs) creates a private folder, publishes a
 string definition and saves a field with an exact reference through the local API. Playwright

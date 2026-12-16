@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { artifactBody, enc, RESOURCE } from "./rest/lib.mjs";
 import { focused, journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { saved } from "./ordinary-editing-journey.mjs";
@@ -15,6 +16,25 @@ export async function durationJourney(args) {
   assert.ok(optedIn(), `Duration requires ${OPT_IN_VARIABLE}=1`);
   for (const [label, address] of [["Workspace", base], ["Designer", designer], ["resource server", RESOURCE]])
     await assertLocal(label, address);
+  async function capture(state, control) {
+    const directory = process.env.CEDAR_UI_SCREENSHOTS;
+    if (!directory) return;
+    await mkdir(directory, { recursive: true });
+    await control.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${directory}/duration-${state}.png`, animations: "disabled" });
+  }
+  async function checkEndpoints(bound) {
+    const settings = page.locator("app-field-settings");
+    const toggle = settings.locator(".settings-toggle");
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    await settings.getByRole("tab", { name: "Constraints", exact: true }).click();
+    for (const name of ["Coarsest granularity", "Finest granularity"]) {
+      const select = settings.getByLabel(name, { exact: true });
+      assert.equal(await select.inputValue(), "", name + " defaults to unrestricted");
+      assert.equal(await select.isDisabled(), bound, name + " follows rule ownership");
+    }
+    await capture(bound ? "designer-bound" : "designer-inline", settings.getByLabel("Finest granularity"));
+  }
   const folderId = await journeyFolder(args, "duration");
   const api = resources({ auth: user.auth, folderId, register: (collection, id) => created.push({ collection, id }) });
   const source = await api.create("value-constraints", wire("value-constraint", name + " unrestricted", datatype));
@@ -28,6 +48,7 @@ export async function durationJourney(args) {
   const fieldName = page.getByRole("textbox", { name: "Enter field name", exact: true });
   const title = name + " offset";
   await fieldName.fill(title);
+  await checkEndpoints(false);
   const authored = await editorSave(page, write, "PUT", "template-fields", 201);
   const field = api.resource("template-fields", authored["@id"]);
   // Pin the actual Designer output through the same conditional write as other API clients.
@@ -40,6 +61,7 @@ export async function durationJourney(args) {
   assert.deepEqual(offset._valueConstraintRef, pin(source.id));
   await editor(page, base, folderId, title);
   assert.equal(await fieldName.inputValue(), title);
+  await checkEndpoints(true);
 
   const fields = { Offset: offset };
   const finest = "finestGranularity: minute";
@@ -127,11 +149,14 @@ export async function durationJourney(args) {
     await quality([]);
   }
   await enter({ Days: "1", Hours: "2" }, "P1DT2H");
+  await capture("compound", group("Offset"));
   await enter({ Months: "2" }, "P2M");
   await enter({ Seconds: "0" }, "PT0S");
   await enter({}, null);
+  await capture("cleared", group("Offset"));
   // The six-unit profile enters weeks as whole days.
   await enter({ Days: "42" }, "P42D");
+  await capture("days", group("Offset"));
   pass("exact-amount", "Compound, calendar, zero, blank and six-week amounts reopen exactly, with six weeks shown as 42 days");
 
   await box("Days").fill("");
@@ -170,6 +195,7 @@ export async function durationJourney(args) {
   await cee.getByText("PT30S", { exact: true }).waitFor();
   const warning = cee.locator('[aria-live="polite"]').getByText(/cannot be expressed exactly/i).first();
   await warning.waitFor();
+  await capture("minutes-warning", warning);
   assert.equal(await box("Minutes", "Count").inputValue(), "");
   await unrelated("Preserve warning");
   await warning.waitFor();
