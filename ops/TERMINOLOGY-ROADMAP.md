@@ -2,9 +2,12 @@
 
 Forward-looking plan for CEDAR's terminology platform — the local content-addressed store,
 multi-authority ingestion, versioned value constraints, cross-ontology search and ranking, shadow
-selection telemetry, and `cedar-embeddable-term-picker` (CETP). Operating any of it — the store,
+selection telemetry, `cedar-embeddable-term-picker` (CETP) and
+[research and analytics](#research-and-analytics). Operating any of it — the store,
 ingest, ranking signal refresh, telemetry, server, and picker — is in
 [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md).
+Before proposing an experiment, check the [research lessons](TERMINOLOGY-LESSONS.md)
+for prior decisions and evidence gaps.
 
 This document supersedes the former `VERSIONING-ROADMAP.md` as the single roadmap for terminology
 work across `cedar-terminology-server` and `cedar-embeddable-term-picker`. Keeping the store,
@@ -1083,39 +1086,14 @@ here can be finished without the component being finished first.
     constraints. Keep Java and TypeScript readers and validators aligned. Do not add another version
     category or provider-specific link keywords.
 
-- **30. Batch descriptions when reopening artifacts.** Add `POST /resources/describe` over the shared
-    constraint-reference and links contract. Accept a bounded array of references plus client
-    correlation keys; use the same `type`, source, `termIri`/`termBaseIri` and `version` keys as the
-    single-resource endpoint. Return one independent result per key, with either its resolved
-    constraint and generic links or a normal CEDAR error. Do not add errors or provider
-    extensions inside the links object. One bad reference must not discard the others.
-    Description is not membership validation,
-    and resolving a label must never alter the saved constraint, selected value, or published pin.
-
-    Gather references from the current visible editor view, deduplicate, and issue one bounded request
-    rather than one request per field. Reuse the same descriptors and renderer for search, hierarchy,
-    defaults, selected values, specification sources and reopened artifacts. For two selected sets,
-    resolve two descriptors; a field's union is not a third resource with an invented landing page.
-    Reconstruct source and version context from the existing template constraints when an instance
-    carries only an identifier and label. If several providers or pins could describe that identifier,
-    preserve the ambiguity rather than silently choosing the first; this does not justify adding
-    links to the instance format.
-
-    Cache by deployment and access context as well as kind, canonical source identity, resource IRI,
-    exact resolved version. Immutable pinned content may live longer than unpinned
-    latest results, but public URLs and access rules need their own revision/ETag and revalidation.
-    Keep transient failures short-lived; clear relevant entries on host/account changes and ingest
-    refresh. Do not share licensed or private descriptions across users. Bound both batch size and
-    cache size, cancel obsolete requests, and prevent late answers from replacing a newer reference.
-
-    Render the stored label immediately. If resolution fails, retain readable text and omit an unknown
-    link; an unavailable pinned release must not silently use latest. Keep public page navigation
-    independent of pin resolution without another version category, routine dialogs or per-provider
-    controls. A CEDAR-hosted fallback landing page is
-    a separate decision, not a prerequisite for batch resolution. Validate the design with mixed
-    providers, different pins of one source, offline reopen, partial failures and stale responses.
-    Current single-resource operation and ingest profiles are described in
-    [the runbook](./TERMINOLOGY-RUNBOOK.md#resource-descriptions-and-public-links).
+- **30. Measure public link freshness at scale.** Check revision negotiation and 304
+    responses through deployed proxies. Measure requests and latency when reopening
+    large artifacts with mixed providers and multiple pins. Decide when separate embedded
+    fields should share polls without crossing access contexts. Review reuse in
+    consumers outside CEE, especially where several providers or releases could describe
+    the same identifier. Preserve that ambiguity, the stored label and the original
+    selection. Decide separately whether a CEDAR-hosted fallback landing page is useful.
+    See [resource descriptions and public links](./TERMINOLOGY-RUNBOOK.md#resource-descriptions-and-public-links).
 
 ### Ontology Ranking & Telemetry
 
@@ -1189,43 +1167,48 @@ from the last keystroke, including debounce, network transfer and rendering.
 The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchanged while
 testing the backend, then evaluate it separately against the picker targets and request volume.
 
-- **36. Build a fast path for search completion.** Prototype a dedicated SQLite index for
-    the best 10–25 grouped suggestions. Test precomputed label and synonym prefixes, ontology
-    membership, ranking signals and branch eligibility. Avoid ranking and counting every
-    match before showing the first suggestions. Keep full search responsible for complete
-    groups, definitions, hierarchy details, pagination and exact or explicitly capped counts.
-    Honour source scope, release pins and field constraints on both paths.
+- **36. Evaluate interactive typing under load.** Pair the [controlled picker builds](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs)
+    with server timings and CPU counters for simultaneous users. Measure how much work
+    continues after a cancellation. Compare burst, paste and deletion sequences on real
+    releases in all three browsers with representative network delays. Rotate the builds
+    and collect enough independent sessions for a credible 95th percentile. Decide on
+    a delay policy using request amplification, stale responses and visibility budgets.
 
-- **37. Benchmark interactive typing.** Replay sequences such as `cel` → `cell` → `cellu` →
-    `cellular` with realistic pauses, cancellations and concurrent users. Include broad,
-    scoped and pinned searches. Record median and 95th-percentile times for the server and
-    both visible milestones. Check that late responses cannot replace newer suggestions.
-    Use a [warm, idle baseline](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) separate from
-    smoke tests and UI capture.
+- **37. Protect search relevance.** Determine which non-OBO compact forms have an
+    authoritative, release-specific expansion. Test conflicting prefix claims and avoid
+    assigning an owner from a matching suffix. Extend the
+    [completion controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) with
+    independently reviewed tasks across communities. Compare a proposed fast path against
+    full search for missed targets, preferred ordering, group rank and within-group position.
 
-- **38. Protect search relevance.** Build a representative set of queries with expected
-    terms and preferred ordering. Cover exact names, synonyms, identifiers, partial words
-    and labels shared across ontologies. Compare the first suggestions with the expected
-    results and full search. Track how often the intended term appears and at what rank.
+- **38. Determine where short-query indexes pay off.** Measure changes in
+    `terminology.search.pinnedLabels` counters (`one`, `two`, `three`, `longer`) over a
+    representative period, excluding test traffic and accounting for restarts. Extend
+    the [paired snapshot trial](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) to multiple
+    releases with dense synonyms, large taxonomies, cold opens and concurrent reads.
+    Investigate fallbacks when few branches match, and compare incremental disk and
+    rebuild costs to the measured short-query savings before selecting releases.
 
-- **39. Evaluate short-query indexes.** Compare prefix indexes for common and rare tokens,
-    including short searches on pinned releases where no usable trigram exists. Measure
-    changes in the anonymous `terminology.search.pinnedLabels` counters (`one`, `two`, `three`,
-    `longer`) over a representative period, excluding test traffic and accounting for restarts.
-    Weigh latency gains against common-query costs, build time and storage.
-
-- **40. Test index maintenance and historical growth.** Model a tenfold increase in stored
+- **39. Test index maintenance and historical growth.** Model a tenfold increase in stored
     versions while keeping the current corpus roughly stable. Measure catalog latency, cold
     historical lookups, storage, backup and restore time. Compare incremental grouping-key
     maintenance with offline rebuilds across representative ontology replacements. Measure
     write costs and full refresh throughput, then verify pins and results against the same
     corpus using the [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
-- **41. Assess sharing work across different pages.** Different offsets repeat grouping,
-    sorting and counting. Measure how often requests for the same query and scope overlap
-    at different offsets. Compare server CPU per batch and client latency for single,
-    same-page and mixed-page requests before deciding whether to share that work. Preserve
-    ranking, group membership, counts, page boundaries, pins and field constraints.
+- **40. Assess sharing work across different pages.** Measure how frequently requests
+    for the same query and scope overlap at different offsets in ordinary use. Use the
+    [offline and HTTP controls](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) to estimate
+    avoidable CPU at that frequency. Test whether sharing grouping work across
+    offsets is worthwhile at the observed concurrency. Preserve ranking, group membership,
+    counts, page boundaries, pins and field constraints.
+
+## Research and analytics
+
+See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
+[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+for the lessons retained from the December 2026 investigations before proposing new
+R50 terminology or value-set experiments.
 
 ## The Search API
 
@@ -1572,7 +1555,21 @@ the one step above it, which is what the index holds; a hit resolved against a s
 chain from a root. The step is the one the release's own path takes, the first parent by IRI less a
 genus edge another parent implies, so the chain a hit names is the chain its tree draws.
 
-`matchType` is `termLabel` or `synonym`, and `matchedLabels` carries what actually matched, in
+`matchType` is `identifier` for an exact stored IRI or a numeric OBO spelling such as
+`CL:0000066` or `CL_0000066`. Literal keys preserve case, escaping and leading zeroes.
+The index checks the literal and, for either numeric spelling, the canonical OBO IRI.
+It makes no inference about ownership from the selected acronym. Every eligible source
+holding that IRI can contribute its own hit, including an importing source. Normal lifecycle
+flags and replacement information remain visible. No synonym explanation is invented.
+
+An identifier and a name matching the same term in one source contribute once. The index
+merges both paths before counting terms and vocabularies, filtering branch leaves and paging
+whole label groups. A group with an exact identifier precedes groups matching names alone.
+Inside that group exact identifiers precede name-only alternatives, with usual source ranking
+among ties. A pinned request uses the selected snapshot and retains its term-based pagination
+and broader local-identifier matching. A suffix alone does not establish an exact IRI.
+
+For name matches, `matchType` is `termLabel` or `synonym`, and `matchedLabels` carries what actually matched, in
 the language it matched. Together they are what stops a synonym hit reading as a defect: a row
 labelled *melanoma* found by a French search needs to say so. Today's `/bioportal/search`
 supplies `matchType` and `matchedSynonyms` but no language, and ignores `lang` on its output
@@ -2112,12 +2109,12 @@ diacritics, so `aquifere` finds `aquifère`. Ranking happens in SQL because the 
 before a caller can reorder; ordering by label length alone filled it with coded vocabularies'
 numeric ids and dropped the terms named after the query.
 
-**Hits rank on what matched.** An exact preferred label first, then an exact synonym, then any
-other exact name, then a prefix, with hidden labels last, and length only as a tie-break within a
-tier. Obsolete terms rank second, so a retired term is shown and marked but sits below the live
-terms that answer as well — not below every live term that answers worse, which would bury an
-exact hit on a retired label. A query for melanoma now leads with the three ontologies that call a
-class exactly that; before, it led with "Malignant Melanoma".
+**Exact identifiers lead, then active terms, then obsolete terms.** An exact match on a
+retired label or synonym stays below every active text match. Within each group, the index
+ranks exact preferred labels ahead of exact synonyms, other exact names, whole words and
+prefixes. Hidden labels come last within the group. For example, searching for `melanoma`
+puts *Malignant melanoma* above *obsolete_melanoma* even though the retired class has
+`melanoma` as an exact synonym. Searching for its full IRI still finds it directly.
 
 **A version reads as its ontology declares it.** No synthesised `v`, which was wrong about the
 string as often as not: the catalog holds `V2`, `v1.0.0`, `2026-07-06` and `latest`, rendered as

@@ -60,11 +60,14 @@ RUN set -euo pipefail; \
     rm -f /tmp/node.tar.xz; \
     node --version | grep -qx "v${NODE_VERSION}"
 
-COPY requirements.txt /opt/cedar-harness/requirements.txt
+# Schemathesis and everything it imports are pinned with hashes, so a fuzzing result changes only
+# when the lock does. Its header holds the command that regenerates it for another release.
+COPY requirements.txt schemathesis-requirements.txt /opt/cedar-harness/
 RUN python3 -m venv /opt/cedar-harness/cli-venv \
     && /opt/cedar-harness/cli-venv/bin/pip install --no-cache-dir -r /opt/cedar-harness/requirements.txt \
     && python3 -m venv /opt/cedar-harness/schemathesis-venv \
-    && /opt/cedar-harness/schemathesis-venv/bin/pip install --no-cache-dir schemathesis
+    && /opt/cedar-harness/schemathesis-venv/bin/pip install --no-cache-dir --require-hashes \
+      -r /opt/cedar-harness/schemathesis-requirements.txt
 
 WORKDIR /opt/cedar-harness/e2e
 COPY package.json package-lock.json ./

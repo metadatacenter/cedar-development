@@ -26,10 +26,40 @@ Sibling runbooks:
 | Refresh ontology ranking signals, evaluate priors, or roll up shadow telemetry | [Ontology ranking and telemetry](#ontology-ranking-signals-and-shadow-telemetry) |
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
+| Review prior terminology research lessons | [Terminology lessons](TERMINOLOGY-LESSONS.md) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
 | Develop and distribute the term picker | [Run](#running-the-picker), [build and test](#building-and-testing-the-picker), [release](#releasing-the-picker) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
+
+## Research and analytics
+
+Start with [terminology lessons](TERMINOLOGY-LESSONS.md) for prior decisions, evidence limits
+and the conditions for repeating a study, and the private
+[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+for the preserved December 2026 findings.
+
+Keep the public repositories limited to methods, source code and tests with synthetic examples.
+Keep raw captures, instance rows, credentials and machine registrations outside Git.
+
+### Controlled terms in the designer and editor
+
+In the designer, choose **Constraints → Edit** on a controlled field to open CETP.
+**Selected terms** lists the draft constraints. Use the search below it to add
+individual terms, branches, ontologies or value sets. **Done** returns the draft
+to CED, which checks the existing default and asks before clearing one that would
+be lost. **Cancel** leaves the field unchanged.
+
+To check data entry, open the field in CEE and search for an expected answer.
+Record the release and branch depth when reporting a result. Search and exact
+membership verification answer different questions. A search result, a membership
+verdict, a recorded answer and a scientifically appropriate answer are four
+different observations.
+
+CEE searches the controlled-term field's constraints without using answers from
+other fields to promote choices. Remove `config.contextualSuggestions` from host
+configuration when upgrading. The updated editor ignores that key. CEE 2.0.48
+and development builds that included the feature retain it until replaced.
 
 ## Exact identifier membership verification
 
@@ -52,10 +82,9 @@ fallback cannot substitute a term from another ontology. A regular lookup outage
 provisional 404 remains unavailable; only a wholly definitive absence can fail membership. Malformed
 class or hierarchy responses are unavailable evidence, not empty result sets.
 
-Candidate search is not verification evidence. The local SQLite search path currently returns the
-whole subtree even when a finite `maxDepth` is requested; its candidates can therefore include a
-term that exact membership correctly rejects. The verifier enforces the declared depth independently.
-Use a genuinely permitted term when a journey expects all quality findings to clear.
+The local SQLite branch search and integrated retrieval honor finite `maxDepth` values and omit
+the branch root. Exact membership can accept the root. Check each operation independently and
+use a genuinely permitted term when a journey expects all quality findings to clear.
 
 Integrated-search move actions use the constraint source's release when a term needs a fallback
 lookup. A term absent from that snapshot is omitted, even if latest contains it. A missing release
@@ -414,6 +443,31 @@ for their existing repository display. Missing links are omitted, not serialized
 sources, resources or exact pins return 404; invalid references return 400. A missing pin is never
 substituted with latest. Unpinned legacy BioPortal references outside the store retain their public
 link convention; that link does not assert membership or remote availability.
+
+For multiple visible references, `POST /resources/describe` accepts one to 100 items
+in at most 256 KiB. Each item has a unique, nonblank `key` of at most 128 UTF-16 units
+and a `reference` with the single-resource shape. For example, send
+`{"items":[{"key":"source","reference":{"type":"ontology","sourceAcronym":"NCIT"}}]}`.
+A successful response contains `results` in request order. Each echoes its key with either
+`description` or a CEDAR `error`. Check each result even on HTTP 200. A duplicate key
+invalidates the envelope. A missing release affects only its reference. The server bounds
+the response at 512 KiB and shares a resolved release for repeated lookups within a batch.
+
+CEE keeps stored labels readable while resolving links. It deduplicates references, limits
+concurrent requests to four, retries smaller batches on HTTP 413 and uses the single route
+when the batch route returns 404, 405 or 501. HTTP 401 or 403 clears the editor's cache and
+cancels outstanding lookups. A per-item refusal removes only that description.
+
+Clients can request `application/vnd.cedar.resource-revision+json` on the existing batch
+route. For a server that issues validators, send each validator alongside its original
+reference using the negotiated request type. Only the matching cached description can
+satisfy an unchanged result. `GET /resources/revision?source=NCIT&source=CL` accepts up to
+100 distinct sources and supports `If-None-Match`. CEE checks visible sources about once a
+minute, pauses background work on hidden pages and rechecks descriptions after a source
+change. A validated description expires after 15 minutes even without a source signal.
+This bounds staleness for presentation edits on older pins. With legacy servers, successful
+floating descriptions expire after one minute and pins after five minutes. Description
+resolution establishes neither field membership nor scientific suitability.
 
 The endpoint schema is
 `cedar-terminology-server-core/src/main/resources/contracts/terminology-links.schema.json`.
@@ -1122,13 +1176,78 @@ applies its own ranking and result cap. Completed pages are never cached here. D
 each pay for grouping and exact counts, even beyond the last page. Record both client latency
 and server CPU time per batch to distinguish waiting from repeated computation.
 
+Use the [offline page comparison](../../cedar-terminology-server/tools/ranking/README.md#concurrent-page-costs)
+and [native HTTP comparison](../../cedar-terminology-server/tools/ranking/README.md#local-http-page-measurements)
+in the sibling terminology server checkout. Compare each concurrent response to the entire
+serial page, then verify repeated workloads and recalculate the CPU and latency summaries.
+Keep results from the two transports separate. Neither establishes how frequently offsets
+overlap in ordinary use.
+
+Use the [interactive picker timing procedure](../../cedar-terminology-server/tools/ranking/README.md#interactive-picker-timing)
+on the idle native stack to measure dispatch, HTTP and decoding, the first visible target
+and the complete page with counts. Record the picker bundle digest, Chromium version, client
+count and actual request overlap. The delayed-response check is a correctness control and
+stays outside the timed samples. Compare identical prompts, scopes and releases.
+
+For controlled typing trials, use the [timing harness](../../cedar-terminology-server/tools/ranking/typing/README.md)
+from the terminology checkout. Its gate builds isolated variants against the sibling
+picker, checks their asset digests, and exercises slow responses, selection and recovery
+in Chromium, Firefox and WebKit. The synthetic timing report includes waits supplied by
+the fixture. Repeat the comparison on the idle native service using the
+[variant directory argument](../../cedar-terminology-server/tools/ranking/README.md#interactive-typing-harness)
+and compare the bundle digests, intended release, visible target, counts and requests
+per completed query. Keep the shipped picker unchanged during the experiment.
+
+Run the [first-suggestion and identifier controls](../../cedar-terminology-server/tools/ranking/README.md#first-suggestions-and-exact-identifier-controls)
+before evaluating completion changes. Keep the query file, index, catalog, picker folding
+script and JAR fixed. Inspect exact source and IRI ranks separately from a matching label.
+For identifier misses, compare the named unpinned source with the same release explicitly
+pinned. Use `identifier_paths.py STORE RESPONSES --require-first` for a regression check.
+It fails for a missing or repeated target, wrong source or release, a lower rank or a
+misleading match explanation. Without the switch it can measure the earlier behavior.
+For branch and class requests, [identifier matching](TERMINOLOGY-ROADMAP.md#class--a-specific-term)
+uses the existing IRI and name indexes. A rebuild of the terminology store is unnecessary.
+Run the [catalog sample](../../cedar-terminology-server/tools/ranking/README.md#exact-identifiers-across-the-catalog)
+to check branch and class retrieval across sources. Report exclusions and coverage alongside
+the number verified. The optional offline point lookup remains separate from the full service.
+
 An ontology-constrained `integrated-search`, the shape the authoring UI asks for, is answered from
 one of two places, and which one decides what it costs.
 
-A snapshot carries no text index. It answers by comparing every label it holds against the query, so
-it costs what the ontology is large: 3 ms in UO's 574 terms, 10 in DOID's 19,578, 61 in NCIT's
-206,860. Page size does not enter into it, since 10 results and 100 cost the same, and a shorter
-prefix costs more than a longer one for the obvious reason.
+A pinned snapshot can use an embedded FTS5 trigram index or a verified companion in
+`.label-index/`. A query without usable trigrams can still require a scan. Check both
+the index and its verification state before interpreting measurements. With an
+unindexed snapshot the earlier scan benchmark took 3 ms for UO's 574 terms, 10 ms
+for DOID's 19,578 and 61 ms for NCIT's 206,860. Those figures describe that scan.
+
+To inspect historical index coverage without changing it, run the following against
+the local catalog with the shaded application JAR. The planner uses selectable
+releases and the 100,000-class threshold. Leave the apply switch off when measuring
+an existing installation.
+
+```bash
+STORE="$CEDAR_HOME/cedar-term"
+java -cp "$JAR" org.metadatacenter.terms.store.SnapshotLabelIndex --history "$STORE/catalog.sqlite" NCIT MESH
+```
+
+`check existing files` means an index file or manifest exists but the reader did not
+accept the pair. Check the two digests in the companion's `.sha256` file against the
+snapshot and the companion, in that order. An unchanged companion can be stale after
+a snapshot gets extra metadata. Use the full version ID with the
+[maintenance CLI](../../cedar-terminology-server/cedar-terminology-server-store/README.md).
+
+```bash
+java -cp "$JAR" org.metadatacenter.terms.store.SnapshotLabelIndexCli inspect \
+  --catalog "$STORE/catalog.sqlite" --acronym NCIT --version "$VERSION"
+```
+
+An exit code of 3 flags repairable or orphaned files. `repair` with the same arguments
+is a dry run. Rehearse on a private copy with its own catalog and snapshot paths.
+Only a deliberate `repair --apply --expected-source-sha256 "$SOURCE_SHA"` with the
+inspected `sourceSha256` can replace that release's derived pair. The two file moves
+are separate and a failed validation triggers rollback. Retain any reported recovery
+directory. Reinspect the pair, check scan parity and reopen cached readers before
+measuring results. Never edit the digests by hand.
 
 The cross-snapshot index costs what the query matches instead, bounded by the ontology because the
 ontology is indexed alongside the text. Past about a quarter of a million terms that is much the
@@ -1206,7 +1325,7 @@ The paths differ in matching, ranking and totals:
 | --- | --- | --- |
 | Matching | Whole-token prefixes | Every query word anywhere in one preferred label or captured name |
 | Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier and hidden labels come last | Exact preferred labels, then whole-word matches, then word parts; synonym-only matches come last |
-| Obsolete terms | Retained, demoted within their match tier | Retained, demoted within their match tier |
+| Obsolete terms | After all active text matches, except exact identifiers | After all active text matches, except exact identifiers |
 | Large totals | Capped; MESH reported 10,000 | Exact; the same query reported 21,297 |
 
 Measured comparisons returned 4,392 versus 4,509 PR hits and 6,101 versus 6,120 LOINC hits.

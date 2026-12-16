@@ -724,15 +724,15 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     changed formula-cell formatting defaults need the Excel and TSV renderers checked against
     representative workbooks before the major moves.
 
-  **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.15 to
-  6.4.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.7 to 3.10.1, the Lucene pin
-  9.12.3 to 10.6.0, and the Neo4j test harness 5.26.32 to 2026.10.2.
+  **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.16 to
+  6.5.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.8 to 3.10.1, the Lucene pin
+  9.12.3 to 10.6.1, and the Neo4j test harness 5.26.32 to 2026.11.0.
   The harness runs the Neo4j release the deployments run, and the 2026 line requires Java 21. The move
   would clear the one test-scope advisory left against the harness, a low-severity query-log escaping
   defect that only Neo4j 2026.01 fixes.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
   against the pinned server it talks to, so these are sequenced behind item 10 rather than taken on
-  their own. RESTEasy 6.2.19 to 7.0.6 needs a separate compatibility check against the Keycloak admin
+  their own. RESTEasy 6.2.21 to 7.0.7 needs a separate compatibility check against the Keycloak admin
   client; the Keycloak server rollout in item 3 does not require that framework move.
 
   Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 26 repositories carries its
@@ -777,8 +777,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
 
-  Netty, 4.1.140 to 4.2.21, is held for a different reason. The Neo4j driver 5.28.15 is built
-  against Netty 4.2.17, and the 4.1 pin exists for neo4j-harness 5.26.32, which declares 4.1.138 and
+  Netty, 4.1.142 to 4.2.22, is held for a different reason. The Neo4j driver 5.28.16 is built
+  against Netty 4.2.22, and the 4.1 pin exists for neo4j-harness 5.26.32, which declares 4.1.138 and
   runs its embedded Bolt server on it. A test dependency therefore sets the Netty every production
   server runs the driver on. Ending the hold needs the harness proved on 4.2, or replaced as the
   parent POM's harness note anticipates.

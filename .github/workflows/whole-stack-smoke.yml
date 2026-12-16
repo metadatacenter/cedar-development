@@ -139,10 +139,18 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
 
+      # The stack publishes no host port for the artifact server's REST API, which only other
+      # services call, so the fuzzer reaches it at its container address on the stack's network.
       - name: Run bounded read-only OpenAPI fuzzing against non-BioPortal services
         run: |
+          artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
+          if [ -z "$artifact_address" ]; then
+            echo "::error::The artifact server container has no network address to fuzz"
+            exit 1
+          fi
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            env PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin" python3 - <<'PY'
+            env PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin" \
+            CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 - <<'PY'
           import base64, json, os, subprocess, tempfile, urllib.parse, urllib.request
           from pathlib import Path
 
@@ -187,6 +195,8 @@ jobs:
                   "--max-examples", "5",
                   "--seed", "42",
                   "--api-key-file", key_path,
+                  # The artifact server's business routes answer only an internal caller.
+                  "--artifact-service-key-file", str(Path(os.environ["CEDAR_HOME"]) / ".cedar" / "secrets" / "artifact-service.sh"),
                   "--output", str(out_dir),
               ]
               for svc in ("artifact", "repo", "user", "resource", "group", "worker", "messaging", "openview", "monitor", "bridge"):

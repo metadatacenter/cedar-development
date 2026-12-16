@@ -1,0 +1,48 @@
+# CEDAR terminology lessons
+
+Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research) for the studies, sample sizes, counterexamples and evidence behind these decisions.
+
+## What a field means
+
+**A surviving target is a weak refresh check.** A branch can retain its root while gaining descendants or losing an imported default. Compare the complete field before and after, including pinned companions, unions and actions. Verify defaults separately. Then ask which recorded answers would be affected. Keep missing sources and unresolved joins visible. Zero confirmed losses has limited meaning when part of the comparison is unknown.
+
+**Count the thing the reader cares about.** Evaluate a shared definition once, trace it to every field occurrence, then count distinct affected templates. For observations, distinguish coded occurrences from distinct records. A repeated field or a template that uses two changed branches can otherwise inflate impact. A floating constraint does not identify the release used at entry.
+
+**Look for reusable sets in ordinary fields.** A branch or an explicit list can encode a community convention even when nobody has published a value set. Report whether repetition means multiple fields, revisions or independent families. Check purpose, order, release bindings and ownership before treating equal membership as evidence that a shared set would work.
+
+**Keep four questions separate.**
+
+| Question | Evidence |
+|---|---|
+| What is offered? | Query, release, page, rendered options and the submitted IRI |
+| What is permitted? | Exact membership under the complete field definition and explicit root policy |
+| What was observed? | Recorded identifiers in the authorized cohort, with unresolved values separated |
+| What is scientifically justified? | Protocol, sample evidence and informed judgment |
+
+A branch root can pass verification yet be absent from a descendants list. Test both behaviors before changing policy. Adding a broad parent can increase historical coverage and reduce required specificity. The author needs to see that trade-off.
+
+## What a ranking should optimize
+
+**Label, source and answer are different decisions.** An author searching for a term first sees grouped labels, then sources within a label. Distinct sources can carry the same IRI, and one source can supply several matching IRIs. Measure the exact row as well as the ontology. In CEE a scientist is choosing a permitted answer for a particular sample. A common source gives little evidence for that answer.
+
+**Protect historical lookup.** Prefer active text results while retaining the exact identifier path for obsolete terms. Test that a mixed constraint can retrieve the identifier before testing its rank. Preserve source and release identity. A missing candidate cannot be repaired by changing its score.
+
+**Measure below the winner.** A ranker can move a disease above a pathway without changing first place. Check how many changed pairs were actually judged. Report gains, losses, ties and unjudged changes. Weight queries equally as a sensitivity check. A single topic with many judgments can dominate an average. Use independent review on fresh topics after using regressions to design a rule.
+
+**Context needs a control.** Compare matching context with plausible alternatives for the same query. Repeated imports can share one assertion. Related templates can share design conventions. Hold out connected families, isolate shared creators where possible and freeze historical preferences before scoring. Separate candidate generation, prediction and scoring in offline replay.
+
+## Decisions from the December 2026 investigation
+
+| Status | Practical consequence | Evidence that would change the decision |
+|---|---|---|
+| Established | Compare the whole field, default and observations separately. Bind every conclusion to a release and scope. | Repeat contract checks when branch policy, actions or retrieval change. |
+| Promising | Retain history with sibling fallback as the offline source-ranking comparator. Keep the current picker independent of the experiment. | Prospective choices from unseen families with the alternatives actually displayed. |
+| Promising | Test optional suggestions on an empty field. Preserve ordinary search and deliberate selection. | Reviewed tasks comparing time, inappropriate selections and corrections across independent studies. |
+| Inconclusive | Treat qualifier and contextual label changes as candidates. Keep general relevance claims open. | Independent judgments of ambiguous queries under stated user intent. |
+| Parked | Avoid further hierarchy weighting, mapping expansion or confidence threshold tuning on the same samples. | Independent semantic evidence, reviewed identifier transitions or a new prospective cohort. |
+
+**Confidence is a hypothesis.** A high general relevance score can suppress a useful specialist source. Compare against the strongest simpler rule and remove individual signals to identify what contributed. A label such as “high confidence” needs calibration before it can communicate risk to a user.
+
+## Keeping the record useful
+
+Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
