@@ -78,11 +78,14 @@ Every checkout must track `origin/main` on `main`. Only exact staging domain sub
 in the three generated files are allowed. The worker fetches, checks release trees against
 tags and fast-forwards to the recorded commits. It tries to restore the staging domains
 even after a partial update. Each CLI invocation loads the current profile. The worker
-checks versions and CEE pins, builds Java with tests skipped, copies the Keycloak listener,
-builds and configures server frontends, then checks the three served build records before
-restarting microservices. It checks health, current binaries and the served records again.
-It leaves nginx and Keycloak running. Complete [browser acceptance](#restart-and-verify)
-after the automated checks pass.
+checks versions and CEE pins and builds Java with tests skipped. It copies the Keycloak
+listener only when the listener is built for the installed Keycloak's major release.
+Otherwise the installed listener stays, as in the
+[manual procedure](PROD-DEPLOY-RUNBOOK.md#5--stop-services-and-configure-frontends), and the
+run records that it kept it. The worker then builds and configures server frontends and checks
+the three served build records before restarting microservices. It checks health, current
+binaries and the served records again. It leaves nginx and Keycloak running. Complete
+[browser acceptance](#restart-and-verify) after the automated checks pass.
 
 ### Production approval
 
