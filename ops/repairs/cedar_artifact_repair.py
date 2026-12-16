@@ -11685,6 +11685,8 @@ def repair_one(arguments: argparse.Namespace, repairs: list[Repair], client: Rep
     record: dict[str, Any] = {"artifactType": ref.artifact_type, "artifactId": ref.artifact_id,
                               "artifactName": ref.name,
                               "repair": ",".join(r.name for r in repairs), "at": audit.utc_now()}
+    if ref.artifact_type == "value-constraint":
+        raise ValueError("Standalone value constraints are inventory-only")
     path = rest.typed_artifact_path(ref)
     template: Any = None
     try:
@@ -12085,7 +12087,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     refs = targets_from_records(Path(arguments.from_records).expanduser(), conditions, patterns, parser)
     if arguments.types:
         wanted = {kind.strip() for kind in arguments.types.split(",") if kind.strip()}
-        unknown = wanted - set(rest.ARTIFACT_PATHS)
+        unknown = wanted - {"template", "element", "field", "instance"}
         if unknown:
             parser.error(f"unknown artifact types {sorted(unknown)}")
         refs = [ref for ref in refs if ref.artifact_type in wanted]
@@ -12106,6 +12108,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         before = len(refs)
         refs = [ref for ref in refs if ref.artifact_id not in excluded]
         print(f"Excluded {before - len(refs)} artifact(s) named by {arguments.exclude_ids}")
+    if any(ref.artifact_type == "value-constraint" for ref in refs):
+        parser.error("standalone value constraints are inventory-only, restrict --types to repairable artifacts")
     chain = ",".join(repair.name for repair in repairs)
     done = already_done(records_path, chain, parser) if arguments.resume else {}
     finished = [done[(ref.artifact_type, ref.artifact_id)] for ref in refs

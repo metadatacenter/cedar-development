@@ -1635,8 +1635,8 @@ rewrites it.
 No two documents in an artifact collection may share an `@id`, and every artifact operation
 addresses its document by that field: the DAO reads with `find(eq("@id", id))`, replaces with that
 filter plus a revision, and deletes the same way. Both properties rest on a unique index on `@id` in
-each of the four collections — `templates`, `template-elements`, `template-fields` and
-`template-instances`. The server does not create it, and until it exists the server has no way to
+each of the five collections — `templates`, `template-elements`, `template-fields`,
+`template-instances` and `value-constraints`. The server does not create it, and until it exists the server has no way to
 hold the invariant: a create is a read that finds the identifier absent followed by an insert, so two
 concurrent creates of one identifier both succeed, a read returns the first document, and a
 conditional delete removes one and leaves the other unreachable through the API. Lookups pay for it
@@ -1656,32 +1656,40 @@ Ask any store which it carries:
 cedarcli check stores
 ```
 
-It reads index metadata through whichever Mongo shell the host has, prints a row per collection, and
-exits non-zero when one lacks the index. It creates nothing. On a host without the CLI:
+It reads counts and index metadata through the installed Mongo shell. A dash in the count
+column means the collection is absent. An empty collection has a count of zero. A missing
+collection or unique index fails the check. The check creates nothing.
+
+If the store predates standalone constraints, follow the
+[first deployment procedure](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints).
+The unique identifier check alone does not verify the partial unique predecessor index
+required for successor revisions. Use the matching admin tool to provision both indexes.
+
+To check existing collections on a host without the CLI, run
 
 ```bash
-mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { const u = db[n].getIndexes().filter(i => i.key["@id"] && i.unique); print(n, u.length ? "unique index present" : "NO UNIQUE INDEX"); }'
+mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances","value-constraints"]) { const u = db[n].getIndexes().filter(i => i.key["@id"] && Object.keys(i.key).length === 1 && i.unique && !i.partialFilterExpression); print(n, u.length ? "unique index present" : "NO UNIQUE INDEX"); }'
 ```
 
 **Provisioning a store that has none is two steps, in order.** Count repeated identifiers first,
 because a unique build over a collection that already holds one fails:
 
 ```bash
-mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { const r = db[n].aggregate([{$group:{_id:"$@id",c:{$sum:1}}},{$match:{c:{$gt:1}}},{$group:{_id:null,ids:{$sum:1},docs:{$sum:"$c"}}}],{allowDiskUse:true}).toArray(); print(n, r.length ? r[0].ids + " duplicated ids across " + r[0].docs + " documents" : "no duplicates"); }'
+mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances","value-constraints"]) { const r = db[n].aggregate([{$group:{_id:"$@id",c:{$sum:1}}},{$match:{c:{$gt:1}}},{$group:{_id:null,ids:{$sum:1},docs:{$sum:"$c"}}}],{allowDiskUse:true}).toArray(); print(n, r.length ? r[0].ids + " duplicated ids across " + r[0].docs + " documents" : "no duplicates"); }'
 ```
 
 Two documents sharing an identifier are two different artifacts sharing an address, so which one
 survives is the owner's decision rather than a repair. With a clean count, build the index:
 
 ```bash
-mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { print(n, db[n].createIndex({"@id":1},{unique:true})); }'
+mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances","value-constraints"]) { print(n, db[n].createIndex({"@id":1},{unique:true})); }'
 ```
 
 On the pinned MongoDB 8.0 the build runs online, taking an exclusive lock only briefly at each end, and
 a collection of 150,000 small documents takes seconds. `createIndex` returns the index name on
 success and raises on a duplicate-key violation, so its output is the proof.
 
-**What the server says about it.** The artifact server reads the four collections' indexes once at
+**What the server says about it.** The artifact server reads the five collections' indexes once at
 startup and logs the result — `INFO` when every collection carries one, `ERROR` naming the
 collections when not — and publishes the same reading as the `artifactIdIndex` health check. The
 probe is bounded off the startup thread, so a slow or unreachable store leaves the server starting
@@ -7079,7 +7087,9 @@ the new Hibernate line.
 default, intentionally short safety pass enumerates every template and element visible to an API key
 through `/search-deep`, fetches the full artifacts through their typed resource-server GET endpoints,
 and checks the stored documents against the hardened minting and compatibility rules. `--types all`
-adds standalone fields and instances for the longer whole-corpus inventory. Its HTTP client implements
+adds standalone fields, value constraints and instances. Use `--types value-constraint` to
+inventory definitions alone. The summary counts field bindings separately under
+`valueConstraintBindingsByType`. A binding never schedules a second GET for its definition. Its HTTP client implements
 GET only. It never calls validation by POST, never saves a sampled artifact, and never writes to CEDAR.
 
 Keep the key out of shell history and the process list:
@@ -7180,7 +7190,7 @@ the walk.
 
 Each audit in this runbook reads production over the network, and each used to keep a cache of its
 own shape. `ops/artifacts/cedar_snapshot.py` keeps one complete copy that any test can read offline: every
-template, element, field and instance the key can enumerate, each body exactly as the resource server
+template, element, field, value constraint and instance the key can enumerate, each body exactly as the resource server
 served it. A re-encoded copy would lose duplicated keys and the spelling of numbers, which are among
 the defects these audits look for.
 
@@ -7223,6 +7233,11 @@ from cedar_snapshot import Snapshot
 for entry, body in Snapshot.latest("production").artifacts(types={"instance"}):
     ...
 ```
+
+Older four-type archives still stream and verify. The read audit reports
+`snapshot.valueConstraintsEnumerated: false` for them. Only a capture that enumerated
+`value-constraint` can establish that the key saw zero definitions. A new pack requires all five
+enumerations. Resume a four-type staging directory with `download --resume` to add the fifth.
 
 ### Reading Every Artifact with Both Libraries
 

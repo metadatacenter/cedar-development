@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 MODULE_PATH = pathlib.Path(__file__).with_name("cedar_snapshot.py")
 SPEC = importlib.util.spec_from_file_location("cedar_snapshot", MODULE_PATH)
@@ -47,6 +48,7 @@ class FakeClient:
             "template": TEMPLATES,
             "element": [],
             "field": [ORPHAN],
+            "value-constraint": [],
             "instance": INSTANCES + [LEGACY_INSTANCE],
         }
         templates_of = {identifier: TEMPLATES[(position * 2) % 3]
@@ -97,6 +99,54 @@ class SnapshotDownloadTest(unittest.TestCase):
                               "--level", "3"])
         self.assertEqual(code, 0)
         return self.root / "production" / f"{SNAPSHOT.LATEST}{SNAPSHOT.ARCHIVE_SUFFIX}"
+
+    def serve_element_and_field(self):
+        self.client.listing["element"] = [f"{BASE}/template-elements/example"]
+        for kind in ("element", "field"):
+            identifier = self.client.listing[kind][0]
+            path = REST.typed_artifact_path(REST.ArtifactRef(kind, identifier))
+            self.client.bodies[path] = json.dumps({"@id": identifier}).encode()
+
+    def test_standalone_definition_is_captured_once_alongside_a_bound_parent(self):
+        self.serve_element_and_field()
+        uuid = "00000001-0000-4000-8000-000000000000"
+        identifier = f"{BASE}/value-constraints/{uuid}"
+        body = json.dumps({"@id": identifier, "@type": REST.VALUE_CONSTRAINT_TYPE}).encode()
+        self.client.listing["value-constraint"] = [identifier]
+        self.client.bodies[f"/value-constraints/{uuid}"] = body
+        parent = REST.typed_artifact_path(REST.ArtifactRef("template", TEMPLATES[0]))
+        self.client.bodies[parent] = json.dumps({"@id": TEMPLATES[0], "properties": {"Age": {
+            "type": "object", "_valueConstraintRef": {"id": identifier, "version": "1.0.0"}}}}).encode()
+        snapshot = SNAPSHOT.Snapshot(self.download())
+        manifest, _ = snapshot.header()
+        self.assertEqual({e["type"] for e, _ in snapshot.artifacts()}, set(REST.TYPE_ORDER))
+        self.assertEqual({"served": 1, "enumerated": 1}, manifest["counts"]["byType"]["value-constraint"])
+        self.assertEqual([(identifier, body)], [(e["id"], b) for e, b in snapshot.artifacts(["value-constraint"])])
+        self.assertEqual(1, self.client.paths.count(f"/value-constraints/{uuid}"))
+
+    def test_four_type_archive_still_verifies_and_streams(self):
+        self.serve_element_and_field()
+        legacy = ("template", "element", "field", "instance")
+        with mock.patch.object(SNAPSHOT, "TYPES", legacy):
+            archive = self.download().resolve()
+        self.assertTrue(SNAPSHOT.verify(archive)["ok"])
+        snapshot = SNAPSHOT.Snapshot(archive)
+        self.assertNotIn("value-constraint", snapshot.header()[0]["enumeration"])
+        self.assertEqual({e["type"] for e, _ in snapshot.artifacts()}, set(legacy))
+
+    def test_wrong_kind_cannot_complete_an_enumeration(self):
+        page = {"totalCount": 1, "resources": [{"@id": ORPHAN, "resourceType": "field"}]}
+        with mock.patch.object(self.client, "get_json", return_value=page), self.assertRaises(REST.ResponseError):
+            SNAPSHOT.enumerate_type(self.client, None, "value-constraint", 10)
+
+    def test_staging_distinguishes_missing_enumeration_from_empty_and_limited(self):
+        self.assertFalse(SNAPSHOT.complete_listing(None))
+        self.assertFalse(SNAPSHOT.complete_listing({"expected": 1, "enumerated": 0}))
+        self.assertTrue(SNAPSHOT.complete_listing({"expected": 0, "enumerated": 0}))
+        self.assertTrue(SNAPSHOT.complete_listing({"expected": 7, "enumerated": 2, "limit": 2}))
+
+    def test_incomplete_staging_cannot_be_packed(self):
+        self.assertEqual(1, SNAPSHOT.pack(self.root, 3, 27, True))
 
     def test_a_download_keeps_every_body_as_served(self):
         # The link itself, which the zstd command would skip if it were handed it unresolved.

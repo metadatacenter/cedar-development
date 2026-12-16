@@ -7,7 +7,7 @@
 // so the parser sees what a client of the deployment sees.
 //
 //     {"seq": 1, "op": "template", "id": "<template @id>", "length": N}
-//     {"seq": 2, "op": "read", "kind": "template" | "element" | "field" | "instance", "length": N,
+//     {"seq": 2, "op": "read", "kind": "template" | "element" | "field" | "value-constraint" | "instance", "length": N,
 //      "templateId": "<the template an instance names>"}
 //
 // A "template" request keeps a template for validating the instances based on it, in a cache of
@@ -27,7 +27,7 @@
 //                  written. A read request stating "crossYaml": true also has the two YAML texts
 //                  returned, as "yamlText" and "compactYamlText", for the TypeScript library to read.
 //
-//     {"seq": 3, "op": "readYaml", "kind": "template" | "element" | "field" | "instance",
+//     {"seq": 3, "op": "readYaml", "kind": "template" | "element" | "field" | "value-constraint" | "instance",
 //      "compact": false, "length": N}
 //
 // A "readYaml" request carries YAML another library wrote, and is answered with a "yaml" verdict of
@@ -44,6 +44,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.metadatacenter.artifacts.model.core.Artifact;
+import org.metadatacenter.artifacts.model.valueconstraint.ValueConstraintArtifact;
+import org.metadatacenter.artifacts.model.reader.JsonValueConstraintReader;
+import org.metadatacenter.artifacts.model.reader.YamlValueConstraintReader;
+import org.metadatacenter.artifacts.model.renderer.JsonValueConstraintRenderer;
 import org.metadatacenter.artifacts.model.core.ElementSchemaArtifact;
 import org.metadatacenter.artifacts.model.core.FieldSchemaArtifact;
 import org.metadatacenter.artifacts.model.core.TemplateInstanceArtifact;
@@ -148,7 +152,7 @@ public class CedarSnapshotReadBridge {
     }
     if ("readYaml".equals(op)) {
       boolean compact = request.path("compact").asBoolean();
-      answer.set("yaml", readYaml(request.path("kind").asText(), source, compact ? compactYamlReader : yamlReader));
+      answer.set("yaml", readYaml(request.path("kind").asText(), source, compact));
       return answer;
     }
     if (!"read".equals(op)) {
@@ -184,6 +188,7 @@ public class CedarSnapshotReadBridge {
       model[0] = switch (kind) {
         case "template" -> reader.readTemplateSchemaArtifact(node);
         case "element" -> reader.readElementSchemaArtifact(node);
+        case "value-constraint" -> new JsonValueConstraintReader().readValueConstraintArtifact(node);
         case "field" -> reader.readFieldSchemaArtifact(node);
         case "instance" -> reader.readTemplateInstanceArtifact(node);
         default -> throw new IllegalArgumentException("unknown kind: " + kind);
@@ -208,6 +213,8 @@ public class CedarSnapshotReadBridge {
     renderOne(verdict, "json", () -> {
       if (model instanceof TemplateSchemaArtifact template) return renderer.renderTemplateSchemaArtifact(template);
       if (model instanceof ElementSchemaArtifact element) return renderer.renderElementSchemaArtifact(element);
+      if (model instanceof ValueConstraintArtifact constraint)
+        return new JsonValueConstraintRenderer().renderValueConstraintArtifact(constraint);
       if (model instanceof FieldSchemaArtifact field) return renderer.renderFieldSchemaArtifact(field);
       if (model instanceof TemplateInstanceArtifact instance) return renderer.renderTemplateInstanceArtifact(instance);
       throw new IllegalArgumentException("no renderer for " + model.getClass().getName());
@@ -216,9 +223,10 @@ public class CedarSnapshotReadBridge {
     renderOne(verdict, "yaml", () -> yaml[0] = YamlSerializer.getYAML(model, false, true));
     verdict.put("nanos", System.nanoTime() - started);
     String kind = model instanceof TemplateSchemaArtifact ? "template" : model instanceof ElementSchemaArtifact
-        ? "element" : model instanceof FieldSchemaArtifact ? "field" : "instance";
+        ? "element" : model instanceof FieldSchemaArtifact ? "field"
+        : model instanceof ValueConstraintArtifact ? "value-constraint" : "instance";
     if (yaml[0] != null) {
-      readBack(verdict, "yamlRead", readYaml(kind, yaml[0], yamlReader));
+      readBack(verdict, "yamlRead", readYaml(kind, yaml[0], false));
       if (crossYaml) verdict.put("yamlText", yaml[0]);
     }
     String compact;
@@ -229,7 +237,7 @@ public class CedarSnapshotReadBridge {
       verdict.put("compactYamlReadMessage", truncate(t.getMessage()));
       return verdict;
     }
-    readBack(verdict, "compactYamlRead", readYaml(kind, compact, compactYamlReader));
+    readBack(verdict, "compactYamlRead", readYaml(kind, compact, true));
     if (crossYaml) verdict.put("compactYamlText", compact);
     return verdict;
   }
@@ -245,13 +253,16 @@ public class CedarSnapshotReadBridge {
   }
 
   /** Whether {@code yamlReader} reads {@code yaml} as an artifact of {@code kind}. */
-  private static ObjectNode readYaml(String kind, String yaml, YamlArtifactReader yamlReader) {
+  private ObjectNode readYaml(String kind, String yaml, boolean compact) {
+    YamlArtifactReader yamlReader = compact ? compactYamlReader : this.yamlReader;
     ObjectNode verdict = MAPPER.createObjectNode();
     try {
       var source = ArtifactSourceParser.yaml(yaml);
       switch (kind) {
         case "template" -> yamlReader.readTemplateSchemaArtifact(source);
         case "element" -> yamlReader.readElementSchemaArtifact(source);
+        case "value-constraint" -> new YamlValueConstraintReader(compact)
+            .readValueConstraintArtifact(source);
         case "field" -> yamlReader.readFieldSchemaArtifact(source);
         case "instance" -> yamlReader.readTemplateInstanceArtifact(source);
         default -> throw new IllegalArgumentException("unknown kind: " + kind);
@@ -288,6 +299,7 @@ public class CedarSnapshotReadBridge {
       switch (kind) {
         case "template" -> report = validator.validateTemplate(node);
         case "element" -> report = validator.validateTemplateElement(node);
+        case "value-constraint" -> report = validator.validateValueConstraint(node);
         case "field" -> report = validator.validateTemplateField(node);
         case "instance" -> {
           ObjectNode template = templateId.isEmpty() ? null : templates.get(templateId);

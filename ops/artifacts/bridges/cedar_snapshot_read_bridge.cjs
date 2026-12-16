@@ -5,7 +5,7 @@
 // "length" bytes of artifact source as the deployment served it, so one stream can feed both bridges.
 //
 //     {"seq": 1, "op": "template", "id": "<template IRI>", "length": N}
-//     {"seq": 2, "op": "read", "kind": "template" | "element" | "field" | "instance", "templateId": "…", "length": N}
+//     {"seq": 2, "op": "read", "kind": "template" | "element" | "field" | "value-constraint" | "instance", "templateId": "…", "length": N}
 //
 // Each request is answered with one JSON line echoing its "seq". A read answer carries a "reader"
 // verdict from the strict readers: "read" when the reader reports success; "refused" when it reports
@@ -34,7 +34,7 @@
 // "renderer" carries "yamlRead" and "compactYamlRead", each "read", "refused" or "failed" with a
 // message, and the two texts as "yamlText" and "compactYamlText", for the Java library to read.
 //
-//     {"seq": 3, "op": "readYaml", "kind": "template" | "element" | "field" | "instance", "compact": false, "length": N}
+//     {"seq": 3, "op": "readYaml", "kind": "template" | "element" | "field" | "value-constraint" | "instance", "compact": false, "length": N}
 //
 // A "readYaml" request carries YAML another library wrote, and is answered with a "yaml" verdict of
 // the same shape, from the full or the compact reader as "compact" says.
@@ -58,6 +58,7 @@ function readersFor(behavior) {
   return {
     template: library.JsonTemplateReader[behavior](),
     element: library.JsonTemplateElementReader[behavior](),
+    'value-constraint': library.JsonValueConstraintReader[behavior](),
     field: library.JsonTemplateFieldReader[behavior](),
     instance: library.JsonTemplateInstanceReader[behavior](),
   };
@@ -67,6 +68,7 @@ function yamlReadersFor(method) {
   return {
     template: library.YamlTemplateReader[method](),
     element: library.YamlTemplateElementReader[method](),
+    'value-constraint': library.YamlValueConstraintReader[method](),
     field: library.YamlTemplateFieldReader[method](),
     instance: library.YamlTemplateInstanceReader[method](),
   };
@@ -114,6 +116,7 @@ function render(kind, model) {
     try {
       if (kind === 'template') text = yamlWriters.getTemplateWriter().getAsYamlString(model, compact);
       else if (kind === 'element') text = yamlWriters.getTemplateElementWriter().getAsYamlString(model, compact);
+      else if (kind === 'value-constraint') text = yamlWriters.getValueConstraintWriter().getAsYamlString(model, compact);
       else if (kind === 'field') text = yamlWriters.getFieldWriterForField(model).getAsYamlString(model, compact);
       else text = yamlWriters.getTemplateInstanceWriter().getAsYamlString(model, compact);
     } catch (error) {
@@ -220,7 +223,7 @@ function readWith(readers, kind, source) {
     const parsing = result.parsingResult;
     const warningCount = parsing.getBlueprintComparisonWarningCount();
     const instance = kind === 'instance' ? result.instance : undefined;
-    const model = result.template ?? result.element ?? result.field ?? result.instance;
+    const model = result.template ?? result.element ?? result.field ?? result.valueConstraint ?? result.instance;
     if (parsing.wasSuccessful()) return { status: 'read', warningCount, instance, model };
     const errors = parsing.getBlueprintComparisonErrors();
     return { status: 'refused', errorCount: errors.length, warningCount, errors: errors.slice(0, ERROR_LIMIT).map(describe), instance };

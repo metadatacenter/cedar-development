@@ -161,6 +161,11 @@ class InvariantTest(unittest.TestCase):
 
 
 class TargetSelectionTest(unittest.TestCase):
+    def test_definition_is_rejected_before_any_request(self):
+        ref = REPAIR.rest.ArtifactRef("value-constraint", "https://repo.example/value-constraints/1")
+        with self.assertRaisesRegex(ValueError, "inventory-only"):
+            REPAIR.repair_one(None, [], None, None, None, ref)
+
 
     def records(self, rows):
         handle = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8")
