@@ -1479,6 +1479,11 @@ restart interrupted is the exception, and answers as `INTERRUPTED`. The same exc
 value sets ontology import, whose jobs are listed under `kind=value-sets-import` and carry the
 `importStatus` the caDSR ingestor reads. The monitor relays both routes at the same paths.
 
+The legacy caDSR updater writes a flat RDF/XML catalog of named value sets, their direct
+members and annotations. The search reader supports that format, including older OWLAPI
+exports. It skips imports and anonymous expressions. Both paths use Java XML streaming.
+Standalone value constraints from the direct importer bypass this catalog entirely.
+
 Possible-value indexing loads `CADSR-VS.owl` lazily in each process that indexes a CADSR-constrained
 field, including the resource server and projection worker. Both need the file at
 `$CEDAR_CADSR_ONTOLOGIES_FOLDER/CADSR-VS.owl`. A missing/unreadable file fails that projection before
