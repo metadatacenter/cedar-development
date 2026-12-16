@@ -18,7 +18,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const profile = arg('profile', 'quick');
 const defaultUsers = {
   permissions: 5, quick: 10, contention: 20, hotset: 20, resilience: 10, churn: 10, burst: 50, soak: 50,
-  formats: 10, authoring: 10, terminology: 16, finding: 20, lifecycle: 10,
+  formats: 10, authoring: 10, terminology: 16, finding: 20, lifecycle: 10, 'value-constraints': 2,
 };
 if (!defaultUsers[profile]) {
   throw new Error(`--profile must be one of ${Object.keys(defaultUsers).join(', ')}; got ${profile}`);
@@ -34,7 +34,15 @@ const passThrough = ['authoring-instances', 'finding-artifacts', 'sources', 'ter
     .map(name => `--${name}=${arg(name)}`);
 const users = intArg('users', defaultUsers[profile], { max: 500 });
 const rounds = intArg('rounds', 3, { max: 20 });
-const poolSize = intArg('pool-size', 50, { min: 50, max: 500 });
+const minimumPool = profile === 'value-constraints' ? 2 : 50;
+const poolSize = intArg('pool-size', minimumPool, { min: minimumPool, max: 500 });
+const domain = arg('domain');
+if (domain !== undefined && !/^[a-z0-9][a-z0-9-]{0,61}\.test$/.test(domain)) {
+  throw new Error('An isolated performance pool must use a single label under .test');
+}
+if (profile === 'value-constraints' && users < 2) {
+  throw new Error('The value-constraints profile needs an owner and an unrelated reader');
+}
 const ensuredUsers = Math.max(users, poolSize);
 const id = arg('run-id', runId());
 const seed = arg('seed', id);
@@ -145,6 +153,7 @@ try {
   const provisioned = await run(process.execPath, [
     resolve(HERE, 'provision-users.mjs'),
     `--count=${ensuredUsers}`,
+    ...(domain ? [`--domain=${domain}`] : []),
     `--output=${usersFile}`,
   ], { env });
   if (provisioned.code !== 0) throw new Error(`performance-user provisioning failed with exit ${provisioned.code}`);

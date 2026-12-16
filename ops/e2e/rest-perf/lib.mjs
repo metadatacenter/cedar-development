@@ -83,6 +83,8 @@ export function performanceResourceDescriptor(resource) {
     element: 'template-elements',
     field: 'template-fields',
     instance: 'template-instances',
+    // Seeded only by the value-constraints profile.
+    'value-constraint': 'value-constraints',
   }[resource.resourceType];
   if (!collection) throw new Error(`refusing unexpected ${resource.resourceType} ${id} inside performance root`);
   return {
@@ -112,15 +114,22 @@ export function assertSafeTargets({ allowRemote = env.CEDAR_PERF_ALLOW_REMOTE ==
   }
 }
 
-export async function request(token, method, path, body, { base = RESOURCE, headers = {} } = {}) {
+/**
+ * One request to a CEDAR service. A body is sent as JSON unless `contentType` names another media
+ * type, in which case the body must already be a string in that type and is sent unchanged.
+ */
+export async function request(token, method, path, body, { base = RESOURCE, headers = {}, contentType } = {}) {
   const live = token ? await liveToken(token) : token;
   const requestHeaders = live ? { Authorization: authHeader(live) } : {};
-  if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
+  if (body !== undefined) requestHeaders['Content-Type'] = contentType ?? 'application/json';
+  if (contentType !== undefined && typeof body !== 'string') {
+    throw new Error(`a ${contentType} body must be a string`);
+  }
   Object.assign(requestHeaders, headers);
   const response = await fetch(`${base}${path}`, {
     method,
     headers: requestHeaders,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : contentType === undefined ? JSON.stringify(body) : body,
   });
   const text = await response.text();
   let json;

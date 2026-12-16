@@ -7,6 +7,7 @@ import {
 } from './permission-model.js';
 import { scheduledValue } from './schedule.js';
 import { authoringInstance, authoringValues } from './authoring-model.js';
+import { isBoundField, isPublishedDefinition, refusalDiscloses } from './value-constraint-model.js';
 
 const manifestPath = __ENV.CEDAR_PERF_MANIFEST;
 if (!manifestPath) throw new Error('CEDAR_PERF_MANIFEST must name a prepared run.json');
@@ -63,6 +64,8 @@ const burstBaselineCompleted = new Counter('cedar_burst_baseline_completed');
 const burstPeakCompleted = new Counter('cedar_burst_peak_completed');
 const burstRecoveryCompleted = new Counter('cedar_burst_recovery_completed');
 const permissionMatrixCompleted = new Counter('cedar_permission_matrix_completed');
+const valueConstraintReadsCompleted = new Counter('cedar_value_constraint_reads_completed');
+const valueConstraintRefusalsCompleted = new Counter('cedar_value_constraint_refusals_completed');
 const burstBaselineDuration = new Trend('cedar_burst_baseline_duration', true);
 const burstPeakDuration = new Trend('cedar_burst_peak_duration', true);
 const burstRecoveryDuration = new Trend('cedar_burst_recovery_duration', true);
@@ -118,6 +121,12 @@ const findingOperations = [
   'details', 'report', 'versions', 'category-tree',
   'open-artifact', 'open-artifact', 'openview-artifact', 'openview-artifact', 'openview-folder',
   'membership',
+];
+// Owner reads of the definition and of the field bound to it, and an unrelated user's refused reads
+// of both. A refusal is a quarter of the cycle, enough to hold the no-disclosure invariant under load.
+const valueConstraintOperations = [
+  'definition', 'definition', 'definition', 'field', 'field', 'field',
+  'denied-definition', 'denied-field',
 ];
 const yamlKinds = ['template', 'element', 'field', 'instance'];
 // The sources setup found served from the local store, smallest first. A source BioPortal would
@@ -235,6 +244,8 @@ const measuredOperations = [
   'lifecycle second draft preflight', 'lifecycle second draft PUT', 'lifecycle versions GET',
   'lifecycle copy', 'lifecycle deletion inventory GET', 'lifecycle recursive deletion',
   'lifecycle deletion verification',
+  'value-constraints definition GET', 'value-constraints field GET',
+  'value-constraints denied definition GET', 'value-constraints denied field GET',
 ];
 const routeMetrics = Object.fromEntries(
     measuredOperations.map(operation => [operation, new Trend(routeMetricName(operation), true)]));
@@ -284,6 +295,9 @@ const profileRouteThresholds = {
   // A publication, a draft and a recursive deletion each touch several artifacts and both stores.
   lifecycle: routeThresholds(
       measuredOperations.filter(operation => operation.startsWith('lifecycle ')), 750, 3000),
+  // Every value-constraints route is a read.
+  'value-constraints': routeThresholds(
+      measuredOperations.filter(operation => operation.startsWith('value-constraints ')), 750, 750),
 };
 
 function recordDuration(operation, response) {
@@ -494,6 +508,17 @@ const profiles = {
       },
     },
   },
+  // Opt-in and short: a few VUs for one minute, each pausing between reads.
+  'value-constraints': {
+    scenarios: {
+      value_constraints: {
+        executor: 'constant-vus',
+        exec: 'valueConstraints',
+        vus: configuredVus,
+        duration: configuredDuration || '1m',
+      },
+    },
+  },
 };
 
 if (!profiles[profile]) throw new Error(`unknown CEDAR_PERF_PROFILE ${profile}`);
@@ -541,6 +566,10 @@ export const options = {
     ...(profile === 'lifecycle' ? {
       cedar_lifecycle_completed: ['count>10'],
       dropped_iterations: ['count==0'],
+    } : {}),
+    ...(profile === 'value-constraints' ? {
+      cedar_value_constraint_reads_completed: ['count>10'],
+      cedar_value_constraint_refusals_completed: ['count>0'],
     } : {}),
   },
 };
@@ -2671,6 +2700,57 @@ export function lifecycle(data) {
       'lifecycle deletion verification', {}, resource, [404]);
   complete = accepted(absent, [404], 'lifecycle recursive deletion is durable') && complete;
   if (complete) lifecycleCompleted.add(1);
+}
+
+// Reads of one published value constraint and one text field bound to it, both owned by the first
+// participant. The owner must see the definition's identifier, name, published status and exact
+// version, and the field must pin that version and carry its rules materialized. The second
+// participant, an authenticated user with no grant, must be refused both without the refusal
+// naming either. Each VU pauses between reads, so the profile stays a bounded probe.
+export function valueConstraints(data) {
+  const fixture = manifest.valueConstraints;
+  if (!fixture?.constraint?.path || !fixture.field?.path) {
+    fail('value-constraints fixtures are missing from the manifest');
+  }
+  const { constraint, field, ownerIndex, outsiderIndex } = fixture;
+  const operation = scheduledValue(valueConstraintOperations, scheduleSeed, __VU - 1, __ITER);
+  switch (operation) {
+    case 'definition': {
+      const response = cedar(data, ownerIndex, 'GET', constraint.path, undefined, 'value-constraints definition GET');
+      if (accepted(response, [200], 'value-constraints definition GET succeeds')
+          && invariant(response, 'value-constraints definition GET returns the published version',
+              result => isPublishedDefinition(result.json(), constraint))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'definition' });
+      }
+      break;
+    }
+    case 'field': {
+      const response = cedar(data, ownerIndex, 'GET', field.path, undefined, 'value-constraints field GET');
+      if (accepted(response, [200], 'value-constraints field GET succeeds')
+          && invariant(response, 'value-constraints field GET pins the version and carries its rules',
+              result => isBoundField(result.json(), field, constraint))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'field' });
+      }
+      break;
+    }
+    case 'denied-definition':
+    case 'denied-field': {
+      const kind = operation === 'denied-field' ? 'field' : 'definition';
+      const target = kind === 'field' ? field : constraint;
+      const response = cedar(data, outsiderIndex, 'GET', target.path, undefined,
+          `value-constraints denied ${kind} GET`, {}, resource, [403, 404]);
+      if (invariant(response, `value-constraints unrelated user is refused the ${kind}`,
+          result => result.status === 403 || result.status === 404)
+          && invariant(response, `value-constraints refusal of the ${kind} discloses nothing`,
+              result => !refusalDiscloses(result.body, target, [constraint, field]))) {
+        valueConstraintRefusalsCompleted.add(1, { kind });
+      }
+      break;
+    }
+    default:
+      fail(`unknown value-constraints operation ${operation}`);
+  }
+  sleep(0.5);
 }
 
 export function handleSummary(data) {

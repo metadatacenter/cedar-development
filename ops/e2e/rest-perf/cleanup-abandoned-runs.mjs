@@ -61,6 +61,8 @@ function nameOf(resource) {
 async function collect(token, folderId, output) {
   const listing = await request(token, 'GET', `/folders/${enc(folderId)}/contents?limit=500`);
   if (listing.status !== 200) throw new Error(`list ${folderId}: ${listing.status} ${listing.text}`);
+  // A bound value constraint refuses deletion, so definitions follow the fields beside them.
+  const definitions = [];
   for (const resource of listing.body?.resources ?? []) {
     const id = resource['@id'];
     if (resource.resourceType === 'folder') {
@@ -74,10 +76,13 @@ async function collect(token, folderId, output) {
       output.push({ kind: 'field', id, path: `/template-fields/${enc(id)}`, name: nameOf(resource) });
     } else if (resource.resourceType === 'instance') {
       output.push({ kind: 'instance', id, path: `/template-instances/${enc(id)}`, name: nameOf(resource) });
+    } else if (resource.resourceType === 'value-constraint') {
+      definitions.push({ kind: 'value-constraint', id, path: `/value-constraints/${enc(id)}`, name: nameOf(resource) });
     } else {
       throw new Error(`refusing unexpected ${resource.resourceType} ${id} inside performance root`);
     }
   }
+  output.push(...definitions);
 }
 
 for (const user of inventory.users ?? []) {

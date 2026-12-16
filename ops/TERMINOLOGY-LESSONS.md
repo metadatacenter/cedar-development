@@ -43,6 +43,10 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 
 **Confidence is a hypothesis.** A high general relevance score can suppress a useful specialist source. Compare against the strongest simpler rule and remove individual signals to identify what contributed. A label such as “high confidence” needs calibration before it can communicate risk to a user.
 
+## Migrating legacy value sets
+
+**Established.** A legacy caDSR value-set identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on external value sets, report the comparison as unverifiable until the corresponding expansion is available.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

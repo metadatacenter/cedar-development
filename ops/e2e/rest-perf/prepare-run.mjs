@@ -12,6 +12,9 @@ import {
 import { categoryAcl, filesystemAcl } from './permission-model.js';
 import { authoringInstance, authoringOntology, authoringTemplate, authoringValues } from './authoring-model.js';
 import { sampleTerminology } from './terminology-sample.mjs';
+import {
+  boundFieldYaml, isBoundField, isPublishedDefinition, valueConstraintVersion, valueConstraintYaml,
+} from './value-constraint-model.js';
 
 assertSafeTargets();
 
@@ -49,6 +52,9 @@ if (selected.length !== userCount) {
 }
 if (profile === 'soak' && selected.length < 2) {
   throw new Error('the soak profile needs at least two users for grant/revoke and membership transitions');
+}
+if (profile === 'value-constraints' && selected.length < 2) {
+  throw new Error('the value-constraints profile needs two users: the owner and an unrelated reader');
 }
 if (profile === 'permissions' && selected.length < 5) {
   throw new Error('the permissions profile needs five users for owner, Viewer, Classifier, Editor and Manager coverage');
@@ -222,9 +228,10 @@ const actors = await parallelLimit(selected, concurrency, async (record, index) 
   };
   writeJson(output, manifest);
   const root = await createFolder(actor, cedarProfile.homeFolderId, `User ${record.sequence}`);
-  if (profile === 'terminology') {
-    // The terminology profile asks about terms and stores nothing. The root keeps the manifest
-    // and the cleanup audit the same shape as every other profile's.
+  if (profile === 'terminology' || profile === 'value-constraints') {
+    // The terminology profile asks about terms and stores nothing. The value-constraints profile
+    // seeds its fixtures under the owner's root below. The root keeps the manifest and the cleanup
+    // audit the same shape as every other profile's.
     manifest.actors[index] = { ...manifest.actors[index], rootFolderId: root };
     writeJson(output, manifest);
     return { ...manifest.actors[index], token };
@@ -612,6 +619,83 @@ if (profile === 'contention') {
     }
   }
 }
+}
+
+if (profile === 'value-constraints') {
+  // One synthetic definition, published, and one text field bound to the published version, both
+  // in a folder of their own under the owner's stamped root. Nothing is shared: the second
+  // participant is an authenticated user with no relation to either artifact. Each creation is in
+  // the manifest before the next request, and cleanup deletes in reverse, so the field goes before
+  // the definition it pins. A response that does not match is fatal here, before any load starts.
+  const outsider = actors[1];
+  const YAML = 'application/yaml';
+  const description = `${PERF_PREFIX} fixture for ${id}`;
+  const folderId = await createFolder(owner, owner.rootFolderId, 'Value constraints');
+  const inFolder = `folder_id=${enc(folderId)}`;
+  const status = (label, response, expected) => {
+    // Status only. These fixtures are synthetic, but the profile reports no response bodies.
+    if (response.status !== expected) throw new Error(`${label}: expected ${expected}, received ${response.status}`);
+    return response;
+  };
+
+  const constraintName = `${PERF_PREFIX} Value constraint ${owner.sequence} ${id}`;
+  const draft = await request(owner.token, 'POST', `/value-constraints?${inFolder}`,
+      valueConstraintYaml(constraintName, description), { contentType: YAML });
+  const constraintId = draft.body?.['@id'];
+  if (draft.status === 201 && constraintId) {
+    remember({ kind: 'value-constraint', id: constraintId, path: `/value-constraints/${enc(constraintId)}`,
+      name: constraintName, actor: owner.index });
+  }
+  status('create value constraint', draft, 201);
+  if (!String(constraintId).includes('/value-constraints/')) {
+    throw new Error('create value constraint: the created identifier is not a value constraint');
+  }
+  const constraint = {
+    kind: 'value-constraint', id: constraintId, path: `/value-constraints/${enc(constraintId)}`,
+    name: constraintName, version: valueConstraintVersion,
+  };
+  const revision = draft.headers.get('etag');
+  if (!revision) throw new Error('create value constraint: the response carries no ETag');
+  status('publish value constraint', await request(owner.token, 'PATCH', `${constraint.path}/publication`,
+      { newVersion: valueConstraintVersion }, { headers: { 'If-Match': revision } }), 200);
+  const published = status('read published value constraint',
+      await request(owner.token, 'GET', constraint.path), 200);
+  if (!isPublishedDefinition(published.body, constraint)) {
+    throw new Error('read published value constraint: the definition is not the published fixture');
+  }
+
+  const fieldName = `${PERF_PREFIX} Value constraint field ${owner.sequence} ${id}`;
+  const bound = await request(owner.token, 'POST', `/template-fields?${inFolder}`,
+      boundFieldYaml(fieldName, description, constraintId), { contentType: YAML });
+  const fieldId = bound.body?.['@id'];
+  if (bound.status === 201 && fieldId) {
+    remember({ kind: 'field', id: fieldId, path: `/template-fields/${enc(fieldId)}`, name: fieldName,
+      actor: owner.index });
+  }
+  status('create bound field', bound, 201);
+  const field = { kind: 'field', id: fieldId, path: `/template-fields/${enc(fieldId)}`, name: fieldName };
+  if (!isBoundField(bound.body, field, constraint)) {
+    throw new Error('create bound field: the field does not pin the published version and carry its rules');
+  }
+
+  // Confirm the refusal the load will measure before measuring it, so a misconfigured stack
+  // fails setup rather than every iteration.
+  for (const fixture of [constraint, field]) {
+    const hidden = await request(outsider.token, 'GET', fixture.path);
+    if (![403, 404].includes(hidden.status)) {
+      throw new Error(`unrelated user reads ${fixture.kind}: expected 403 or 404, received ${hidden.status}`);
+    }
+  }
+
+  manifest.valueConstraints = {
+    ownerIndex: owner.index,
+    outsiderIndex: outsider.index,
+    folder: { kind: 'folder', id: folderId, path: `/folders/${enc(folderId)}` },
+    constraint,
+    field,
+  };
+  writeJson(output, manifest);
+  console.log('  prepared one published value constraint and one bound field');
 }
 
 manifest.setupComplete = true;

@@ -244,6 +244,37 @@ verified image digests; see [Docker gates](DOCKER-RUNBOOK.md#rest-acceptance-gat
 [train execution](BUILD-RUNBOOK.md#create-a-train). Both page acceptance and complete Docker smoke
 are required by the hosted train; see [CI and release evidence](#ci-trains-and-release-evidence).
 
+### Reusable value constraints
+
+These two opt-in checks exercise a local candidate with definition and field binding writes
+enabled. Use an isolated catalog, local Keycloak, and a current Workspace build. Keep the switches
+off in the default stack. Source the native development profile before running npm directly.
+From `cedar-development/ops/e2e`, run the following commands separately.
+
+```bash
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
+npm run test:rest-perf
+npm run perf:rest:value-constraints -- --duration=60s --vus=2
+```
+
+The [browser journey](e2e/value-constraint-smoke.mjs) creates a private folder, publishes a
+string definition and saves a field with an exact reference through the local API. Playwright
+checks the Workspace list, accessible type, shared icon, information panel and action menus.
+The REST checks cover a second user before, during and after a viewer grant, JSON and YAML reads,
+and the conflict when deleting a definition in use. The journey removes its own resources in
+dependency order and checks that they are gone. It refuses non-loopback destinations.
+
+The [k6 profile](e2e/rest-perf/cedar-rest.k6.js) needs k6 on PATH, the local Keycloak
+administrator settings and `CEDAR_PERF_USER_PASSWORD`. By default it provisions two persistent
+performance identities. For a separate pool on a restored catalog, use a distinct test domain
+and inventory file, for example `--domain=rehearsal.test --users-file=reports/rest-perf/rehearsal.json`.
+Keep the same domain and file on repeated runs. The runner resets the performance users' passwords.
+
+Setup publishes one definition and binds one field. Timed requests read the two artifacts as
+their owner and as an unrelated reader. Check the stored reference, version and effective rules,
+the denied responses, and each route's latency. Setup and cleanup writes are outside the timed
+read workload. Recheck latency on an idle machine before using it for capacity planning.
+These checks supplement the normal smoke run while creation remains disabled by default.
 ## Screens, Accessibility and Independent Review
 
 Pixel regressions compare against an approved rendering. Run them in their prescribed container,
