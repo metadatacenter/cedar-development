@@ -4,6 +4,7 @@ import { principalCollection } from '../lib.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, RUN, OPENVIEW } from '../lib.mjs';
 import { responseContractProblem } from '../response-contract.mjs';
+import { valueConstraintCases } from '../value-constraints.mjs';
 
 export const name = 'sharing';
 
@@ -242,6 +243,9 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
         `the entry was ${JSON.stringify(sample)}`);
   }
   checkStatus(await call(null, 'GET', '/users'), 401, 'an anonymous caller cannot list users');
+
+  // Access to standalone value constraints in a default deployment.
+  await valueConstraintCases(name, { user1, user2, homeFolderId, folderId });
 
   return results;
 }

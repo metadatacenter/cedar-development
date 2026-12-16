@@ -509,6 +509,7 @@ const COLLECTION_PATH = {
   template: '/templates',
   element: '/template-elements',
   field: '/template-fields',
+  'value-constraint': '/value-constraints',
   folder: '/folders',
   group: '/groups',
 };
@@ -580,7 +581,8 @@ export function cleanup(kind, path, name, auth, base, identity) {
 async function sweepUnregistered(auth) {
   const suspects = state().created.filter(c => !state().registeredIds.has(c.id));
   let swept = 0;
-  for (const kind of ['instance', 'template', 'element', 'field', 'folder', 'group']) {
+  // A definition goes after the fields that may be bound to it, and before the folder holding it.
+  for (const kind of ['instance', 'template', 'element', 'field', 'value-constraint', 'folder', 'group']) {
     // Newest first within a kind: a nested folder is created after the folder holding it, and a
     // folder still holding anything cannot be deleted.
     for (const item of suspects.filter(s => s.kind === kind).reverse()) {

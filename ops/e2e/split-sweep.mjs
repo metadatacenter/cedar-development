@@ -25,11 +25,13 @@ import { actors, call, enc, mutate, mutateGroup } from "./rest/lib.mjs";
 import { restore } from "./user-state.mjs";
 
 // Instances before the templates they are based on, templates before the elements and fields they
-// embed, folders after their contents. Groups stand apart from all of it.
-const ORDER = ["template-instances", "templates", "template-elements", "template-fields", "folders", "groups"];
+// embed, value constraints after every artifact that may bind them, folders after their contents.
+// Groups stand apart from all of it.
+export const ORDER = Object.freeze(["template-instances", "templates", "template-elements", "template-fields",
+  "value-constraints", "folders", "groups"]);
 const COLLECTION_OF = {
   folder: "folders", template: "templates", element: "template-elements", field: "template-fields",
-  instance: "template-instances",
+  instance: "template-instances", "value-constraint": "value-constraints",
 };
 const PAGE = 100;
 

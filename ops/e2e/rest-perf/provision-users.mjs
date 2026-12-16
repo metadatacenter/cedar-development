@@ -2,6 +2,7 @@
 // Idempotently provision a stable pool of local Keycloak/CEDAR performance identities.
 // Their resources are ephemeral; the identities and home folders intentionally persist.
 import { env } from 'node:process';
+import { createHash } from 'node:crypto';
 import {
   KEYCLOAK, REALM, absolute, arg, assertSafeTargets, intArg, parallelLimit, tokenSubject,
   userProfile, userToken, writeJson,
@@ -13,6 +14,9 @@ const count = intArg('count', 50, { max: 500 });
 const concurrency = intArg('concurrency', 4, { max: 20 });
 const output = absolute(arg('output', 'reports/rest-perf/users.json'));
 const usernameDomain = arg('domain', 'test.com');
+// CEDAR names home folders from display names. Independent pools can coexist after a restore.
+const poolSuffix = usernameDomain === 'test.com' ? '' :
+    ' ' + createHash('sha256').update(usernameDomain.toLowerCase()).digest('hex').slice(0, 12);
 const password = env.CEDAR_PERF_USER_PASSWORD;
 const adminUsername = env.CEDAR_KEYCLOAK_ADMIN_USER;
 const adminPassword = env.CEDAR_KEYCLOAK_ADMIN_PASSWORD;
@@ -75,7 +79,7 @@ async function provision(index) {
       username,
       email: username,
       firstName: 'REST Performance',
-      lastName: `User ${sequence}`,
+      lastName: `User ${sequence}${poolSuffix}`,
       enabled: true,
       emailVerified: true,
     });

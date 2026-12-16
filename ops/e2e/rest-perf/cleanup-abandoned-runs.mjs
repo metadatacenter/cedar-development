@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { env } from 'node:process';
 import {
-  PERF_PREFIX, absolute, arg, assertSafeTargets, currentMutation, enc, intArg, readJson, request,
+  PERF_PREFIX, absolute, arg, assertSafeTargets, currentMutation, enc, intArg,
+  orderCleanupResources, performanceResourceDescriptor, readJson, request,
   runTimestampFromRootName, userToken,
 } from './lib.mjs';
 
@@ -61,22 +62,10 @@ function nameOf(resource) {
 async function collect(token, folderId, output) {
   const listing = await request(token, 'GET', `/folders/${enc(folderId)}/contents?limit=500`);
   if (listing.status !== 200) throw new Error(`list ${folderId}: ${listing.status} ${listing.text}`);
-  for (const resource of listing.body?.resources ?? []) {
-    const id = resource['@id'];
-    if (resource.resourceType === 'folder') {
-      await collect(token, id, output);
-      output.push({ kind: 'folder', id, path: `/folders/${enc(id)}`, name: nameOf(resource) });
-    } else if (resource.resourceType === 'template') {
-      output.push({ kind: 'template', id, path: `/templates/${enc(id)}`, name: nameOf(resource) });
-    } else if (resource.resourceType === 'element') {
-      output.push({ kind: 'element', id, path: `/template-elements/${enc(id)}`, name: nameOf(resource) });
-    } else if (resource.resourceType === 'field') {
-      output.push({ kind: 'field', id, path: `/template-fields/${enc(id)}`, name: nameOf(resource) });
-    } else if (resource.resourceType === 'instance') {
-      output.push({ kind: 'instance', id, path: `/template-instances/${enc(id)}`, name: nameOf(resource) });
-    } else {
-      throw new Error(`refusing unexpected ${resource.resourceType} ${id} inside performance root`);
-    }
+  for (const entry of listing.body?.resources ?? []) {
+    const resource = performanceResourceDescriptor(entry);
+    if (resource.kind === 'folder') await collect(token, resource.id, output);
+    output.push(resource);
   }
 }
 
@@ -98,8 +87,9 @@ for (const user of inventory.users ?? []) {
     console.log(`${apply ? 'removing' : 'found'} ${user.username}: ${nameOf(root)} (${ageHours.toFixed(1)} h)`);
     if (!apply) continue;
     try {
-      const resources = [];
-      await collect(token, root['@id'], resources);
+      const rawResources = [];
+      await collect(token, root['@id'], rawResources);
+      const resources = orderCleanupResources(rawResources);
       resources.push({ kind: 'folder', id: root['@id'], path: `/folders/${enc(root['@id'])}`, name: nameOf(root) });
       for (const resource of resources) {
         const deletion = await currentMutation(token, 'DELETE', resource.path);

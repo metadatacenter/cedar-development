@@ -931,17 +931,27 @@ The controls wait on the backend meaning of both actions, which item 5 settles.
    source to match BioPortal counts or the old root count. Production promotion remains a separate
    decision after staging acceptance.
 
-- **15. Investigate storing caDSR CDE value sets.** The enumerated caDSR CDEs — those whose value domain
-   is a permissible-value list — already resolve to value sets, packaged today as the hand-built CADSR-VS
-   value-set ontology and served through BioPortal; [cedar-cadsr-tools](https://github.com/metadatacenter/cedar-cadsr-tools)
-   builds them (`ValueSetsOntologyManager`) as part of its CDE→CEDAR-field mapping. Investigate storing
-   those value sets on the versioned terminology core instead — first-class, content-hashed value sets with
-   `latest`/frozen resolution and cross-version diff, replacing the OWL packaging — so caDSR's enumerated
-   fields get the same version pinning as ontology terms. Mostly a re-ingest path. Open: how a CDE value
-   set's identity and version map onto the content-hash model (a CDE carries `publicId + version` plus a
-   `sourceHash` change-detector a true content hash would make precise), and how these relate to the
-   value-set collections already served. This scopes the broader "serve whole CDE-fields" idea down to just
-   the value-set slice — the lowest-risk, highest-value part.
+- **15. Reingest all caDSR CDEs using first-class CEDAR value constraints.** Schedule this after
+   reusable definitions and exact field bindings pass whole-stack acceptance. All caDSR CDEs in
+   CEDAR come from the scripted import. Update [cedar-cadsr-tools](https://github.com/metadatacenter/cedar-cadsr-tools)
+   as a separate work package. Generate shared definitions directly from the caDSR export.
+   Remove OWL dependencies, ontology generation, upload and reload actions, BioPortal credentials
+   and lookups from ingestion, including indirect form lookups. Verify with only the export and
+   CEDAR accessible. Preserve permissible codes separately from labels and related concept IRIs.
+   Reconcile historical answer IDs using the existing domain and value mapping.
+   Rerun the full import, including unchanged CDEs and non-enumerated domains. Account for every
+   imported CDE by caDSR public ID and version. Check the new mapping even when the source hash matches.
+
+   Map each supported value domain by its own public ID and version to a published `value-constraint`
+   revision. Reuse that revision across CDE fields sharing the domain. Bind fields by exact CEDAR ID
+   and version. Preserve field identities, wording, categories, permissible values and codes, numeric
+   bounds, units and text rules. Report unsupported mappings and retain the existing rules. Keep
+   legacy `CADSR-VS` references resolvable in existing templates and leave saved records unchanged.
+
+   Rehearse the full import on staging. Reconcile the source and destination inventories, compare
+   effective rules and validate existing answers. Review missing or retired CDEs separately from
+   conversion failures. A second run on identical input must create no duplicate artifacts or
+   revisions. Repeat the verified import for the production catalog.
 
 ### Open Questions (Authorities That Don't Fit the Version Model)
 
@@ -2080,7 +2090,7 @@ examples are what tell an author whether the subtree is the one they pictured.
 
 **Value sets — whether the list already exists.** The tab stays, though CEDARVS is the only
 value-set collection in the served catalog: a value set is a distinct constraint kind with its own
-shape, and more collections are expected — storing caDSR's is already on the versioning roadmap. A
+shape. The [caDSR reingest](#future) will bind imported fields to reusable CEDAR constraints. A
 search naming no source looks in every collection the catalog knows, so an author is shown what is
 there without having to name it.
 

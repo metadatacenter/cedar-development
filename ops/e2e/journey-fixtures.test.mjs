@@ -131,3 +131,85 @@ test("captureCreates suppresses already-handled and closed route races without h
     },
   });
 });
+
+// ── value constraints ────────────────────────────────────────────────────────
+
+test("the value-constraint switch is on only at 1", async () => {
+  const {optedIn, OPT_IN_VARIABLE} = await import("./value-constraint-fixtures.mjs");
+  assert.equal(OPT_IN_VARIABLE, "CEDAR_VALUE_CONSTRAINT_JOURNEY");
+  assert.equal(optedIn({[OPT_IN_VARIABLE]: "1"}), true);
+  for (const value of [undefined, "", "0", "true"]) assert.equal(optedIn({[OPT_IN_VARIABLE]: value}), false, String(value));
+});
+
+test("the seeded definition and binding state the shared rules and the pinned version", async () => {
+  const {bindingYaml, definitionYaml, RULES, VERSION} = await import("./value-constraint-fixtures.mjs");
+  const definition = definitionYaml("Synthetic identifier");
+  for (const line of ["type: value-constraint", "name: Synthetic identifier", "datatype: xsd:string",
+    `minLength: ${RULES.minLength}`, `maxLength: ${RULES.maxLength}`, `regex: ${RULES.regex}`])
+    assert.ok(definition.split("\n").includes(line), line);
+  const id = "https://repo.metadatacenter.orgx/value-constraints/" + uuid;
+  const binding = bindingYaml("Bound field", id).split("\n");
+  for (const line of ["type: text-field", "name: Bound field", "constraint:", `  id: ${id}`, `  version: ${VERSION}`])
+    assert.ok(binding.includes(line), line);
+});
+
+test("a field is bound only while it keeps both the reference and every materialized rule", async () => {
+  const {isBound, RULES, VERSION} = await import("./value-constraint-fixtures.mjs");
+  const id = "https://repo.metadatacenter.orgx/value-constraints/" + uuid;
+  const field = {_valueConstraintRef: {id, version: VERSION}, _valueConstraints: {...RULES, requiredValue: false}};
+  assert.equal(isBound(field, id), true);
+  assert.equal(isBound(undefined, id), false);
+  assert.equal(isBound({...field, _valueConstraintRef: undefined}, id), false, "the reference was dropped");
+  assert.equal(isBound({...field, _valueConstraintRef: {id, version: "1.0.1"}}, id), false, "another version");
+  assert.equal(isBound(field, id + "0"), false, "another definition");
+  for (const rule of Object.keys(RULES)) {
+    const rules = {...field._valueConstraints};
+    delete rules[rule];
+    assert.equal(isBound({...field, _valueConstraints: rules}, id), false, `${rule} was dropped`);
+  }
+});
+
+test("seeding creates, publishes and binds in dependency order, recording each creation first", async () => {
+  const {seedBoundField, VERSION, YAML} = await import("./value-constraint-fixtures.mjs");
+  const constraintId = "https://repo.metadatacenter.orgx/value-constraints/" + uuid;
+  const fieldId = "https://repo.metadatacenter.orgx/template-fields/" + uuid;
+  const steps = [];
+  const create = async (collection, path, body, contentType) => {
+    steps.push(`create ${collection} ${path} ${contentType}`);
+    assert.equal(contentType, YAML);
+    return collection === "value-constraints"
+      ? {status: 201, body: {"@id": constraintId}, headers: new Headers({etag: '"1"'})}
+      : {status: 201, body: {"@id": fieldId, _valueConstraintRef: {id: constraintId, version: VERSION},
+        _valueConstraints: {maxLength: 16}}, headers: new Headers()};
+  };
+  const call = async (auth, method, path, body, options) => {
+    steps.push(`${method} ${path}`);
+    if (method === "PATCH") {
+      assert.deepEqual(body, {newVersion: VERSION});
+      assert.equal(options.headers["If-Match"], '"1"', "publication is conditional on the created revision");
+      return {status: 200};
+    }
+    return {status: 200, body: {"bibo:status": "bibo:published", "pav:version": VERSION}};
+  };
+  const checks = [];
+  const result = await seedBoundField({call, enc: encodeURIComponent, auth: "u1", folderId: "f", create,
+    names: {constraint: "C", field: "F"},
+    expect: (what, response, ...allowed) => { checks.push(what); assert.ok(allowed.includes(response.status), what); return response; },
+    ok: (condition, what) => { checks.push(what); assert.ok(condition, what); }});
+  assert.deepEqual(result, {constraintId, fieldId, field: {"@id": fieldId,
+    _valueConstraintRef: {id: constraintId, version: VERSION}, _valueConstraints: {maxLength: 16}}});
+  const encoded = encodeURIComponent(constraintId);
+  assert.deepEqual(steps, [
+    "create value-constraints /value-constraints?folder_id=f application/yaml",
+    `PATCH /value-constraints/${encoded}/publication`,
+    `GET /value-constraints/${encoded}`,
+    "create template-fields /template-fields?folder_id=f application/yaml",
+  ]);
+  assert.ok(checks.includes("The field refers to the definition"));
+});
+
+test("the value-constraint fixtures refuse a stack that is not local before any lookup", async () => {
+  const {assertLocal} = await import("./value-constraint-fixtures.mjs");
+  for (const address of ["https://workspace.example.org", "https://10.0.0.5", "https://metadatacenter.org"])
+    await assert.rejects(assertLocal("Workspace", address), /not a loopback or local \.orgx address/, address);
+});

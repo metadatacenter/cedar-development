@@ -43,6 +43,20 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 
 **Confidence is a hypothesis.** A high general relevance score can suppress a useful specialist source. Compare against the strongest simpler rule and remove individual signals to identify what contributed. A label such as “high confidence” needs calibration before it can communicate risk to a user.
 
+## Migrating legacy value sets
+
+**Established.** A legacy caDSR value-set identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on external value sets, report the comparison as unverifiable until the corresponding expansion is available.
+
+**Established for the direct importer.** A reusable temporal definition supplies the datatype. Each field supplies its own granularity on creation. Check year-only and month-only inputs explicitly. Treat unknown clock formats, durations and quantities as unresolved until the source semantics are clear. An offline import plan alone cannot verify the initial request. Publish a sample through the API, read the fields back and replay it with both the original and a fresh ledger.
+
+**Established for the audited caDSR exports.** Count repeated codes within a domain revision, then count affected fields separately. Only offer a shared code when it has one current meaning or all current rows agree on the display and the full ordered concept mapping. Preserve the underlying rows. Withhold a domain if any code remains ambiguous. Never use a shared label or a matching count as proof of the meaning of an earlier answer. Exercise a fresh import and both forms of replay against isolated stores.
+
+## Finding reusable constraints
+
+**Established for explicit lists.** A name or description can omit every answer someone searches for. Distinguish finding a definition by its metadata, finding one that lists several answers, and verifying that it permits exactly those answers. A list can contain additional choices or different codes with the same display label. For an exact set, compare distinct answer identities within a revision. Evaluating branches, exclusions or ranges also requires the effective rules and any applicable terminology release.
+
+**Promising for discovery.** The [offline search comparison](https://github.com/metadatacenter/cedar-microservice-libraries/tree/257d0324340c35839b7f942895cce8b0272c7efb#value-constraint-search-comparison) exercises the existing possible-value syntax with explicit labels and identifiers. Measure constraint hits separately from bound field hits. Keep each resource under its own permissions, including counts. Verify a grant and revocation, a large list's last identifier and the effect on ordinary searches before enabling a projection. A match on a readable field must never disclose a private source.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { artifactBody, call, enc, RESOURCE } from "./rest/lib.mjs";
+import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
+import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
+import { assertOnlyContentChanges, listing } from "./workspace-journey-fixtures.mjs";
+import { assertLocal, checkWorkspaceDefinition, isBound, OPT_IN_VARIABLE, optedIn, seedBoundField }
+  from "./value-constraint-fixtures.mjs";
+
+// The record and validation paths use this property key. CEE labels the input with the field name.
+const KEY = "Specimen code";
+const IRIS = { [KEY]: "https://example.org/value-constraint/specimen-code", Keep: "https://example.org/value-constraint/keep" };
+
+/** Whether the metadata editor reports a problem for the answer at `key`. Runs in the page. */
+const reportsProblem = key =>
+  (document.querySelector("cedar-embeddable-editor")?.dataQualityReport?.problems ?? [])
+    .some(problem => problem.path?.join("/") === key);
+/** Whether the metadata editor has a report, and the report holds no problem for the answer at `key`. Runs in the page. */
+const reportsNoProblem = key => {
+  const report = document.querySelector("cedar-embeddable-editor")?.dataQualityReport;
+  return Boolean(report) && !(report.problems ?? []).some(problem => problem.path?.join("/") === key);
+};
+
+// A reusable value constraint, as its authors and consumers meet it in the browser. The journey seeds
+// a published definition, a text field bound to it, a template embedding that field and an empty record
+// through the resource server. Workspace then shows the definition as the standalone smoke checks it.
+// Designer edits the description of the bound field and of the template, and each save keeps the
+// reference and the materialized rules. The metadata editor reports an answer that breaks the rules,
+// and saves and reopens one that keeps them.
+//
+// It is registered only when CEDAR_VALUE_CONSTRAINT_JOURNEY=1, since it needs a stack that accepts
+// definition and binding writes. Cleanup removes the record, the template and the field before the
+// definition they bind, which the server refuses to delete while it is bound.
+//
+// The journey acts as the runner's first test user only and never signs in as another account.
+export async function valueConstraintJourney({ page, base, designer, user, folderId, name, created, write, pass }) {
+  assert.ok(optedIn(), `the value-constraint journey runs only when ${OPT_IN_VARIABLE}=1`);
+  for (const [label, address] of [["Workspace", base], ["Designer", designer], ["resource server", RESOURCE]])
+    await assertLocal(label, address);
+  folderId = await journeyFolder({ user, folderId, name, created }, "value constraints");
+  const names = {
+    constraint: name + " synthetic identifier", field: name + " bound field",
+    template: name + " bound template", instance: name + " bound answers",
+  };
+
+  async function create(collection, path, body, contentType) {
+    const response = await call(user.auth, "POST", path, body, contentType ? { contentType } : {});
+    // Recorded before the status is checked, so that cleanup removes whatever the server created.
+    if (response.status === 201 && response.body?.["@id"]) created.push({ collection, id: response.body["@id"] });
+    assert.equal(response.status, 201, `create ${collection}: ${response.text?.slice(0, 300)}`);
+    return response;
+  }
+  const expect = (what, response, ...allowed) => {
+    assert.ok(allowed.includes(response.status),
+      `${what}: expected ${allowed.join(" or ")}, received ${response.status}: ${response.text?.slice(0, 300)}`);
+    return response;
+  };
+  const ok = (condition, what) => assert.ok(condition, what);
+  async function read(path) {
+    const response = await call(user.auth, "GET", path);
+    assert.equal(response.status, 200, `read ${path}: ${response.text?.slice(0, 300)}`);
+    return response.body;
+  }
+
+  // ── fixtures, created in dependency order so that cleanup, newest first, unbinds before it deletes ──
+  const { constraintId, fieldId } = await seedBoundField({ call, enc, auth: user.auth, folderId, names, create, expect, ok });
+  const constraintPath = "/value-constraints/" + enc(constraintId);
+  const fieldPath = "/template-fields/" + enc(fieldId);
+  const definition = await read(constraintPath);
+  const field = await read(fieldPath);
+  const template = templateWith(names.template, { [KEY]: structuredClone(field), Keep: artifactBody("field", "Keep") }, IRIS);
+  // A container with a bound child needs the same extended model as the field.
+  template["schema:schemaVersion"] = field["schema:schemaVersion"];
+  const templateId = (await create("templates", "/templates?folder_id=" + enc(folderId), template)).body["@id"];
+  const templatePath = "/templates/" + enc(templateId);
+  ok(isBound((await read(templatePath)).properties?.[KEY], constraintId), "The template embeds the bound field");
+  const typed = Array.isArray(field.required) && field.required.includes("@type");
+  const instance = artifactBody("instance", names.instance, {
+    "schema:isBasedOn": templateId,
+    [KEY]: { "@value": null, ...(typed ? { "@type": "xsd:string" } : {}) },
+    Keep: { "@value": "Preserved" },
+  });
+  for (const key of [KEY, "Keep"]) instance["@context"][key] = IRIS[key];
+  instance["@context"]["pav:derivedFrom"] = { "@type": "@id" };
+  const instanceId = (await create("template-instances", "/template-instances?folder_id=" + enc(folderId), instance)).body["@id"];
+  const instancePath = "/template-instances/" + enc(instanceId);
+
+  // ── Workspace ──────────────────────────────────────────────────────────────
+  await listing(page, base, folderId);
+  await checkWorkspaceDefinition(page, { constraintId, fieldId, names, ok });
+  pass("workspace-definition", "Workspace lists a seeded value constraint beside its bound field with its own icon and type, offers no editor or Create action for it, and shows it in the information panel");
+
+  // ── Designer ───────────────────────────────────────────────────────────────
+  async function description(kind) {
+    if (kind !== "field") return page.getByPlaceholder("Add description...", { exact: true }).first();
+    // Settings open expanded; expand them only if a later default collapses them again.
+    const expand = page.getByRole("button", { name: "Expand field settings", exact: true });
+    if (await expand.isVisible().catch(() => false)) await expand.click();
+    // A field's own description, which the metadata editor shows as its help, is on the Presentation tab.
+    await page.getByRole("tab", { name: "Presentation", exact: true }).click();
+    return page.getByPlaceholder("Field description", { exact: true }).first();
+  }
+  /** Edits a description in Designer, saves, checks that nothing else changed, and reopens. Answers the stored artifact. */
+  async function editDescription(kind, collection, id, value) {
+    const path = "/" + collection + "/" + enc(id);
+    const before = await read(path);
+    await page.goto(designer + "/" + kind + "s/edit/" + enc(id));
+    await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
+    await (await description(kind)).fill(value);
+    await write(page, "PUT", "/" + collection + "/", () => page.locator("#save").click(), 200, true);
+    await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
+    const after = await read(path);
+    assertOnlyContentChanges(before, after, { "schema:description": value });
+    await page.reload();
+    await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
+    assert.equal(await (await description(kind)).inputValue(), value, `the ${kind}'s description did not reopen`);
+    return after;
+  }
+
+  const editedField = await editDescription("field", "template-fields", fieldId, "Bound field description edited in Designer");
+  ok(isBound(editedField, constraintId), "The edited field still refers to the definition and carries its rules");
+  assert.deepEqual(await read(constraintPath), definition, "editing a consumer must not change the definition");
+  pass("designer-bound-field", "Designer saves and reopens a description edit of a bound field, keeping its reference, its materialized rules and the rest of the stored field");
+
+  const editedTemplate = await editDescription("template", "templates", templateId, "Bound template description edited in Designer");
+  ok(isBound(editedTemplate.properties?.[KEY], constraintId), "The edited template's embedded field still refers to the definition and carries its rules");
+  assert.deepEqual(await read(constraintPath), definition, "editing a consumer must not change the definition");
+  pass("designer-bound-template", "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template");
+
+  // ── metadata editor ────────────────────────────────────────────────────────
+  const before = await read(instancePath);
+  await page.goto(base + "/instances/edit/" + enc(instanceId));
+  await editorStatus(page, /^Unmodified$/).waitFor();
+  const cee = page.locator("cedar-embeddable-editor");
+  const answer = cee.getByLabel(names.field, { exact: true });
+  await answer.waitFor();
+  assert.equal(await answer.inputValue(), "", "the seeded record has no answer yet");
+  // Too short, and lowercase where the pattern asks for uppercase.
+  await answer.fill("sp-1");
+  await waitForState(page, reportsProblem, KEY, "The metadata editor reported no problem for an answer that breaks the definition's rules");
+  const valid = "SP-" + Date.now().toString(36).toUpperCase().slice(-8);
+  await answer.fill(valid);
+  await waitForState(page, reportsNoProblem, KEY, "The metadata editor still reports a problem for an answer that keeps the definition's rules");
+  await editorStatus(page, /^Modified$/).waitFor();
+  await write(page, "PUT", "/template-instances/", () => page.locator("#button-save-metadata").click(), 200, true);
+  await editorStatus(page, /^Saved$/).waitFor();
+  const saved = await read(instancePath);
+  assert.equal(saved[KEY]?.["@value"], valid, "the saved record holds the entered answer");
+  const others = body => {
+    const copy = comparable(body);
+    delete copy[KEY];
+    return copy;
+  };
+  assert.deepEqual(others(saved), others(before), "saving one answer must not change the rest of the record");
+  await page.reload();
+  await editorStatus(page, /^Unmodified$/).waitFor();
+  await answer.waitFor();
+  assert.equal(await answer.inputValue(), valid, "the answer did not reopen");
+  assert.equal(await cee.getByLabel("Keep", { exact: true }).inputValue(), "Preserved");
+  await waitForState(page, reportsNoProblem, KEY, "The reopened answer is reported as breaking the definition's rules");
+  ok(isBound((await read(templatePath)).properties?.[KEY], constraintId), "The template still embeds the bound field");
+  pass("editor-bound-answer", "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding");
+}

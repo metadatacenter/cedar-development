@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { definitions } from './corpus.mjs';
-import { hiddenFromReader, expectedAliases } from './queries.mjs';
+import { hiddenFromReader, expectedAliases, journeyInventory as journeyScenarios } from './queries.mjs';
+import { maintenanceChecks } from './maintenance.mjs';
+import { valueConstraintChecks } from './value-constraints.mjs';
 import { contentMatrix, accessMatrix, accessConfigurations, accessStates, pagingMatrix, protocolMatrix, lifecycleChecks } from './matrix.mjs';
 import { exactResults, assertNoDisclosure, assertSearchLinks, converge, searchPath, walkSearch, resultMetadata, resultAuthority } from './assertions.mjs';
 import { drainPool, workerCount } from '../scheduler.mjs';
@@ -222,3 +224,11 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
 }
 
 export const restCheckIds = [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).concat(lifecycleChecks, transitionChecks);
+
+// The checks a live run must record before it can pass. An enabled phase that did not run leaves its
+// checks missing, and a missing check fails the run.
+export function expectedChecks({ tier = 'rest', maintenance = false, valueConstraints = false } = {}) {
+  return [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
+    ...(valueConstraints ? valueConstraintChecks : []),
+    ...(tier !== 'rest' ? journeyScenarios.map(item => `journey/${item.id}`) : [])];
+}

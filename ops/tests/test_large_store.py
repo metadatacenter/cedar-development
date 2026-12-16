@@ -10,6 +10,8 @@ from __future__ import annotations
 import importlib.util
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,6 +24,22 @@ SPEC.loader.exec_module(large_store)
 
 LOCAL = "https://repo.metadatacenter.orgx/"
 NOW = datetime(2026, 11, 22, tzinfo=timezone.utc)
+
+
+class AdminDirectoryTest(unittest.TestCase):
+    def test_an_ignored_directory_override_must_not_start_an_import(self):
+        with TemporaryDirectory() as home, patch.object(large_store.subprocess, "run") as run:
+            jar = Path(home) / "cedar-admin-tool/target/cedar-admin-tool-test.jar"
+            jar.parent.mkdir(parents=True)
+            jar.touch()
+            env = {"CEDAR_HOME": home, "CEDAR_VERSION": "test", "JAVA_HOME": home}
+            with self.assertRaisesRegex(ValueError, "cedar.config"):
+                large_store.admin_tool(env, ["impex-importAll"], {"cedar.importExport.importDir": home}, confirm=True)
+            run.assert_not_called()
+            run.return_value.returncode = 0
+            large_store.admin_tool(env, ["impex-importAll"], {"cedar.config.importExport.importDir": home}, confirm=True)
+            command = run.call_args.args[0]
+            self.assertIn(f"-Dcedar.config.importExport.importDir={home}", command[:command.index("-jar")])
 
 
 class BodyTest(unittest.TestCase):

@@ -5,8 +5,17 @@ import { join } from "node:path";
 
 export const scenarioKey = value => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const inventoryPath = new URL("./journey-scenarios.json", import.meta.url);
-export const inventory = () => JSON.parse(readFileSync(inventoryPath, "utf8"));
-export const inventoryDigest = () => createHash("sha256").update(readFileSync(inventoryPath)).digest("hex");
+// The whole-stack gate independently verifies every key in the ordinary inventory.
+// Write-enabled journeys have their own committed scenarios and use the same tracker.
+export const optInInventoryPath = new URL("./journey-scenarios-opt-in.json", import.meta.url);
+export function inventory() {
+  const ordinary = JSON.parse(readFileSync(inventoryPath, "utf8"));
+  const optional = JSON.parse(readFileSync(optInInventoryPath, "utf8"));
+  for (const key of Object.keys(optional)) assert.ok(!Object.hasOwn(ordinary, key), "Duplicate journey inventory: " + key);
+  return { ...ordinary, ...optional };
+}
+export const inventoryDigest = () => createHash("sha256")
+  .update(readFileSync(inventoryPath)).update(readFileSync(optInInventoryPath)).digest("hex");
 
 /** Stable scenario IDs are independent of their explanatory prose. A successful early return is a failure. */
 export function scenarioTracker(key, { expected = inventory()[key], recordDirectory, emit = () => {} } = {}) {
