@@ -430,7 +430,10 @@ resource server's JSON/YAML downloads. An artifact whose document is missing fro
 is exported with JSON null as its document, and the export names it and exits non-zero. The import
 reads every resource archive before it empties either store, and refuses such an export without
 changing anything. `cedar-cadsr-tools` still owns the standalone form translator
-and CDE/category updater. Existing caDSR-derived templates, fields and terminology remain usable.
+and category updater. The [direct importer](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md)
+publishes CDE fields with value constraint bindings. Remove any installed 02:00 caDSR
+job calling the retired combined updater before upgrading. Review the connected import
+plan separately. Existing caDSR-derived templates, fields and terminology remain usable.
 
 ## Port Map
 
@@ -1477,11 +1480,11 @@ about an index. Jobs are held in memory, so an identifier from before the last r
 twenty later jobs of its kind have pushed out, is no longer known and answers 404. The rebuild a
 restart interrupted is the exception, and answers as `INTERRUPTED`. The same exclusion covers the
 value sets ontology import, whose jobs are listed under `kind=value-sets-import` and carry the
-`importStatus` the caDSR ingestor reads. The monitor relays both routes at the same paths.
+`importStatus` of the historical catalog load. The monitor relays both routes at the same paths.
 
-The legacy caDSR updater writes a flat RDF/XML catalog of named value sets, their direct
+The retired caDSR updater wrote a flat RDF/XML catalog of named value sets, their direct
 members and annotations. The search reader supports that format, including older OWLAPI
-exports. It skips imports and anonymous expressions. Both paths use Java XML streaming.
+exports. It skips imports and anonymous expressions. The reader uses Java XML streaming.
 Standalone value constraints from the direct importer bypass this catalog entirely.
 
 Possible-value indexing loads `CADSR-VS.owl` lazily in each process that indexes a CADSR-constrained
