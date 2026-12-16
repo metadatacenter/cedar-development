@@ -354,6 +354,11 @@ def editor_documents(ts_library: Path, corpus: Path, cases: list[dict[str, Any]]
     return {entry["id"]: entry["written"] for entry in json.loads(completed.stdout)}
 
 
+def diagnostic_sample(answer: dict[str, Any]) -> list[str]:
+    """Sort before sampling so JVM iteration order cannot change the fixture digest."""
+    return sorted(error.get("message", "") for error in answer.get("errors") or [])[:3]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--corpus", required=True, help="the shared corpus's artifacts directory")
@@ -372,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     # The verdicts come from the checkout the lock names, compiled from its sources as they stand.
     os.environ["CEDAR_VALIDATION_LIB"] = str(library.resolve())
     classpath = audit.run_validate_sh("classpath", 900)
+    out.mkdir(parents=True, exist_ok=True)
     bridge = audit.ValidationBridge("java", classpath, OPS / "bridges/cedar_validation_bridge.java", 16, "2g",
                                     out / "instance-verdicts-bridge.log", 120)
     hello = bridge.start()
@@ -388,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         added = completion(instance, completed)
         return {"id": case, **entry, **({"completion": added} if added else {}),
                 "javaValid": answer["status"] == "valid",
-                "javaErrors": [error.get("message", "") for error in (answer.get("errors") or [])[:3]],
+                "javaErrors": diagnostic_sample(answer),
                 "javaLocations": sorted({place for error in (answer.get("errors") or []) for place in locations(error)})}
 
     try:
@@ -437,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
             if answer.get("status") not in ("valid", "invalid"):
                 raise RuntimeError(f"{case['id']}: the validator gave no verdict on the written document: {answer}")
             case["written"] = {"document": written, "javaValid": answer["status"] == "valid",
-                               "javaErrors": [error.get("message", "") for error in (answer.get("errors") or [])[:3]]}
+                               "javaErrors": diagnostic_sample(answer)}
     finally:
         bridge.close()
     (out / "instance-verdicts-bridge.log").unlink(missing_ok=True)

@@ -56,9 +56,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cedar_artifact_rest_audit as rest  # noqa: E402
 
 REFS_FORMAT_VERSION = 1
-# Mirrors ModelNodeNames.MODEL_VERSION in cedar-model-library, the version the artifact library
-# writes and the disabled comparison in JsonArtifactShapeChecks would compare against.
+# Mirrors ModelVersions.requiredFor in cedar-artifact-library. Inline siblings stay on 1.6.0.
 MODEL_VERSION = "1.6.0"
+BOUND_MODEL_VERSION = "1.7.0"
+VALUE_CONSTRAINT_TYPE = "https://schema.metadatacenter.org/core/ValueConstraint"
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 DEFAULT_TYPES = "all"
 DEFAULT_PROGRESS_EVERY = 200
@@ -437,6 +438,15 @@ def check_ui_order(nodes: list[SchemaNode]) -> Iterator[Condition]:
             seen.add(name)
 
 
+def model_version_for(definition: dict) -> str:
+    """Inspect schema children only, including repeated fields and elements, never annotations."""
+    if definition.get("@type") == VALUE_CONSTRAINT_TYPE:
+        return BOUND_MODEL_VERSION
+    if any("_valueConstraintRef" in node.definition for node in iter_schema_nodes(definition)):
+        return BOUND_MODEL_VERSION
+    return MODEL_VERSION
+
+
 def check_model_version(nodes: list[SchemaNode]) -> Iterator[Condition]:
     """The model version each schema definition declares, against the version the libraries write."""
     for node in nodes:
@@ -452,7 +462,7 @@ def check_model_version(nodes: list[SchemaNode]) -> Iterator[Condition]:
                 yield Condition("schema-version-unparsable", key_path, version)
             else:
                 yield Condition("schema-version-nested-stale", key_path, version)
-        elif version != MODEL_VERSION:
+        elif version != model_version_for(definition):
             yield Condition("schema-version-stale" if node.is_root else "schema-version-nested-stale",
                             key_path, version)
 
@@ -1113,6 +1123,7 @@ def summary_document(aggregate: Aggregate, enumeration: rest.AuditState, status:
             "bridgeSha256": file_sha256(BRIDGE_SOURCE),
             "restAuditRuleset": rest.AUDIT_RULESET_VERSION,
             "modelVersion": MODEL_VERSION,
+            "boundModelVersion": BOUND_MODEL_VERSION,
             "bridge": {key: bridge.hello.get(key) for key in ("validator", "reader", "java", "templateCache")},
             "bridgeStarts": bridge.starts,
         },
@@ -1370,6 +1381,7 @@ def manifest_expectations(arguments: argparse.Namespace) -> dict[str, Any]:
         "recheck": arguments.recheck,
         "recheckOutcomes": sorted(arguments.recheck_outcomes) if arguments.recheck_outcomes else None,
         "modelVersion": MODEL_VERSION,
+        "boundModelVersion": BOUND_MODEL_VERSION,
         "restAuditRuleset": rest.AUDIT_RULESET_VERSION,
         "scriptSha256": file_sha256(Path(__file__)),
         "bridgeSha256": file_sha256(BRIDGE_SOURCE),
@@ -1853,7 +1865,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                               java_log_path, arguments.bridge_timeout)
     print(f"GET-only validation audit of {arguments.server}")
     print(f"Scope: {', '.join(arguments.selected_types)}; permission-scoped to this key")
-    print(f"Model version: {MODEL_VERSION}; REST audit ruleset: {rest.AUDIT_RULESET_VERSION}")
+    print(f"Model versions: {MODEL_VERSION} inline, {BOUND_MODEL_VERSION} bound; "
+          f"REST audit ruleset: {rest.AUDIT_RULESET_VERSION}")
     print(f"Records: {records_path}; summary: {summary_path}; refs: {refs_path}; JVM log: {java_log_path}")
     print("Mode: resume (append records, reuse enumerated refs)" if arguments.resume else "Mode: new audit")
     print(f"Progress: every {arguments.progress_every} artifacts or {arguments.progress_seconds:.0f}s; "
