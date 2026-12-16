@@ -350,7 +350,7 @@ def build(args: argparse.Namespace) -> int:
     shutil.rmtree(export, ignore_errors=True)
     export.mkdir(parents=True)
     print(f"Exporting the native graph's users, groups and folders to {export}", flush=True)
-    admin_tool(env, ["impex-exportAll"], properties={"cedar.importExport.exportDir": f"{export}/"},
+    admin_tool(env, ["impex-exportAll"], properties={"cedar.config.importExport.exportDir": f"{export}/"},
                log=state_dir / "native-export.log")
     identities = perf_identities(export)
 
@@ -478,6 +478,9 @@ def admin_tool(env: dict[str, str], arguments: list[str], properties: dict[str, 
     if not jar.exists():
         raise SystemExit(f"{jar} is missing; `cedarcli build java` builds it.")
     command = [f"{env['JAVA_HOME']}/bin/java"]
+    # CedarConfig ignores unprefixed overrides and would use CEDAR_HOME/import or export.
+    if any(not key.startswith("cedar.config.") for key in (properties or {})):
+        raise ValueError("Admin configuration overrides require the cedar.config. prefix")
     command += [f"-D{key}={value}" for key, value in (properties or {}).items()]
     command += ["-jar", str(jar), *arguments]
     child_env = {**env, **(overrides or {})}
@@ -533,7 +536,7 @@ def load(args: argparse.Namespace) -> int:
     admin_tool(env, ["artifactServer-initDB"], overrides=side_overrides(), log=state_dir / "mongo-indices.log")
     print(f"Importing {sum(summary['artifacts'].values())} artifacts; progress is in {state_dir / 'import.log'}",
           flush=True)
-    admin_tool(env, ["impex-importAll"], properties={"cedar.importExport.importDir": f"{state_dir / 'import'}/"},
+    admin_tool(env, ["impex-importAll"], properties={"cedar.config.importExport.importDir": f"{state_dir / 'import'}/"},
                overrides=side_overrides(), log=state_dir / "import.log", confirm=True)
     # The import wipes the graph and the export carries no categories, so the root category, which
     # every report and category tree reads, is created afterwards with the other global objects.
