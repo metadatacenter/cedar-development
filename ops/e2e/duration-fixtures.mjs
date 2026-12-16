@@ -107,7 +107,7 @@ export function resources({ auth, folderId, register, request = call }) {
           assert.ok(typeof time === "string" && Number.isFinite(Date.parse(time)), key + " " + stamp);
           expected.items[stamp] = time;
         }
-        assert.deepEqual(child, expected, key + " repeated field");
+        assert.deepEqual(child, expected, "Publication changed repeated field " + key);
         continue;
       }
       assert.equal(child["schema:schemaVersion"], field["schema:schemaVersion"]);

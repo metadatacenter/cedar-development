@@ -96,25 +96,33 @@ test("publishing a bound template preserves each child model and exact answer co
     Offset: { "schema:schemaVersion": "1.7.0", _valueConstraintRef: pin(id) },
     Inline: { "schema:schemaVersion": "1.6.0" },
     Repeated: { type: "array", minItems: 2, maxItems: 2,
-      items: { "schema:schemaVersion": "1.7.0", _valueConstraintRef: pin(id) } },
+      items: { "schema:schemaVersion": "1.7.0", _valueConstraintRef: pin(id),
+        "pav:createdOn": "2026-01-01T00:00:00Z", "pav:lastUpdatedOn": "2026-01-01T00:00:00Z" } },
   };
+  const embedded = structuredClone(fields);
+  embedded.Repeated.items["pav:createdOn"] = "2026-02-01T00:00:00Z";
+  embedded.Repeated.items["pav:lastUpdatedOn"] = "2026-02-01T00:00:01Z";
   const answers = { Offset: literal("PT0S"), Inline: literal(null), Repeated: [literal(null), literal("P2M")] };
   let template;
+  let changeRepeated;
   const api = resources({ folderId: "f", register: collection => ledger.push(collection),
     request: async (_, method, path, body) => {
       if (method === "POST" && path.startsWith("/templates?")) {
         assert.equal(body["schema:schemaVersion"], "1.7.0");
-        template = { ...body, "@id": "https://repo.test/templates/t" };
+        assert.deepEqual(body.properties.Repeated, fields.Repeated);
+        template = { ...structuredClone(body), "@id": "https://repo.test/templates/t" };
+        template.properties.Repeated = structuredClone(embedded.Repeated);
         return { status: 201, body: template };
       }
       if (method === "GET") return { status: 200, body: template, headers: new Headers({ etag: '"t"' }) };
       if (method === "PATCH") {
         template = { ...template, "bibo:status": "bibo:published", "pav:version": body.newVersion };
+        changeRepeated?.(template.properties.Repeated);
         return { status: 200 };
       }
       assert.equal(body["schema:isBasedOn"], template["@id"]);
       for (const key of Object.keys(fields)) {
-        assert.deepEqual(template.properties[key], fields[key]);
+        assert.deepEqual(template.properties[key], embedded[key]);
         assert.equal(body["@context"][key], template.properties["@context"].properties[key].enum[0]);
         assert.deepEqual(body[key], answers[key]);
       }
@@ -122,6 +130,18 @@ test("publishing a bound template preserves each child model and exact answer co
     } });
   await api.record("Synthetic", fields, answers);
   assert.deepEqual(ledger, ["templates", "template-instances"]);
+  assert.equal(fields.Repeated.items["pav:createdOn"], "2026-01-01T00:00:00Z");
+  for (const [damage, reason] of [
+    [field => { field.minItems = 1; }, /Publication changed repeated field/],
+    [field => { delete field.items._valueConstraintRef; }, /Publication changed repeated field/],
+    [field => { delete field.items["pav:createdOn"]; }, /Repeated pav:createdOn/],
+    [field => { field.items["pav:lastUpdatedOn"] = "invalid"; }, /Repeated pav:lastUpdatedOn/],
+  ]) {
+    changeRepeated = damage;
+    ledger.length = 0;
+    await assert.rejects(api.record("Synthetic", fields, answers), reason);
+    assert.deepEqual(ledger, ["templates"]);
+  }
 });
 
 test("YAML replay uses a JSON revision and checks the exact saved spelling", async () => {
