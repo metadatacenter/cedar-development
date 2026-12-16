@@ -64,9 +64,35 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
+- **3. Add a duration field.** Represent elapsed time independently of a date or time of day.
+  Start with a count and unit. Support compound answers such as `1 day, 2 hours`. Decide which
+  units and fractions a reusable value constraint can permit and how to handle zero, negative
+  values and bounds. A month must stay distinct from a fixed number of days.
+
+  Evaluate [`xsd:duration`](https://www.w3.org/TR/xmlschema11-2/#duration) as the stored literal.
+  Specify how to preserve the entered unit when a conversion loses it, for example six weeks
+  represented as `P42D`. Keep existing clock fields and answers unchanged. Test the July caDSR
+  duration domain with both inline and referenced constraints.
+
+  Done when the Java and TypeScript models, generated schemas and API agree on valid and
+  invalid answers, JSON and YAML round trips preserve the agreed meaning, and a journey can
+  create, bind, publish, save and reopen a compound duration without treating it as a clock.
+
+- **4. Add a Boolean field.** Distinguish an explicit `false` from an unanswered field.
+  Specify the JSON and YAML representation, including how the typed literal maps to
+  `xsd:boolean`. Define requiredness, defaults and the treatment of string and numeric inputs.
+  Keep existing checkboxes and coded yes/no lists intact. A third answer such as “unknown”
+  must never silently become `false` or disappear during import.
+
+  Done when both models, generated schemas and API agree on true, false, missing and null
+  values. Cover optional and required fields, a default of false, repeated values and
+  clearing an answer. Verify that explicit false survives a journey through publication,
+  instance save, readback, search and JSON and YAML export. Check caDSR Boolean domains
+  for any extra meanings before mapping them.
+
 ## Security
 
-- **3. Deploy Keycloak 26.8.2 to staging and production.** Read the actual production Keycloak
+- **5. Deploy Keycloak 26.8.2 to staging and production.** Read the actual production Keycloak
   and MySQL versions, realm settings, `keycloak.conf` and auth nginx vhost before scheduling the
   change. Check production's redirect URIs, password-grant clients, brute-force protection and
   exposure of admin, broker and registration endpoints rather than assuming the development seed
@@ -100,7 +126,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     listener from the same captured Maven source, including both existing-realm migration and a
     fresh seed import, before promoting it through the Docker delivery route.
 
-- **4. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+- **6. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-two repositories, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
@@ -170,7 +196,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **5. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
+- **7. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
   source.**
 
   **Keycloak provider rotation.** The 2023-07-05 development realm export carried its RSA
@@ -209,7 +235,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   rate-limits per key, and a burnt quota surfaces to users as controlled terms silently not existing,
   because the picker latches its empty cache for the life of the page.
 
-- **6. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
+- **8. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
   anonymous caller can spend the deployment's third-party quota, and only the development host
   bounds how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
   three of them on credentials the deployment holds, and they carry none of their own. Four
@@ -296,7 +322,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   environment states the mode and rates its authenticated quotas run at, both are recorded where the
   deployment is documented rather than only in the config, and a probe shows each taking effect.
 
-- **7. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
+- **9. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
   **Production consequence:** server certificates and client trust have to exist before rollout, and
   messaging, monitor and worker restart into the change. No schema migration.
 
@@ -328,7 +354,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   no deployment reads the hardcoded values, a non-development stack refuses an untrusted server
   certificate, and the timezone is set by the profile that owns the data it was chosen for.
 
-- **8. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **10. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
@@ -341,7 +367,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 6 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 8 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
@@ -350,7 +376,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **9. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **11. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -378,10 +404,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Maintenance
 
-- **10. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
+- **12. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
-  remaining server upgrades except Keycloak's, which item 3 owns. Order them by risk, lowest first.
+  remaining server upgrades except Keycloak's, which item 5 owns. Order them by risk, lowest first.
   Rehearse each upgrade on a copy of production data and gate on the end-to-end smoke.
 
   Containerizing the production data stores needs each image pin moved up to at least the version
@@ -400,7 +426,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
   | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
   | OpenSearch | 2.15.0     | 2.19.1    | Upgrade production to 2.19 |
-  | Keycloak   | 22.0.4     | 22.0.4    | Item 3                     |
+  | Keycloak   | 22.0.4     | 22.0.4    | Item 5                     |
 
   MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
   sequences behave, which breaks the tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and
@@ -428,7 +454,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **11. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **13. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and the one such set that exists,
@@ -524,7 +550,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **12. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
+- **14. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
   and the build enforces it. 21 is the next LTS and the natural target, but the lock exists for a
   reason: newer JDKs (23/25) crash Keycloak (`getSubject … security manager`) and OpenSearch will not
   start under them. So this is not a blind bump — verify Keycloak and OpenSearch run on 21 first, then
@@ -553,7 +579,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
-- **13. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **15. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -612,7 +638,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **14. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **16. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -624,7 +650,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   2026-09-10: nine services keep `archivedFileCount: 30`, and messaging, monitor and worker keep
   5.
 
-  Nothing connects these files to the Redis queue of item 13. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 15. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -636,7 +662,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **15. Choose the response timeouts from the durations the request log now carries, and give a
+- **17. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -694,7 +720,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **16. Take the dependency upgrades that need code changes.** The versions that could move without
+- **18. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
   What stayed behind stayed deliberately, and it separates into work to do, versions that follow
   something else, and versions whose newest release is not a final.
@@ -731,9 +757,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   would clear the one test-scope advisory left against the harness, a low-severity query-log escaping
   defect that only Neo4j 2026.01 fixes.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 10 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7 needs a separate compatibility check against the Keycloak admin
-  client; the Keycloak server rollout in item 3 does not require that framework move.
+  client; the Keycloak server rollout in item 5 does not require that framework move.
 
   Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 26 repositories carries its
   own wrapper, so the move is one change across all of them, gated on the full build and a train
@@ -808,7 +834,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **17. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **19. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1194,7 +1220,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **18. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **20. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1211,13 +1237,13 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 6 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 8 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **19. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
+- **21. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
   fault injection, and property coverage.** **Production consequence:** none
   at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
   fuzzing, and ordinary unit/integration suites do not reach.
@@ -1243,7 +1269,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     jobs.
   - **Java property tests.** Add seeded shrinking property tests (`CEDAR_FUZZ_SEED` /
     `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML round-trip invariants; evaluate
-    `jqwik` for JUnit 6 once item 12 moves the build to Java 21.
+    `jqwik` for JUnit 6 once item 14 moves the build to Java 21.
 
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
