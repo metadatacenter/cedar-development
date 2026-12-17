@@ -252,19 +252,22 @@ export const enabledCases = {
             ...fieldBefore.body,
             _valueConstraintRef: { id: successorId, version: SUCCESSOR_VERSION },
           }, { current: fieldBefore });
-          check(rebound.status === 200 && rebound.body?._valueConstraintRef?.id === successorId
-              && rebound.body?._valueConstraintRef?.version === SUCCESSOR_VERSION,
-              'value constraint: the bound field rebinds to the successor revision',
-              `rebind ${rebound.status}, version ${rebound.body?._valueConstraintRef?.version}`);
           const afterRebind = await readJson(auth, fieldPath(field.id));
-          const detachedBody = { ...afterRebind.body };
+          check(rebound.status === 200 && afterRebind.status === 200
+              && afterRebind.body?._valueConstraintRef?.id === successorId
+              && afterRebind.body?._valueConstraintRef?.version === SUCCESSOR_VERSION,
+              'value constraint: the bound field rebinds to the successor revision',
+              `rebind ${rebound.status}, read ${afterRebind.status}, version ${afterRebind.body?._valueConstraintRef?.version}`);
+          const detachedBody = { ...afterRebind.body, 'schema:schemaVersion': '1.6.0' };
           delete detachedBody._valueConstraintRef;
           const detached = await call(auth, 'PUT', `${fieldPath(field.id)}?detach_bindings=true`, detachedBody,
               { headers: { 'If-Match': etagOf(afterRebind) ?? '"0"' } });
-          check(detached.status === 200 && detached.body?._valueConstraintRef === undefined
-              && detached.body?._valueConstraints?.maxLength === 16,
+          const afterDetach = await readJson(auth, fieldPath(field.id));
+          check(detached.status === 200 && afterDetach.status === 200
+              && afterDetach.body?._valueConstraintRef === undefined
+              && afterDetach.body?._valueConstraints?.maxLength === 16,
               'value constraint: detaching removes the reference and keeps inline rules',
-              `detach ${detached.status}, still bound ${detached.body?._valueConstraintRef !== undefined}`);
+              `detach ${detached.status}, read ${afterDetach.status}, still bound ${afterDetach.body?._valueConstraintRef !== undefined}`);
           const successorRefs = await readJson(auth, `${successorAt}/references`);
           check(successorRefs.status === 200 && successorRefs.body?.totalCount === 0,
               'value constraint: references drops to zero after detaching',

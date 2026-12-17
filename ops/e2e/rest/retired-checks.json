@@ -744,6 +744,120 @@
       "section": "administration: null bodies and unsupported message media types are client errors",
       "name": "/command/update-inclusions-subgraph: a literal null body is refused with the error envelope",
       "reason": "Renamed when the resource command path was singularized from /command/update-inclusions-subgraph to /command/update-inclusion-subgraph. The same check runs under the singular path name."
+    },
+    {
+      "suite": "deletion",
+      "section": "deletion: value constraint deletion while definition writes are off",
+      "name": "value constraint: an anonymous deletion is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint deletion checks in the deletion suite."
+    },
+    {
+      "suite": "deletion",
+      "section": "deletion: value constraint deletion while definition writes are off",
+      "name": "value constraint: deleting an identity nobody created is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint deletion checks in the deletion suite."
+    },
+    {
+      "suite": "deletion",
+      "section": "deletion: value constraint deletion while definition writes are off",
+      "name": "value constraint: and it is still unknown",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint deletion checks in the deletion suite."
+    },
+    {
+      "suite": "artifacts",
+      "section": "artifacts: value constraints while definition writes are off",
+      "name": "value constraint: an anonymous read is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled standalone value-constraint HTTP checks in the artifacts suite."
+    },
+    {
+      "suite": "artifacts",
+      "section": "artifacts: value constraints while definition writes are off",
+      "name": "value constraint: an identity nobody created answers 404",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled standalone value-constraint HTTP checks in the artifacts suite."
+    },
+    {
+      "suite": "artifacts",
+      "section": "artifacts: value constraints while definition writes are off",
+      "name": "value constraint: an anonymous create is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled standalone value-constraint HTTP checks in the artifacts suite."
+    },
+    {
+      "suite": "artifacts",
+      "section": "artifacts: value constraints while definition writes are off",
+      "name": "value constraint: a create is refused while definition writes are off",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled standalone value-constraint HTTP checks in the artifacts suite."
+    },
+    {
+      "suite": "artifacts",
+      "section": "artifacts: value constraints while definition writes are off",
+      "name": "value constraint: and the refusal names the disabled definition writes",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled standalone value-constraint HTTP checks in the artifacts suite."
+    },
+    {
+      "suite": "artifacts",
+      "section": "artifacts: value constraints while definition writes are off",
+      "name": "value constraint: and the folder holds no definition",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled standalone value-constraint HTTP checks in the artifacts suite."
+    },
+    {
+      "suite": "versioning",
+      "section": "versioning: value constraint publication while definition writes are off",
+      "name": "value constraint: publishing an identity nobody created is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint publication and binding checks in the versioning suite."
+    },
+    {
+      "suite": "versioning",
+      "section": "versioning: value constraint publication while definition writes are off",
+      "name": "value constraint: a conditional replace of an identity nobody created is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint publication and binding checks in the versioning suite."
+    },
+    {
+      "suite": "versioning",
+      "section": "versioning: value constraint publication while definition writes are off",
+      "name": "value constraint: and nothing is stored under it",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint publication and binding checks in the versioning suite."
+    },
+    {
+      "suite": "versioning",
+      "section": "versioning: value constraint publication while definition writes are off",
+      "name": "value constraint: and its version history is unavailable",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint publication and binding checks in the versioning suite."
+    },
+    {
+      "suite": "versioning",
+      "section": "versioning: value constraint binding while definition writes are off",
+      "name": "value constraint: a field bound to a definition nobody published is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint publication and binding checks in the versioning suite."
+    },
+    {
+      "suite": "versioning",
+      "section": "versioning: value constraint binding while definition writes are off",
+      "name": "value constraint: and no such field is stored",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint publication and binding checks in the versioning suite."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: value constraint access while definition writes are off",
+      "name": "value constraint: the second user cannot create one in a folder they cannot write",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint access, references privacy, and OpenView checks in the sharing suite."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: value constraint access while definition writes are off",
+      "name": "value constraint: disabled writes disclose neither private folder existence nor its owner",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint access, references privacy, and OpenView checks in the sharing suite."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: value constraint access while definition writes are off",
+      "name": "value constraint: an anonymous access change is refused",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint access, references privacy, and OpenView checks in the sharing suite."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: value constraint access while definition writes are off",
+      "name": "value constraint: the access of an identity nobody created is not disclosed",
+      "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint access, references privacy, and OpenView checks in the sharing suite."
     }
   ]
 }
