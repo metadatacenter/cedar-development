@@ -82,7 +82,7 @@ export function yamlScalar(text, key) {
 const isDefinitionRow = row => row?.resourceType === 'value-constraint'
   || String(row?.['@id'] ?? '').includes('/value-constraints/');
 const definitionDisabled = res => /definition writes are disabled/i.test(res.body?.message ?? '')
-    || res.body?.parameters?.reason === 'definitionWritesDisabled';
+    || res.body?.errorReasonKey === 'definitionWritesDisabled';
 const discloses = (res, ...secrets) => secrets.some(secret => secret && (res.text ?? '').includes(secret));
 const isClientError = status => status >= 400 && status < 500;
 const etagOf = res => res?.headers?.get?.('etag') ?? undefined;
@@ -149,7 +149,7 @@ const STANDARD = {
     const at = definitionPath(id);
     // A safety net: should a refused write store anything, teardown removes it.
     cleanup('value-constraint', at, 'Value constraint nobody created');
-    checkStatus(await publish(auth, at, '"1"'), [404, 405],
+    checkStatus(await publish(auth, at, '"1"'), [403, 404],
         'value constraint: publishing an identity nobody created is refused');
     const replace = await call(auth, 'PUT', at, { '@id': id, 'schema:name': `Value constraint replaced ${RUN}` },
         { headers: { 'If-Match': '"1"' } });
@@ -194,7 +194,7 @@ const STANDARD = {
     suite(SECTIONS.standard.deletion[0]);
     const at = definitionPath(mintId('value-constraints'));
     checkStatus(await call(null, 'DELETE', at), 401, 'value constraint: an anonymous deletion is refused');
-    checkStatus(await call(user1.auth, 'DELETE', at, undefined, { headers: { 'If-Match': '"1"' } }), [404, 405],
+    checkStatus(await call(user1.auth, 'DELETE', at, undefined, { headers: { 'If-Match': '"1"' } }), 403,
         'value constraint: deleting an identity nobody created is refused');
     checkStatus(await call(user1.auth, 'GET', at), 404, 'value constraint: and it is still unknown');
   },

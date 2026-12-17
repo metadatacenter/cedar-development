@@ -93,7 +93,9 @@ function defaultOffStack({ acceptCreates = false } = {}) {
         stray = 'https://repo.test/value-constraints/stray';
         return reply(201, { '@id': stray }, { ETag: '"1"' });
       }
-      if (options.method === 'DELETE' || options.method === 'PATCH') return reply(404, {});
+      if (options.method === 'PATCH') return reply(404, {});
+      if (options.method === 'DELETE') return reply(403, { errorKey: 'valueConstraintNotDeleted',
+        errorReasonKey: 'definitionWritesDisabled' });
       return reply(403, { errorKey: options.method === 'POST' ? 'valueConstraintNotCreated' : 'valueConstraintNotUpdated',
         message: 'Value-constraint definition writes are disabled on this deployment; nothing was written' });
     }
@@ -186,7 +188,7 @@ function enabledStack() {
       const folder = searchParams.get('folder_id') ?? '';
       if (caller !== 'owner' || !folder.startsWith('https://repo.test/folders/')) return reply(403, {});
       if (yamlScalar(body, 'type') !== 'value-constraint' || /^name: \[/m.test(body)) {
-        return reply(400, { parameters: { reason: 'unreadableYaml' } });
+        return reply(400, { errorReasonKey: 'unreadableYaml' });
       }
       const id = `https://repo.test/value-constraints/${++next}`;
       const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), 'schema:description': yamlScalar(body, 'description'),
@@ -217,7 +219,7 @@ function enabledStack() {
       if (sub === '/versions') return caller === 'owner' ? reply(200, { resources: [d.doc], totalCount: 1 }) : reply(403, {});
       if (sub === '/publication') {
         if (caller !== 'owner') return reply(403, {});
-        if (d.doc['bibo:status'] === 'bibo:published') return reply(400, { parameters: { reason: 'alreadyPublished' } });
+        if (d.doc['bibo:status'] === 'bibo:published') return reply(400, { errorReasonKey: 'alreadyPublished' });
         if (!header('If-Match')) return reply(428, {});
         if (header('If-Match') !== tag(d.revision)) return reply(412, {});
         d.doc = { ...d.doc, 'bibo:status': 'bibo:published', 'pav:version': JSON.parse(body).newVersion };
