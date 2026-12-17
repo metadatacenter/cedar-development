@@ -490,6 +490,8 @@
     "artifacts\u001fartifacts: create under a supplied identity\u001finstance: a body naming a different identity from its address is refused",
     "artifacts\u001fartifacts: create under a supplied identity\u001finstance: and nothing is stored under either identity",
     "artifacts\u001fartifacts: create under a supplied identity\u001fthe folder holds exactly the artifacts created in it",
+    "artifacts\u001fartifacts: Boolean search\u001fboth routes distinguish No from blank and hide private matches and totals",
+    "artifacts\u001fartifacts: Boolean search\u001fclearing No removes the indexed answer even with a false default",
     "artifacts\u001fartifacts: value constraints while definition writes are off\u001fvalue constraint: an anonymous read is refused",
     "artifacts\u001fartifacts: value constraints while definition writes are off\u001fvalue constraint: an identity nobody created answers 404",
     "artifacts\u001fartifacts: value constraints while definition writes are off\u001fvalue constraint: an anonymous create is refused",
