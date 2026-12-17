@@ -1213,6 +1213,102 @@ testing the backend, then evaluate it separately against the picker targets and 
     offsets is worthwhile at the observed concurrency. Preserve ranking, group membership,
     counts, page boundaries, pins and field constraints.
 
+### Value Constraints & FHIR-Grade Capabilities
+
+Proposed R50 work derived from the
+[FHIR ValueSet vs. CEDAR value constraints feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md),
+building on standalone `value-constraint` artifacts, exact field bindings, and content-addressed
+ontology snapshots. Cross-cutting items already tracked above — instance-level vocabulary provenance
+(item 3), `termLanguage` on constraints (item 12), caDSR CDE reingestion (item 15), and unversioned
+open-authority identifiers (item 16) — stay at their existing numbers and are linked rather than
+duplicated.
+
+- **41. Ship coded set composition (`intersection`, `reference`, field-wide `exclude`).**
+    Implement the drafted composition contract (`cedar-test-artifacts/contracts/value-constraints/composition/`)
+    across Java and TypeScript model libraries, validation, and `cedar-terminology-server`
+    (`integrated-search`, `integrated-retrieve`, `validate-term`) for both standalone definitions and
+    inline controlled-term fields. Require explicit caller verification of operator support before
+    dispatching composite rules so older servers never silently degrade an intersection or exclusion
+    to a union. See section 2 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#2-coded-selection--set-composition-compose).
+
+- **42. Add explicit branch-root, traversal-relation, `includeInactive`, and property-filter semantics.**
+    Resolve the retrieval-versus-verification root split by making branch-root and traversal operators
+    explicit in coded rules (`is-a` root-inclusive, `descendent-of` strict, `child-of`,
+    `descendent-leaf`, plus non-`is_a` relations such as `part_of`). Add an explicit `includeInactive`
+    membership rule enforced uniformly across search, retrieval, expansion, and validation (rather than
+    ranking alone). Extend `CodedRules` and the terminology store to support property-based intensional
+    filters (`=`, `in`, `not-in`, `regex`, `exists`, LOINC axes, OBO `inSubset`/slims) and a transitive
+    `lockedDate` for as-of-date evaluation across composed graphs. See section 2 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#2-coded-selection--set-composition-compose).
+
+- **43. Expose first-class expansions, archival snapshots, semantic diffing, and `$subsumes`.**
+    Promote `ConstraintEvaluator` into terminology/resource endpoints for bounded live expansion
+    (`$expand`-style parameters: `activeOnly`, `displayLanguage`, `includeRoot`, filter, paging) and
+    release/version semantic diffing (`added`, `removed`, `labelsChanged`, `pathsChanged`,
+    `metadataChanged`). Support persisted, self-contained archival expansion snapshots (members,
+    parameters, provenance, `inactive`, and non-selectable `abstract` grouping flags) for long-term
+    longitudinal reproducibility without live terminology lookups, alongside an explicit `$subsumes`
+    check. See section 3 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#3-expansions-validation--terminology-operations).
+
+- **44. Extend field binding semantics: binding strength, null flavors, local narrowing, and upgrade workflows.**
+    Extend `_valueConstraintRef` / `constraint` with FHIR-style binding strength (`required`,
+    `extensible`, `preferred`, `example`) so fields can accept out-of-set ontology terms or free text
+    with explicit policy when a curated vocabulary lags behind new concepts. Separate orthogonal
+    null-flavor / data-absent-reason policies (`Unknown`, `Not Applicable`, `Not Reported`, `< LOD`)
+    so they attach cleanly to coded, numeric, temporal, and duration fields without polluting domain
+    value sets. Add controlled local narrowing (e.g., tightening bounds on a shared numeric domain),
+    R5-style additional bindings (`starter`/`candidate` UI subsets), and impact-previewed assisted
+    rebinding across consuming templates. Complements instance-level provenance in item 3. See
+    section 4 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#4-field-binding-semantics-elementdefinitionbinding).
+
+- **45. Expand non-coded and hybrid value domains.**
+    Add standalone literal enumerations (`values: [{label}]`) alongside structured permissible-value
+    semantics (code, display, definition, concept meaning, and ordinal score for caDSR/CDISC/Likert
+    scales). Upgrade numeric constraints with UCUM/QUDT-backed units, allowed unit sets, exclusive
+    bounds (`>` / `<`), and `step`/`multipleOf`. Add `min`/`max` and relative bounds to temporal
+    constraints, registry-aware open-authority identifier constraints (DOI, ORCID, ROR, RRID, CURIEs;
+    building on item 16), and hybrid/union domains (e.g., `xsd:decimal` or coded qualifier). See
+    section 5 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#5-non-coded--hybrid-value-domains-beyond-fhir-valueset).
+
+- **46. Add governance metadata, deprecation lifecycle, and contextual designations.**
+    Extend `ValueConstraintArtifact` beyond `draft`/`published` with `deprecated`/`retired` status,
+    `replacedBy: {id, version}`, structured change rationale / release notes, `steward`/`publisher`
+    (distinct from technical owner), `purpose`, `license`/`copyright` (required for SNOMED/LOINC/BioPortal
+    redistribution), maturity/endorsement markers, and typed multi-identifiers (FHIR canonical URL,
+    VSAC OID, caDSR Public ID). Support context-specific multilingual designations per constraint
+    member alongside `termLanguage` (item 12). See sections 1 and 3 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#1-identity-lifecycle--governance).
+
+- **47. Build canonical `CodeSystem` mapping, FHIR/BioPortal exchange, and `ConceptMap` crosswalks.**
+    Maintain an authoritative registry mapping CEDAR/BioPortal term IRIs to canonical FHIR
+    `(system URI, version, code)` tuples. Implement lossless FHIR R4/R5 `ValueSet` import/export and a
+    FHIR-compatible terminology API facade (`$expand`, `$validate-code`, `$subsumes`) so external NIH
+    tools can consume CEDAR-authored constraints directly. Add bidirectional publication/sync of
+    published `value-constraint` artifacts to BioPortal (with licensing, documentation, and version
+    metadata), and introduce first-class crosswalks (FHIR `ConceptMap` / SSSOM) for v1 → v2 migration
+    and cross-study harmonization. See section 6 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#6-discovery-crosswalks--interoperability).
+
+- **48. Enable content- and similarity-based value-constraint discovery.**
+    Promote the explicit-answer `[pv]` OpenSearch projection (validated offline in
+    [finding 017](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/017-constraint-search.md))
+    into live permission-scoped constraint search. Extend discovery with exact/subset/Jaccard set
+    overlap, numeric range and unit matching, ontology-branch overlap, and empirical template-reuse
+    ranking derived from the authoritative dependency graph. See section 6 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#6-discovery-crosswalks--interoperability).
+
+- **49. Build collaborative value-constraint authoring, review, and promotion UI.**
+    Once the composition, governance, and expansion/diff contracts stabilize, deliver dedicated
+    Workspace authoring tools for creating, versioning, semantically diffing, deprecating, and
+    promoting inline field rules into standalone `value-constraint` artifacts with multi-role
+    steward/curator review workflows, while keeping CED, CEE, and CETP lean per
+    [TERMINOLOGY-LESSONS.md](TERMINOLOGY-LESSONS.md). See section 6 of the
+    [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#6-discovery-crosswalks--interoperability).
+
 ## Research and analytics
 
 See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
