@@ -1465,6 +1465,36 @@ with `jcmd <resource-pid> JFR.stop name=search filename=/tmp/cedar-search.jfr`. 
 competing build, smoke or rebuild, and let `CEDAR-QUEUE-app-log` drain between runs. A growing log
 backlog consumes Redis memory and continues loading MySQL after the requests have stopped.
 
+### Searching recorded Boolean answers
+
+Use the same parameters on `GET /search` and `GET /search-deep`. Supply the template revision
+with `is_based_on`, a structural JSON Pointer in `boolean_path`, and one `boolean_answer` from
+`true`, `false`, `answered` or `unanswered`. For example, with a template whose repeated
+**Samples** element contains **Frozen**, pass `boolean_path=/Samples/Frozen&boolean_answer=false`
+alongside the URL-encoded template identifier. Escape a literal tilde as `~0` and a slash in a key
+as `~1` before URL encoding. Omit occurrence indexes. The ordinary `is_based_on` selector keeps its
+graph lookup when both Boolean parameters are absent. Keyword search is unchanged.
+
+Each readable instance contributes at most once per query. A record with both answers matches
+each value query and counts once as answered. A blank alongside a valid answer contributes no
+extra match. A declared field with no occurrences, including an empty repeated parent, is
+unanswered. A malformed literal alone, a path outside the template, and an unindexed document
+match none of the four states. A field default does not supply a recorded answer.
+
+Check the resource server's published API for both parameters before using this filter.
+Older servers can ignore unknown parameters and return the entire template cohort. Before
+indexing Boolean instances, verify the destination mapping has `booleanTemplate` as a keyword
+and `booleanAnswers` as a nested collection with keyword `path` and Boolean `values`. An ordinary
+object mapping cannot keep each answer associated with its path.
+
+Use the standard index rebuild above to regenerate historical records from artifacts and templates.
+Copying old index documents does not populate these fields. Before trusting totals, compare
+the count and identifiers of instances with matching `info.schema:isBasedOn` and `booleanTemplate`
+against the same revision's readable cohort. Check the per-path counts against recorded answers
+for that revision. Investigate missing or malformed rows before reporting a fraction. Reindex
+affected instances if a template's field declarations change in place. If coverage or the mapping
+is incomplete, withhold Boolean totals until rebuilt and verified. Never retry without the filter.
+
 ### A Rebuild That Answers 409, and Taking the Index Back
 
 Only one rebuild runs at a time over an index, because each one ends by deleting every index for its
