@@ -1329,6 +1329,25 @@ duplicated.
 
 ## Research and analytics
 
+- **51. Measure CEDAR coverage of published FHIR ValueSets.** Use the
+  [pinned corpus](TERMINOLOGY-RUNBOOK.md#fhir-valueset-corpus) to measure how many definitions
+  can be represented without changing their meaning. Count each canonical URL and business
+  version once. Report by package and FHIR release, distinguishing teaching examples, repeated
+  canonicals and missing dependencies. Identify the rules blocking each translation, including
+  hierarchy semantics, property filters, intersections, exclusions, references and source pins.
+  Quantify the additional coverage each proposed capability would unlock, accounting for overlap.
+
+  Check FHIR JSON → CEDAR YAML and JSON-LD → FHIR JSON in Java and TypeScript. Score preservation
+  of identity, governance, attribution and rules separately. Compare membership against an
+  independent FHIR expansion on matching terminology releases and parameters, starting with
+  HPO and Sequence Ontology. Keep unresolved, partial and unsupported cases in the denominator
+  with explicit reasons. A matching expansion on one release cannot establish rule equivalence.
+  Compare shared R4/R5 canonicals for rule changes and membership changes independently.
+
+  Publish reproducible counts by verdict in the research notebook with input checksums, code
+  revisions, exclusions and limitations. Turn representative failures into synthetic regression
+  tests. Evaluate authorized VSAC data as a separate cohort.
+
 See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
 [research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
 for the lessons retained from the December 2026 investigations before proposing new

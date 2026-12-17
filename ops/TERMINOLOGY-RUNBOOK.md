@@ -27,6 +27,7 @@ Sibling runbooks:
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
 | Review prior terminology research lessons | [Terminology lessons](TERMINOLOGY-LESSONS.md) |
+| Build or verify the offline FHIR ValueSet corpus | [FHIR ValueSet corpus](#fhir-valueset-corpus) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
 | Develop and distribute the term picker | [Run](#running-the-picker), [build and test](#building-and-testing-the-picker), [release](#releasing-the-picker) |
 
@@ -41,6 +42,36 @@ for the preserved December 2026 findings.
 
 Keep the public repositories limited to methods, source code and tests with synthetic examples.
 Keep raw captures, instance rows, credentials and machine registrations outside Git.
+
+### FHIR ValueSet corpus
+
+Use [the shared contract](https://github.com/metadatacenter/cedar-test-artifacts/tree/develop/contracts/fhir)
+and [fhir_corpus.py](terminology/fhir_corpus.py) with Python 3 and curl. From `$CEDAR_HOME` run
+
+```sh
+python3 cedar-development/ops/terminology/fhir_corpus.py fixtures
+python3 cedar-development/ops/terminology/fhir_corpus.py build
+python3 cedar-development/ops/terminology/fhir_corpus.py verify
+```
+
+`fixtures` checks the synthetic definitions offline. The release tooling CI suite exercises
+these and disposable test archives. Only `build` downloads missing packages. Use `build --offline`
+to reconstruct a snapshot from cached archives. `verify` reads the pinned archives locally,
+recreates the expected bytes and checks every file, selected case and inventory count.
+All commands accept `--contract DIR` and `--cache DIR` for isolated checkouts and runs.
+
+The default cache is `$CEDAR_HOME/.cedar/corpora/fhir`. Store archives under `packages/<sha256>.tgz`.
+Use the snapshot path printed by the tool. Each manifest gets a separate directory under
+`snapshots/`. Read `indexes/value-sets.jsonl` relative to that directory. Each row gives the
+canonical and business version, package key, original resource SHA-256 and relative `path`
+under `value-sets/`. Look up package metadata in `indexes/packages.json`. An optional
+`expansion_path` points to the embedded expansion copied under `expansions/`. These are
+publisher-supplied results. The tool never calls a terminology service.
+
+On a digest mismatch, keep the suspect archive for diagnosis and try an isolated cache.
+Review the source release before changing a pin. Update selected cases and expected counts
+together, run the three commands against a clean cache and repeat verification offline.
+Keep licensed and authenticated collections such as VSAC separate from the public download.
 
 ### Controlled terms in the designer and editor
 
