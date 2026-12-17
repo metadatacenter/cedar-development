@@ -161,6 +161,7 @@ export const ORDINARY = [
   { key: "workspace-pagination", run: workspacePaginationJourney },
   { key: "workspace-search-return", run: workspaceSearchReturnJourney },
   { key: "workspace-renamed-breadcrumb", run: workspaceRenamedBreadcrumbJourney },
+  { key: "value-constraint", run: valueConstraintJourney },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));
 
 // OPT_IN lists the journeys that need a stack configured beyond the ordinary one. Each runs only when
@@ -169,7 +170,6 @@ export const ORDINARY = [
 // or "0", the journey is absent from every run, and a runner asked for it by key refuses rather than
 // skips it. Any other value is refused, so a misspelled switch cannot pass a run that never ran it.
 export const OPT_IN = [
-  { key: "value-constraint", run: valueConstraintJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
   { key: "boolean", run: booleanJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
   { key: "duration", run: durationJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));

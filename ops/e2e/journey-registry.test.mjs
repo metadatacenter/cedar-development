@@ -99,13 +99,14 @@ test("a journey that puts listing preferences back declares that it shares them"
 
 const SWITCH = "CEDAR_VALUE_CONSTRAINT_JOURNEY";
 
-test("the value-constraint journey is registered as opt-in under its own switch, apart from the ordinary journeys", () => {
+test("value-constraint is an ordinary journey, while boolean and duration remain opt-in under their switch", () => {
   assert.deepEqual(OPT_IN.map(entry => [entry.key, entry.enabledBy, entry.authentication]),
-    [["value-constraint", SWITCH, null], ["boolean", SWITCH, null], ["duration", SWITCH, null]]);
-  assert.equal(OPT_IN[0].run.name, "valueConstraintJourney");
-  assert.ok(Object.isFrozen(OPT_IN[0]));
+    [["boolean", SWITCH, null], ["duration", SWITCH, null]]);
+  const vc = ORDINARY.find(entry => entry.key === "value-constraint");
+  assert.ok(vc, "value-constraint is registered in ORDINARY");
+  assert.equal(vc.run.name, "valueConstraintJourney");
+  assert.ok(Object.isFrozen(vc));
   assert.ok(ORDINARY.every(entry => !entry.enabledBy), "an ordinary journey has no switch");
-  assert.ok(!ORDINARY.some(entry => entry.key === "value-constraint"));
   assert.deepEqual(CATALOG, [...ORDINARY, ...OPT_IN]);
 });
 
@@ -113,16 +114,17 @@ test("switched off, every run executes exactly the ordinary journeys", () => {
   for (const environment of [{}, {[SWITCH]: ""}, {[SWITCH]: "0"}]) {
     assert.deepEqual(enabledJourneys(environment).map(entry => entry.key), ORDINARY.map(entry => entry.key),
       JSON.stringify(environment));
-    assert.match(optInRefusal("value-constraint", environment), /opt-in journey; set CEDAR_VALUE_CONSTRAINT_JOURNEY=1/);
+    assert.match(optInRefusal("boolean", environment), /opt-in journey; set CEDAR_VALUE_CONSTRAINT_JOURNEY=1/);
+    assert.equal(optInRefusal("value-constraint", environment), undefined, "value-constraint is an ordinary journey");
   }
   assert.equal(optInRefusal("folder-ui", {}), undefined, "an ordinary journey is never refused");
   assert.equal(optInRefusal("no-such-journey", {}), undefined, "an unknown key is not mistaken for an opt-in one");
 });
 
-test("switched on, the journey joins every run after the ordinary journeys", () => {
+test("switched on, the opt-in journeys join every run after the ordinary journeys", () => {
   const keys = enabledJourneys({[SWITCH]: "1"}).map(entry => entry.key);
-  assert.deepEqual(keys, [...ORDINARY.map(entry => entry.key), "value-constraint", "boolean", "duration"]);
-  assert.equal(optInRefusal("value-constraint", {[SWITCH]: "1"}), undefined);
+  assert.deepEqual(keys, [...ORDINARY.map(entry => entry.key), "boolean", "duration"]);
+  assert.equal(optInRefusal("boolean", {[SWITCH]: "1"}), undefined);
 });
 
 test("a switch that is neither on nor off is refused rather than read as off", () => {
@@ -132,25 +134,30 @@ test("a switch that is neither on nor off is refused rather than read as off", (
 
 test("the registry and the engines follow this process's switch", async () => {
   const { execution } = await import("./journey-engines.mjs");
+  const vc = ORDINARY.find(entry => entry.key === "value-constraint");
+  assert.equal(journey("value-constraint"), vc);
+  assert.equal(execution("value-constraint").entry, vc);
   if (process.env[SWITCH] === "1") {
-    assert.equal(journey("value-constraint"), OPT_IN[0]);
-    assert.equal(execution("value-constraint").entry, OPT_IN[0]);
+    assert.equal(journey("boolean"), OPT_IN[0]);
+    assert.equal(execution("boolean").entry, OPT_IN[0]);
   } else {
-    assert.equal(journey("value-constraint"), undefined);
+    assert.equal(journey("boolean"), undefined);
     assert.ok(!JOURNEYS.includes(OPT_IN[0]));
     // A runner asked for the disabled journey by key refuses, and says how to enable it.
-    assert.throws(() => execution("value-constraint"), /set CEDAR_VALUE_CONSTRAINT_JOURNEY=1 to run it/);
+    assert.throws(() => execution("boolean"), /set CEDAR_VALUE_CONSTRAINT_JOURNEY=1 to run it/);
   }
 });
 
-for (const { key } of OPT_IN) test(key + " passes its inventoried scenarios in order, each once", async () => {
-  const { inventory } = await import("./journey-contract.mjs");
-  const source = readFileSync(join(here, key + "-journey.mjs"), "utf8");
-  const passed = [...source.matchAll(/\bpass\(\s*"([a-z0-9-]+)"/g)].map(match => match[1]);
-  assert.deepEqual(passed, inventory()[key].map(item => item.id));
-});
+for (const key of ["value-constraint", ...OPT_IN.map(entry => entry.key)]) {
+  test(key + " passes its inventoried scenarios in order, each once", async () => {
+    const { inventory } = await import("./journey-contract.mjs");
+    const source = readFileSync(join(here, key + "-journey.mjs"), "utf8");
+    const passed = [...source.matchAll(/\bpass\(\s*"([a-z0-9-]+)"/g)].map(match => match[1]);
+    assert.deepEqual(passed, inventory()[key].map(item => item.id));
+  });
+}
 
-test("an enabled value-constraint journey that stops early fails its run", async () => {
+test("a value-constraint journey that stops early fails its run", async () => {
   const { scenarioTracker, inventory } = await import("./journey-contract.mjs");
   const expected = inventory()["value-constraint"];
   const none = scenarioTracker("value-constraint");
@@ -163,7 +170,7 @@ test("an enabled value-constraint journey that stops early fails its run", async
   complete.finish();
 });
 
-test("the value-constraint journey refuses to run when its switch is off, before it touches the stack", async () => {
+test("the opt-in journeys refuse to run when their switch is off, before touching the stack", async () => {
   const before = process.env[SWITCH];
   process.env[SWITCH] = "0";
   try {

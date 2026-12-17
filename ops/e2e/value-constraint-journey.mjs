@@ -4,7 +4,7 @@ import { artifactBody, call, enc, RESOURCE } from "./rest/lib.mjs";
 import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
 import { assertOnlyContentChanges, listing } from "./workspace-journey-fixtures.mjs";
-import { assertLocal, checkWorkspaceDefinition, isBound, OPT_IN_VARIABLE, optedIn, seedBoundField }
+import { assertLocal, checkWorkspaceDefinition, isBound, seedBoundField }
   from "./value-constraint-fixtures.mjs";
 
 // The record and validation paths use this property key. CEE labels the input with the field name.
@@ -28,13 +28,12 @@ const reportsNoProblem = key => {
 // reference and the materialized rules. The metadata editor reports an answer that breaks the rules,
 // and saves and reopens one that keeps them.
 //
-// It is registered only when CEDAR_VALUE_CONSTRAINT_JOURNEY=1, since it needs a stack that accepts
-// definition and binding writes. Cleanup removes the record, the template and the field before the
-// definition they bind, which the server refuses to delete while it is bound.
+// Value-constraint definition and binding writes are enabled by default, so this journey runs as
+// part of the ordinary split browser tier. Cleanup removes the record, the template and the field
+// before the definition they bind, which the server refuses to delete while it is bound.
 //
 // The journey acts as the runner's first test user only and never signs in as another account.
 export async function valueConstraintJourney({ page, base, designer, user, folderId, name, created, write, pass }) {
-  assert.ok(optedIn(), `the value-constraint journey runs only when ${OPT_IN_VARIABLE}=1`);
   for (const [label, address] of [["Workspace", base], ["Designer", designer], ["resource server", RESOURCE]])
     await assertLocal(label, address);
   folderId = await journeyFolder({ user, folderId, name, created }, "value constraints");

@@ -1194,5 +1194,39 @@
       "id": "element-parent-edited-unsent",
       "promise": "element: a parent edited while Save as reusable draft is unsent keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
     }
+  ],
+  "value-constraint": [
+    {
+      "id": "workspace-definition",
+      "promise": "Workspace lists a seeded value constraint beside its bound field with its Designer link, Create menu entry, full actions, and Details datatype/usage panel"
+    },
+    {
+      "id": "designer-value-constraint",
+      "promise": "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version"
+    },
+    {
+      "id": "designer-create-value-constraint",
+      "promise": "Designer creates a new draft value constraint from /value-constraints/create, saves it, and reopens it editable with its rules"
+    },
+    {
+      "id": "designer-bound-field",
+      "promise": "Designer saves and reopens a description edit of a bound field, keeping its reference, its materialized rules and the rest of the stored field"
+    },
+    {
+      "id": "designer-bound-template",
+      "promise": "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template"
+    },
+    {
+      "id": "designer-bind-and-detach-field",
+      "promise": "Designer binds an unbound field to a published value constraint through the picker dialog, saves it, then detaches it and keeps the inline rules"
+    },
+    {
+      "id": "editor-bound-answer",
+      "promise": "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding"
+    },
+    {
+      "id": "openview-value-constraint",
+      "promise": "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link"
+    }
   ]
 }

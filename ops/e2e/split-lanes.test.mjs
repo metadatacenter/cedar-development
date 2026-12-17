@@ -268,23 +268,24 @@ test("engine reuse avoids launches without stranding other work or bypassing sha
 });
 
 
-test("the split plan holds the opt-in value-constraint journey once when switched on, and never when off", () => {
+test("the split plan always includes value-constraint and holds opt-in boolean/duration only when switched on", () => {
   const off = enabledJourneys({});
   const on = enabledJourneys({CEDAR_VALUE_CONSTRAINT_JOURNEY: "1"});
   for (const lanes of [1, 2]) {
     const without = plan({lanes, durations, journeys: off, stamp: 1});
     const withIt = plan({lanes, durations, journeys: on, stamp: 1});
     const names = layout => layout.sequential ? layout.lanes[0].keys : layout.units.map(unit => unit.name);
-    const optional = ["value-constraint", "boolean", "duration"];
+    const optional = ["boolean", "duration"];
+    assert.ok(names(without).includes("value-constraint"), `${lanes} lanes: value-constraint always in ordinary plan`);
     assert.ok(!names(without).some(name => optional.includes(name)), `${lanes} lanes: off`);
     assert.deepEqual(names(withIt).filter(name => optional.includes(name)).sort(), [...optional].sort(), `${lanes} lanes: on`);
     // Switching it on adds the opt-in journeys and leaves the ordinary plan as it was.
     assert.deepEqual(names(withIt).filter(name => !optional.includes(name)).sort(), [...names(without)].sort());
-    if (!withIt.sequential) {
-      const unit = withIt.units.find(entry => entry.name === "value-constraint");
+    if (!without.sequential) {
+      const unit = without.units.find(entry => entry.name === "value-constraint");
       assert.deepEqual([unit.kind, unit.browser, unit.journeyKey, unit.identity, unit.shares],
         ["journey", "chromium", "value-constraint", false, null]);
-      assert.deepEqual([...withIt.projection.lanes.flatMap(lane => lane.units)].sort(), withIt.units.map(entry => entry.name).sort(),
+      assert.deepEqual([...without.projection.lanes.flatMap(lane => lane.units)].sort(), without.units.map(entry => entry.name).sort(),
         "the projection runs it as it runs every other unit");
     }
   }
@@ -294,7 +295,8 @@ test("the split plan holds the opt-in value-constraint journey once when switche
 test("the default plan follows the journey switch of the current process", () => {
   const expected = process.env.CEDAR_VALUE_CONSTRAINT_JOURNEY === "1";
   assert.deepEqual(JOURNEYS.map(entry => entry.key), enabledJourneys(process.env).map(entry => entry.key));
-  assert.equal(plan({lanes: 2, durations}).units.some(unit => unit.journeyKey === "value-constraint"), expected);
+  assert.equal(plan({lanes: 2, durations}).units.some(unit => unit.journeyKey === "value-constraint"), true);
+  assert.equal(plan({lanes: 2, durations}).units.some(unit => unit.journeyKey === "boolean"), expected);
 });
 
 test("reusable draft recovery remains in every browser's regular smoke selection", () => {
