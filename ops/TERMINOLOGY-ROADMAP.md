@@ -1288,6 +1288,11 @@ duplicated.
     [feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md#5-non-coded--hybrid-value-domains-beyond-fhir-valueset).
 
 - **47. Add governance metadata, deprecation lifecycle, and contextual designations.**
+    Adopt the [common RDF-based provenance model for all CEDAR artifacts](BACKEND-ROADMAP.md#shared-artifact-provenance)
+    for value constraints. Reuse ORCID, ROR and RRID lookup for contributors, organizations and
+    research resources. Preserve these identities and their roles in FHIR exchange through
+    references, extensions or linked `Provenance` records where the base `ValueSet` carries only
+    a name or contact details.
     Extend `ValueConstraintArtifact` beyond `draft`/`published` with `deprecated`/`retired` status,
     `replacedBy: {id, version}`, structured change rationale / release notes, `steward`/`publisher`
     (distinct from technical owner), `purpose`, `license`/`copyright` (required for SNOMED/LOINC/BioPortal

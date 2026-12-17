@@ -1274,3 +1274,30 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
   [TESTING-RUNBOOK.md](./TESTING-RUNBOOK.md).
+
+## Shared artifact provenance
+
+- **22. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
+  context and a shared set of rules for templates, elements, fields, value constraints and
+  metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
+  Record scientific authorship, editing, curation, review, endorsement and publication separately.
+  An importer may create a CEDAR revision on behalf of a research group without being its author.
+
+  Represent people, organizations and research resources as typed RDF nodes. Use ORCID iDs for
+  people, ROR IDs for research organizations and RRIDs for registered resources such as software
+  and core facilities. Store persistent IRIs as `@id`, with explicit `@type`, display names and
+  affiliation links. Support registry lookup and identifier validation. Allow named contributors
+  without a registry ID and preserve recorded identities when a resolver is offline.
+
+  Use Schema.org for people and organizations, Dublin Core Terms for sources and rights, and
+  PROV-O for activities, participants and their roles. Link each import, transformation, review
+  or approval to the affected revision, its inputs, the tools used and the date. Support CRediT
+  roles where applicable, DOI links to evidence, license IRIs, purpose, review and approval dates
+  and periods of applicability. Keep identifiers for participants and inputs distinct from the
+  artifact's own identifiers.
+
+  Done when shared fixtures for every artifact kind round-trip through JSON-LD and YAML in Java
+  and TypeScript with the same RDF meaning and validation verdict. Include a revision imported by
+  one account, authored by an ORCID-identified researcher affiliated with a ROR organization and
+  generated using RRID-identified software. Verify that export preserves each role and link and
+  that existing artifacts remain readable without new provenance assertions.
