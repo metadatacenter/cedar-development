@@ -318,9 +318,10 @@ the final staged package as described in the npmjs release runbook.
 The demo gate reserves one allocation from the shared host pool, divides it between at most
 three concurrent framework builds, then gives the allocation to one Playwright matrix over their
 production output. A twelve-worker allocation means three builds with four workers each, followed
-by up to twelve browser workers. Angular, React and Ember each run three consumer contracts in
-Chromium, Firefox and WebKit: object inputs/configured rendering, change-event and serialized-value
-agreement, and a fresh mount after navigation. All 27 cases must pass without skips or retries.
+by up to twelve browser workers. Angular, React and Ember each run four consumer contracts in
+Chromium, Firefox and WebKit. They cover configured rendering, agreement between events and
+serialized values, a fresh mount after navigation, and a second editor that distinguishes No
+from Clear without changing the first form. All 36 cases must pass without skips or retries.
 The gate checks the report's nine framework/engine projects before recording success. A forced
 failure removes previous passing evidence. Browser sources and lockfile plus Node/npm/platform
 identity participate in reuse; scheduling changes do not. Command logs, per-stage timings, browser
