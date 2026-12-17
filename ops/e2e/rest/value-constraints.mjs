@@ -194,8 +194,11 @@ const STANDARD = {
     suite(SECTIONS.standard.deletion[0]);
     const at = definitionPath(mintId('value-constraints'));
     checkStatus(await call(null, 'DELETE', at), 401, 'value constraint: an anonymous deletion is refused');
-    checkStatus(await call(user1.auth, 'DELETE', at, undefined, { headers: { 'If-Match': '"1"' } }), 403,
-        'value constraint: deleting an identity nobody created is refused');
+    // DELETE checks access to the revision before reporting the write switch to an authorized owner.
+    const missing = await call(user1.auth, 'DELETE', at, undefined, { headers: { 'If-Match': '"1"' } });
+    check(missing.status === 404 && missing.body?.errorKey === 'artifactNotFound' && !definitionDisabled(missing),
+        'value constraint: deleting an identity nobody created is refused',
+        `expected 404 artifactNotFound, got ${missing.status} ${missing.body?.errorKey}`);
     checkStatus(await call(user1.auth, 'GET', at), 404, 'value constraint: and it is still unknown');
   },
 };

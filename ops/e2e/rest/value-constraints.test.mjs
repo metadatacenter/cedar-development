@@ -94,8 +94,7 @@ function defaultOffStack({ acceptCreates = false } = {}) {
         return reply(201, { '@id': stray }, { ETag: '"1"' });
       }
       if (options.method === 'PATCH') return reply(404, {});
-      if (options.method === 'DELETE') return reply(403, { errorKey: 'valueConstraintNotDeleted',
-        errorReasonKey: 'definitionWritesDisabled' });
+      if (options.method === 'DELETE') return reply(404, { errorKey: 'artifactNotFound' });
       return reply(403, { errorKey: options.method === 'POST' ? 'valueConstraintNotCreated' : 'valueConstraintNotUpdated',
         message: 'Value-constraint definition writes are disabled on this deployment; nothing was written' });
     }
@@ -123,6 +122,18 @@ test('the default-off cases pass against a default deployment and execute exactl
   }
   assert.ok(!stack.requests.some(r => /^(POST|PUT|PATCH|DELETE) /.test(r) && r.includes('/folders/')),
       'the default-off cases never change a folder');
+});
+
+test('a missing revision cannot pass deletion smoke by reporting the disabled write switch', async t => {
+  const stack = defaultOffStack();
+  const result = await exercise(t, (url, options) => {
+    if (options.method === 'DELETE' && new Headers(options.headers).has('authorization')) {
+      return reply(403, { errorKey: 'valueConstraintNotDeleted', errorReasonKey: 'definitionWritesDisabled' });
+    }
+    return stack.fetchImpl(url, options);
+  }, [['deletion', () => valueConstraintCases('deletion', standardContext, {})]]);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.checks.map(c => c.status), ['passed', 'failed', 'passed']);
 });
 
 test('a deployment that stores a definition fails the default-off cases, and teardown removes it', async t => {
