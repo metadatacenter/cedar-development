@@ -1466,3 +1466,40 @@ provenance:
 - Define how to preserve author order when it matters. `@set` keeps the array shape during
   compaction but gives the graph no ordering. Specify predicates for approval, review,
   endorsement and purpose, including how to associate a role with a particular revision.
+
+## Value constraint transition
+
+- **23. Cut over caDSR CDEs and migrate all legacy `valueSets` to first-class value constraints,
+  then retire BioPortal value sets from JSON Schema and YAML.** **Prerequisite:** first-class value
+  constraints must be deployed and enabled on staging and production. **Production consequence:**
+  removing `valueSets` from the schemas before migration would invalidate stored artifacts — the
+  2026-11-16 production snapshot holds 40,741 artifacts with non-empty `valueSets` (40,606 fields,
+  112 templates and 23 elements), comprising 41,086 `CADSR-VS`, 48 `CEDARVS` (37 acronym + 11 full
+  IRI) and 12 `NLMVS` occurrences. Existing BioPortal value sets are broken and superseded by
+  first-class CEDAR value constraints (a set of terms is a value set).
+
+  - **Delete and reingest caDSR CDEs.** Delete the legacy `CADSR-VS`-backed caDSR CDEs and recreate
+    them through the updated `cedar-cadsr-tools` ingestion backed by first-class CEDAR value
+    constraints containing explicit term lists (and numeric/text rules where applicable), per
+    [TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md). Rehearse on staging first and verify
+    existing answers remain valid before repeating on production.
+  - **Convert remaining legacy `CEDARVS` and `NLMVS` value sets.** Inventory every template,
+    element and field still holding `CEDARVS` or `NLMVS` `valueSets`, convert each value set into a
+    first-class CEDAR value constraint with its list of terms, and migrate the referencing schemas
+    (rehearsed on staging, then applied to production).
+  - **Verify zero legacy usage before schema removal.** Confirm on a fresh post-cutover snapshot
+    (staging and production) that zero stored templates, elements, fields or value constraints
+    carry `valueSets`.
+  - **Retire `valueSet` / `valueSets` across schemas, libraries and UI.** Once stored usage is
+    zero, remove `valueSet` / `valueSets` from JSON Schema meta-schemas
+    (`value-constraint-meta-schema.json`, `template-meta-schema.json`, `element-meta-schema.json`,
+    `iri-field-meta-schema.json`, `multi-instance-field-meta-schema.json`,
+    `literal-field-meta-schema.json`), YAML readers, writers and documentation (`cedar-mkdocs`,
+    `cedar-artifact-library`, `cedar-model-typescript-library`, `cedar-model-validation-library`),
+    terminology and term-picker code (`cedar-terminology-server`, `cedar-embeddable-term-picker`,
+    `cedar-embeddable-designer`), and update the remaining `CADSR-VS` / `CEDARVS` fixtures in
+    `cedar-test-artifacts` and the Designer corpus.
+
+  Done when staging and production run on first-class value constraints with zero stored `valueSets`
+  references, all caDSR CDEs have been deleted and recreated on the new model, and `valueSet` /
+  `valueSets` support is removed from JSON Schema, YAML and the terminology/UI stack.
