@@ -728,14 +728,18 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   **The upgrades that need code or test changes.** Each of these is a change to make rather than a
   version to raise, which is why none of them rode along with a sweep.
 
-  - **OWLAPI 4.5.9 to 5.5.1.** Ontology semantics, where a behavioural difference does not show up
-    in a compile. Even 4.5.29, the newest release on the current line, is more than a patch. It
-    replaces the Sesame 2.7.16, Semargl and `jsonld-java-sesame` parsers under all three users with
-    RDF4J 3.7.7. It needs the same testing against ingested ontologies as the major. Renovate has
-    a pull request open for 4.5.29, and it stays unmerged until that testing is done. OWLAPI is
-    also the only dependency that still brings jsonld-java into CEDAR, to the terminology ingest
-    and the search operations library. The parent's jsonld-java entry and its HttpClient 4 caching
-    pin stay until the move shows whether OWLAPI's new parsers still need them.
+  - **OWLAPI 4.5.16 to 5.5.1.** Ontology semantics, where a behavioural difference does not show up
+    in a compile. The terminology ingest is the only remaining user. The caDSR tools and the search
+    operations library dropped OWLAPI when the CDE import moved to the caDSR XML export and the
+    legacy `CADSR-VS` catalog reader moved to XML streaming. Even 4.5.29, the newest release on the
+    current line, is more than a patch. It replaces the Sesame 2.7.16, Semargl and
+    `jsonld-java-sesame` parsers with RDF4J 3.7.7, and the ingest's `SourceOrder` installs its own
+    copies of OWLAPI's RDF/XML, Turtle and OBO parsers and of Sesame's Turtle parser. It needs the
+    same testing against ingested ontologies as the major. Renovate has a pull request open for
+    4.5.29, and it stays unmerged until that testing is done. OWLAPI is also the only dependency
+    that still brings jsonld-java into CEDAR, to the terminology ingest alone. The parent's
+    jsonld-java entry and its HttpClient 4 caching pin stay until the move shows whether OWLAPI's
+    new parsers still need them.
   - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
     server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
     `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,
@@ -765,17 +769,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   own wrapper, so the move is one change across all of them, gated on the full build and a train
   dry run and made just after a release.
 
-  Embedded Mongo 4.22.0 to 4.33.0 and 5.0.0 belongs here too, and it is the deployed Mongo it
-  follows rather than a framework. Flapdoodle 4.23.0 and later offer no mongod 5.0 package for
-  macOS on ARM, which held the suites on 4.22.0 while they ran 5.0. They now run 8.0, as production
-  does, and 8.0 resolves on every platform, so the upgrade can be taken. It drops the
-  `de.flapdoodle.os` 1.11.1 override that `cedar-parent` carries for the CI runners' Ubuntu 26.04,
-  and the CI runs that follow show whether the runners still need `libssl1.1`. Version 5.0.0 also
-  costs one import, since flapdoodle moved `de.flapdoodle.reverse` to
-  `de.flapdoodle.commons.reverse`, and `EmbeddedCedarMongo` is the estate's only consumer.
+  The CI workflows of six repositories still install `libssl1.1` before their embedded Mongo
+  suites. The suites now run MongoDB 8.0 through Flapdoodle 5.0.0, so a CI run without that step
+  shows whether the runners still need it.
 
   Logback 1.6 belongs here rather than among the upgrades to make. SLF4J does not hold it back,
-  since the newest 1.6 release, 1.6.6, builds against slf4j 2.0.19 and the estate carries 2.0.20.
+  since the newest 1.6 release, 1.6.8, builds against slf4j 2.0.19 and the estate carries 2.0.20.
   Dropwizard holds it back. Raising logback to 1.6 fails before a test runs —
   `LogbackAccessRequestLayout` reads
   `DEFAULT_CONVERTER_MAP`, which logback 1.6 removed, so every Dropwizard-booting suite dies in a
