@@ -137,15 +137,27 @@ export async function booleanJourney(args) {
   });
   assert.ok(indexed.done, "the three saved specimens reached the search index");
   assert.deepEqual(indexed.ids.sort(), cohort.map(row => row.instance.id).sort());
-  for (const [answer, records] of [
-    ["true", [cohort[0]]], ["false", [cohort[1]]], ["unanswered", [cohort[2]]], ["answered", cohort.slice(0, 2)],
-  ]) {
-    const search = await call(user.auth, "GET", query + "&boolean_path=" + enc("/Frozen") + "&boolean_answer=" + answer);
-    assert.equal(search.status, 200);
-    assert.equal(search.body.totalCount, records.length, answer);
-    assert.deepEqual(search.body.resources.map(row => row["@id"]).sort(),
-      records.map(row => row.instance.id).sort(), answer);
-  }
+  // A record can appear in the template listing before the worker projects its typed answers.
+  // Require all four selectors to agree in the same pass, including the exact record identities.
+  const expected = {
+    true: [cohort[0].instance.id], false: [cohort[1].instance.id], unanswered: [cohort[2].instance.id],
+    answered: cohort.slice(0, 2).map(row => row.instance.id).sort(),
+  };
+  const projection = await poll(async attempt => {
+    for (const [answer, ids] of Object.entries(expected)) {
+      const search = await call(user.auth, "GET", query + "&boolean_path=" + enc("/Frozen") + "&boolean_answer=" + answer);
+      assert.equal(search.status, 200);
+      const count = search.body.totalCount;
+      if (count < ids.length) {
+        if (attempt === 1) console.log(`Waiting for /Frozen ${answer} indexing (${count} of ${ids.length})`);
+        return { done: false, answer, count };
+      }
+      assert.equal(count, ids.length, answer);
+      assert.deepEqual(search.body.resources.map(row => row["@id"]).sort(), ids, answer);
+    }
+    return { done: true };
+  });
+  assert.ok(projection.done, `/Frozen ${projection.answer} returned ${projection.count} after ${projection.attempts} attempts`);
   pass("three-specimens", "Yes, No and unanswered survive a text edit, both YAML downloads and exact Boolean search");
 
   const specimen = cohort[1];
