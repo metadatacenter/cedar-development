@@ -66,6 +66,15 @@ units survive conversion and whether a compound answer retains its meaning befor
 
 **Promising for discovery.** The [offline search comparison](https://github.com/metadatacenter/cedar-microservice-libraries/tree/257d0324340c35839b7f942895cce8b0272c7efb#value-constraint-search-comparison) exercises the existing possible-value syntax with explicit labels and identifiers. Measure constraint hits separately from bound field hits. Keep each resource under its own permissions, including counts. Verify a grant and revocation, a large list's last identifier and the effect on ordinary searches before enabling a projection. A match on a readable field must never disclose a private source.
 
+## FHIR ValueSet coverage
+
+**Established for the [pinned corpus](TERMINOLOGY-RUNBOOK.md#fhir-coverage-experiment).** Check
+rule transport, membership on a specified release and full resource exchange separately.
+Whole-system rules need a matching CodeSystem and an explicit selection policy. Removing all
+retired, deprecated or non-selectable codes can remove members retained by the publisher.
+Compare the root in browse and validation results for every hierarchy rule. A single inclusive
+branch minus its own root can use strict descendants if no other operand can admit that root.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

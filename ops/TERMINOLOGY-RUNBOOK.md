@@ -73,6 +73,33 @@ Review the source release before changing a pin. Update selected cases and expec
 together, run the three commands against a clean cache and repeat verification offline.
 Keep licensed and authenticated collections such as VSAC separate from the public download.
 
+### FHIR coverage experiment
+
+After verifying the corpus, use the built Java 17 artifact library with dependencies, validator
+classes, terminology application JAR and TypeScript CommonJS distribution. Run from
+`$CEDAR_HOME` with Python 3.10 or later and Node. Use a fresh output directory for each run.
+
+```sh
+out=$(mktemp -d "$CEDAR_HOME/.cedar/reports/fhir-coverage.XXXXXX")
+for release in 4 5; do
+  curl --fail --location --output "$out/r$release-expansions.tgz" \
+    "https://hl7.org/fhir/R$release/hl7.fhir.r$release.expansions.tgz" || exit 1
+done
+python3 cedar-development/ops/terminology/fhir_coverage.py "$out" &&
+python3 cedar-development/ops/terminology/fhir_members.py "$out" &&
+python3 cedar-development/ops/terminology/fhir_report.py "$out"
+```
+
+The first pass tests direct membership rules through both JSON-LD and YAML libraries. Test IRIs
+encode code identities reversibly. Never publish these artifacts. The second checks both expansion
+archive digests and uses the offline Java evaluator with isolated code systems and read-only local
+snapshots. The workstation must have HP, SO, NCIT, LOINC and DCM. Compare recorded pins in
+`membership.jsonl` before comparing runs. The final pass writes `verdicts.csv` and `summary.json`.
+Keep all output outside Git. A flat verdict describes a rule's structure. Only the HL7 column
+compares actual members to a published expansion. The local column uses the same ontology data
+for both computations. See the [research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
+for the cohort limits.
+
 ### Controlled terms in the designer and editor
 
 In the designer, choose **Constraints → Edit** on a controlled field to open CETP.

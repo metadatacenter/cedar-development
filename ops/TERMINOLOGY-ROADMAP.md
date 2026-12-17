@@ -1228,13 +1228,35 @@ testing the backend, then evaluate it separately against the picker targets and 
 
 ### Value Constraints & FHIR-Grade Capabilities
 
-Proposed R50 work derived from the
-[FHIR ValueSet vs. CEDAR value constraints feature matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md),
-building on standalone `value-constraint` artifacts, exact field bindings, and content-addressed
-ontology snapshots. Cross-cutting items already tracked above — instance-level vocabulary provenance
-(item 4), `termLanguage` on constraints (item 13), caDSR CDE reingestion (item 16), and unversioned
-open-authority identifiers (item 17) — stay at their existing numbers and are linked rather than
-duplicated.
+#### FHIR implementation priorities
+
+Use the [pinned coverage experiment](TERMINOLOGY-RUNBOOK.md#fhir-coverage-experiment) to
+prioritize R50 work. Track three outcomes separately for each canonical URL and business
+version. Can both models preserve the rule? Does it yield the publisher's members on the same
+releases? Can CEDAR export the complete FHIR resource? The [coverage study](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/020-fhir-coverage.md)
+and [capability matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md)
+give the method and limits.
+
+For rule preservation, use **1,880 of 2,188 (85.9%)** as the experimental baseline with
+reversible test identifiers. Track the 166 conditional branch cases, 135 unsupported definitions
+and seven reader refusals separately. Require a production mapping and independent membership
+checks before counting any of these as operationally supported. Report the implementation guides
+separately because the flat baseline there is only **38 of 84**.
+
+Work in the following order. The counts overlap across features. Each projected gain assumes
+the necessary terminology releases can be resolved.
+
+| Implementation order | Next decision and acceptance check |
+| --- | --- |
+| Code system identity and releases (items 1 and 48) | Replace test IRIs with reversible system, version and code mappings. Resolve missing packaged sources for 343 flat definitions. Test all 13 definitions that pin a source release, including 11 blocked only by that pin. Handle seven rejected `system\|version` URIs and two relative identifiers without losing version or scope. |
+| Hierarchy semantics (item 43) | Require search, browse and validation to agree on the root. Test 166 inclusive cases, 15 strict or mixed cases and 23 root-only exclusions. The projected ceiling from this change alone is **2,084 of 2,188 (95.2%)** for rules. Rewrite subtraction as strict descendants only when no other operand can admit the root. |
+| Composition (item 42) | Prioritize the 32 definitions blocked only by references. Test all 41 referencing definitions, 33 with subtraction and nine with intersections. Detect missing and cyclic dependencies and preserve the scope of each operation. |
+| Property filters (item 43) | Cover the 36 definitions with other filter operators, starting with the 26 blocked by those filters alone. Exercise combined LOINC predicates and exclusions. |
+| Selection policy (items 43 and 51) | Preserve the 858 exact matches among 866 comparable HL7 expansions and explain the eight differences. Test both the 178 extra flagged occurrences and the 38 flagged occurrences HL7 retained before adopting any removal policy. |
+| Provenance and archival expansions (items 4, 44 and 47) | Close the native resource gap across all 2,188 definitions. Preserve publisher, attribution, designations, external versions and expansion parameters. Use the 38 of 215 comparable R4/R5 pairs with unchanged rules but changed members to test release pinning and archival replay. |
+| Operational verification (item 51) | Seek matched independent expansions for the 1,322 untested definitions. Report unresolved cases and evaluate authorized VSAC collections separately from teaching examples. |
+
+#### Implementation tasks
 
 - **42. Ship coded set composition (`intersection`, `reference`, field-wide `exclude`).**
     Implement the drafted composition contract (`cedar-test-artifacts/contracts/value-constraints/composition/`)
@@ -1329,24 +1351,18 @@ duplicated.
 
 ## Research and analytics
 
-- **51. Measure CEDAR coverage of published FHIR ValueSets.** Use the
-  [pinned corpus](TERMINOLOGY-RUNBOOK.md#fhir-valueset-corpus) to measure how many definitions
-  can be represented without changing their meaning. Count each canonical URL and business
-  version once. Report by package and FHIR release, distinguishing teaching examples, repeated
-  canonicals and missing dependencies. Identify the rules blocking each translation, including
-  hierarchy semantics, property filters, intersections, exclusions, references and source pins.
-  Quantify the additional coverage each proposed capability would unlock, accounting for overlap.
+- **51. Verify published FHIR ValueSets through the production import and export path.**
+  Replace the [coverage experiment's](TERMINOLOGY-RUNBOOK.md#fhir-coverage-experiment) test
+  identifiers with authoritative CodeSystem and release mappings. Test publication, retrieval,
+  validation and export in both models. Verify external versions, governance, designations and
+  source pins independently of membership. Require an explicit verdict for unsupported rules.
 
-  Check FHIR JSON → CEDAR YAML and JSON-LD → FHIR JSON in Java and TypeScript. Score preservation
-  of identity, governance, attribution and rules separately. Compare membership against an
-  independent FHIR expansion on matching terminology releases and parameters, starting with
-  HPO and Sequence Ontology. Keep unresolved, partial and unsupported cases in the denominator
-  with explicit reasons. A matching expansion on one release cannot establish rule equivalence.
-  Compare shared R4/R5 canonicals for rule changes and membership changes independently.
-
-  Publish reproducible counts by verdict in the research notebook with input checksums, code
-  revisions, exclusions and limitations. Turn representative failures into synthetic regression
-  tests. Evaluate authorized VSAC data as a separate cohort.
+  Compare root inclusion and selection policy with an independent FHIR service on the same
+  releases, including HPO and Sequence Ontology. Resolve the differences involving retired,
+  deprecated and non-selectable concepts without removing codes a publisher includes. Add
+  matched reference expansions for untested definitions and report partial and unresolved cases
+  separately. Repeat the paired R4/R5 comparison after each mapping change. Keep authorized VSAC
+  data and confirmed operational uses separate from published examples.
 
 See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
 [research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
