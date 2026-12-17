@@ -105,17 +105,6 @@ export async function collectFieldDesigner(session, record, options={}) {
       await waitForPage(page, () => document.getElementById('state')?.textContent === 'Modified');
       await show(name());
     });
-    await r('draft-offered', async () => {
-      await waitForPage(page, value => Object.values(sessionStorage).some(raw => raw.includes(value)), fieldName + ' revised');
-      await page.reload(); await show(page.locator('#restore-draft'));
-    });
-    await r('draft-restored', async () => {
-      await waitForPage(page, () => document.getElementById('restore-draft')?.disabled === false);
-      await click(page.locator('#restore-draft'));
-      await waitForPage(page, ({tag, value}) => document.querySelector(tag)?.currentArtifact?.['schema:name'] === value,
-        {tag: 'cedar-embeddable-field-designer', value: fieldName + ' revised'});
-      await show(name());
-    });
     await r('long-name', async () => {
       await name().fill('UI review pilot Participant preferred contact information and follow-up availability');
       await name().press('Tab'); await show(name());

@@ -111,27 +111,45 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 <a id="ced"></a>
 
-### 5. Consider Work Preservation and Bug Reporting for Unexpected Validation Failures
+### 5. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
 
-Evaluate a fallback for a document CED considers saveable but the server rejects for a
-structural problem the author cannot repair through Designer controls. Treat this as a possible
-generation or validation defect: CED must produce valid artifacts, and server validation must
-remain strict. An injected server finding tests the fallback; it does not establish that ordinary
-editing produces invalid documents. Keep already-invalid imported artifacts a separate case.
+**Current state (not in the UI).** Tab-reload draft retention (`sessionStorage` drafts, the
+component `captureDraft()` / `restoreDraft()` APIs, and the **Restore changes** / **Discard
+changes** and **Restore draft** / **Discard recovery draft** banners) has been removed from
+Template, Element, Field, and Value Constraint Designer and from the Workspace Metadata Editor.
+The reload-recovery banners and restore/discard prompts proved confusing during ordinary editing
+and reloading.
 
-Consider preserving the working state through the hosts' existing [draft
-retention](FRONTEND-RUNBOOK.md#ced-in-the-split-designer-host) and offering a user-reviewed
-diagnostic download or bug report. Include the submitted document, server validation response,
-component/build versions and reproduction steps where available. Exclude credentials and let the
-user review artifact content before sharing it. Explain that the failure needs investigation without
-asking the author to repair internal JSON Schema structures or implying that a recovery draft has
-been saved as a valid artifact.
+In-session recovery controls remain in place while the page stays open: **Check whether it saved**
+/ **Check save status**, **Recheck access**, **Sign in again**, **Reload designer** / **Reload
+metadata**, and unsaved-change leave/discard confirmations.
 
-Use a real reproducible case to decide whether this facility is needed and how much to build.
+**Direction going forward.**
+
+- **Cross-reload work preservation:** Do not reintroduce tab-reload draft-recovery banners or
+  `sessionStorage` restore/discard prompts without a simpler, user-tested design that cannot
+  confuse ordinary reloading or leave stale/read-only restored states. If cross-reload work
+  preservation is needed later, evaluate clearer product models—such as explicit server-side
+  drafts or unobtrusive autosave with unambiguous saved-state semantics—rather than local
+  browser-tab recovery envelopes.
+- **Unexpected validation failures:** Evaluate a fallback for a document CED considers saveable
+  but the server rejects for a structural problem the author cannot repair through Designer
+  controls. Treat this as a possible generation or validation defect: CED must produce valid
+  artifacts, and server validation must remain strict. An injected server finding tests the
+  fallback; it does not establish that ordinary editing produces invalid documents. Keep
+  already-invalid imported artifacts a separate case.
+
+  For a confirmed reproducible case, consider offering a user-reviewed diagnostic download or bug
+  report that includes the submitted document, server validation response, component/build
+  versions and reproduction steps where available, while excluding credentials and letting the
+  user review artifact content before sharing it. Explain that the failure needs investigation
+  without asking the author to repair internal JSON Schema structures or implying that an
+  unsaved draft has been saved as a valid artifact.
+
+Use a real reproducible case to decide whether either facility is needed and how much to build.
 Agree its interaction before implementation; this proposal does not authorize a permanent
-diagnostic or recovery button, banner or file picker on ordinary editing screens.
-Any confirmed defect should lead to a generation or validation fix and a regression test; verify
-that the fallback preserves work while the rejected write remains blocked.
+diagnostic or recovery button, banner or file picker on ordinary editing screens. Any confirmed
+defect should lead to a generation or validation fix and a regression test.
 
 ## Testing
 
@@ -172,13 +190,14 @@ and does not exempt that page. Keep justified N/A ratings distinct from missing 
   across all eight frontends and supported browsers: intermediate levels through 200%, text-only
   zoom where supported, and 400% page zoom for reflow. Check ordinary editing, long values, nested
   content, menus and errors. Reduced viewports and one checked screen do not settle whole workflows.
-- Verify each host's real sign-in, password-manager/paste use, session expiry and work-preserving
-  recovery. Identity-provider fixtures and functional smoke do not settle accessible authentication
-  or timing; record the real journey and its accessibility outcome. Resolve the deployed Keycloak
-  findings retained in `ui-review/automatic/20261210T201017Z-721f59ff` under the local reports root:
-  two link-contrast groups at 3.87:1, a missing document language, a 500px page in a 375px viewport,
-  and a video link extending beyond that viewport. Establish whether source or deployment drift
-  causes each finding, preserve the agreed design, and verify the real sign-in/recovery states.
+- Verify each host's real sign-in, password-manager/paste use, session expiry and in-session
+  save/access recovery. Identity-provider fixtures and functional smoke do not settle accessible
+  authentication or timing; record the real journey and its accessibility outcome. Resolve the
+  deployed Keycloak findings retained in `ui-review/automatic/20261210T201017Z-721f59ff` under
+  the local reports root: two link-contrast groups at 3.87:1, a missing document language, a
+  500px page in a 375px viewport, and a video link extending beyond that viewport. Establish
+  whether source or deployment drift causes each finding, preserve the agreed design, and verify
+  the real sign-in/recovery states.
 - Review actual template-authored media, including caption accuracy, transcripts or alternatives,
   audio description, live captions and player keyboard operation. Record the video, language,
   alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media

@@ -5567,51 +5567,33 @@ guard. A missing revision, changed content or denied permission keeps Save block
 check retryable.
 A failed update assessment can be retried because it has not written an artifact. The CED
 host smoke commits real updates before dropping their replies to verify this distinction.
-Retained drafts never authorize overwriting a changed record or adopting its newer revision.
-Both hosts retain unfinished work in the tab's `sessionStorage`, scoped to the deployment,
-signed-in account, artifact kind and identity, or the destination folder for a new artifact.
-The component APIs `captureDraft()` and `restoreDraft()` preserve unfinished control input,
-validation gates and accepted content separately from a server-saveable artifact. Reload offers
-the retained changes after fresh artifact, template and permission reads, through Designer's
-**Restore changes** and the metadata editor's **Restore draft**. It never silently replaces
-the latest document or grants the retained draft's former permissions. Neither host displays
-recovery-file download or import controls. Server errors and
-warnings retain their submitted-content key in that envelope: restoring the same rejected content
-retains its findings and save gate, while changing the content retires the report.
-Closing the tab ends automatic retention.
+
+Neither host retains unsaved editor changes across page reloads or sign-in redirects: tab-reload
+`sessionStorage` draft retention, the component `captureDraft()` / `restoreDraft()` APIs, and the
+**Restore changes** / **Restore draft** banners have been removed from Designer and the Workspace
+Metadata Editor (see [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#ced)). Neither host displays
+recovery-file download or import controls.
 
 A clean read-only opening, or an initial 401/403 refusal, offers **Recheck access** and
-**Sign in again**. Recheck reloads content and permissions together; it cannot replace local
-work or attach a fresh revision to an older draft. Create routes recheck their destination
-folder. Retry after a failed opening preserves retained work. Once deployment and account are
-known, existing-record and explicit-destination drafts can be offered even if
-profile loading fails. Restore stays disabled until the component/configuration prerequisites
-are available. A create route using an unresolved default home folder waits for profile recovery
-before selecting its draft scope. If Designer configuration fails before authentication identifies
-the account, the host retains browser storage but cannot expose a scoped draft yet; Reload after
-configuration recovery offers it. Editor configuration failures occur after scope selection;
-restoration waits for its prerequisites. Unavailable and malformed JSON
-configuration responses follow the same recovery path.
+**Sign in again**. Recheck reloads content and permissions together; create routes recheck their
+destination folder. Unavailable and malformed JSON configuration responses follow the same load
+recovery path.
 
-
-The hosts journal before dispatching a write. Pending submissions and unresolved create/version
-outcomes survive reload, and an uncertain creation cannot be discarded to enable
-a second create. Existing-update status checks restore saving only after comparing authoritative
-content and revisions. **Sign in again**, offered with access recovery, persists the draft before
-redirecting; a storage failure keeps the author on the page. A restored form
-whose access is later granted becomes editable after the fresh access check. Explicit ordinary
-discard and a clean acknowledged save remove the retained draft. Storage failures are visible.
+While the page stays open, pending update submissions, unresolved create/version identities, and
+in-session access rechecks stay in memory. **Sign in again** redirects to Keycloak directly.
+Existing-update status checks restore saving only after comparing authoritative content and
+revisions.
 
 <a id="create-outcome-recovery"></a>
 
 A create or version write carries an identity its client chose, so a lost reply can be settled
 by reading that identity rather than by inspecting Workspace. Before the first attempt, the host
 mints `https://repo.<domain>/<collection>/<random UUID>` on the deployment base it already uses
-for short addresses, and records the identity in the tab's journal. Every attempt reuses it
+for short addresses, and keeps that identity in memory for the open page. Every attempt reuses it
 until the outcome is settled. A create is `PUT /<collection>/<identity>?folder_id=<folder>`
 without `If-Match`. Designer's **Create new draft** sends the draft's identity as the `draft_id`
-query parameter, and its journal also keeps the submitted definition, the source identity and the
-opened ETag. A create attempt answered 412 or 428 means only that the identity is occupied. The
+query parameter, and keeps the submitted definition, the source identity and the opened ETag in
+memory. A create attempt answered 412 or 428 means only that the identity is occupied. The
 outcome stays unresolved until a check settles it, and is reported as neither success nor failure.
 
 After an uncertain create or version write, the alert names the save check, and that
@@ -5626,9 +5608,6 @@ identity and settles the outcome as one of three:
   the same identity.
 - Unresolved: any other answer. Save stays blocked and the check can be repeated. A check refused
   for the session offers **Sign in again**.
-
-Discard stays refused until the outcome is settled. A journal written before hosts recorded an
-identity carries none, so its uncertain create stays blocked without a save check.
 
 Workspace's resource dialogs settle their writes the same way. New folder creates by
 `PUT /folders/<identity>`. Copy sends the copy's identity as `copyId`, and Create Draft sends the
@@ -5648,54 +5627,30 @@ A lookup cannot tell an identity that was never created from one that was create
 deleted. If the artifact is deleted while its author's tab still holds the unresolved outcome,
 the check reports it as not saved, and a retried create recreates it under the same identity.
 
-`npm run smoke:journey -- draft-recovery metadata-conflict` exercises the deployed component
-APIs and real stored artifacts: reload after an outage or lost committed reply, full sign-in,
-restoration, authoritative status checks, subsequent conditional saves and readback, plus a real
-metadata conflict that retains the draft through reload and restoration, keeps stale saves blocked,
-and opens the newer record only after confirmed discard. It also verifies that normal, edited and
-conflicted metadata screens have no comparison controls. The regular Workspace stack smoke includes
-these journeys too. Fixtures are removed when the run ends.
+`npm run smoke:journey -- metadata-conflict` exercises a real metadata conflict that keeps stale
+saves blocked in the open editor and opens the newer record only after confirmed discard, while
+verifying that normal, edited and conflicted metadata screens have no comparison controls. The
+regular Workspace stack smoke includes this journey too. Fixtures are removed when the run ends.
 
 CEE configuration is assigned once per mounted element. Ordinary Metadata save-outcome and access
-checks retain the existing element. If a restored draft opened read-only and a fresh permission
-check grants editing, the host captures the live draft, configures a fresh editable element once,
-and restores that draft before replacing the old form. A failed restoration leaves the old form
-intact and saving blocked. The draft API carries unfinished input as well as accepted values;
-changing permissions must not serialize through only the accepted metadata or assign configuration
-a second time. The Metadata recovery test double enforces this one-assignment contract.
+checks retain the existing element; reloading mounts a fresh element with the current server
+document and permissions.
 
 Additional focused checks, also included in the regular modern smoke:
 
 - `opening-permissions`: real viewer-to-editor grants for clean existing records and denied
   create destinations in both hosts, including fresh content and a subsequent conditional save.
-- `signin-permissions`: retain a refused draft through full sign-in while real permissions are
-  reduced to viewer; restoration and rechecks do not write, and saving resumes only after a new
-  edit grant and explicit save.
-- `startup-recovery`: inject profile, component, artifact and destination-folder outages while
-  drafts exist; retain work during failure, Retry, restore and save without losing input,
-  with no recovery-file controls in the opening, failed or restored form.
-- `tab-isolation`: separate tabs keep independent drafts; another account with the prior account's
-  retained storage cannot discover or restore the draft.
 - `numeric-constraint`: tighten both numeric bounds through another REST client; the real server
   retains well-formed answers with quality findings, the warnings locate both controls, and exact
   boundaries clear the warnings after save and reopen while preserving all unrelated content.
 - `mixed-move`: combine a permission refusal, a pre-commit disconnect and a lost committed reply;
   fresh listing keeps only unmoved items selected and retry never repeats completed moves.
-- `restored-validation`: inject a server-only finding for templates, elements, fields and metadata;
-  reload and restore, verify the save gate and finding navigation, then correct, conditionally save
-  and compare the complete stored document on reopening.
 - `repeated-schema`: wrap older field definitions in arrays, change their occurrence bounds and
   unwrap them again in templates and elements; compare all content except update provenance on
   the edited field and root, including legacy constraints, annotations, identities and siblings.
-- `configuration-draft`: fail configuration with 503 and malformed JSON while Designer has an
-  inverted occurrence range or Editor has a fractional value typed as an integer; retain the exact input,
-  recover configuration, restore, correct and explicitly save.
 - `scalar-roundtrip`: preserve exact decimal text, integers beyond JavaScript's safe integer range,
   signed zero, leap dates and fractional/offset timestamps through unrelated edits; numeric edits
   also retain their lexical value after saving and reopening.
-- `account-switch`: perform real logout and alternate two accounts in the same tab; each keeps its
-  own draft, reduced permissions are freshly enforced on return, and saving resumes only after a
-  new access grant and explicit save.
 - `combined-delete`: combine a confirmed recursive deletion and an uncertain artifact deletion
   with 503/disconnected listing and inventory reads; retain confirmed counts, prevent automatic
   retries, and delete only remaining resources using refreshed revisions after recovery.
@@ -8837,7 +8792,7 @@ The resize check is a viewport proxy for zoom; actual browser zoom remains a sep
 | OpenView `browser/tests/folder-cards.spec.mjs`, `translations.spec.mjs`, `response-matrix.spec.mjs`; `cedar-openview-src/src/app/app.component.{ts,html}` | Preview opening, Escape and focus return; translated page language/title and marked English-only fragments; load/refusal states; main landmark. Informs 2.4.1–2.4.4, 3.1.1–3.1.2, 3.3.1 and 4.1.3. Template content and speech still need review. |
 | Bridging `browser/tests/doi-matrix.spec.mjs`, `notices.spec.mjs`; `cedar-bridging-src/src/app/modules/shared/components/doi-{requester,saver}/` | Both DOI actions, server answers, persistent live regions, retained success DOI, dismissal and focus return. The five-second success timeout is removed by agreement; session timing remains Partial. Creation's prevention/reversibility is not established by a successful POST. |
 | Monitoring `browser/tests/response-matrix.spec.mjs`, `store-unavailable.spec.mjs`, `no-access.spec.mjs`, `accessibility.spec.mjs`, `monitoring-interactions-accessibility.spec.mjs`; `cedar-monitoring-src/src/app/modules/resources/pages/` | Refusals, unavailable reports, named tables and scroll regions; copy and query status, rebuild state/error/progress semantics; keyboard cell/row actions, native trace dialog, cancellable report refresh. Actual speech and every dynamically updated report still need review. |
-| Template Designer `browser/tests/host-states.mjs`, `opening-access.spec.mjs`, `save-matrix.spec.mjs`, `save-recovery.spec.mjs`, `save-uncertainty.spec.mjs`, `draft-recovery.spec.mjs`; `app/index.html` | Named native version dialog, persistent status/error regions, retained drafts, uncertain writes, access changes and version confirmation. Embedded editing and real sign-in retain the limits described above. |
+| Template Designer `browser/tests/host-states.mjs`, `opening-access.spec.mjs`, `save-matrix.spec.mjs`, `save-recovery.spec.mjs`, `save-uncertainty.spec.mjs`; `app/index.html` | Named native version dialog, persistent status/error regions, uncertain writes, access changes and version confirmation. Embedded editing and real sign-in retain the limits described above. |
 | All four application templates, event handlers and styles | Document order, landmarks, titles/language, shared navigation and explicit click activation; no orientation lock, motion activation, multipoint gestures, character-only shortcuts or application-authored flashing. Gives source evidence for the applicable Met rows. Arbitrary embedded media is covered separately by the media rows. |
 
 #### Monitoring Follow-up

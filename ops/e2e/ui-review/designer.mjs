@@ -214,32 +214,6 @@ export async function collectDesigner(session, record, options={}) {
       await click(page.locator('#check-save'));
       await waitForPage(page, () => document.getElementById('state')?.textContent === 'Modified');
     });
-    // An unsaved edit, then the draft the Designer retains for it through a reload.
-    await action('Edit the description without saving', async () => {
-      await page.getByPlaceholder('Add description...', {exact: true}).first().fill('Unsaved description');
-      await waitForPage(page, () => document.getElementById('state')?.textContent === 'Modified');
-    });
-    await record('draft-offered', async () => {
-      await waitForPage(page, () => Object.values(sessionStorage).some(raw => raw.includes('Unsaved description')));
-      await page.reload();
-      await page.getByRole('button', {name: 'Restore changes', exact: true}).waitFor();
-    }, 'Reloading with unsaved changes.');
-    await record('draft-offered-375', () => page.setViewportSize({width: 375, height: 667}));
-    await action('Return to desktop before restoring the retained draft', () => page.setViewportSize({width: 1440, height: 1000}));
-    await record('draft-restored', async () => {
-      // The draft offer can render before the freshly loaded designer is ready to restore it.
-      await waitForPage(page, () => document.getElementById('restore-draft')?.disabled === false);
-      await click(page.getByRole('button', {name: 'Restore changes', exact: true}));
-      // The host says so only once the Designer has adopted the draft.
-      await page.getByRole('status').filter({hasText: 'Your changes have been restored.'}).waitFor();
-      await card().waitFor();
-      // The restored values render on the Designer's next coalesced pass, after the host's message.
-      const description = page.getByRole('textbox', {name: 'Description', exact: true});
-      for (let frame = 0; (await description.inputValue()) !== 'Unsaved description'; frame++) {
-        assert.ok(frame < 120, 'The restored draft did not bring back its description.');
-        await page.evaluate(() => new Promise(requestAnimationFrame));
-      }
-    });
     // The states that follow start from an empty, saved template.
     await action('Remove the sample field and save the template', async () => {
       await click(card().getByTitle('Delete field', {exact: true}));
@@ -692,7 +666,6 @@ export async function collectDesigner(session, record, options={}) {
     relate(['type-controlled-terms-preview', 'type-attribute-value-preview', 'overview-selection-header-reached']);
     for (const width of [900, 768, 375]) relate([`width-${width}`, `both-panels-${width}`, `configuration-end-${width}`]);
     for (const slug of ['checkboxes', 'email', 'controlled-terms', 'pfas', 'doi', 'section-break', 'page-break']) relate([`type-${slug}`, `type-${slug}-configuration-end`]);
-    relate(['draft-offered', 'draft-offered-375', 'draft-restored']);
     for (const width of TERM_PICKER_WIDTHS)
       relate(['initial-feedback', 'open', 'loading', 'settled', 'results', 'term', 'branches', 'ontologies', 'term-scrolled', 'branches-scrolled', 'ontologies-scrolled', 'ontologies-release-first', 'ontologies-release-last', 'search-restored'].map(state => `term-picker-${state}-${width}`));
 }

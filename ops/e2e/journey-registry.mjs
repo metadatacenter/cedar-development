@@ -11,13 +11,9 @@ import { validationRejectionJourney } from "./validation-rejection-journey.mjs";
 import { currentTemplateConstraintJourney } from "./current-template-constraint-journey.mjs";
 import { pinnedBranchJourney } from "./pinned-branch-journey.mjs";
 import { scalarRoundtripJourney } from "./scalar-roundtrip-journey.mjs";
-import { restoredValidationJourney } from "./restored-validation-journey.mjs";
 import { repeatedSchemaJourney } from "./repeated-schema-journey.mjs";
-import { configurationDraftJourney } from "./configuration-draft-journey.mjs";
-import { accountSwitchJourney } from "./account-switch-journey.mjs";
 import { combinedDeleteJourney } from "./combined-delete-journey.mjs";
-import { startupRecoveryJourney, tabIsolationJourney } from "./recovery-boundary-journey.mjs";
-import { openingPermissionJourney, signInPermissionJourney } from "./opening-permission-journey.mjs";
+import { openingPermissionJourney } from "./opening-permission-journey.mjs";
 import { numericConstraintJourney } from "./numeric-constraint-journey.mjs";
 import { partialMoveJourney, mixedMoveJourney } from "./partial-move-journey.mjs";
 import { workspaceDraftSharingJourney, designerDraftSharingJourney } from "./draft-sharing-journey.mjs";
@@ -28,8 +24,8 @@ import { olderKeyRenameJourney } from "./older-key-rename-journey.mjs";
 import { designerPendingSaveJourney } from "./designer-pending-save-journey.mjs";
 import { saveStatusJourney, confirmedSaveRecoveryJourney } from "./save-status-journey.mjs";
 import { recoveryElementEditsJourney } from "./recovery-element-edits-journey.mjs";
-import { restoredControlShapesJourney, restoredNewerEditsJourney, unresolvedVersionJourney } from "./recovery-validation-journey.mjs";
-import { draftRecoveryJourney, metadataConflictJourney } from "./draft-recovery-journey.mjs";
+import { unresolvedVersionJourney } from "./recovery-validation-journey.mjs";
+import { metadataConflictJourney } from "./metadata-conflict-journey.mjs";
 import { contentDeletionJourney } from "./content-deletion-journey.mjs";
 import { incompleteMetadataJourney } from "./incomplete-metadata-journey.mjs";
 import { uncertainMoveJourney } from "./uncertain-move-journey.mjs";
@@ -95,20 +91,14 @@ export const ORDINARY = [
   { key: "current-template-constraint", run: currentTemplateConstraintJourney },
   { key: "pinned-branch", run: pinnedBranchJourney },
   { key: "scalar-roundtrip", run: scalarRoundtripJourney },
-  { key: "restored-validation", run: restoredValidationJourney },
   { key: "repeated-schema", run: repeatedSchemaJourney },
-  { key: "configuration-draft", run: configurationDraftJourney },
-  { key: "account-switch", run: accountSwitchJourney, authentication: "logs out and switches accounts" },
   { key: "combined-delete", run: combinedDeleteJourney },
-  { key: "startup-recovery", run: startupRecoveryJourney },
-  { key: "tab-isolation", run: tabIsolationJourney, authentication: "signs in as another user" },
   { key: "opening-permissions", run: openingPermissionJourney, authentication: "signs in as another user" },
-  { key: "signin-permissions", run: signInPermissionJourney, authentication: "signs in as another user" },
   { key: "numeric-constraint", run: numericConstraintJourney },
   { key: "mixed-move", run: mixedMoveJourney },
   { key: "draft-sharing-workspace", run: workspaceDraftSharingJourney, authentication: "signs in as another user" },
   { key: "draft-sharing-designer", run: designerDraftSharingJourney, authentication: "signs in as another user" },
-  { key: "uncertain-create", run: uncertainCreateJourney, authentication: "reauthenticates the first user" },
+  { key: "uncertain-create", run: uncertainCreateJourney },
   { key: "uncertain-workspace-create", run: uncertainWorkspaceCreateJourney },
   { key: "uncertain-version", run: uncertainVersionJourney },
   { key: "partial-version-definition", run: partialVersionDefinitionJourney },
@@ -119,10 +109,7 @@ export const ORDINARY = [
   { key: "save-status", run: saveStatusJourney },
   { key: "confirmed-save-recovery", run: confirmedSaveRecoveryJourney },
   { key: "recovery-element-edits", run: recoveryElementEditsJourney },
-  { key: "restored-control-shapes", run: restoredControlShapesJourney },
-  { key: "restored-newer-edits", run: restoredNewerEditsJourney },
   { key: "unresolved-version", run: unresolvedVersionJourney },
-  { key: "draft-recovery", run: draftRecoveryJourney, authentication: "reauthenticates the first user" },
   { key: "metadata-conflict", run: metadataConflictJourney },
   { key: "content-deletion", run: contentDeletionJourney },
   { key: "incomplete-metadata", run: incompleteMetadataJourney },

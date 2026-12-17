@@ -7,7 +7,6 @@ export const ENGINES = Object.freeze(["chromium", "firefox", "webkit"]);
 // popover in Safari. Journeys run on macOS, where WebKit does the same.
 // Backend-only permutations remain in the full Chromium inventory.
 export const CROSS_BROWSER_JOURNEYS = Object.freeze([
-  "account-switch", "tab-isolation", "signin-permissions", "draft-recovery",
   "metadata-navigation", "designer-navigation", "keyboard-metadata",
   "keyboard-repeated-metadata", "designer-keyboard", "workspace-keyboard-folders",
   "workspace-keyboard-selection", "workspace-type-filter", "metadata-return-context",

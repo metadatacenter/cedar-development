@@ -47,12 +47,12 @@ for (const lanes of [2, 3, MAX_LANES]) {
   });
 }
 
-test("same-user recovery is identity work and retains its reason in the execution plan", () => {
+test("authenticating journeys retain their reason in the execution plan", () => {
   const layout = plan({ lanes: 2 });
-  for (const name of ["draft-recovery", "uncertain-create"]) {
+  for (const name of ["opening-permissions", "access-recheck"]) {
     const unit = layout.units.find(unit => unit.name === name);
     assert.equal(unit.identity, true);
-    assert.equal(unit.authentication, "reauthenticates the first user");
+    assert.equal(unit.authentication, "signs in as another user");
   }
 });
 
@@ -245,9 +245,9 @@ test("browser variants retain shared-state and authentication contracts with sep
 });
 
 test("engine selection rejects misspellings before starting the stack and preserves canonical inventory keys", () => {
-  assert.equal(execution("account-switch", "webkit").name, "account-switch@webkit");
-  assert.equal(execution("account-switch@firefox").entry.key, "account-switch");
-  for (const name of ["missing", "account-switch@safari", "account-switch@webkit@other"])
+  assert.equal(execution("metadata-navigation", "webkit").name, "metadata-navigation@webkit");
+  assert.equal(execution("metadata-navigation@firefox").entry.key, "metadata-navigation");
+  for (const name of ["missing", "metadata-navigation@safari", "metadata-navigation@webkit@other"])
     assert.throws(() => execution(name));
 });
 

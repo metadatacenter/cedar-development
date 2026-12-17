@@ -19,7 +19,6 @@ export const DESIGNER_STATES = [
   'required-configuration-1100', 'required-configuration-768', 'required-configuration-375',
   'required-overview-1440', 'required-overview-768',
   'saved', 'reopened', 'save-unconfirmed', 'save-status-checked',
-  'draft-offered', 'draft-restored', 'draft-offered-375',
   'keyboard', 'field-type-picker',
   'missing-template', 'disabled-move-checked', 'nested-hover-checked', 'nested-activation-checked',
   'type-checkboxes-configuration-end', 'type-email-configuration-end', 'attribute-value-readonly-checked',
@@ -69,7 +68,7 @@ export const ROOT_ELEMENT_STATES = ['empty', 'populated', 'presentation', 'annot
 export const FIELD_DESIGNER_STATES = [
   'chooser-open', 'chooser-dismissed', 'name-empty', 'name-invalid', 'validation-expanded',
   'name-corrected', 'collapsed', 'presentation', 'constraints', 'annotations', 'metadata', 'version',
-  'saved', 'reopened', 'save-unconfirmed', 'save-status-checked', 'draft-offered', 'draft-restored', 'long-name',
+  'saved', 'reopened', 'save-unconfirmed', 'save-status-checked', 'long-name',
 ];
 // Browser profiles a capture can run under. The default drives Chromium with a mouse; the touch
 // profile drives WebKit as a touch device, where nothing can hover and every activation is a tap.
@@ -109,7 +108,7 @@ const WORKSPACE_PAIRED = [
   ['groups-name-entered', 'account'], ['groups-delete', 'account'],
 ];
 const METADATA_PAIRED = [['loading', 'failures'], ['save-unreachable', 'failures'], ['save-conflict', 'failures'], ['leave-confirmation', 'editing'],
-  ['draft-offered', 'recovery'], ['draft-restored', 'recovery'], ['utc-offset-open', 'field-types']];
+  ['utc-offset-open', 'field-types']];
 // Dragging needs a pointer that can press and move: Playwright's touch screen can only tap.
 const workspaceDrag = profileName => profile(profileName).context.hasTouch ? [] : [{id: 'drag-preview-1440', scenario: 'drag-preview', category: 'pointer', width: 1440}];
 const workspace = [

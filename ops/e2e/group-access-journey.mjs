@@ -69,18 +69,7 @@ export async function groupAccessJourney({page, reader, base, designer, owner, m
         : reader.getByRole("button", {name: "Reload metadata", exact: true});
       await reader.goto(designing ? designer + "/templates/edit/" + enc(templateId) : metadataUrl);
       await input.waitFor();
-      // Once the page has loaded, it has decided whether to offer a retained draft.
       await status(/^Unmodified$/).waitFor();
-      // This scenario starts from current content. A reader page that earlier work left holding a
-      // refused draft offers that draft here, and it is discarded.
-      const discard = designing ? reader.locator("#discard-draft")
-        : reader.getByRole("button", {name: "Discard recovery draft", exact: true});
-      if (await discard.isVisible()) {
-        await discard.click();
-        if (!designing) await reader.locator("dialog.confirmation-dialog")
-          .getByRole("button", {name: "Yes", exact: true}).click();
-        await discard.waitFor({state: "hidden"});
-      }
       const draft = host + " draft before group membership loss";
       await input.fill(draft);
       await status(/^Modified$/).waitFor();
