@@ -1,42 +1,36 @@
-// Value-constraint cases for the standard REST suites, and the write-enabled cases of the opt-in
-// journey.
+// Value-constraint cases for the standard REST suites, and for the dedicated value-constraint
+// journey runner.
 //
-// A deployment stores no standalone value constraint by default. The artifact server refuses every
-// definition write until the deployment turns its feature switch on. The artifacts, versioning,
-// sharing and deletion suites each end by calling valueConstraintCases(), which asserts that
-// default, so the default-off contract is part of rest/expected-checks.json.
-//
-// A stack with definition writes enabled runs the enabled cases through
-// rest/value-constraint-journey.mjs, and only when CEDAR_VALUE_CONSTRAINT_JOURNEY=1. They run under
-// the same suite names, against their own inventory in rest/value-constraint-checks.json. Every
-// definition and field they create is registered for teardown before anything else can fail.
+// Definition and binding writes are enabled by default. The artifacts, versioning, sharing and
+// deletion suites each end by calling valueConstraintCases(), exercising standalone CRUD,
+// publication, successor drafts, binding, rebinding, detaching, reverse references (with privacy
+// filtering), sharing/OpenView, and 409 deletion protection as part of rest/expected-checks.json.
 //
 // Check names are fixed strings, so an inventory entry identifies exactly one assertion. Failure
 // details carry statuses and counts, never response bodies, since a body can name people.
 import { env } from 'node:process';
 import { JOURNEY_SWITCH, journeyEnabled } from './value-constraint-guard.mjs';
-import { suite, check, checkStatus, call, mutate, updateArtifact, cleanup, permissions, enc, mintId, RUN } from './lib.mjs';
+import {
+  suite, check, checkStatus, call, mutate, updateArtifact, cleanup, permissions, enc, RUN, OPENVIEW,
+} from './lib.mjs';
 
 export const YAML = 'application/yaml';
 const JSON_TYPE = 'application/json';
 export const VERSION = '1.0.0';
+const SUCCESSOR_VERSION = '1.0.1';
 const DRAFT_VERSION = '0.0.1';
 
 /** The section names, by suite. The tests use them to find each suite's identities in an inventory. */
+const ENABLED_SECTIONS = {
+  artifacts: ['artifacts: value constraint standalone HTTP API'],
+  versioning: ['versioning: value constraint publication', 'versioning: value constraint binding'],
+  sharing: ['sharing: value constraint access and revocation'],
+  deletion: ['deletion: value constraint deletion'],
+};
+
 export const SECTIONS = {
-  standard: {
-    artifacts: ['artifacts: value constraints while definition writes are off'],
-    versioning: ['versioning: value constraint publication while definition writes are off',
-      'versioning: value constraint binding while definition writes are off'],
-    sharing: ['sharing: value constraint access while definition writes are off'],
-    deletion: ['deletion: value constraint deletion while definition writes are off'],
-  },
-  enabled: {
-    artifacts: ['artifacts: value constraint standalone HTTP API'],
-    versioning: ['versioning: value constraint publication', 'versioning: value constraint binding'],
-    sharing: ['sharing: value constraint access and revocation'],
-    deletion: ['deletion: value constraint deletion'],
-  },
+  standard: ENABLED_SECTIONS,
+  enabled: ENABLED_SECTIONS,
 };
 
 /** The order in which the journey runs the enabled cases: the order of the standard suites. */
@@ -81,8 +75,6 @@ export function yamlScalar(text, key) {
 
 const isDefinitionRow = row => row?.resourceType === 'value-constraint'
   || String(row?.['@id'] ?? '').includes('/value-constraints/');
-const definitionDisabled = res => /definition writes are disabled/i.test(res.body?.message ?? '')
-    || res.body?.errorReasonKey === 'definitionWritesDisabled';
 const discloses = (res, ...secrets) => secrets.some(secret => secret && (res.text ?? '').includes(secret));
 const isClientError = status => status >= 400 && status < 500;
 const etagOf = res => res?.headers?.get?.('etag') ?? undefined;
@@ -120,96 +112,12 @@ async function contents(auth, folderId) {
   return { status: res.status, resources, definitions: resources.filter(isDefinitionRow) };
 }
 
-// ── definition writes off: the standard suites ─────────────────────────────
-
-const STANDARD = {
-  async artifacts({ user1, folderId }) {
-    suite(SECTIONS.standard.artifacts[0]);
-    const auth = user1.auth;
-    const unknown = definitionPath(mintId('value-constraints'));
-    checkStatus(await call(null, 'GET', unknown), 401, 'value constraint: an anonymous read is refused');
-    checkStatus(await call(auth, 'GET', unknown), 404, 'value constraint: an identity nobody created answers 404');
-    checkStatus(await call(null, 'POST', createPath(folderId), definitionYaml(`Value constraint anonymous ${RUN}`),
-        { contentType: YAML }), 401, 'value constraint: an anonymous create is refused');
-
-    const refused = await createDefinition(auth, folderId, 'Value constraint refused');
-    checkStatus(refused.res, 403, 'value constraint: a create is refused while definition writes are off');
-    check(refused.res.body?.errorKey === 'valueConstraintNotCreated' && definitionDisabled(refused.res),
-        'value constraint: and the refusal names the disabled definition writes',
-        `unexpected refusal key ${refused.res.body?.errorKey}`);
-    const listed = await contents(auth, folderId);
-    check(listed.status === 200 && listed.definitions.length === 0, 'value constraint: and the folder holds no definition',
-        `listing ${listed.status}, ${listed.definitions.length} definition(s)`);
-  },
-
-  async versioning({ user1, folderId }) {
-    suite(SECTIONS.standard.versioning[0]);
-    const auth = user1.auth;
-    const id = mintId('value-constraints');
-    const at = definitionPath(id);
-    // A safety net: should a refused write store anything, teardown removes it.
-    cleanup('value-constraint', at, 'Value constraint nobody created');
-    checkStatus(await publish(auth, at, '"1"'), [403, 404],
-        'value constraint: publishing an identity nobody created is refused');
-    const replace = await call(auth, 'PUT', at, { '@id': id, 'schema:name': `Value constraint replaced ${RUN}` },
-        { headers: { 'If-Match': '"1"' } });
-    check(replace.status === 403 && replace.body?.errorKey === 'valueConstraintNotUpdated' && definitionDisabled(replace),
-        'value constraint: a conditional replace of an identity nobody created is refused',
-        `replace returned ${replace.status} and ${replace.body?.errorKey}`);
-    checkStatus(await call(auth, 'GET', at), 404, 'value constraint: and nothing is stored under it');
-    checkStatus(await call(auth, 'GET', `${at}/versions`), 404, 'value constraint: and its version history is unavailable');
-
-    suite(SECTIONS.standard.versioning[1]);
-    const field = await createBoundField(auth, folderId, 'Value constraint unbound field', id, VERSION);
-    check(isClientError(field.res.status), 'value constraint: a field bound to a definition nobody published is refused',
-        `the create answered ${field.res.status}`);
-    const listed = await contents(auth, folderId);
-    check(listed.status === 200 && !listed.resources.some(row => row['schema:name'] === field.name),
-        'value constraint: and no such field is stored', `listing ${listed.status}`);
-  },
-
-  async sharing({ user1, user2, folderId }) {
-    suite(SECTIONS.standard.sharing[0]);
-    const denied = await createDefinition(user2.auth, folderId, 'Value constraint by the second user');
-    checkStatus(denied.res, 403, 'value constraint: the second user cannot create one in a folder they cannot write');
-    // Definition creation is switched off before the server looks up a folder.
-    // Both a real private folder and a nonexistent one must give the same refusal.
-    const unknown = mintId('folders');
-    const missing = await createDefinition(user2.auth, unknown, 'Value constraint in an absent folder');
-    check(missing.res.status === 403 && denied.res.body?.errorKey === 'valueConstraintNotCreated'
-        && missing.res.body?.errorKey === denied.res.body?.errorKey && definitionDisabled(denied.res)
-        && denied.res.body?.message === missing.res.body?.message
-        && ![denied.res, missing.res].some(r => discloses(r, folderId, unknown, user1.profile['@id'])),
-        'value constraint: disabled writes disclose neither private folder existence nor its owner',
-        'a disabled create must give the same generic refusal for private and unknown folders');
-    const at = definitionPath(mintId('value-constraints'));
-    checkStatus(await call(null, 'PUT', `${at}/permissions`,
-        permissions(user1.profile['@id'], { users: [[user2.profile['@id'], 'viewer']] })), 401,
-        'value constraint: an anonymous access change is refused');
-    checkStatus(await call(user2.auth, 'GET', `${at}/permissions`), [403, 404],
-        'value constraint: the access of an identity nobody created is not disclosed');
-  },
-
-  async deletion({ user1 }) {
-    suite(SECTIONS.standard.deletion[0]);
-    const at = definitionPath(mintId('value-constraints'));
-    checkStatus(await call(null, 'DELETE', at), 401, 'value constraint: an anonymous deletion is refused');
-    // DELETE checks access to the revision before reporting the write switch to an authorized owner.
-    const missing = await call(user1.auth, 'DELETE', at, undefined, { headers: { 'If-Match': '"1"' } });
-    check(missing.status === 404 && missing.body?.errorKey === 'artifactNotFound' && !definitionDisabled(missing),
-        'value constraint: deleting an identity nobody created is refused',
-        `expected 404 artifactNotFound, got ${missing.status} ${missing.body?.errorKey}`);
-    checkStatus(await call(user1.auth, 'GET', at), 404, 'value constraint: and it is still unknown');
-  },
-};
-
 /**
- * The default-off value-constraint cases of one standard suite, which calls this at its end. A
- * standard run with the journey switch on fails loudly instead of quietly certifying a deployment
- * whose definition writes are enabled: the enabled cases run only in the isolated journey.
+ * Runs the value-constraint cases of one standard suite. A standard run still refuses
+ * CEDAR_VALUE_CONSTRAINT_JOURNEY=1 so the isolated journey runner remains distinct.
  */
 export async function valueConstraintCases(suiteName, context, environment = env) {
-  const cases = STANDARD[suiteName];
+  const cases = enabledCases[suiteName];
   if (!cases) throw new Error(`the ${suiteName} suite has no value-constraint cases`);
   if (journeyEnabled(environment)) {
     suite(`${suiteName}: value constraints`);
@@ -220,7 +128,7 @@ export async function valueConstraintCases(suiteName, context, environment = env
   await cases(context);
 }
 
-// ── definition writes on: the isolated journey ─────────────────────────────
+// ── value-constraint REST lifecycle cases ──────────────────────────────────
 
 export const enabledCases = {
   async artifacts({ user1, folderId }) {
@@ -322,6 +230,47 @@ export const enabledCases = {
           `same definition ${ref?.id === created.id}, version ${ref?.version}`);
       check(field.res.body?._valueConstraints?.maxLength === 16, 'value constraint: the field carries the published rules',
           `maxLength ${field.res.body?._valueConstraints?.maxLength}`);
+      const refs = await readJson(auth, `${created.at}/references`);
+      check(refs.status === 200 && refs.body?.totalCount === 1 && refs.body?.restrictedCount === 0
+          && refs.body?.references?.some(r => r?.['@id'] === field.id),
+          'value constraint: references lists the bound field',
+          `refs ${refs.status}, total ${refs.body?.totalCount}, restricted ${refs.body?.restrictedCount}`);
+
+      const successorRes = await call(auth, 'POST', '/command/create-draft-artifact', {
+        '@id': created.id, newVersion: SUCCESSOR_VERSION, folderId, propagateSharing: true, newFolderName: null,
+      });
+      const successorId = successorRes.status === 201 && typeof successorRes.body?.['@id'] === 'string'
+        ? successorRes.body['@id'] : undefined;
+      if (successorId) cleanup('value-constraint', definitionPath(successorId), `Value constraint successor ${RUN}`, auth);
+      if (checkStatus(successorRes, 201, 'value constraint: a successor draft is created from the published version')) {
+        const successorAt = definitionPath(successorId);
+        const successorRead = await readJson(auth, successorAt);
+        if (checkStatus(await publish(auth, successorAt, etagOf(successorRead), SUCCESSOR_VERSION), 200,
+            'value constraint: the successor draft is published at 1.0.1')) {
+          const fieldBefore = await readJson(auth, fieldPath(field.id));
+          const rebound = await updateArtifact(auth, fieldPath(field.id), {
+            ...fieldBefore.body,
+            _valueConstraintRef: { id: successorId, version: SUCCESSOR_VERSION },
+          }, { current: fieldBefore });
+          check(rebound.status === 200 && rebound.body?._valueConstraintRef?.id === successorId
+              && rebound.body?._valueConstraintRef?.version === SUCCESSOR_VERSION,
+              'value constraint: the bound field rebinds to the successor revision',
+              `rebind ${rebound.status}, version ${rebound.body?._valueConstraintRef?.version}`);
+          const afterRebind = await readJson(auth, fieldPath(field.id));
+          const detachedBody = { ...afterRebind.body };
+          delete detachedBody._valueConstraintRef;
+          const detached = await call(auth, 'PUT', `${fieldPath(field.id)}?detach_bindings=true`, detachedBody,
+              { headers: { 'If-Match': etagOf(afterRebind) ?? '"0"' } });
+          check(detached.status === 200 && detached.body?._valueConstraintRef === undefined
+              && detached.body?._valueConstraints?.maxLength === 16,
+              'value constraint: detaching removes the reference and keeps inline rules',
+              `detach ${detached.status}, still bound ${detached.body?._valueConstraintRef !== undefined}`);
+          const successorRefs = await readJson(auth, `${successorAt}/references`);
+          check(successorRefs.status === 200 && successorRefs.body?.totalCount === 0,
+              'value constraint: references drops to zero after detaching',
+              `refs ${successorRefs.status}, total ${successorRefs.body?.totalCount}`);
+        }
+      }
     }
     const unpublished = await createBoundField(auth, folderId, 'Value constraint unpublished version field', created.id, '2.0.0');
     check(isClientError(unpublished.res.status), 'value constraint: a field bound to a version nobody published is refused',
@@ -384,6 +333,37 @@ export const enabledCases = {
     const after = await readJson(user1.auth, at);
     check(after.status === 200 && after.body?.['schema:description'] === owned.body?.['schema:description'],
         'value constraint: the refused writes leave it unchanged', `read ${after.status}`);
+
+    // Reverse references privacy and OpenView exposure.
+    if (checkStatus(await publish(user1.auth, at, etagOf(after)), 200,
+        'value constraint: the shared definition is published for reference and OpenView checks')) {
+      const privateField = await createBoundField(user1.auth, folderId, 'Value constraint private referrer', created.id, VERSION);
+      if (checkStatus(privateField.res, 201, 'value constraint: a private bound field is created')) {
+        await mutate(user1.auth, 'PUT', acl, grant('viewer'));
+        const viewerRefs = await readJson(user2.auth, `${at}/references`);
+        check(viewerRefs.status === 200 && viewerRefs.body?.totalCount === 1
+            && viewerRefs.body?.restrictedCount === 1 && viewerRefs.body?.references?.length === 0
+            && !discloses(viewerRefs, privateField.name, privateField.id),
+            'value constraint: references counts an unreadable dependent without disclosing it',
+            `refs ${viewerRefs.status}, total ${viewerRefs.body?.totalCount}, restricted ${viewerRefs.body?.restrictedCount}`);
+        await mutate(user1.auth, 'PUT', acl, grant(null));
+      }
+      const openBefore = await call(null, 'GET', at, undefined, { base: OPENVIEW });
+      checkStatus(openBefore, 401, 'value constraint: OpenView refuses a closed definition');
+      const details = await readJson(user1.auth, `${at}/details`);
+      const opened = await call(user1.auth, 'PATCH', at, { isOpen: true },
+          { headers: { 'If-Match': etagOf(details) ?? etagOf(await readJson(user1.auth, at)) ?? '"0"' } });
+      if (checkStatus(opened, 200, 'value constraint: the definition is made open')) {
+        const openRead = await call(null, 'GET', at, undefined, { base: OPENVIEW });
+        check(openRead.status === 200 && openRead.body?.['schema:name'] === created.name,
+            'value constraint: OpenView serves the open definition anonymously', `open read ${openRead.status}`);
+        const openDownload = await call(null, 'GET', `${at}/download`, undefined, { base: OPENVIEW });
+        checkStatus(openDownload, 200, 'value constraint: OpenView downloads the open definition anonymously');
+        const detailsAfter = await readJson(user1.auth, `${at}/details`);
+        await call(user1.auth, 'PATCH', at, { isOpen: false },
+            { headers: { 'If-Match': etagOf(detailsAfter) ?? '"0"' } });
+      }
+    }
   },
 
   async deletion({ user1, folderId }) {

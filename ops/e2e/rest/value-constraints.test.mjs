@@ -70,80 +70,9 @@ async function exercise(t, fetchImpl, runs, { tearDown = true } = {}) {
 
 const pairsOf = checks => checks.map(c => [c.section, c.name]);
 
-// ── a stack whose deployment leaves definition writes off ──────────────────
-
-function defaultOffStack({ acceptCreates = false } = {}) {
-  const requests = [];
-  let stray;
-  let strayDeleted = false;
-  const fetchImpl = async (url, options) => {
-    const { pathname } = new URL(url);
-    const path = decodeURIComponent(pathname);
-    const auth = options.headers?.Authorization;
-    requests.push(`${options.method} ${path}`);
-    if (pathname === '/value-constraints' || pathname.startsWith('/value-constraints/')) {
-      if (!auth) return reply(401, { errorKey: 'notAuthorized' });
-      if (stray && path === `/value-constraints/${stray}`) {
-        if (strayDeleted) return reply(404, {});
-        if (options.method === 'DELETE') { strayDeleted = true; return reply(204); }
-        return reply(200, { '@id': stray }, { ETag: '"1"' });
-      }
-      if (options.method === 'GET') return reply(404, { errorKey: 'valueConstraintNotFound' });
-      if (options.method === 'POST' && acceptCreates) {
-        stray = 'https://repo.test/value-constraints/stray';
-        return reply(201, { '@id': stray }, { ETag: '"1"' });
-      }
-      if (options.method === 'PATCH') return reply(404, {});
-      if (options.method === 'DELETE') return reply(404, { errorKey: 'artifactNotFound' });
-      return reply(403, { errorKey: options.method === 'POST' ? 'valueConstraintNotCreated' : 'valueConstraintNotUpdated',
-        message: 'Value-constraint definition writes are disabled on this deployment; nothing was written' });
-    }
-    if (pathname === '/template-fields' && options.method === 'POST') return reply(400, { errorKey: 'invalidData' });
-    if (/^\/folders\/[^/]+\/contents$/.test(pathname)) return reply(200, { resources: [] });
-    throw new Error(`Unexpected request: ${options.method} ${path}`);
-  };
-  return { fetchImpl, requests };
-}
+// ── value-constraint standard & journey cases against a write-enabled stack ─
 
 const standardContext = { user1, user2, homeFolderId: HOME, folderId: 'https://repo.test/folders/suite' };
-
-test('the default-off cases pass against a default deployment and execute exactly their inventory entries', async t => {
-  const stack = defaultOffStack();
-  const result = await exercise(t, stack.fetchImpl,
-      STANDARD_ORDER.map(name => [name, () => valueConstraintCases(name, standardContext, {})]));
-  assert.deepEqual(result.failures, []);
-  assert.equal(result.failed, 0, JSON.stringify(result.checks.filter(c => c.status === 'failed')));
-  assert.equal(result.skipped, 0);
-  assert.deepEqual(result.teardownFailures, []);
-  for (const name of STANDARD_ORDER) {
-    const expected = expectedPairs('./expected-checks.json', name, SECTIONS.standard[name]);
-    assert.ok(expected.length > 0, `${name} has value-constraint entries in the standard inventory`);
-    assert.deepEqual(pairsOf(result.bySuite[name]), expected, name);
-  }
-  assert.ok(!stack.requests.some(r => /^(POST|PUT|PATCH|DELETE) /.test(r) && r.includes('/folders/')),
-      'the default-off cases never change a folder');
-});
-
-test('a missing revision cannot pass deletion smoke by reporting the disabled write switch', async t => {
-  const stack = defaultOffStack();
-  const result = await exercise(t, (url, options) => {
-    if (options.method === 'DELETE' && new Headers(options.headers).has('authorization')) {
-      return reply(403, { errorKey: 'valueConstraintNotDeleted', errorReasonKey: 'definitionWritesDisabled' });
-    }
-    return stack.fetchImpl(url, options);
-  }, [['deletion', () => valueConstraintCases('deletion', standardContext, {})]]);
-  assert.deepEqual(result.failures, []);
-  assert.deepEqual(result.checks.map(c => c.status), ['passed', 'failed', 'passed']);
-});
-
-test('a deployment that stores a definition fails the default-off cases, and teardown removes it', async t => {
-  const stack = defaultOffStack({ acceptCreates: true });
-  const result = await exercise(t, stack.fetchImpl, [['artifacts', () => valueConstraintCases('artifacts', standardContext, {})]]);
-  assert.ok(result.failed >= 2, 'the create and its refusal reason both fail');
-  assert.deepEqual(result.teardownFailures, []);
-  assert.ok(stack.requests.includes('DELETE /value-constraints/https://repo.test/value-constraints/stray'),
-      'the stored definition was registered and deleted');
-});
 
 test('a standard run with the journey switch on fails loudly and sends nothing', async t => {
   const result = await exercise(t, () => { throw new Error('no request may be made'); },
@@ -175,13 +104,24 @@ function enabledStack() {
   const nested = (text, key) => new RegExp(`^\\s+${key}:\\s*(.+)$`, 'm').exec(text)?.[1]?.trim();
 
   const fetchImpl = async (url, options) => {
-    const { pathname, searchParams } = new URL(url);
+    const { pathname, searchParams, origin } = new URL(url);
     const { method, body } = options;
     const header = name => options.headers?.[name];
     const caller = who[header('Authorization')];
     requests.push(`${method} ${decodeURIComponent(pathname)}`);
-    if (!caller) return reply(401, { errorKey: 'notAuthorized' });
     let match;
+
+    // Anonymous OpenView routes
+    if (origin.includes('openview') || origin.includes('open.') || origin.endsWith(':9013')) {
+      if ((match = /^\/value-constraints\/([^/]+)(\/download)?$/.exec(pathname))) {
+        const id = decodeURIComponent(match[1]);
+        const d = definitions.get(id);
+        if (!d || !d.isOpen) return reply(401, { errorKey: 'notAuthorized' });
+        return reply(200, d.doc);
+      }
+    }
+
+    if (!caller) return reply(401, { errorKey: 'notAuthorized' });
 
     if ((match = /^\/folders\/([^/]+)\/contents$/.exec(pathname))) {
       if (caller !== 'owner') return reply(403, {});
@@ -195,6 +135,22 @@ function enabledStack() {
       return reply(200, { resources: rows });
     }
 
+    if (pathname === '/command/create-draft-artifact' && method === 'POST') {
+      if (caller !== 'owner') return reply(403, {});
+      const req = JSON.parse(body);
+      const source = definitions.get(req['@id']);
+      if (!source) return reply(404, {});
+      const id = `https://repo.test/value-constraints/${++next}`;
+      const doc = {
+        ...source.doc,
+        '@id': id,
+        'bibo:status': 'bibo:draft',
+        'pav:version': req.newVersion,
+      };
+      definitions.set(id, { doc, revision: 1, folder: req.folderId, viewers: new Set(), aclRevision: 1, isOpen: false });
+      return reply(201, doc, { ETag: tag(1) });
+    }
+
     if (pathname === '/value-constraints' && method === 'POST') {
       const folder = searchParams.get('folder_id') ?? '';
       if (caller !== 'owner' || !folder.startsWith('https://repo.test/folders/')) return reply(403, {});
@@ -204,11 +160,11 @@ function enabledStack() {
       const id = `https://repo.test/value-constraints/${++next}`;
       const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), 'schema:description': yamlScalar(body, 'description'),
         'bibo:status': 'bibo:draft', 'pav:version': '0.0.1' };
-      definitions.set(id, { doc, revision: 1, folder, viewers: new Set(), aclRevision: 1 });
+      definitions.set(id, { doc, revision: 1, folder, viewers: new Set(), aclRevision: 1, isOpen: false });
       return reply(201, doc, { ETag: tag(1) });
     }
 
-    if ((match = /^\/value-constraints\/([^/]+)(\/permissions|\/versions|\/publication)?$/.exec(pathname))) {
+    if ((match = /^\/value-constraints\/([^/]+)(\/permissions|\/versions|\/publication|\/references|\/details)?$/.exec(pathname))) {
       const id = decodeURIComponent(match[1]);
       const sub = match[2] ?? '';
       const d = definitions.get(id);
@@ -228,6 +184,18 @@ function enabledStack() {
         return reply(200, grant, { ETag: tag(d.aclRevision) });
       }
       if (sub === '/versions') return caller === 'owner' ? reply(200, { resources: [d.doc], totalCount: 1 }) : reply(403, {});
+      if (sub === '/details') return reply(200, { ...d.doc, isOpen: d.isOpen }, { ETag: tag(d.revision) });
+      if (sub === '/references') {
+        const referrers = [...fields.values()].filter(f => f.ref === id);
+        if (caller === 'owner') {
+          return reply(200, {
+            totalCount: referrers.length,
+            restrictedCount: 0,
+            references: referrers.map(f => ({ '@id': f.doc['@id'], resourceType: 'field', 'schema:name': f.doc['schema:name'] })),
+          });
+        }
+        return reply(200, { totalCount: referrers.length, restrictedCount: referrers.length, references: [] });
+      }
       if (sub === '/publication') {
         if (caller !== 'owner') return reply(403, {});
         if (d.doc['bibo:status'] === 'bibo:published') return reply(400, { errorReasonKey: 'alreadyPublished' });
@@ -243,6 +211,13 @@ function enabledStack() {
         return reply(200, d.doc, { ETag: tag(d.revision) });
       }
       if (caller !== 'owner') return reply(403, {});
+      if (method === 'PATCH') {
+        if (header('If-Match') !== tag(d.revision)) return reply(412, {});
+        const patch = JSON.parse(body);
+        if (typeof patch.isOpen === 'boolean') d.isOpen = patch.isOpen;
+        d.revision++;
+        return reply(200, { ...d.doc, isOpen: d.isOpen }, { ETag: tag(d.revision) });
+      }
       if (method === 'PUT') {
         if (d.doc['bibo:status'] === 'bibo:published') return reply(400, {});
         if (!header('If-Match')) return reply(428, {});
@@ -268,19 +243,48 @@ function enabledStack() {
       }
       const id = `https://repo.test/template-fields/${++next}`;
       const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), _valueConstraintRef: ref, _valueConstraints: { maxLength: 16 } };
-      fields.set(id, { doc, folder: searchParams.get('folder_id'), ref: ref.id });
+      fields.set(id, { doc, folder: searchParams.get('folder_id'), ref: ref.id, revision: 1 });
       return reply(201, doc, { ETag: tag(1) });
     }
     if ((match = /^\/template-fields\/([^/]+)$/.exec(pathname))) {
       const id = decodeURIComponent(match[1]);
       if (!fields.has(id)) return reply(404, {});
-      if (method === 'GET') return reply(200, fields.get(id).doc, { ETag: tag(1) });
+      const f = fields.get(id);
+      if (method === 'GET') return reply(200, f.doc, { ETag: tag(f.revision) });
+      if (method === 'PUT') {
+        if (header('If-Match') !== tag(f.revision)) return reply(412, {});
+        const nextDoc = JSON.parse(body);
+        const detach = searchParams.get('detach_bindings') === 'true';
+        if (!nextDoc._valueConstraintRef && f.ref && !detach) return reply(409, {});
+        f.doc = nextDoc;
+        f.ref = nextDoc._valueConstraintRef?.id;
+        f.revision++;
+        return reply(200, f.doc, { ETag: tag(f.revision) });
+      }
       if (method === 'DELETE') { fields.delete(id); return reply(204); }
     }
     throw new Error(`Unexpected request: ${method} ${decodeURIComponent(pathname)}`);
   };
   return { fetchImpl, requests, definitions, fields };
 }
+
+test('the standard value-constraint cases pass against a default write-enabled stack and match their inventory', async t => {
+  const stack = enabledStack();
+  const result = await exercise(t, stack.fetchImpl,
+      STANDARD_ORDER.map(name => [name,
+        () => valueConstraintCases(name, { ...standardContext, folderId: `https://repo.test/folders/${name}` }, {})]));
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.failed, 0, JSON.stringify(result.checks.filter(c => c.status === 'failed')));
+  assert.equal(result.skipped, 0);
+  assert.deepEqual(result.teardownFailures, []);
+  for (const name of STANDARD_ORDER) {
+    const expected = expectedPairs('./expected-checks.json', name, SECTIONS.standard[name]);
+    assert.ok(expected.length > 0, `${name} has value-constraint entries in the standard inventory`);
+    assert.deepEqual(pairsOf(result.bySuite[name]), expected, name);
+  }
+  assert.equal(stack.definitions.size, 0, 'teardown removed every definition');
+  assert.equal(stack.fields.size, 0, 'teardown removed every field');
+});
 
 test('the enabled cases pass against a write-enabled deployment, match their inventory and leave nothing behind', async t => {
   const stack = enabledStack();
@@ -345,7 +349,7 @@ test('a viewer who may write fails the denied-write case', async t => {
 
 // ── inventories ────────────────────────────────────────────────────────────
 
-test('each standard suite ends with its default-off value-constraint identities', () => {
+test('each standard suite ends with its value-constraint identities', () => {
   const ids = inventory('./expected-checks.json');
   for (const name of STANDARD_ORDER) {
     const block = ids.filter(([suite]) => suite === name);
@@ -355,11 +359,6 @@ test('each standard suite ends with its default-off value-constraint identities'
     assert.ok(block.slice(-count).every(([, section]) => sections.includes(section)),
         `${name}: the value-constraint identities are the last of the suite`);
     assert.equal(new Set(block.slice(-count).map(id => id.join(SEPARATOR))).size, count, `${name}: no repeated identity`);
-  }
-  for (const [suite, section] of ids) {
-    if (section.includes('value constraint') && section.includes('definition writes are off')) {
-      assert.ok(SECTIONS.standard[suite]?.includes(section), `${suite} / ${section} is a known section`);
-    }
   }
 });
 
@@ -373,9 +372,6 @@ test('the journey inventory runs the preflight, every enabled suite in order, th
   const sections = { ...SECTIONS.enabled,
     artifacts: [...SECTIONS.enabled.artifacts, 'artifacts: Boolean answers', 'artifacts: duration and temporal profiles'] };
   for (const [suite, section] of ids.slice(1, -1)) assert.ok(sections[suite].includes(section), section);
-  const standard = new Set(inventory('./expected-checks.json').map(id => id.join(SEPARATOR)));
-  assert.ok(ids.slice(1, -1).every(id => !standard.has(id.join(SEPARATOR))),
-      'no journey identity is also a standard identity');
 });
 
 test('each standard suite calls its value-constraint cases before it returns', () => {

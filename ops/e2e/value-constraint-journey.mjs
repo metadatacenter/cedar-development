@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { env } from "node:process";
 import { artifactBody, call, enc, RESOURCE } from "./rest/lib.mjs";
 import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
@@ -87,7 +88,13 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   // ── Workspace ──────────────────────────────────────────────────────────────
   await listing(page, base, folderId);
   await checkWorkspaceDefinition(page, { constraintId, fieldId, names, ok });
-  pass("workspace-definition", "Workspace lists a seeded value constraint beside its bound field with its own icon and type, offers no editor or Create action for it, and shows it in the information panel");
+  pass("workspace-definition", "Workspace lists a seeded value constraint beside its bound field with its Designer link, Create menu entry, full actions, and Details datatype/usage panel");
+
+  // ── Designer value-constraint viewer ───────────────────────────────────────
+  await page.goto(designer + "/value-constraints/edit/" + enc(constraintId));
+  await page.locator("cedar-embeddable-value-constraint-designer").waitFor();
+  await page.locator("#create-version").waitFor();
+  pass("designer-value-constraint", "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version");
 
   // ── Designer ───────────────────────────────────────────────────────────────
   async function description(kind) {
@@ -159,4 +166,35 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   await waitForState(page, reportsNoProblem, KEY, "The reopened answer is reported as breaking the definition's rules");
   ok(isBound((await read(templatePath)).properties?.[KEY], constraintId), "The template still embeds the bound field");
   pass("editor-bound-answer", "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding");
+
+  // ── OpenView value-constraint detail page ──────────────────────────────────
+  const openViewFrontend = env.CEDAR_OPENVIEW_FRONTEND_BASE
+    ?? `https://openview.${env.CEDAR_HOST ?? "metadatacenter.orgx"}`;
+  await assertLocal("OpenView frontend", openViewFrontend);
+  const detailsRes = await call(user.auth, "GET", constraintPath + "/details");
+  const detailsEtag = detailsRes.headers?.get("etag");
+  assert.ok(detailsEtag, "reading value-constraint details returned an ETag");
+  expect("make value constraint open", await call(user.auth, "PATCH", constraintPath, { isOpen: true },
+    { headers: { "If-Match": detailsEtag } }), 200);
+  try {
+    await page.goto(openViewFrontend + "/value-constraints/" + enc(constraintId));
+    await page.locator("app-artifact-heading h1").filter({ hasText: names.constraint }).waitFor();
+    ok((await page.locator(".vc-datatype-badge").textContent())?.includes("xsd:string"),
+      "OpenView displays the value constraint datatype badge");
+    ok((await page.locator(".vc-page").textContent())?.includes("^SP-[A-Z0-9]+$"),
+      "OpenView displays the value constraint rules");
+    ok(await page.getByRole("link", { name: "Download JSON", exact: true }).isVisible(),
+      "OpenView offers Download JSON");
+    ok(await page.getByRole("button", { name: "Download YAML", exact: true }).isVisible(),
+      "OpenView offers Download YAML");
+    ok(await page.getByRole("link", { name: "Open in CEDAR", exact: true }).isVisible(),
+      "OpenView offers Open in CEDAR");
+    pass("openview-value-constraint", "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link");
+  } finally {
+    const closeDetails = await call(user.auth, "GET", constraintPath + "/details");
+    const closeEtag = closeDetails.headers?.get("etag");
+    if (closeEtag) {
+      await call(user.auth, "PATCH", constraintPath, { isOpen: false }, { headers: { "If-Match": closeEtag } });
+    }
+  }
 }

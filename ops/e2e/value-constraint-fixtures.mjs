@@ -86,9 +86,8 @@ export async function seedBoundField({ call, enc, auth, folderId, names, create,
 
 /**
  * Checks what Workspace shows for a definition and its bound field in the folder listing already
- * open on `page`: both rows, the definition's icon and type, the absence of an editor link and of an
- * editing action, the information panel, and no Create value constraint action under New. Answers
- * the icon's glyph.
+ * open on `page`: both rows, the definition's icon, type, Designer link, Details datatype and
+ * usage panel, full action menu, and New → Value constraint link. Answers the icon's glyph.
  */
 export async function checkWorkspaceDefinition(page, { constraintId, fieldId, names, ok }) {
   const row = page.locator(`tbody tr[data-resource-id="${constraintId}"]`);
@@ -104,12 +103,12 @@ export async function checkWorkspaceDefinition(page, { constraintId, fieldId, na
   ok((await row.locator(".sr-only").allTextContents()).some(text => text.trim() === "Value constraint"),
     "The row identifies its type as a value constraint");
 
-  // A definition opens no editor. Workspace links only the artifacts an editor can open.
+  // A definition row links directly to the value-constraint Designer editor.
   const hrefs = await row.locator("a[href]").evaluateAll(links => links.map(link => link.getAttribute("href")));
-  ok(!hrefs.some(href => /\/edit\/|designer|\/(?:templates|elements|fields|instances)\//i.test(href)),
-    "The definition's row carries no editor link");
+  ok(hrefs.some(href => /\/value-constraints\/edit\//i.test(href)),
+    "The definition's row carries a Designer value-constraint editor link");
 
-  // Selecting the row shows the definition in the information panel.
+  // Selecting the row shows the definition, datatype, and reverse references in the information panel.
   await row.locator("td").nth(1).click();
   const information = page.locator(".information");
   await information.filter({ hasText: names.constraint }).waitFor();
@@ -117,21 +116,27 @@ export async function checkWorkspaceDefinition(page, { constraintId, fieldId, na
   ok((await information.textContent()).includes("Value constraint"), "Information identifies the definition type");
   ok(await information.locator('h2 svg[data-cedar-icon="field-multi-list"]').isVisible(),
     "The information panel repeats the folder icon");
+  await information.locator(".vc-references").waitFor();
+  ok((await information.textContent()).includes("xsd:string"), "Information shows the value-constraint datatype");
+  ok((await information.locator(".vc-references").textContent()).includes(names.field),
+    "Information lists the bound field under Used by");
 
-  // The action menu offers no editing action.
+  // The action menu offers full Field-parity actions including Open and Create draft.
   await row.getByRole("button", { name: "Actions for " + names.constraint, exact: true }).click();
   const actions = page.locator(".resource-menu");
   await actions.waitFor();
   const labels = (await actions.getByRole("button").allTextContents()).map(label => label.trim());
-  ok(labels.length > 0, "The definition offers an action menu");
-  ok(!labels.some(label => /edit|designer/i.test(label)), "The action menu offers no editor");
+  ok(labels.includes("Open"), "The action menu offers Open");
+  ok(labels.includes("Create draft"), "The action menu offers Create draft");
+  ok(labels.includes("Make open"), "The action menu offers Make open");
   await page.keyboard.press("Escape");
 
-  // New offers no way to create a value constraint.
+  // New offers Value constraint linking to Designer's /value-constraints/create route.
   await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("button", { name: "Folder", exact: true }).waitFor();
-  const offered = await page.locator("button:visible, [role=menuitem]:visible").allTextContents();
-  ok(!offered.some(label => /constraint/i.test(label)), "New offers no Create value constraint action");
+  const createLink = page.locator("#button-create-value-constraint");
+  await createLink.waitFor();
+  ok((await createLink.getAttribute("href"))?.includes("/value-constraints/create"),
+    "New offers Create Value constraint linking to Designer");
   await page.keyboard.press("Escape");
   return glyph;
 }

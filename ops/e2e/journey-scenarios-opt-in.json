@@ -2,7 +2,11 @@
   "value-constraint": [
     {
       "id": "workspace-definition",
-      "promise": "Workspace lists a seeded value constraint beside its bound field with its own icon and type, offers no editor or Create action for it, and shows it in the information panel"
+      "promise": "Workspace lists a seeded value constraint beside its bound field with its Designer link, Create menu entry, full actions, and Details datatype/usage panel"
+    },
+    {
+      "id": "designer-value-constraint",
+      "promise": "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version"
     },
     {
       "id": "designer-bound-field",
@@ -15,6 +19,10 @@
     {
       "id": "editor-bound-answer",
       "promise": "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding"
+    },
+    {
+      "id": "openview-value-constraint",
+      "promise": "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link"
     }
   ],
   "boolean": [
