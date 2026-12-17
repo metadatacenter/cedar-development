@@ -1301,3 +1301,164 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   one account, authored by an ORCID-identified researcher affiliated with a ROR organization and
   generated using RRID-identified software. Verify that export preserves each role and link and
   that existing artifacts remain readable without new provenance assertions.
+
+### Value constraint example in YAML and JSON-LD
+
+Group scientific provenance under `provenance` in YAML and `_provenance` in JSON-LD. Keep
+repository-managed creation and modification fields at the root. Make the group optional on
+every artifact type and keep it outside the rules that determine which values a field accepts.
+
+Use [JSON-LD 1.1 property nesting](https://www.w3.org/TR/json-ld11/#property-nesting) as for
+`_annotations`. Define `"_provenance": "@nest"` so the author, license and generation activity
+are properties of the constraint itself. The group adds no RDF node or predicate. Define
+`"@nest": "_provenance"` on each of those terms so compaction restores the group. Keep the
+affiliation on the person and the software link on the activity.
+
+The proposed examples extend the epithelial cell fixture. The attribution, license and release
+pin are illustrative. The version `1.7.0` identifies the base fixture. Choose the model version
+for this extension before accepting either document in CEDAR.
+
+#### Proposed CEDAR YAML
+
+```yaml
+type: value-constraint
+name: Epithelial cell types
+description: Cell Ontology branch used for epithelial cell typing.
+id: https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003
+status: published
+version: 1.0.0
+modelVersion: 1.7.0
+datatype: iri
+values:
+  - type: branch
+    sourceAcronym: CL
+    sourceName: Cell Ontology
+    sourceSystem: bioportal
+    termBaseIri: http://purl.obolibrary.org/obo/CL_0000066
+    termBaseLabel: epithelial cell
+    termMaxDepth: 0
+    version:
+      id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      effectiveDate: "2026-07-01"
+      declaredVersion: "2026-07-01"
+
+provenance:
+  authors:
+    - type: person
+      id: https://orcid.org/0000-0001-2345-6789
+      name: Alex Example
+      affiliations:
+        - type: organization
+          id: https://ror.org/00f54p054
+          name: Stanford University
+  license: https://creativecommons.org/licenses/by/4.0/
+  generatedBy:
+    type: activity
+    name: Curate the epithelial cell branch
+    used:
+      - type: software
+        id: https://scicrunch.org/resolver/RRID:SCR_002713
+        name: BioPortal
+```
+
+#### Corresponding CEDAR JSON-LD
+
+```json
+{
+  "@id": "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003",
+  "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+  "@context": {
+    "@version": 1.1,
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "pav": "http://purl.org/pav/",
+    "bibo": "http://purl.org/ontology/bibo/",
+    "oslc": "http://open-services.net/ns/core#",
+    "schema": "http://schema.org/",
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "schema:name": { "@type": "xsd:string" },
+    "schema:description": { "@type": "xsd:string" },
+    "skos:prefLabel": { "@type": "xsd:string" },
+    "skos:altLabel": { "@type": "xsd:string" },
+    "pav:createdOn": { "@type": "xsd:dateTime" },
+    "pav:createdBy": { "@type": "@id" },
+    "pav:lastUpdatedOn": { "@type": "xsd:dateTime" },
+    "oslc:modifiedBy": { "@type": "@id" },
+    "prov": "http://www.w3.org/ns/prov#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "_provenance": "@nest",
+    "schema:author": { "@nest": "_provenance", "@container": "@set" },
+    "dcterms:license": { "@nest": "_provenance", "@type": "@id" },
+    "prov:wasGeneratedBy": { "@nest": "_provenance" },
+    "schema:affiliation": { "@container": "@set" },
+    "prov:used": { "@container": "@set" }
+  },
+  "schema:name": "Epithelial cell types",
+  "schema:description": "Cell Ontology branch used for epithelial cell typing.",
+  "pav:createdOn": null,
+  "pav:createdBy": null,
+  "pav:lastUpdatedOn": null,
+  "oslc:modifiedBy": null,
+  "pav:version": "1.0.0",
+  "bibo:status": "bibo:published",
+  "schema:schemaVersion": "1.7.0",
+  "_valueConstraints": {
+    "datatype": "iri",
+    "values": [
+      {
+        "type": "branch",
+        "sourceAcronym": "CL",
+        "sourceName": "Cell Ontology",
+        "sourceSystem": "bioportal",
+        "termBaseIri": "http://purl.obolibrary.org/obo/CL_0000066",
+        "termBaseLabel": "epithelial cell",
+        "termMaxDepth": 0,
+        "version": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effectiveDate": "2026-07-01",
+          "declaredVersion": "2026-07-01"
+        }
+      }
+    ]
+  },
+  "_provenance": {
+    "schema:author": [
+      {
+        "@id": "https://orcid.org/0000-0001-2345-6789",
+        "@type": "schema:Person",
+        "schema:name": "Alex Example",
+        "schema:affiliation": [
+          {
+            "@id": "https://ror.org/00f54p054",
+            "@type": "schema:Organization",
+            "schema:name": "Stanford University"
+          }
+        ]
+      }
+    ],
+    "dcterms:license": "https://creativecommons.org/licenses/by/4.0/",
+    "prov:wasGeneratedBy": {
+      "@type": "prov:Activity",
+      "schema:name": "Curate the epithelial cell branch",
+      "prov:used": [
+        {
+          "@id": "https://scicrunch.org/resolver/RRID:SCR_002713",
+          "@type": "schema:SoftwareApplication",
+          "schema:name": "BioPortal"
+        }
+      ]
+    }
+  }
+}
+```
+
+#### Checks for the shared model
+
+- Expand the JSON-LD twice, once as shown and once with the three properties moved to the
+  root. Require the same graph. Compact with the supplied context and check that the group
+  returns, the license remains an IRI and single authors, affiliations and tools remain arrays.
+- Verify the ORCID → ROR affiliation and the activity → RRID link through both model libraries.
+  Test the constraint rules and release pin separately through the CEDAR readers and writers.
+  JSON-LD expansion alone drops unmapped keys such as `_valueConstraints`.
+- Define how to preserve author order when it matters. `@set` keeps the array shape during
+  compaction but gives the graph no ordering. Specify predicates for approval, review,
+  endorsement and purpose, including how to associate a role with a particular revision.
