@@ -755,7 +755,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     representative workbooks before the major moves.
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.16 to
-  6.5.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.8 to 3.10.1, the Lucene pin
+  6.5.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.9 to 3.10.1, the Lucene pin
   9.12.3 to 10.6.1, and the Neo4j test harness 5.26.32 to 2026.11.0.
   The harness runs the Neo4j release the deployments run, and the 2026 line requires Java 21. The move
   would clear the one test-scope advisory left against the harness, a low-severity query-log escaping
@@ -764,6 +764,11 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7 needs a separate compatibility check against the Keycloak admin
   client; the Keycloak server rollout in item 5 does not require that framework move.
+
+  HttpClient 5.7 and HttpCore 5.5.1 follow Dropwizard's Metrics. HttpClient 5.7 removed the
+  `PoolingHttpClientConnectionManager` constructor that `metrics-httpclient5` 4.2.40 calls, so every
+  Jersey client `dropwizard-client` builds fails with a `NoSuchMethodError`. The messaging server's
+  suites showed it on 2026-12-16. The pair moves when a Metrics release is built against 5.7.
 
   Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 26 repositories carries its
   own wrapper, so the move is one change across all of them, gated on the full build and a train
