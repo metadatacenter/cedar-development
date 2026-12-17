@@ -18,7 +18,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const profile = arg('profile', 'quick');
 const defaultUsers = {
   permissions: 5, quick: 10, contention: 20, hotset: 20, resilience: 10, churn: 10, burst: 50, soak: 50,
-  formats: 10, authoring: 10, terminology: 16, finding: 20, lifecycle: 10, 'value-constraints': 2,
+  formats: 10, authoring: 10, terminology: 16, finding: 20, lifecycle: 10, boolean: 2, 'value-constraints': 2,
   'value-constraints-contention': 2,
 };
 if (!defaultUsers[profile]) {
@@ -35,7 +35,7 @@ const passThrough = ['authoring-instances', 'finding-artifacts', 'sources', 'ter
     .map(name => `--${name}=${arg(name)}`);
 const users = intArg('users', defaultUsers[profile], { max: 500 });
 const rounds = intArg('rounds', 3, { max: 20 });
-const minimumPool = profile === 'value-constraints' || profile === 'value-constraints-contention' ? 2 : 50;
+const minimumPool = ['boolean', 'value-constraints', 'value-constraints-contention'].includes(profile) ? 2 : 50;
 const poolSize = intArg('pool-size', minimumPool, { min: minimumPool, max: 500 });
 const domain = arg('domain');
 if (domain !== undefined && !/^[a-z0-9][a-z0-9-]{0,61}\.test$/.test(domain)) {

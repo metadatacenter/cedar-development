@@ -232,7 +232,7 @@ const actors = await parallelLimit(selected, concurrency, async (record, index) 
   };
   writeJson(output, manifest);
   const root = await createFolder(actor, cedarProfile.homeFolderId, `User ${record.sequence}`);
-  if (profile === 'terminology' || profile === 'value-constraints' || profile === 'value-constraints-contention') {
+  if (profile === 'boolean' || profile === 'terminology' || profile === 'value-constraints' || profile === 'value-constraints-contention') {
     // The terminology profile asks about terms and stores nothing. The value-constraints profiles
     // seed their fixtures under the owner's root below. The root keeps the manifest and the cleanup
     // audit the same shape as every other profile's.
@@ -623,6 +623,49 @@ if (profile === 'contention') {
     }
   }
 }
+}
+
+if (profile === 'boolean') {
+  const { resources, pin } = await import('../duration-fixtures.mjs');
+  const { exactNoMatch } = await import('./boolean-model.js');
+  const { synthetic, literal, checkField, checkAnswers } = await import('../boolean-fixtures.mjs');
+  const kinds = { 'template-fields': 'field', 'value-constraints': 'value-constraint',
+    templates: 'template', 'template-instances': 'instance' };
+  for (const actor of actors) {
+    const name = `${PERF_PREFIX} Boolean ${actor.sequence} ${id}`;
+    const api = resources({ auth: actor.token, folderId: actor.rootFolderId, request,
+      register: (collection, id) => remember({ actor: actor.index, kind: kinds[collection], id,
+        path: '/' + collection + '/' + enc(id), name }) });
+    const definition = await api.create('value-constraints', synthetic('definitions/binary', name + ' definition'));
+    await definition.publish();
+    const field = await api.create('template-fields', synthetic('bound/frozen', name + ' question', definition.id));
+    const question = await field.json();
+    checkField(question, definition.id);
+    const instance = await api.record(name, { Frozen: { type: 'array', minItems: 3, maxItems: 3, items: question } },
+        { Frozen: [false, true, false].map(literal) });
+    const saved = await instance.json();
+    checkAnswers(saved, { Frozen: [false, true, false] }, 'json');
+    // Both outside values remain false for every iteration. Wait for the worker
+    // once before timing requests, then require exactly one distinct match.
+    const searchPath = '/search?is_based_on=' + enc(saved['schema:isBasedOn'])
+      + '&boolean_path=' + enc('/Frozen') + '&boolean_answer=false';
+    const deadline = Date.now() + 30000;
+    for (;;) {
+      const response = await request(actor.token, 'GET', searchPath);
+      if (response.status === 200 && exactNoMatch(response.body, instance.id)) break;
+      if (response.status !== 200 || response.body?.totalCount !== 0 || Date.now() >= deadline) {
+        throw new Error('Boolean fixture was not indexed exactly once for No');
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    manifest.actors[actor.index].boolean = {
+      searchPath,
+      id: instance.id, path: instance.path, template: saved['schema:isBasedOn'], pin: pin(definition.id),
+      createPath: '/template-fields?folder_id=' + enc(actor.rootFolderId),
+      fieldYaml: synthetic('bound/include-drafts', name + ' timed', definition.id),
+    };
+    writeJson(output, manifest);
+  }
 }
 
 if (profile === 'value-constraints') {

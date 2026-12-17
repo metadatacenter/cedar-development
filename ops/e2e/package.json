@@ -47,6 +47,7 @@
     "perf:rest:terminology": "node rest-perf/run-rest.mjs --profile=terminology",
     "perf:rest:finding": "node rest-perf/run-rest.mjs --profile=finding",
     "perf:rest:lifecycle": "node rest-perf/run-rest.mjs --profile=lifecycle",
+    "perf:rest:boolean": "node rest-perf/run-rest.mjs --profile=boolean",
     "perf:rest:value-constraints": "node rest-perf/run-rest.mjs --profile=value-constraints",
     "perf:rest:value-constraints:contention": "node rest-perf/run-rest.mjs --profile=value-constraints-contention",
     "perf:rest:cleanup": "node rest-perf/cleanup-abandoned-runs.mjs",

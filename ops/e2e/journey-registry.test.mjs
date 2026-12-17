@@ -101,7 +101,7 @@ const SWITCH = "CEDAR_VALUE_CONSTRAINT_JOURNEY";
 
 test("the value-constraint journey is registered as opt-in under its own switch, apart from the ordinary journeys", () => {
   assert.deepEqual(OPT_IN.map(entry => [entry.key, entry.enabledBy, entry.authentication]),
-    [["value-constraint", SWITCH, null], ["duration", SWITCH, null]]);
+    [["value-constraint", SWITCH, null], ["boolean", SWITCH, null], ["duration", SWITCH, null]]);
   assert.equal(OPT_IN[0].run.name, "valueConstraintJourney");
   assert.ok(Object.isFrozen(OPT_IN[0]));
   assert.ok(ORDINARY.every(entry => !entry.enabledBy), "an ordinary journey has no switch");
@@ -121,7 +121,7 @@ test("switched off, every run executes exactly the ordinary journeys", () => {
 
 test("switched on, the journey joins every run after the ordinary journeys", () => {
   const keys = enabledJourneys({[SWITCH]: "1"}).map(entry => entry.key);
-  assert.deepEqual(keys, [...ORDINARY.map(entry => entry.key), "value-constraint", "duration"]);
+  assert.deepEqual(keys, [...ORDINARY.map(entry => entry.key), "value-constraint", "boolean", "duration"]);
   assert.equal(optInRefusal("value-constraint", {[SWITCH]: "1"}), undefined);
 });
 

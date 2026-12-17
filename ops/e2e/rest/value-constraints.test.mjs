@@ -360,7 +360,7 @@ test('the journey inventory runs the preflight, every enabled suite in order, th
   assert.deepEqual([...new Set(suites)], ENABLED_ORDER);
   assert.deepEqual(suites, [...suites].sort((a, b) => ENABLED_ORDER.indexOf(a) - ENABLED_ORDER.indexOf(b)));
   const sections = { ...SECTIONS.enabled,
-    artifacts: [...SECTIONS.enabled.artifacts, 'artifacts: duration and temporal profiles'] };
+    artifacts: [...SECTIONS.enabled.artifacts, 'artifacts: Boolean answers', 'artifacts: duration and temporal profiles'] };
   for (const [suite, section] of ids.slice(1, -1)) assert.ok(sections[suite].includes(section), section);
   const standard = new Set(inventory('./expected-checks.json').map(id => id.join(SEPARATOR)));
   assert.ok(ids.slice(1, -1).every(id => !standard.has(id.join(SEPARATOR))),

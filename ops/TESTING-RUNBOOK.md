@@ -293,6 +293,32 @@ answers in the metadata editor and reads them back as JSON and YAML. It also che
 unrelated edit preserves an answer the permitted units cannot express exactly. To save screenshots
 of the synthetic examples, set `CEDAR_UI_SCREENSHOTS` to a private directory for that command.
 
+The [Boolean journey](e2e/boolean-journey.mjs) uses the same disposable local setup. Keep
+`cedar-test-artifacts/contracts/boolean` and the TypeScript model checkout with its installed
+`yaml` dependency beside this repository. From `ops/e2e`, run the offline contract check first.
+The guarded REST command above includes [Boolean writes](e2e/rest/boolean.mjs), validation,
+permission changes, rollback checks and nested repeats. Run the browsers sequentially.
+
+```bash
+node --test --test-concurrency=2 boolean-contract.test.mjs rest/boolean.test.mjs rest-perf/test/boolean-model.test.mjs
+CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- boolean boolean@firefox boolean@webkit
+```
+
+Designer creates the field and edits its defaults. The API publishes the definition, binds the
+field, publishes the template and seeds the nested example. Workspace opens the three saved
+specimens. Check the editor's No, Yes and blank states against the PUT body, JSON and both YAML
+downloads. Check that exact search for the published template revision and `/Frozen` returns
+one specimen each for Yes, No and unanswered, and two for answered. Text containing `false`
+in a different field must leave those results unchanged.
+For separate screenshots, run one engine at a time with its own `CEDAR_UI_SCREENSHOTS` directory.
+
+Run `npm run perf:rest:boolean -- --duration=60s --vus=2` separately on an idle candidate with
+the k6 prerequisites below. Each user creates and deletes a bound field and updates the middle
+of three answers cyclically through false, blank and true. The other two stay false, so exact
+No search must return the specimen once on every cycle. Compare errors, throughput, median
+and p95 per route with matching users, duration, hardware and initial index state. Verify cleanup
+and restore the local write switches before ordinary smoke.
+
 The [browser journey](e2e/value-constraint-smoke.mjs) creates a private folder, publishes a
 string definition and saves a field with an exact reference through the local API. Playwright
 checks the Workspace list, accessible type, shared icon, information panel and action menus.

@@ -1,3 +1,4 @@
+import { exactNoMatch, matchesSpecimen, resolvedBoolean } from './boolean-model.js';
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
@@ -68,6 +69,7 @@ const burstBaselineCompleted = new Counter('cedar_burst_baseline_completed');
 const burstPeakCompleted = new Counter('cedar_burst_peak_completed');
 const burstRecoveryCompleted = new Counter('cedar_burst_recovery_completed');
 const permissionMatrixCompleted = new Counter('cedar_permission_matrix_completed');
+const booleanCycles = new Counter('cedar_boolean_cycles');
 const valueConstraintReadsCompleted = new Counter('cedar_value_constraint_reads_completed');
 const valueConstraintRefusalsCompleted = new Counter('cedar_value_constraint_refusals_completed');
 const valueConstraintContentionRoundsCompleted = new Counter('cedar_value_constraint_contention_rounds_completed');
@@ -253,6 +255,8 @@ const measuredOperations = [
   'lifecycle second draft preflight', 'lifecycle second draft PUT', 'lifecycle versions GET',
   'lifecycle copy', 'lifecycle deletion inventory GET', 'lifecycle recursive deletion',
   'lifecycle deletion verification',
+  'boolean field POST', 'boolean field DELETE', 'boolean instance GET', 'boolean instance PUT',
+  'boolean readback GET', 'boolean search No GET',
   'value-constraints definition GET', 'value-constraints field GET',
   'value-constraints denied definition GET', 'value-constraints denied field GET',
   'value-constraints-contention draft GET', 'value-constraints-contention draft PUT',
@@ -307,6 +311,7 @@ const profileRouteThresholds = {
   // A publication, a draft and a recursive deletion each touch several artifacts and both stores.
   lifecycle: routeThresholds(
       measuredOperations.filter(operation => operation.startsWith('lifecycle ')), 750, 3000),
+  boolean: routeThresholds(measuredOperations.filter(operation => operation.startsWith('boolean ')), 750, 2000),
   // Every value-constraints route is a read.
   'value-constraints': routeThresholds(
       measuredOperations.filter(operation => operation.startsWith('value-constraints ')), 750, 750),
@@ -522,6 +527,12 @@ const profiles = {
       },
     },
   },
+  boolean: {
+    scenarios: {
+      boolean_cycle: { executor: 'constant-vus', exec: 'booleanCycle', vus: configuredVus,
+        duration: configuredDuration || '1m' },
+    },
+  },
   // Opt-in and short: a few VUs for one minute, each pausing between reads.
   'value-constraints': {
     scenarios: {
@@ -601,6 +612,10 @@ export const options = {
     ...(profile === 'lifecycle' ? {
       cedar_lifecycle_completed: ['count>10'],
       dropped_iterations: ['count==0'],
+    } : {}),
+    ...(profile === 'boolean' ? {
+      checks: ['rate==1'], cedar_unexpected_responses: ['rate==0'], http_req_failed: ['rate==0'],
+      cedar_boolean_cycles: ['count>0'],
     } : {}),
     ...(profile === 'value-constraints' ? {
       cedar_value_constraint_reads_completed: ['count>10'],
@@ -2746,6 +2761,41 @@ export function lifecycle(data) {
       'lifecycle deletion verification', {}, resource, [404]);
   complete = accepted(absent, [404], 'lifecycle recursive deletion is durable') && complete;
   if (complete) lifecycleCompleted.add(1);
+}
+
+export function booleanCycle(data) {
+  // One writer per specimen. The stamped root sweep recovers a field interrupted before DELETE.
+  const index = __VU - 1;
+  const fixture = manifest.actors[index].boolean;
+  const created = cedarText(data, index, 'POST', fixture.createPath, fixture.fieldYaml, 'application/yaml',
+      'boolean field POST');
+  if (!accepted(created, [201], 'create Boolean field')
+      || !invariant(created, 'resolve Boolean binding and retain No',
+          response => !!etag(response) && resolvedBoolean(response.json(), fixture.pin))) return;
+  const fieldPath = '/template-fields/' + encodeURIComponent(created.json()['@id']);
+  const removed = cedar(data, index, 'DELETE', fieldPath, undefined, 'boolean field DELETE',
+      { 'If-Match': etag(created) });
+  if (!accepted(removed, [200, 204], 'delete timed Boolean field')) return;
+
+  const current = cedar(data, index, 'GET', fixture.path, undefined, 'boolean instance GET');
+  const revision = requireEtag(current, 'read repeated Booleans');
+  const cycle = [true, false, null];
+  if (!revision || !invariant(current, 'previous answer persisted',
+      response => matchesSpecimen(response.json(), fixture, cycle[__ITER % 3]))) return;
+  const body = mutableResponseBody(current);
+  const next = cycle[(__ITER + 1) % 3];
+  body.Frozen[1]['@value'] = next;
+  const updated = cedar(data, index, 'PUT', fixture.path, body, 'boolean instance PUT', { 'If-Match': revision });
+  if (!accepted(updated, [200], 'replace middle Boolean')) return;
+  const saved = cedar(data, index, 'GET', fixture.path, undefined, 'boolean readback GET');
+  if (!accepted(saved, [200], 'read updated specimen')
+      || !invariant(saved, 'middle answer changed and both No answers survived',
+          response => matchesSpecimen(response.json(), fixture, next))) return;
+  const matches = cedar(data, index, 'GET', fixture.searchPath, undefined, 'boolean search No GET');
+  if (accepted(matches, [200], 'search for No')
+      && invariant(matches, 'repeated No answers identify a single specimen',
+          response => exactNoMatch(response.json(), fixture.id))) booleanCycles.add(1);
+  sleep(0.2);
 }
 
 // Reads of one published value constraint and one text field bound to it, both owned by the first

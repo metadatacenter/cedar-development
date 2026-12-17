@@ -275,10 +275,10 @@ test("the split plan holds the opt-in value-constraint journey once when switche
     const without = plan({lanes, durations, journeys: off, stamp: 1});
     const withIt = plan({lanes, durations, journeys: on, stamp: 1});
     const names = layout => layout.sequential ? layout.lanes[0].keys : layout.units.map(unit => unit.name);
-    const optional = ["value-constraint", "duration"];
+    const optional = ["value-constraint", "boolean", "duration"];
     assert.ok(!names(without).some(name => optional.includes(name)), `${lanes} lanes: off`);
     assert.deepEqual(names(withIt).filter(name => optional.includes(name)).sort(), [...optional].sort(), `${lanes} lanes: on`);
-    // Switching it on adds both journeys and leaves the ordinary plan as it was.
+    // Switching it on adds the opt-in journeys and leaves the ordinary plan as it was.
     assert.deepEqual(names(withIt).filter(name => !optional.includes(name)).sort(), [...names(without)].sort());
     if (!withIt.sequential) {
       const unit = withIt.units.find(entry => entry.name === "value-constraint");

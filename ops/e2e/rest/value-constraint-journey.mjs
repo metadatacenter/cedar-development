@@ -53,6 +53,7 @@ try {
   exit(2);
 }
 const { actors, call, cleanup, teardown, summary, check, suite, beginSuite, withSuite, enc, RUN } = lib;
+const { booleanCases } = await import('./boolean.mjs');
 const { durationCases } = await import('./duration.mjs');
 const { enabledCases, ENABLED_ORDER } = await import('./value-constraints.mjs');
 
@@ -129,6 +130,7 @@ try {
         cleanup('folder', `/folders/${enc(own.body['@id'])}`, folderName);
         const context = { user1, user2, homeFolderId, folderId: own.body['@id'] };
         await enabledCases[name](context);
+        if (name === 'artifacts') await booleanCases(context);
         if (name === 'artifacts') await durationCases(context);
       } catch (error) {
         suite(name);

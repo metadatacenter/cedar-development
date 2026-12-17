@@ -17,6 +17,24 @@
       "promise": "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding"
     }
   ],
+  "boolean": [
+    {
+      "id": "author-boolean",
+      "promise": "Designer creates the question and reopens its API binding before API template publication"
+    },
+    {
+      "id": "three-specimens",
+      "promise": "Yes, No and unanswered reopen from Workspace and survive a text edit and both YAML downloads"
+    },
+    {
+      "id": "required-no",
+      "promise": "A cleared required No stays blank on reopen and keyboard selection of No resolves the warning"
+    },
+    {
+      "id": "nested-no",
+      "promise": "Clearing the middle answer and correcting a required blank preserve the other specimen and both neighbors"
+    }
+  ],
   "duration": [
     {
       "id": "author-duration",
