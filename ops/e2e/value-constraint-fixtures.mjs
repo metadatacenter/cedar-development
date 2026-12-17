@@ -127,8 +127,8 @@ export async function checkWorkspaceDefinition(page, { constraintId, fieldId, na
   await actions.waitFor();
   const labels = (await actions.getByRole("button").allTextContents()).map(label => label.trim());
   ok(labels.includes("Open"), "The action menu offers Open");
-  ok(labels.includes("Create draft"), "The action menu offers Create draft");
-  ok(labels.includes("Make open"), "The action menu offers Make open");
+  ok(labels.includes("Create Draft"), "The action menu offers Create Draft");
+  ok(labels.includes("Enable Openview"), "The action menu offers Enable Openview");
   await page.keyboard.press("Escape");
 
   // New offers Value constraint linking to Designer's /value-constraints/create route.

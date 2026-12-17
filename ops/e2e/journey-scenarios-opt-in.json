@@ -9,12 +9,20 @@
       "promise": "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version"
     },
     {
+      "id": "designer-create-value-constraint",
+      "promise": "Designer creates a new draft value constraint from /value-constraints/create, saves it, and reopens it editable with its rules"
+    },
+    {
       "id": "designer-bound-field",
       "promise": "Designer saves and reopens a description edit of a bound field, keeping its reference, its materialized rules and the rest of the stored field"
     },
     {
       "id": "designer-bound-template",
       "promise": "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template"
+    },
+    {
+      "id": "designer-bind-and-detach-field",
+      "promise": "Designer binds an unbound field to a published value constraint through the picker dialog, saves it, then detaches it and keeps the inline rules"
     },
     {
       "id": "editor-bound-answer",

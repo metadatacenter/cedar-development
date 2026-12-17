@@ -27,7 +27,7 @@ const TEMPLATES = ['SimpleTemplate.json', 'SimpleTemplateWithType.json', 'Contri
 // Each kind's tool noun and collection, and the identifier a created one is reported under.
 const KINDS = Object.fromEntries([
   ['template', 'templates'], ['element', 'template-elements'], ['field', 'template-fields'],
-  ['instance', 'template-instances'],
+  ['instance', 'template-instances'], ['value_constraint', 'value-constraints'],
 ].map(([noun, collection]) => [noun, {
   noun, collection, iri: new RegExp(`https?://[^\\s"']*/${collection}/[0-9A-Fa-f-]{8,}`),
 }]));
@@ -289,6 +289,35 @@ export async function run({ user1 }) {
         await remove(server, user1.auth, instance, 'instance', 'instance');
       }
       await remove(server, user1.auth, basis, 'instance basis');
+    }
+
+    // A value constraint: create, read, update, publish, list references, and delete through MCP.
+    const vcLabel = `MCP value constraint ${RUN}`;
+    const vcYaml = [
+      'type: value-constraint',
+      `name: ${vcLabel}`,
+      'description: original',
+      'datatype: xsd:string',
+      'minLength: 4',
+      'maxLength: 20',
+      '',
+    ].join('\n');
+    const vcMade = await create(server, user1.auth, vcYaml, 'value_constraint', 'value_constraint');
+    if (vcMade) {
+      await readAndUpdate(server, user1.auth, vcMade, 'value_constraint', 'value_constraint');
+      const published = await server.tool('publish_value_constraint', { id: vcMade.id, version: '1.0.0' });
+      const storedPublished = await call(user1.auth, 'GET', vcMade.at);
+      check(!published.isError && storedPublished.body?.['bibo:status'] === 'bibo:published'
+          && storedPublished.body?.['pav:version'] === '1.0.0',
+          'value_constraint: publish_value_constraint publishes it at 1.0.0',
+          published.isError ? published.text.slice(0, 400) : `status ${storedPublished.body?.['bibo:status']}, version ${storedPublished.body?.['pav:version']}`);
+      const refs = await server.tool('list_value_constraint_references', { id: vcMade.id });
+      let parsedRefs;
+      try { parsedRefs = JSON.parse(refs.text); } catch { parsedRefs = null; }
+      check(!refs.isError && parsedRefs?.totalCount === 0 && parsedRefs?.restrictedCount === 0,
+          'value_constraint: list_value_constraint_references reports zero dependents',
+          refs.text.slice(0, 400));
+      await remove(server, user1.auth, vcMade, 'value_constraint', 'value_constraint');
     }
   } catch (error) {
     check(false, 'the REST MCP answers every request', error.message);

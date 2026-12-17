@@ -53,6 +53,25 @@ export function isPublishedDefinition(body, fixture) {
     && body['pav:version'] === fixture.version;
 }
 
+/** Whether a YAML definition text names the published fixture and its version. */
+export function isPublishedDefinitionYaml(text, fixture) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  const scalarOf = key => lines.find(line => line.startsWith(`${key}:`))
+      ?.slice(key.length + 1).trim().replace(/^(["'])(.*)\1$/, '$2');
+  return scalarOf('type') === 'value-constraint'
+    && scalarOf('status') === 'published'
+    && scalarOf('version') === fixture.version
+    && scalarOf('name') === fixture.name;
+}
+
+/** Whether a reverse-references payload lists the bound field with zero restricted entries. */
+export function isReferencesListing(body, field) {
+  return body?.totalCount === 1
+    && body?.restrictedCount === 0
+    && Array.isArray(body?.references)
+    && body.references.some(entry => entry?.['@id'] === field.id);
+}
+
 /** Whether a definition body is the synthetic draft fixture, optionally with an exact description. */
 export function isDraftDefinition(body, fixture, expectedDescription) {
   return body?.['@id'] === fixture.id

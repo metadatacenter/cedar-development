@@ -41,6 +41,8 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   const names = {
     constraint: name + " synthetic identifier", field: name + " bound field",
     template: name + " bound template", instance: name + " bound answers",
+    authoredConstraint: name + " authored in Designer",
+    bindField: name + " bind-detach field",
   };
 
   async function create(collection, path, body, contentType) {
@@ -96,6 +98,34 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   await page.locator("#create-version").waitFor();
   pass("designer-value-constraint", "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version");
 
+  // ── Designer create value constraint ───────────────────────────────────────
+  await page.goto(designer + "/value-constraints/create?folderId=" + enc(folderId));
+  const vcEditor = page.locator("cedar-embeddable-value-constraint-designer");
+  await vcEditor.waitFor();
+  await vcEditor.locator('input[name="vcName"]').fill(names.authoredConstraint);
+  await vcEditor.locator('textarea[name="vcDescription"]').fill("Authored through Designer UI");
+  await vcEditor.getByRole("button", { name: "Text", exact: true }).click();
+  const minInput = vcEditor.locator('.vc-rule-grid input[type="number"]').nth(0);
+  const maxInput = vcEditor.locator('.vc-rule-grid input[type="number"]').nth(1);
+  await minInput.fill("3");
+  await maxInput.fill("24");
+  const createBody = await write(page, "PUT", "/value-constraints/", () => page.locator("#save").click(), 201, false);
+  const authoredId = createBody?.["@id"];
+  assert.ok(authoredId && authoredId.includes("/value-constraints/"), "creating a value constraint returned its @id");
+  if (!created.some(item => item.id === authoredId)) created.push({ collection: "value-constraints", id: authoredId });
+  await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
+  const authoredStored = await read("/value-constraints/" + enc(authoredId));
+  assert.equal(authoredStored["schema:name"], names.authoredConstraint, "authored value constraint persisted its name");
+  assert.equal(authoredStored._valueConstraints?.minLength, 3, "authored value constraint persisted minLength");
+  assert.equal(authoredStored._valueConstraints?.maxLength, 24, "authored value constraint persisted maxLength");
+  await page.reload();
+  await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
+  assert.equal(await vcEditor.locator('input[name="vcName"]').inputValue(), names.authoredConstraint,
+    "authored draft value constraint reopened with its name");
+  assert.equal(await vcEditor.locator('input[name="vcName"]').isDisabled(), false,
+    "authored draft value constraint reopened editable");
+  pass("designer-create-value-constraint", "Designer creates a new draft value constraint from /value-constraints/create, saves it, and reopens it editable with its rules");
+
   // ── Designer ───────────────────────────────────────────────────────────────
   async function description(kind) {
     if (kind !== "field") return page.getByPlaceholder("Add description...", { exact: true }).first();
@@ -132,6 +162,36 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   ok(isBound(editedTemplate.properties?.[KEY], constraintId), "The edited template's embedded field still refers to the definition and carries its rules");
   assert.deepEqual(await read(constraintPath), definition, "editing a consumer must not change the definition");
   pass("designer-bound-template", "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template");
+
+  // ── Designer bind and detach field ─────────────────────────────────────────
+  const bindFieldId = (await create("template-fields", "/template-fields?folder_id=" + enc(folderId),
+    artifactBody("field", names.bindField))).body["@id"];
+  const bindFieldPath = "/template-fields/" + enc(bindFieldId);
+  await page.goto(designer + "/fields/edit/" + enc(bindFieldId));
+  await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
+  const expandBind = page.getByRole("button", { name: "Expand field settings", exact: true });
+  if (await expandBind.isVisible().catch(() => false)) await expandBind.click();
+  await page.getByRole("tab", { name: "Constraints", exact: true }).click();
+  await page.getByRole("button", { name: "Use published value constraint…", exact: true }).click();
+  const picker = page.locator("dialog.vc-bind-picker-dialog");
+  await picker.waitFor();
+  await picker.locator('input[type="search"]').fill(names.constraint);
+  const candidate = picker.locator(".vc-candidate-row").filter({ hasText: names.constraint }).first();
+  await candidate.waitFor();
+  await candidate.getByRole("button", { name: "Bind", exact: true }).click();
+  await page.locator(".vc-binding-strip").filter({ hasText: names.constraint }).waitFor();
+  await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
+  await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
+  ok(isBound(await read(bindFieldPath), constraintId), "binding through the Designer picker persisted the reference and rules");
+  await page.getByRole("button", { name: "Detach", exact: true }).click();
+  await page.getByRole("button", { name: "Detach binding", exact: true }).click();
+  await page.getByRole("button", { name: "Use published value constraint…", exact: true }).waitFor();
+  await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
+  await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
+  const detachedField = await read(bindFieldPath);
+  assert.equal(detachedField._valueConstraintRef, undefined, "detaching removed _valueConstraintRef");
+  assert.equal(detachedField._valueConstraints?.maxLength, 16, "detaching kept materialized inline rules");
+  pass("designer-bind-and-detach-field", "Designer binds an unbound field to a published value constraint through the picker dialog, saves it, then detaches it and keeps the inline rules");
 
   // ── metadata editor ────────────────────────────────────────────────────────
   const before = await read(instancePath);

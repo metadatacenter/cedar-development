@@ -10,7 +10,8 @@ import { scheduledValue } from './schedule.js';
 import { authoringInstance, authoringValues } from './authoring-model.js';
 import {
   evaluateContentionBatch, evaluateContentionReadback, evaluateDeniedIdentity, isBoundField,
-  isDraftDefinition, isPublishedDefinition, refusalDiscloses, valueConstraintContentionMarker,
+  isDraftDefinition, isPublishedDefinition, isPublishedDefinitionYaml, isReferencesListing,
+  refusalDiscloses, valueConstraintContentionMarker,
 } from './value-constraint-model.js';
 
 const manifestPath = __ENV.CEDAR_PERF_MANIFEST;
@@ -133,11 +134,12 @@ const findingOperations = [
   'open-artifact', 'open-artifact', 'openview-artifact', 'openview-artifact', 'openview-folder',
   'membership',
 ];
-// Owner reads of the definition and of the field bound to it, and an unrelated user's refused reads
-// of both. A refusal is a quarter of the cycle, enough to hold the no-disclosure invariant under load.
+// Owner reads of the definition (JSON & YAML), its reverse references, and the field bound to it,
+// plus an unrelated user's refused reads of all three. Refusals stay roughly a quarter of the cycle,
+// enough to hold the no-disclosure invariant under load.
 const valueConstraintOperations = [
-  'definition', 'definition', 'definition', 'field', 'field', 'field',
-  'denied-definition', 'denied-field',
+  'definition', 'definition-yaml', 'definition', 'field', 'field', 'references', 'references',
+  'denied-definition', 'denied-field', 'denied-references',
 ];
 const yamlKinds = ['template', 'element', 'field', 'instance'];
 // The sources setup found served from the local store, smallest first. A source BioPortal would
@@ -257,8 +259,10 @@ const measuredOperations = [
   'lifecycle deletion verification',
   'boolean field POST', 'boolean field DELETE', 'boolean instance GET', 'boolean instance PUT',
   'boolean readback GET', 'boolean search No GET',
-  'value-constraints definition GET', 'value-constraints field GET',
+  'value-constraints definition GET', 'value-constraints definition YAML GET',
+  'value-constraints field GET', 'value-constraints references GET',
   'value-constraints denied definition GET', 'value-constraints denied field GET',
+  'value-constraints denied references GET',
   'value-constraints-contention draft GET', 'value-constraints-contention draft PUT',
   'value-constraints-contention readback GET', 'value-constraints-contention denied GET',
   'value-constraints-contention denied PUT',
@@ -2820,6 +2824,16 @@ export function valueConstraints(data) {
       }
       break;
     }
+    case 'definition-yaml': {
+      const response = cedar(data, ownerIndex, 'GET', constraint.path, undefined,
+          'value-constraints definition YAML GET', { Accept: 'application/yaml' });
+      if (accepted(response, [200], 'value-constraints definition YAML GET succeeds')
+          && invariant(response, 'value-constraints definition YAML GET returns the published version',
+              result => isPublishedDefinitionYaml(result.body, constraint))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'definition-yaml' });
+      }
+      break;
+    }
     case 'field': {
       const response = cedar(data, ownerIndex, 'GET', field.path, undefined, 'value-constraints field GET');
       if (accepted(response, [200], 'value-constraints field GET succeeds')
@@ -2829,11 +2843,24 @@ export function valueConstraints(data) {
       }
       break;
     }
+    case 'references': {
+      const response = cedar(data, ownerIndex, 'GET', `${constraint.path}/references`, undefined,
+          'value-constraints references GET');
+      if (accepted(response, [200], 'value-constraints references GET succeeds')
+          && invariant(response, 'value-constraints references GET lists the bound field',
+              result => isReferencesListing(result.json(), field))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'references' });
+      }
+      break;
+    }
     case 'denied-definition':
-    case 'denied-field': {
-      const kind = operation === 'denied-field' ? 'field' : 'definition';
+    case 'denied-field':
+    case 'denied-references': {
+      const kind = operation === 'denied-field' ? 'field'
+          : operation === 'denied-references' ? 'references' : 'definition';
       const target = kind === 'field' ? field : constraint;
-      const response = cedar(data, outsiderIndex, 'GET', target.path, undefined,
+      const path = kind === 'references' ? `${constraint.path}/references` : target.path;
+      const response = cedar(data, outsiderIndex, 'GET', path, undefined,
           `value-constraints denied ${kind} GET`, {}, resource, [403, 404]);
       if (invariant(response, `value-constraints unrelated user is refused the ${kind}`,
           result => result.status === 403 || result.status === 404)

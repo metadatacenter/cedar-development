@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { performanceResourceDescriptor } from '../lib.mjs';
 import {
-  boundFieldYaml, isBoundField, isPublishedDefinition, refusalDiscloses, valueConstraintRules,
-  valueConstraintVersion, valueConstraintYaml,
+  boundFieldYaml, isBoundField, isPublishedDefinition, isPublishedDefinitionYaml,
+  isReferencesListing, refusalDiscloses, valueConstraintRules, valueConstraintVersion,
+  valueConstraintYaml,
 } from '../value-constraint-model.js';
 
 const constraint = {
@@ -64,6 +65,25 @@ test('a refusal fails when it names a fixture, repeats its rule or identifies an
   assert.equal(refusalDiscloses(`field refers to ${constraint.id}`, field, fixtures), true);
   assert.equal(refusalDiscloses(`{"name":"${field.name}"}`, constraint, fixtures), true);
   assert.equal(refusalDiscloses('pattern ^SP-[A-Z0-9]+$', field, fixtures), true);
+});
+
+test('a YAML definition read and reverse-references listing pass only on exact fixture matches', () => {
+  const yaml = [
+    'type: value-constraint',
+    `name: "${constraint.name}"`,
+    'status: published',
+    `version: "${valueConstraintVersion}"`,
+    '',
+  ].join('\n');
+  assert.equal(isPublishedDefinitionYaml(yaml, constraint), true);
+  assert.equal(isPublishedDefinitionYaml(yaml.replace('published', 'draft'), constraint), false);
+  assert.equal(isPublishedDefinitionYaml(yaml.replace('1.0.0', '1.0.1'), constraint), false);
+
+  const refs = { totalCount: 1, restrictedCount: 0, references: [{ '@id': field.id }] };
+  assert.equal(isReferencesListing(refs, field), true);
+  assert.equal(isReferencesListing({ ...refs, totalCount: 0 }, field), false);
+  assert.equal(isReferencesListing({ ...refs, restrictedCount: 1 }, field), false);
+  assert.equal(isReferencesListing({ ...refs, references: [] }, field), false);
 });
 
 test('cleanup recognizes a value constraint inside a performance root', () => {
