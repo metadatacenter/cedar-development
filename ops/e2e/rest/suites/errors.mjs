@@ -99,7 +99,8 @@ export const VALIDATES_FIRST = [
 const ANSWERED = [
   { server: 'monitor', method: 'GET', path: '/logs/trace/{id}',
     reason: 'reports the trace of a request identifier, which is empty for one no service logged' },
-  ...['templates', 'template-elements', 'template-fields', 'template-instances', 'folders', 'users', 'groups']
+  ...['templates', 'template-elements', 'template-fields', 'template-instances', 'value-constraints', 'folders',
+    'users', 'groups']
     .map((kind) => ({ server: 'monitor', method: 'GET', path: `/resources/${kind}/{id}`,
       reason: 'reports what each store holds about an identifier, which is an empty answer for one no store knows' })),
 ];
