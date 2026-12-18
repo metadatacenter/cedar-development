@@ -55,3 +55,21 @@ test('a POST answer needs no links', () => {
   delete posted.paging;
   assert.deepEqual(envelopeProblems(posted, { ...sent, links: false }), []);
 });
+
+test('when an origin is expected, every paging link must keep that origin', () => {
+  const origin = 'https://group.example.org';
+  const httpsPage = {
+    ...page(),
+    paging: {
+      first: `${origin}${at}?limit=2&offset=0`,
+      prev: `${origin}${at}?limit=2&offset=0`,
+      next: `${origin}${at}?limit=2&offset=4`,
+      last: `${origin}${at}?limit=2&offset=4`,
+    },
+  };
+  assert.deepEqual(envelopeProblems(httpsPage, { ...sent, origin }), []);
+  httpsPage.paging.next = `http://group.example.org${at}?limit=2&offset=4`;
+  const problems = envelopeProblems(httpsPage, { ...sent, origin });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /the next link origin was "http:\/\/group\.example\.org"/);
+});

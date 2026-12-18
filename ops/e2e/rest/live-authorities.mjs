@@ -29,7 +29,7 @@ await withSuite(NAME, async () => {
 
   const middle = await get('limit=2&offset=2');
   if (checkStatus(middle, 200, 'a ROR search answers a later page by offset')) {
-    const problems = envelopeProblems(middle.body, { limit: 2, offset: 2, links: true });
+    const problems = envelopeProblems(middle.body, { limit: 2, offset: 2, links: true, origin: new URL(BRIDGE).origin });
     check(problems.length === 0, 'the later page states its window, total, current offset and links',
         problems.slice(0, 4).join('; '));
     check(middle.body?.found === true, 'and still says whether it found an organization',

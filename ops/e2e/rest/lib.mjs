@@ -322,10 +322,14 @@ export async function principalCollection(auth, kind) {
     if (!Array.isArray(response.body?.[kind])) throw new Error('invalid principal page');
     first ??= response;
     rows.push(...response.body[kind]);
+    const expectedOrigin = new URL(base).origin;
+    for (const link of Object.values(response.body.paging ?? {})) {
+      if (typeof link !== 'string') continue;
+      if (new URL(link, base).origin !== expectedOrigin) throw new Error('untrusted principal paging link');
+    }
     const link = response.body.paging?.next;
     if (link) {
       const url = new URL(link, base);
-      if (url.origin !== new URL(base).origin) throw new Error('untrusted principal paging link');
       next = url.pathname + url.search;
     } else next = undefined;
   }

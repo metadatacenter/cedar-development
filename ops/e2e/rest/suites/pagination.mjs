@@ -9,7 +9,7 @@
 // answers: the window that was asked for, the total, where the page starts, and the links of a GET.
 import {
   suite, check, checkStatus, call, mutate, updateArtifact, cleanup, artifactBody, permissions, everybodyGroup,
-  poll, enc, specialFolder, RUN, ARTIFACT_SERVER, MESSAGING, MONITOR, BRIDGE, TERMINOLOGY,
+  poll, enc, specialFolder, RUN, RESOURCE, ARTIFACT_SERVER, MESSAGING, MONITOR, BRIDGE, TERMINOLOGY,
 } from '../lib.mjs';
 import { cedarErrorProblem } from './errors.mjs';
 import { responseContractProblem } from '../response-contract.mjs';
@@ -116,7 +116,7 @@ export async function run({ user1, user2, admin, folderId }) {
   // A page from the middle carries every link, and its offset is not the zero a default would give.
   checkEnvelope(await call(auth, 'GET', `${contents}?limit=2&offset=2`),
       'a page from the middle states its window, total, current offset and every link',
-      { limit: 2, offset: 2, links: true });
+      { limit: 2, offset: 2, links: true, origin: new URL(RESOURCE).origin });
 
   suite('pagination: the contents-extract projection pages the same way');
 
@@ -324,7 +324,7 @@ export async function run({ user1, user2, admin, folderId }) {
     checkStatus(await get(`limit=${MAX_LIMIT}`), 200, `${listing.name} accepts the largest limit, ${MAX_LIMIT}`);
     checkEnvelope(await get('limit=2&offset=1'),
         `${listing.name} states its window, total, current offset and links at an offset past the first row`,
-        { limit: 2, offset: 1, links: true });
+        { limit: 2, offset: 1, links: true, origin: new URL(listing.base ?? RESOURCE).origin });
   }
 
   suite('pagination: typed listings refuse invalid sorting and filters');

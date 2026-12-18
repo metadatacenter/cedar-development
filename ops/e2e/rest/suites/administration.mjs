@@ -115,10 +115,13 @@ export async function run({ user1, admin }) {
   suite('administration: job pagination remains usable at the integer boundary');
   for (const [server, base] of [['resource', RESOURCE], ['monitor', MONITOR], ['worker', WORKER]]) {
     const response = await call(admin?.auth, 'GET', '/jobs?limit=1&offset=2147483647', undefined, { base });
-    check(response.status === 200 && response.body?.jobs?.length === 0,
-        `${server}: the largest offset returns an empty job page`, `HTTP ${response.status}`);
+    const links = Object.values(response.body?.paging ?? {}).filter(value => typeof value === 'string');
+    const origin = new URL(base).origin;
+    const linksOk = links.every(link => new URL(link).origin === origin);
+    check(response.status === 200 && response.body?.jobs?.length === 0 && linksOk,
+        `${server}: the largest offset returns an empty job page`,
+        linksOk ? `HTTP ${response.status}` : `unexpected paging origin: ${links.join(', ')}`);
     if (server === 'monitor') {
-      const links = Object.values(response.body?.paging ?? {}).filter(value => typeof value === 'string');
       check(links.length > 0 && links.every(link => new URL(link).origin === new URL(MONITOR).origin
           && new URL(link).pathname === '/jobs' && new URL(link).searchParams.get('limit') === '1'),
           'monitor: job links use HTTPS ingress and retain the page size', links.join(', '));

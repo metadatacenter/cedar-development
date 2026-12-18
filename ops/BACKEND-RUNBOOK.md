@@ -907,11 +907,11 @@ include, the change belongs in the Puppet configuration, or the next run sets it
 
 The same check found HTTP `apiDocs` links on staging's terminology, user, repo and artifact roots,
 and HTTPS links on resource and monitor. Local loopback requests supplying `X-Forwarded-Proto:
-https` reproduce the split: only resource and monitor configure `useForwardedHeaders: true` on
-their application connector. `CedarMicroserviceIndexResource` uses the request's base URI, so this
-is a connector-trust difference, not evidence of different nginx forwarding rules. Before enabling
-it elsewhere, verify the trusted proxy overwrites forwarded headers and application ports remain
-private, as the deployment runbook requires. The investigation made no proxy or connector changes.
+https` reproduced the split: originally only resource, monitor and openview configured
+`useForwardedHeaders: true` on their application connector, so other paged services (including group
+listings past the first page) emitted HTTP links behind HTTPS nginx. All eleven microservices now
+enable `useForwardedHeaders: true` on their application connectors, matching the trusted nginx
+global include that clears `Forwarded` and overwrites `X-Forwarded-*` headers.
 
 ### Where the Durations Are Recorded
 
