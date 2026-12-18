@@ -47,7 +47,7 @@ SOURCES = {
 }
 ARCHIVE = Path(__file__).resolve().parents[1] / "e2e" / "fixtures" / "cedar-term-fixture.tar.gz"
 # The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
-SHA256 = "c7de08fb748a8d753cba217120da552853f4882a4c6e0b03e8c8a682243062da"
+SHA256 = "43d2ee75c960203b132c86aa0b1a8ecba774c6367d584748540c9d78ae1a4135"
 
 
 def sha256(path: Path) -> str:
@@ -68,10 +68,12 @@ def build_catalog(source: Path, target: Path) -> list[str]:
             catalog.execute(statement)
         source_columns = [column[1] for column in origin.execute("PRAGMA table_info(ontology_source)")]
         snapshot_columns = [column[1] for column in origin.execute("PRAGMA table_info(snapshot)")]
+        source_scope = "source_system = 'bioportal' AND " if "source_system" in source_columns else ""
+        snapshot_scope = "source_system = 'bioportal' AND " if "source_system" in snapshot_columns else ""
         for acronym, versions in SOURCES.items():
-            source_row = origin.execute("SELECT * FROM ontology_source WHERE acronym = ?", (acronym,)).fetchone()
+            source_row = origin.execute(f"SELECT * FROM ontology_source WHERE {source_scope}acronym = ?", (acronym,)).fetchone()
             marks = ",".join("?" * len(versions))
-            snapshots = origin.execute(f"SELECT * FROM snapshot WHERE acronym = ? AND version_id IN ({marks})",
+            snapshots = origin.execute(f"SELECT * FROM snapshot WHERE {snapshot_scope}acronym = ? AND version_id IN ({marks})",
                                        (acronym, *versions)).fetchall()
             if source_row is None or len(snapshots) != len(versions):
                 raise SystemExit(f"{source} does not hold every {acronym} release this fixture names")
@@ -106,7 +108,12 @@ def build(args: argparse.Namespace) -> None:
             (staged / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(store / relative, staged / relative)
         java = Path(os.environ.get("JAVA_HOME", "")) / "bin" / "java" if os.environ.get("JAVA_HOME") else "java"
-        subprocess.run([str(java), "-Xmx4g", "-cp", f"{classes}:{classpath_file.read_text().strip()}",
+        cp = f"{classes}:{classpath_file.read_text().strip()}"
+        # Ensure the staged catalog matches the current serving schema before indexing and archiving.
+        subprocess.run([str(java), "-cp", cp, "org.metadatacenter.terms.ingest.IngestJob",
+                        str(staged / "catalog.sqlite"), str(staged / "snapshots"), "--backfill-source-systems"],
+                       check=True)
+        subprocess.run([str(java), "-Xmx4g", "-cp", cp,
                         "org.metadatacenter.terms.ingest.SearchIndexJob",
                         str(staged / "catalog.sqlite"), str(staged / "search-index.sqlite"), "--acronyms", ",".join(SOURCES)],
                        check=True)
