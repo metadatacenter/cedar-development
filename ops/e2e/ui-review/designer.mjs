@@ -22,6 +22,9 @@ export async function collectDesigner(session, record, options={}) {
       for (let parent = node.parentElement || node.getRootNode().host; parent; parent = parent.parentElement || parent.getRootNode().host) {
         const style = getComputedStyle(parent), box = parent.getBoundingClientRect();
         if (/(auto|scroll|hidden|clip)/.test(style.overflowY) && (r.top < box.top - 1 || r.bottom > box.bottom + 1)) return false;
+        // The fixed picker covers the viewport. The editor scrolling behind its backdrop
+        // does not clip the dialog. Keep checking the picker's own scroll containers above.
+        if (style.position === 'fixed' && parent.classList.contains('picker-backdrop')) break;
       }
       let hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       const seen = new Set();
@@ -309,6 +312,7 @@ export async function collectDesigner(session, record, options={}) {
     // The controlled-term picker, from the controlled-terms card's constraints, at desktop and phone width.
     const terms = page.locator('app-field-card').nth(DESIGNER_TYPES.findIndex(([slug]) => slug === 'controlled-terms'));
     const picker = page.getByRole('dialog', {name: 'Controlled-term constraints', exact: true});
+    const termSearch = picker.getByRole('searchbox', {name: 'Find terms, branches, or ontologies', exact: true});
     const scrollResult = async (tab, width) => {
       const release = picker.locator('#cetp-results button.of').first();
       await record(`term-picker-${tab}-scrolled-${width}`, async () => {
@@ -375,9 +379,8 @@ export async function collectDesigner(session, record, options={}) {
           requestAnimationFrame(frame);
         });
         await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
-        const search = picker.getByRole('searchbox', {name: 'Find constraints', exact: true});
-        assert.equal(await search.inputValue(), '');
-        await search.fill('disease');
+        assert.equal(await termSearch.inputValue(), '');
+        await termSearch.fill('disease');
         await waitForPage(page, () => window.__cedarReviewSearchTiming?.feedback !== null && window.__cedarReviewSearchTiming?.feedback !== undefined);
         const timing = await page.evaluate(() => {
           const {visible, feedback, text} = window.__cedarReviewSearchTiming;
@@ -399,10 +402,10 @@ export async function collectDesigner(session, record, options={}) {
         if (await expand.isVisible()) await click(expand);
         await click(terms.getByRole('tab', {name: 'Constraint', exact: true}));
         await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
-        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).waitFor();
+        await termSearch.waitFor();
       }, 'The harness temporarily holds the initial search response so the opening and loading states can be inspected separately.');
       await record(`term-picker-loading-${width}`, async () => {
-        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).fill('disease');
+        await termSearch.fill('disease');
         await heldSearch.waitForSearch();
         await picker.locator('.working:not(.idle)').waitFor({state: 'visible'});
       },
@@ -417,7 +420,7 @@ export async function collectDesigner(session, record, options={}) {
         await picker.locator('.tail').filter({hasText: 'reading more'}).waitFor({state: 'hidden'});
       }, 'The original initial query has finished against the local terminology service. Inspect the settled results, empty message or error feedback before changing the query.');
       await record(`term-picker-results-${width}`, async () => {
-        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).fill('melanoma');
+        await termSearch.fill('melanoma');
         await firstTerm.waitFor();
       }, 'Searching the local terminology store for melanoma.');
       await record(`term-picker-term-${width}`, async () => {
@@ -436,9 +439,8 @@ export async function collectDesigner(session, record, options={}) {
       });
       await scrollResult('ontologies', width);
       await record(`term-picker-search-restored-${width}`, async () => {
-        const search = picker.getByRole('searchbox', {name: 'Find constraints', exact: true});
-        await reveal(search);
-        assert.equal(await search.inputValue(), 'melanoma');
+        await reveal(termSearch);
+        assert.equal(await termSearch.inputValue(), 'melanoma');
       }, 'Returned to the existing search field by ordinary scrolling and verified that the full field and unchanged query are visible.');
       await record(`term-picker-done-${width}`, async () => {
         await click(picker.getByRole('button', {name: 'Done', exact: true}));
