@@ -23,7 +23,12 @@ export async function run({ user1, user2 }) {
       { to, subject, from: { processId: 'submission.NCBI', senderType: 'process' }, body: 'not sent' },
       onMessaging), 403, 'an ordinary user cannot send on behalf of a process');
   const sent = await call(user1.auth, 'POST', '/messages', { to, subject, body: 'Sent by the REST suites' }, onMessaging);
-  if (!checkStatus(sent, [200, 201], 'a user can send another user a message')) return {};
+  const sentLocation = sent.headers.get('location') ?? '';
+  const sentLocationOk = !sentLocation || (() => {
+    try { return new URL(sentLocation).origin === new URL(MESSAGING).origin; } catch { return false; }
+  })();
+  if (!check([200, 201].includes(sent.status) && sentLocationOk, 'a user can send another user a message',
+      sentLocationOk ? `HTTP ${sent.status}` : `Location origin mismatch: ${sentLocation}`)) return {};
 
   const received = await listed(user2.auth);
   const message = received?.[0];

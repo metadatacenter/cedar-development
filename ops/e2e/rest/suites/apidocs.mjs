@@ -8,7 +8,8 @@
 // Resource, Terminology and User are the three servers that publish a generated spec. The other API
 // servers intentionally return 404 at this path.
 import {
-  suite, check, checkStatus, call, RESOURCE, TERMINOLOGY, USER_SERVER,
+  suite, check, checkStatus, call, HOST, RESOURCE, TERMINOLOGY, USER_SERVER, GROUP_SERVER,
+  MESSAGING, MONITOR, BRIDGE,
 } from '../lib.mjs';
 
 export const name = 'apidocs';
@@ -151,7 +152,28 @@ export async function run() {
   // all pass against a 2.x UI, so nothing here caught that the page never rendered — this closes it.
   suite('apidocs: the Swagger UI can render the OpenAPI 3 spec');
   const ui = await call(null, 'GET', '/api/', undefined, { base: RESOURCE });
-  if (checkStatus(ui, 200, 'the Swagger UI is served at /api/')) {
+  const indexOriginFailures = [];
+  for (const [label, base] of [
+    ['resource', RESOURCE], ['user', USER_SERVER], ['group', GROUP_SERVER], ['messaging', MESSAGING],
+    ['monitor', MONITOR], ['bridge', BRIDGE], ['terminology', TERMINOLOGY], ['repo', `https://repo.${HOST}`],
+  ]) {
+    const root = await call(null, 'GET', '/', undefined, { base });
+    const docs = root.body?.apiDocs;
+    if (root.status !== 200 || !docs || typeof docs !== 'object') {
+      indexOriginFailures.push(`${label}: GET / answered ${root.status} without apiDocs`);
+      continue;
+    }
+    const expected = new URL(base).origin;
+    for (const [rel, href] of Object.entries(docs)) {
+      let actual = null;
+      try { actual = new URL(href).origin; } catch { /* checked below */ }
+      if (actual !== expected) {
+        indexOriginFailures.push(`${label}: apiDocs.${rel} was ${href}, expected origin ${expected}`);
+      }
+    }
+  }
+  if (check(ui.status === 200 && indexOriginFailures.length === 0, 'the Swagger UI is served at /api/',
+      ui.status !== 200 ? `HTTP ${ui.status}` : indexOriginFailures.join('; '))) {
     const html = ui.text ?? '';
     check(/SwaggerUIBundle/.test(html) && !/new\s+SwaggerUi\b/.test(html),
         'the UI is Swagger UI 3+ (SwaggerUIBundle), able to render an OpenAPI 3 document',
