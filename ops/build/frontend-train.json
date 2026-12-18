@@ -40,7 +40,7 @@
           "lock": "package-lock.json"
         },
         {
-          "repository": "cedar-embeddable-term-picker",
+          "repository": "cedar-embeddable-value-constraint-designer",
           "dependency": "@org.metadatacenter/cedar-design-tokens",
           "manifest": "package.json",
           "lock": "package-lock.json"
@@ -95,12 +95,12 @@
       ]
     },
     {
-      "id": "cetp",
-      "repository": "cedar-embeddable-term-picker",
-      "publishedName": "@org.metadatacenter/cedar-embeddable-term-picker",
+      "id": "cevcd",
+      "repository": "cedar-embeddable-value-constraint-designer",
+      "publishedName": "@org.metadatacenter/cedar-embeddable-value-constraint-designer",
       "sourceManifest": "package.json",
       "sourceLock": "package-lock.json",
-      "stagedPackage": "dist-npm/cedar-embeddable-term-picker",
+      "stagedPackage": "dist-npm/cedar-embeddable-value-constraint-designer",
       "distCommand": [
         "npm",
         "run",
@@ -109,7 +109,7 @@
       "consumers": [
         {
           "repository": "cedar-template-designer",
-          "dependency": "cedar-embeddable-term-picker",
+          "dependency": "cedar-embeddable-value-constraint-designer",
           "manifest": "package.json",
           "lock": "package-lock.json",
           "restageCommand": [
@@ -168,7 +168,7 @@
           "lock": "package-lock.json"
         },
         {
-          "repository": "cedar-embeddable-term-picker",
+          "repository": "cedar-embeddable-value-constraint-designer",
           "dependency": "cedar-model-typescript-library",
           "manifest": "package.json",
           "lock": "package-lock.json"
@@ -354,7 +354,7 @@
       "repository": "cedar-embeddable-editor",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "be1d0e32098485490f8fae7ed4d12b124cfad0630f77ee529ab4c79db735959e",
+      "sha256": "716ad9e477a6db8b8202a0f91a4bb5d9e9c70b77bbc0f2609f3fdf1160fcfc93",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -579,10 +579,10 @@
       }
     },
     {
-      "repository": "cedar-embeddable-term-picker",
+      "repository": "cedar-embeddable-value-constraint-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "4900c142106fc1e0edac27d31e6bba93e64b0c0f5769bac267cd47125424af1f",
+      "sha256": "a8b383fa8a47969ef45122a9fb675df974087395aafd07b5c387a9e6f31c57c9",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -591,10 +591,10 @@
       }
     },
     {
-      "repository": "cedar-embeddable-term-picker",
+      "repository": "cedar-embeddable-value-constraint-designer",
       "lock": "browser/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "bd46c5530c7107c636205333bd462789c33a9535c963446869648542ffe2b5d9",
+      "sha256": "fc21a5e73e2c44c0eaadc0cf7cb52b5e9c525e1fc7863ef9a86d0ab1c40cbdbd",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -606,7 +606,7 @@
       "repository": "cedar-embeddable-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "911fbeb50841da2fd94162e409ad27a2472111b75d45d39df5211756c7de63fd",
+      "sha256": "ac06eeddc30a4d5774941a96397ef3e6a44699884fc58ebcd100cea7a67dd958",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -1296,16 +1296,16 @@
         },
         {
           "variable": "PICKER_BUNDLE",
-          "repository": "cedar-embeddable-term-picker",
-          "bundle": "cedar-embeddable-term-picker.js"
+          "repository": "cedar-embeddable-value-constraint-designer",
+          "bundle": "cedar-embeddable-value-constraint-designer.js"
         }
       ]
     },
     {
-      "id": "cedar-embeddable-term-picker",
-      "repository": "cedar-embeddable-term-picker",
+      "id": "cedar-embeddable-value-constraint-designer",
+      "repository": "cedar-embeddable-value-constraint-designer",
       "directory": ".",
-      "reactorName": "cedar-embeddable-term-picker",
+      "reactorName": "cedar-embeddable-value-constraint-designer",
       "release": false,
       "install": [],
       "build": [],

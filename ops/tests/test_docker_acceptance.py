@@ -84,7 +84,7 @@ class AcceptanceTest(unittest.TestCase):
     def test_smoke_sources_gives_maven_settings_it_can_open_from_the_mcp_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)/'CEDAR'
-            (home/'cedar-embeddable-term-picker').mkdir(parents=True)
+            (home/'cedar-embeddable-value-constraint-designer').mkdir(parents=True)
             for repository in acceptance.MCP_REPOSITORIES:
                 (home/'mcp'/repository).mkdir(parents=True)
             commands = []

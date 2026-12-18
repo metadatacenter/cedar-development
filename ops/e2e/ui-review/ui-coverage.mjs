@@ -18,8 +18,9 @@ export const COMPONENT_SOURCES = [
   {repository: 'cedar-embeddable-designer', root: 'cedar-embeddable-designer/src', elements: {
     'cedar-embeddable-designer': 'app-cedar-embeddable-designer-element',
     'cedar-embeddable-field-designer': 'app-cedar-embeddable-field-designer-element'}},
-  {repository: 'cedar-embeddable-term-picker', root: 'cedar-embeddable-term-picker/src', elements: {
-    'cedar-embeddable-term-picker': null}},
+  {repository: 'cedar-embeddable-value-constraint-designer', root: 'cedar-embeddable-value-constraint-designer/src', elements: {
+    'cedar-embeddable-value-constraint-designer': 'cevcd-designer',
+    'cedar-embeddable-term-picker': 'cetp-term-picker'}},
   {repository: 'cedar-openview', root: 'cedar-openview/cedar-openview-src/src'},
 ];
 

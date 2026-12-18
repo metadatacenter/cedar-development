@@ -21,7 +21,7 @@
     "cedar-docker-deploy",
     "cedar-embeddable-designer",
     "cedar-embeddable-editor",
-    "cedar-embeddable-term-picker",
+    "cedar-embeddable-value-constraint-designer",
     "cedar-group-server",
     "cedar-keycloak-event-listener",
     "cedar-libraries",

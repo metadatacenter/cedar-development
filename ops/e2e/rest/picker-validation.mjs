@@ -1,5 +1,5 @@
 // The term picker's own answer validation, loaded from the sibling checkout of
-// cedar-embeddable-term-picker, so that the term-search suite's copy of its rule can be compared
+// cedar-embeddable-value-constraint-designer, so that the term-search suite's copy of its rule can be compared
 // with the rule itself. Null, with the reason, where the checkout or its dependencies are absent.
 import { existsSync } from 'node:fs';
 import { register } from 'node:module';
@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CEDAR_HOME = env.CEDAR_HOME ?? resolve(HERE, '..', '..', '..', '..');
-export const PICKER = resolve(CEDAR_HOME, 'cedar-embeddable-term-picker');
+export const PICKER = resolve(CEDAR_HOME, 'cedar-embeddable-value-constraint-designer');
 const SOURCE = resolve(PICKER, 'src', 'app', 'search', 'response-validation.ts');
 
 let registered = false;

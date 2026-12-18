@@ -180,7 +180,7 @@
         }
       }
     },
-    "cedar-embeddable-term-picker": {
+    "cedar-embeddable-value-constraint-designer": {
       "jobs": {
         "design-tokens.yml:adoption": {},
         "test.yml:test": {

@@ -5,16 +5,16 @@ Four packages reach public npmjs outside the normal CEDAR release, each on a ver
 - `cedar-model-typescript-library`, the TypeScript model library
 - `cedar-embeddable-editor` (CEE)
 - `cedar-embeddable-designer` (CED)
-- `cedar-embeddable-term-picker` (CETP)
+- `cedar-embeddable-value-constraint-designer` (CEVCD)
 
 `cedarcli release npm` publishes them. It records each run in a ledger, carries every package from
 its preparation on `develop` to its publication from `main` and back to the next development
 version, and stops wherever it cannot prove that a step succeeded. The route alone writes each
-repository's `main` and its `release-<version>` tags. CED's and CETP's `release-2.9.x` tags are
-older: they mark CEDAR platform releases from before the two packages took versions of their own.
+repository's `main` and its `release-<version>` tags. CED's `release-2.9.x` tags are
+older: they mark CEDAR platform releases from before the package took versions of its own.
 
 For development and test gates, see [FRONTEND-RUNBOOK.md](./FRONTEND-RUNBOOK.md#cee). For the
-platform release that consumes the public CEE, CED and CETP packages, see
+platform release that consumes the public CEE, CED and CEVCD packages, see
 [RELEASE-RUNBOOK.md](./RELEASE-RUNBOOK.md).
 
 For development builds and source checks, use the
@@ -36,26 +36,26 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 ## Release Contract
 
-The model library, CEE, CED and CETP have independent public versions. The route infers none from
+The model library, CEE, CED and CEVCD have independent public versions. The route infers none from
 another, and it never substitutes the newest public model for one the operator did not name.
 
-A stable build of CEE, CED or CETP pins `cedar-model-typescript-library` exactly in every manifest
-that names it: CEE's root and visual manifests, and the root manifest of CED and of CETP. The
+A stable build of CEE, CED or CEVCD pins `cedar-model-typescript-library` exactly in every manifest
+that names it: CEE's root and visual manifests, and the root manifest of CED and of CEVCD. The
 production bundle contains that library; the published manifest does not leave it as a runtime
 dependency for the embedding application to resolve. Consequently:
 
-- releasing the model does not change an existing CEE, CED or CETP package;
+- releasing the model does not change an existing CEE, CED or CEVCD package;
 - a component may deliberately embed an older public model version;
 - a component release that pins a new model version follows the model's release, in the same run
   or an earlier one;
-- the CEDAR release needs explicit public CEE, CED and CETP versions, not a model-version argument;
+- the CEDAR release needs explicit public CEE, CED and CEVCD versions, not a model-version argument;
   and
 - proving each public package executable byte-equivalent to the train's after the declared
   provenance substitutions also proves the bundled model code.
 
 The Template Designer serves all three components from one shared build, and that build refuses a
 component whose integration manifest records a model runtime other than the one the host installs.
-Release CEE, CED and CETP against the same public model, therefore, or the Template Designer
+Release CEE, CED and CEVCD against the same public model, therefore, or the Template Designer
 cannot take them together.
 
 ### The Design Tokens Are a Build-Time Dependency
@@ -99,19 +99,19 @@ opens and merges a pull request, pushes a tag and drafts a GitHub release in eac
 ## Choosing the Inputs
 
 A run names each package it releases as `<package>@<version>`, where the package is `model`,
-`cee`, `ced` or `cetp`. Every version is explicit:
+`cee`, `ced` or `cevcd`. Every version is explicit:
 
 - `--next <package>@<base>` gives the base of each package's next development version, which must
   exceed the version being released.
-- `--model-version <version>` gives the public model version CEE, CED and CETP pin, when the run
+- `--model-version <version>` gives the public model version CEE, CED and CEVCD pin, when the run
   does not release the model. When it does, they pin the model version the run publishes.
-- `--notes <package>=<file>` gives the bullets of the package's release entry. CEE, CED and CETP
+- `--notes <package>=<file>` gives the bullets of the package's release entry. CEE, CED and CEVCD
   require it, since each one's `CHANGELOG.md` takes the entry. For the model, which keeps no
   changelog, it is optional and supplies the GitHub release draft.
 
 A notes file holds bullet lines, which may be grouped under Keep a Changelog subsection headings
 such as `### Added`, and nothing else. The route writes the heading, the date and, for CEE, CED and
-CETP, the sentence naming the model the package aligns with. CEE's 2.0.33 entry shows the result:
+CEVCD, the sentence naming the model the package aligns with. CEE's 2.0.33 entry shows the result:
 
 ```markdown
 ## [2.0.33] - 2026-11-07
@@ -125,10 +125,10 @@ Aligns with `cedar-model-typescript-library@1.0.27`.
 `plan` checks every precondition and changes nothing:
 
 ```bash
-cedarcli release npm plan model@1.0.28 cee@2.0.34 ced@0.1.0 cetp@0.1.0 \
-  --next model@1.0.29 --next cee@2.0.35 --next ced@0.1.1 --next cetp@0.1.1 \
+cedarcli release npm plan model@1.0.28 cee@2.0.34 ced@0.1.0 cevcd@1.0.0 \
+  --next model@1.0.29 --next cee@2.0.35 --next ced@0.1.1 --next cevcd@1.0.1 \
   --notes model=model-notes.md --notes cee=cee-notes.md \
-  --notes ced=ced-notes.md --notes cetp=cetp-notes.md
+  --notes ced=ced-notes.md --notes cevcd=cevcd-notes.md
 ```
 
 It refuses a run when any of the following holds:
@@ -151,7 +151,7 @@ It refuses a run when any of the following holds:
 
 ## The Route
 
-The route releases the model first. Once npmjs serves the model, CEE, CED and CETP advance in
+The route releases the model first. Once npmjs serves the model, CEE, CED and CEVCD advance in
 parallel, each in its own checkout, while the model finishes its remaining stages. Each package
 passes through the stages below, and each stage records the evidence of its outcome in the ledger
 before the next begins.
@@ -160,12 +160,12 @@ On `develop`, the route prepares and gates the release:
 
 1. **prepare** sets the release version with `npm version`, which also updates the model's
    `package-dist.json` through its version hook, and gives that manifest the unscoped public name.
-   For CEE, CED and CETP it instead pins the public model with `npm install --save-exact` in every
+   For CEE, CED and CEVCD it instead pins the public model with `npm install --save-exact` in every
    graph that names it, and each must then resolve the same npmjs tarball. It also adds the
    changelog entry, changing nothing else in the file, and for CEE stamps `INNER_VERSION` with the
    preparation time. Notes under `## [Unreleased]` stay where they are, because the platform
    release cuts the new entry out again to prove each public package a promotion of its train's.
-2. **gate** runs `npm ci` in every directory the package installs, which for CED and CETP includes
+2. **gate** runs `npm ci` in every directory the package installs, which for CED and CEVCD includes
    `browser/`, then `npm run test:ci`. For CEE it also runs `cedarcli test cee-demos` against the
    staged package. The tree must be the one
    prepared, before and after.
@@ -190,7 +190,7 @@ Through the pull request, the route waits for GitHub to test the commit:
 On `main`, the route builds and publishes:
 
 8. **build-main** checks out the merge commit and runs `npm run test:package`, or `npm run dist`
-   for CED and CETP. The staged manifest
+   for CED and CEVCD. The staged manifest
    must carry the unscoped name and the release version, no `private` flag, no `publishConfig` and
    no Nexus-only dependency, and its README must be the repository's. The route packs that directory
    into a tarball, runs the CEE framework demos against the tarball, and makes a dry run that must
@@ -209,13 +209,13 @@ Back on `develop`, the route returns the repository to development:
 
 13. **develop** fast-forwards `develop` to the merge commit, or merges it when others pushed to
     `develop` meanwhile, which changes no tree. It sets `<next>-dev.<date>.<sha>` as the version and,
-    for the model, restores the scoped Nexus name. CEE, CED and CETP return to the development
+    for the model, restores the scoped Nexus name. CEE, CED and CEVCD return to the development
     model each pinned before the release. The route then runs the package's own check, commits
     `Advance CEE to the next development version` and pushes.
 14. **development-checks** answers for the advance commit the same way: local CI where it covers
     the repository, otherwise every workflow run on the commit finished green. GitHub's run on that
     commit publishes the model's and CEE's development packages to Nexus, so when local CI answers,
-    those packages appear only once GitHub's run finishes. CED's and CETP's CI publishes nothing.
+    those packages appear only once GitHub's run finishes. CED's and CEVCD's CI publishes nothing.
 
 The version committed in **develop** names the merge commit below it rather than the advance
 commit, which does not exist while `npm version` runs. Whatever publishes the development package
@@ -301,12 +301,12 @@ The route publishes and tags. Four steps remain the operator's:
   [Release Notes](#release-notes) describes. The model's release notes are its GitHub release;
   write them on the tag when the run had no model notes.
 - Pin a public CEE in its consumers, as the next section describes. Publishing is not deployment.
-  A public CED or CETP needs no such step: the next platform release, which names it with
-  `--ced-version` or `--cetp-version`, pins it into the Template Designer.
+  A public CED or CEVCD needs no such step: the next platform release, which names it with
+  `--ced-version` or `--cevcd-version`, pins it into the Template Designer.
 - Once CI has published CEE's and the model's advanced `develop` heads to Nexus, `cedarcli publish
   components --apply` moves every CEE consumer from the public CEE onto that development package,
   and the model's consumers onto the model's newest one. It also builds and publishes CED's and
-  CETP's advanced heads, which their CI does not, and moves the Template Designer onto them.
+  CEVCD's advanced heads, which their CI does not, and moves the Template Designer onto them.
   [Recording a Pin](FRONTEND-RUNBOOK.md#recording-a-pin) describes how it follows each.
 - Refresh and commit the lock baselines when the run deferred them.
 
@@ -355,7 +355,7 @@ cedarcli release plan \
   --from-train <TRAIN_ID> \
   --cee-version <CEE_VERSION> \
   --ced-version <CED_VERSION> \
-  --cetp-version <CETP_VERSION>
+  --cevcd-version <CEVCD_VERSION>
 
 cedarcli release start \
   --version <CEDAR_VERSION> \
@@ -363,11 +363,11 @@ cedarcli release start \
   --from-train <TRAIN_ID> \
   --cee-version <CEE_VERSION> \
   --ced-version <CED_VERSION> \
-  --cetp-version <CETP_VERSION>
+  --cevcd-version <CEVCD_VERSION>
 ```
 
 Each public package must have been published from the source the train tested. A commit to CEE, CED
-or CETP on `develop` between its npm release and the train's capture changes what the train builds,
+or CEVCD on `develop` between its npm release and the train's capture changes what the train builds,
 and the plan then refuses that package. Release the packages first, then dispatch the train.
 
 The CLI owns its internal release manifest and resumes it with `cedarcli release resume`. The plan
@@ -414,10 +414,10 @@ proof for the model-library code compiled into CEE. The train development base m
 the public version (for example, `2.0.4-dev…` versus `2.0.3`); version-name similarity is not release
 evidence and is deliberately not a prerequisite for running the proof.
 
-CED and CETP are proved by the same rules, with three differences. Their bundles carry no load trace
-and embed no `package.json`, so none of the embedded policies above applies. Both CED and CETP
+CED and CEVCD are proved by the same rules, with three differences. Their bundles carry no load trace
+and embed no `package.json`, so none of the embedded policies above applies. Both CED and CEVCD
 bundles report their version as one quoted literal (`cedarEmbeddableDesignerVersion` /
-`cedarEmbeddableTermPickerVersion`). The proof is directional:
+`cedarEmbeddableValueConstraintDesignerVersion`). The proof is directional:
 replacing that literal in the train's bundle with the public version must reproduce the public
 bundle byte for byte. A short version such as `0.1.0` also occurs inside unrelated strings of the
 bundle, so the proof never searches the public bundle for it. Each bundle manifest records
@@ -426,7 +426,7 @@ installed model and so change with the channel. Those two fingerprints alone are
 other field of the manifest must match.
 
 On `start`, that proven public CEE is pinned in all declared frontend consumers before either source
-variant is stamped. The proven public CED and CETP are pinned into the Template Designer, their one
+variant is stamped. The proven public CED and CEVCD are pinned into the Template Designer, their one
 consumer, in place of the train's retained development copies. Both the release and next-development
 Git trees retain the stable pins; the next-development tree does not silently return to the train's
 development packages. The route then integrates those exact trees into `main` and `develop`,
@@ -442,10 +442,10 @@ collections, corpus counts and production snapshot validation, and describe chan
 of their effect on users and integrators.
 
 The route drafts each GitHub release from the run's notes, opening with the npm package link and,
-for CEE, CED and CETP, the sentence naming the model the package aligns with. Edit the draft before
+for CEE, CED and CEVCD, the sentence naming the model the package aligns with. Edit the draft before
 publishing it.
 
-CEE, CED and CETP release notes address embedders. Open with the version and npm package link, then
+CEE, CED and CEVCD release notes address embedders. Open with the version and npm package link, then
 a short paragraph explaining what improves for their users or integration. Call a maintenance
 release a maintenance release. Use the changelog's Added, Changed, Removed, Fixed and Security
 headings as applicable; lead each bullet with the observable outcome. For example, “Preserves

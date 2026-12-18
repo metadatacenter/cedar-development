@@ -31,7 +31,7 @@ test('Designer fixture keeps UI assets unchanged and rejects mismatched shared b
     const put=async (name,body)=>{const p=join(source,name);await mkdir(dirname(p),{recursive:true});await writeFile(p,body);};
     const delivery={file:'cedar-editors.js',sha256:hash('shared')};
     await put('components/cedar-editors.js','shared');
-    await put('components/manifest.json',JSON.stringify(Object.fromEntries(['cedar-embeddable-editor','cedar-embeddable-term-picker','cedar-embeddable-designer'].map(n=>[n,{delivery}]))));
+    await put('components/manifest.json',JSON.stringify(Object.fromEntries(['cedar-embeddable-editor','cedar-embeddable-value-constraint-designer','cedar-embeddable-designer'].map(n=>[n,{delivery}]))));
     await put('host/host.mjs','host'); await put('host/host.css','css');
     await put('host/manifest.json',JSON.stringify({script:{file:'host/host.mjs',sha256:hash('host')},style:{file:'host/host.css',sha256:hash('css')}}));
     await put('index.html','original markup');

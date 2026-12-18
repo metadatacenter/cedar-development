@@ -173,7 +173,7 @@ await expectText('Designer create shell', `${designer}/templates/create`, '<main
 await expectText('Designer CED host', `${designer}/scripts/host.mjs`, 'cedar-embeddable-designer');
 const manifest = await (await fetchOk('Designer component manifest', `${designer}/components/manifest.json`)).json();
 const deliveries = new Map();
-for (const name of ['cedar-embeddable-designer', 'cedar-embeddable-editor', 'cedar-embeddable-term-picker']) {
+for (const name of ['cedar-embeddable-designer', 'cedar-embeddable-editor', 'cedar-embeddable-value-constraint-designer']) {
   const entry = manifest[name], file = entry?.delivery?.file ?? `${name}.js`;
   const digest = entry?.delivery?.sha256 ?? entry?.sha256;
   if (!/^[\w-]+\.js$/.test(file) || !/^[0-9a-f]{64}$/.test(digest ?? '')) fail(`Designer ${name}: invalid component delivery`);

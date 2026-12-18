@@ -86,7 +86,7 @@ export async function prepare(home, directory, domain, {signal}={}) {
   }
   const componentRoot = join(directory, 'standalone');
   await mkdir(componentRoot, {recursive:true});
-  for (const [short, repo] of [['cee','cedar-embeddable-editor'], ['ced','cedar-embeddable-designer'], ['cetp','cedar-embeddable-term-picker']]) {
+  for (const [short, repo] of [['cee','cedar-embeddable-editor'], ['ced','cedar-embeddable-designer'], ['cetp','cedar-embeddable-value-constraint-designer']]) {
     const artifact = join(home, '.reactor/artifacts', runtime.packages[repo] + '.tgz');
     if (hash(await readFile(artifact)) !== runtime.packages[repo]) throw new Error(`Artifact hash mismatch: ${repo}`);
     const bundle = execFileSync('tar', ['-xOf', artifact, `package/${repo}.js`], {maxBuffer:20*1024*1024});
@@ -100,9 +100,12 @@ export async function prepare(home, directory, domain, {signal}={}) {
 }
 
 export async function designerDelivery(directory,domain) {
-  // The equivalent CED fixture uses precisely the host's shared CEE/CEF, CETP and CED bytes.
+  // The equivalent CED fixture uses precisely the host's shared CEE/CEF, CEVCD/CETP and CED bytes.
   const manifest = JSON.parse(await readFile(join(directory, 'components/manifest.json'), 'utf8'));
-  const deliveries = ['cedar-embeddable-editor','cedar-embeddable-term-picker','cedar-embeddable-designer']
+  const pickerRepo = manifest['cedar-embeddable-value-constraint-designer']
+    ? 'cedar-embeddable-value-constraint-designer'
+    : 'cedar-embeddable-term-picker';
+  const deliveries = ['cedar-embeddable-editor', pickerRepo, 'cedar-embeddable-designer']
     .map(name => manifest[name]?.delivery);
   const delivery = deliveries[0];
   if (!delivery || !/^[a-zA-Z0-9-]+\.js$/.test(delivery.file) ||

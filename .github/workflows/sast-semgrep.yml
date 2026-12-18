@@ -61,7 +61,7 @@ jobs:
             cedar-cadsr-tools \
             cedar-embeddable-editor \
             cedar-embeddable-designer \
-            cedar-embeddable-term-picker \
+            cedar-embeddable-value-constraint-designer \
             cedar-model-typescript-library \
             cedar-workspace \
             cedar-template-designer \

@@ -617,8 +617,8 @@ jobs:
             python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
-  publish-picker:
-    name: npm · publish term picker alongside CEE
+  publish-cevcd:
+    name: npm · publish CEVCD alongside CEE
     needs: [capture-source, publish-model]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -675,21 +675,21 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.npm/_cacache
-          key: train-npm-v1-${{ runner.os }}-${{ runner.arch }}-publish-picker-${{ steps.dependency-key.outputs.value }}
+          key: train-npm-v1-${{ runner.os }}-${{ runner.arch }}-publish-cevcd-${{ steps.dependency-key.outputs.value }}
           restore-keys: |
-            train-npm-v1-${{ runner.os }}-${{ runner.arch }}-publish-picker-
+            train-npm-v1-${{ runner.os }}-${{ runner.arch }}-publish-cevcd-
 
-      - name: Gate, build, publish, and verify the captured term picker
+      - name: Gate, build, publish, and verify the captured CEVCD package
         env:
           # A WebKit language check has failed here once and never in isolation, here or locally.
           # A trace of each failed browser test is the evidence the next failure needs.
           CEDAR_TEST_TRACE: 'on'
         run: |
           args=()
-          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-term-picker'] }}" = "true" ]; then
+          if [ "${{ needs.capture-source.outputs.skip_frontend_browser_tests }}" = "true" ] || [ "${{ fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-value-constraint-designer'] }}" = "true" ]; then
             args+=(--skip-browser-tests)
           fi
-          python3 controller/ops/build/frontend_train.py publish-picker \
+          python3 controller/ops/build/frontend_train.py publish-cevcd \
             --version "$TRAIN_VERSION" \
             --workspace "$RUNNER_TEMP/CEDAR" \
             --state build-trains \
@@ -699,16 +699,16 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: picker-browser-failures
-          path: ${{ runner.temp }}/CEDAR/cedar-embeddable-term-picker/browser/test-results
+          name: cevcd-browser-failures
+          path: ${{ runner.temp }}/CEDAR/cedar-embeddable-value-constraint-designer/browser/test-results
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Record the verified term-picker artifact
+      - name: Record the verified CEVCD artifact
         run: |
-          git -C build-trains add "npm/picker/completed/$TRAIN_VERSION.json"
+          git -C build-trains add "npm/cevcd/completed/$TRAIN_VERSION.json"
           if ! git -C build-trains diff --cached --quiet; then
-            git -C build-trains commit -m "Complete npm picker for $TRAIN_VERSION"
+            git -C build-trains commit -m "Complete npm CEVCD for $TRAIN_VERSION"
             python3 controller/ops/build/push_train_state.py --state build-trains
           fi
 
@@ -797,8 +797,8 @@ jobs:
 
   check-ced:
     name: CED browser shard ${{ matrix.lane }}
-    needs: [capture-source, prepare-ced, publish-cee, publish-picker]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-ced.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] != true }}
+    needs: [capture-source, prepare-ced, publish-cee, publish-cevcd]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.prepare-ced.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-cevcd.result == 'success' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)['embeddable-designer'] != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -973,8 +973,8 @@ jobs:
 
   prepare-workspace:
     name: Verify and build Workspace on its own runner
-    needs: [capture-source, publish-cee, publish-picker]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' }}
+    needs: [capture-source, publish-cee, publish-cevcd]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-cevcd.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1143,8 +1143,8 @@ jobs:
 
   prepare-consumers:
     name: Verify consumer ${{ matrix.repository }}
-    needs: [capture-source, publish-cee, publish-picker]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' }}
+    needs: [capture-source, publish-cee, publish-cevcd]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-cevcd.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1214,11 +1214,11 @@ jobs:
             train-npm-v1-${{ runner.os }}-${{ runner.arch }}-consumer-${{ matrix.repository }}-
 
       # The component visual baselines are pinned to Linux ARM64. Use the
-      # captured picker's Chromium for legacy Karma suites on this runner too.
+      # captured CEVCD Chromium for legacy Karma suites on this runner too.
       - name: Select the captured Chromium for consumer tests
         if: ${{ matrix.repository != 'cedar-content-distribution' && needs.capture-source.outputs.skip_frontend_browser_tests != 'true' && fromJSON(needs.capture-source.outputs.frontend_skip_repos)[matrix.repository] != true }}
         run: |
-          browser="$RUNNER_TEMP/CEDAR/cedar-embeddable-term-picker/browser"
+          browser="$RUNNER_TEMP/CEDAR/cedar-embeddable-value-constraint-designer/browser"
           npm --prefix "$browser" ci
           "$browser/node_modules/.bin/playwright" install --with-deps chromium
           chromium=$(node -p "require('$browser/node_modules/playwright').chromium.executablePath()")
@@ -1251,8 +1251,8 @@ jobs:
 
   prepare-host:
     name: Prepare Designer host and run non-browser gates
-    needs: [capture-source, publish-cee, publish-picker, publish-ced]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.publish-ced.result == 'success' }}
+    needs: [capture-source, publish-cee, publish-cevcd, publish-ced]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-cevcd.result == 'success' && needs.publish-ced.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -1437,8 +1437,8 @@ jobs:
 
   publish-frontends:
     name: npm 3/3 · wire consumers and publish frontends
-    needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, check-workspace, prepare-consumers, prepare-host, check-host]
-    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-picker.result == 'success' && needs.publish-ced.result == 'success' && needs.prepare-workspace.result == 'success' && (needs.check-workspace.result == 'success' || (needs.check-workspace.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] == true))) && needs.prepare-consumers.result == 'success' && needs.prepare-host.result == 'success' && (needs.check-host.result == 'success' || (needs.check-host.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] == true))) }}
+    needs: [capture-source, publish-cee, publish-cevcd, publish-ced, prepare-workspace, check-workspace, prepare-consumers, prepare-host, check-host]
+    if: ${{ !cancelled() && needs.capture-source.result == 'success' && needs.publish-cee.result == 'success' && needs.publish-cevcd.result == 'success' && needs.publish-ced.result == 'success' && needs.prepare-workspace.result == 'success' && (needs.check-workspace.result == 'success' || (needs.check-workspace.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['workspace'] == true))) && needs.prepare-consumers.result == 'success' && needs.prepare-host.result == 'success' && (needs.check-host.result == 'success' || (needs.check-host.result == 'skipped' && (needs.capture-source.outputs.skip_frontend_browser_tests == 'true' || fromJSON(needs.capture-source.outputs.frontend_skip_repos)['template-designer'] == true))) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
