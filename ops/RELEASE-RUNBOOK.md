@@ -164,12 +164,12 @@ The plan settles four groups of question:
   has passed every tier. The immutable source also contains every declared wrapper, manifest, lock,
   build, preserve, version, and Docker stamp input before a long build is allowed to start. Every
   frontend lifecycle script in the captured lockfiles has an exact true/false `allowScripts`
-  decision. The OpenSearch check reads the train's captured `cedar-cli` toolchain manifest
-  and compares the exact server patch against the Docker build and native formula. Both Java
-  workflows, the local CI profile and the large-store Compose file must also use the captured
-  image digest. Missing or conflicting pins block release. Correct the source and capture a new
-  train. This comparison reads only local Git objects and requires no running stack, registry
-  lookup or connection to any deployment.
+  decision. The [infrastructure check](BACKEND-RUNBOOK.md#infrastructure-version-checks)
+  compares MongoDB, MySQL, Redis, OpenSearch, Neo4j and Keycloak declarations with the
+  captured `cedar-cli` toolchain manifest. The check reads only local Git objects. Missing
+  inputs, conflicting pins and unexplained differences block release. It needs no running
+  stack, registry lookup or connection to any deployment. Run `cedarcli check infrastructure`
+  to check local edits, commit the aligned sources and capture a new train.
 - **The writes will be accepted.** Both Nexus credentials are available and authenticate, npm holds an
   identity for both of CEDAR's Nexus npm registries, `npm-cedar` and `npm-cedar-releases`, the
   release version is absent from the Maven target and from both npm registries, and each remote

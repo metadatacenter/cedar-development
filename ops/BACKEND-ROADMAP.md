@@ -433,10 +433,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   6.19.0 and 7.0.13 ([SERVER-125742](https://jira.mongodb.org/browse/SERVER-125742)). The same
   check refuses Ubuntu's 7.0.14-based kernels, because `uname -r` reports them as 7.0.0
   ([SERVER-136848](https://jira.mongodb.org/browse/SERVER-136848)). That matters to any Linux host
-  that moves to Ubuntu 26.04, production included, and to CI. The embedded MongoDB the suites start
-  is 8.0.16, which predates the refusal and is listed as crashing after about a minute on the
-  affected kernels. It ran for two minutes under load on a 7.0.12 kernel without a fault, so the
-  listing describes a risk the GitHub runners may or may not meet.
+  that moves to Ubuntu 26.04, production included, and to CI. The embedded suites select MongoDB
+  8.0.23 through Flapdoodle 5.0.0, which predates the refusal. The earlier two-minute load
+  test on kernel 7.0.12 covered MongoDB 8.0.16. Verify the current embedded binary on the
+  target kernel before changing the runners.
 
   The two servers production runs behind the pins are upgrades of production itself. MySQL 8.0
   lost upstream support in April 2026, and Ubuntu's package is what keeps it patched. Its target is

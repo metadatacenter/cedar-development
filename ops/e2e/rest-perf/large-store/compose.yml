@@ -1,8 +1,8 @@
 # The production-sized store the REST performance profiles can run against.
 #
 # Mongo, Neo4j and OpenSearch hold a loaded production snapshot in volumes of their own, so the
-# workstation's native data is never touched. The versions and settings match the native stores,
-# which keeps a measurement against this store comparable with one against the native store.
+# workstation's native data is never touched. MongoDB and Neo4j retain older versions for these
+# volumes. See testDifferences in cedar-cli's toolchain.json before comparing native timings.
 # large_store.py drives the project: it loads on side ports while the native stores keep serving,
 # then publishes the same containers on the native ports while the native stores are stopped.
 # Every port binds 127.0.0.1 only.

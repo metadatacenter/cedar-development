@@ -10,7 +10,7 @@
     },
     "embedded-mongo-on-linux": {
       "skip": {
-        "Install OpenSSL 1.1 for the embedded MongoDB": "Linux only: the Ubuntu runner lacks the OpenSSL 1.1 the embedded MongoDB 5.0 binary links against, and macOS needs nothing"
+        "Install OpenSSL 1.1 for the embedded MongoDB": "The legacy OpenSSL compatibility step applies only to the Linux runner. The embedded MongoDB selector is checked separately."
       }
     },
     "opensearch": {

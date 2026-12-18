@@ -6852,6 +6852,39 @@ with those repositories checked out. It checks local declarations and the native
 The [release source check](RELEASE-RUNBOOK.md#what-plan-checks) compares the captured
 commits offline. Checking a deployed node is a separate operational task.
 
+### Infrastructure version checks
+
+Run `cedarcli check infrastructure` with the train repositories checked out. This reads
+source files, including local edits. Release preflight reads the same inputs at the captured
+commits, including the lock at `cedar-cli/org/metadatacenter/release_support/toolchain.json`.
+Neither check starts a service or contacts a deployment. Use `cedarcli check toolchain` to
+check installed binaries separately.
+
+| Server | Checked source declarations beyond Docker build pins, Dockerfiles and Compose |
+| --- | --- |
+| MongoDB | Homebrew series, Flapdoodle package and Java selectors, large-store image |
+| MySQL | Homebrew series, exact Docker patch within that series, MariaDB4j wrapper and database packages |
+| Redis | Homebrew service, embedded-redis package |
+| OpenSearch | Homebrew formula and archive URL, Dashboards build, both Java workflows, local CI and large-store image with digest |
+| Neo4j | Native home, Java harness, large-store community image |
+| Keycloak | Native home, listener SPI dependencies, separate Docker archive version and SHA-256 |
+
+The source check searches train repositories for new direct image pins, formula selectors,
+server version assignments, MongoDB starts and managed Maven overrides. Add a rule and a
+regression test when introducing a new way to select a server. The check does not resolve
+transitive dependencies, execute shell scripts or inspect downloaded binaries.
+
+The Docker Keycloak exception is recorded in `dockerImages.differences`. The retained
+large-store MongoDB and Neo4j volumes and the embedded MongoDB, SQL and Redis test
+providers are scoped separately in `testDifferences`. Each exception records a reason
+and the native baseline that must be reviewed on the next upgrade. Test package numbers
+need separate interpretation. Flapdoodle 5.0.0 maps `Version.Main.V8_0` to MongoDB 8.0.23.
+To verify a package change, inspect the `V8_0` initializer with `javap -c -p` on
+`de.flapdoodle.embed.mongo.distribution.Version$Main` in the locked JAR. Inspect the
+`redis-server` entries with `unzip -Z1` on the embedded-redis JAR for each platform.
+MariaDB4j's database artifacts carry the MariaDB version separately from the wrapper.
+Client versions follow their own compatibility checks.
+
 The native workstation stack holds the lock only where Homebrew is told to. MongoDB comes from the
 versioned `mongodb-community@8.0` formula, with its data in `/opt/homebrew/var/mongodb-8.0`. MySQL
 comes from the versioned `mysql@8.4` formula, the 8.4 LTS line the images pin and the newest line
