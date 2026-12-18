@@ -110,8 +110,8 @@ export async function collectDesigner(session, record, options={}) {
     await record('single-preview-a', async () => {await preview(); await waitForPreview();});
     await record('single-preview-b', preview);
     await creationControls('single');
-    for (const tab of ['Configuration', 'Presentation', 'Constraint', 'Annotations', 'Metadata', 'Version'])
-      await record(tab.toLowerCase(), () => settings(tab));
+    for (const [state, tab] of [['configuration', 'Configuration'], ['presentation', 'Presentation'], ['constraints', 'Constraint'], ['annotations', 'Annotations'], ['metadata', 'Metadata'], ['version', 'Version']])
+      await record(state, () => settings(tab));
     await settings('Configuration');
     const multiple = on => setChecked(session, card().getByLabel('Allow multiple', {exact: true}), on);
     await record('collapsed', () => click(card().getByRole('button', {name: 'Collapse field settings', exact: true})));
