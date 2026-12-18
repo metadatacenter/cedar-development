@@ -2657,7 +2657,7 @@ TypeScript, while both emit the same bytes for it.
   output pipe: that would keep the command waiting for EOF after the launcher exits and let CLI
   cancellation kill the otherwise healthy service.
 
-- **OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew upgraded its `openjdk` to
+- **Legacy core OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew upgraded its `openjdk` to
   25, which OpenSearch 2.19 cannot run on (`JvmErgonomics` parse failure, `jdk.incubator.vector`
   warning). Fix — point OpenSearch at JDK 17 in the launchd environment `brew services` inherits:
 
@@ -3970,7 +3970,7 @@ raw table or index is dropped. Live aggregation and pruning retain their disable
 change is not authorization to enable them or to rewrite production history.
 
 The ordinary suites run in `cedarcli build java`. The OpenSearch case belongs to the existing
-`opensearch-it` profile and requires OpenSearch 2.19.1. It creates a UUID-named `cedar-search-it-*`
+`opensearch-it` profile and requires OpenSearch 2.19.9. It creates a UUID-named `cedar-search-it-*`
 index, removes only that index, and uses embedded Neo4j plus real resource HTTP. The suite covers
 both a refreshed index with an older continuation and a deliberately delayed stale
 index write after revocation. Ordinary, offset-based deep, and continuation searches recheck the live
@@ -4190,7 +4190,7 @@ because only Failsafe runs `*IT` classes. `cedarcli check test-tags` names every
 one of these without the tag, and `cedarcli build java` refuses to run the tests while one exists.
 
 Search is the deliberate exception in CI. `cedar-microservice-libraries` and
-`cedar-resource-server` run `verify -Popensearch-it` against a disposable OpenSearch 2.19.1 service.
+`cedar-resource-server` run `verify -Popensearch-it` against a disposable OpenSearch 2.19.9 service.
 The library integration test, `ElasticsearchPermissionEnabledContentSearchingWorkerIT`, executes the
 user/everybody permission filter against the engine. It does not run the graph's materialization:
 it indexes hand-written `users` keys, re-indexes a document with a grant added or removed, and
@@ -5663,17 +5663,27 @@ The app-log consumer drained 186 messages a second before it was batched and abo
 At 402,295 requests the soak enqueued about 120,000 a minute, 3.6 million over the run. The
 rate was not measured again at 708,425.
 
-**OpenSearch logged two stack traces for every point in time.** A deep search opens a point in
-time, and OpenSearch 2.19.1 keeps request statistics by search phase with no phase for creating
-one. Its statistics listener therefore fails at the start and at the end of each, with
-`No enum constant org.opensearch.action.search.SearchPhaseName.CREATE_PIT`, and logs the trace at
-WARN. The finding profile took the workstation's OpenSearch log to 2.9 GB overnight. The statistics
-are on by default, and nothing in CEDAR reads them. `search.request_stats_enabled=false` stops the
-failure, and one point in time then logs nothing. The workstation carries it as a persistent
-cluster setting, and the Docker stack sets it in the OpenSearch service's environment. Staging
-runs OpenSearch 2.15.0, where the statistics are off by default, so the defect does not occur
-there. The [production runbook](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics) says how to
-read the value on a native host and what to do when it is on.
+<a id="opensearch-pit-statistics"></a>
+
+**OpenSearch request statistics and deep search (2026-12-17).** The earlier soak grew the
+2.19.1 log to 2.9 GB. We tested whether 2.19.9 still needs the statistics workaround. With
+`search.request_stats_enabled=true`, five cycles against the same single-shard native search
+index produced 20 new `SearchPhaseName.CREATE_PIT` exceptions on 2.19.1 and zero on 2.19.9.
+All ten searches returned 127 hits. Count log entries separately from requests. The errors
+came from the phase-start and phase-end listeners, and the search itself succeeded.
+A second native host with statistics disabled logged zero on both versions. A disposable
+2.19.9 Docker node with one document logged zero in five cycles per setting. This small
+regression check establishes the fix on those builds, without measuring sustained load.
+
+To repeat, record the server version, effective setting and log offset. Five times, POST
+`/<index>/_search/point_in_time?keep_alive=1m`, POST `/_search` with `size: 0`,
+`track_total_hits: true` and the returned ID under `pit.id`, then DELETE
+`/_search/point_in_time` with that ID in the `pit_id` array. Check hits, shard failures and
+closure each time. Count only new exception lines. In the installed JARs, `javap -c` on
+`org.opensearch.action.search.SearchRequestStats` shows 2.19.1 calls `getSearchPhaseName`
+directly. Build `6cc7c553` (2.19.9) uses `getSearchPhaseNameOptional` and `ifPresent`, so
+unrecognized phases no longer break the listener. Recheck if the warnings return or the
+engine changes. See the [deployment check](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics).
 
 **The contention profile's medians are not comparable between runs.** It stages a race for one
 winner in 35 seconds and about 1,500 requests, so where a route's median falls depends on the
@@ -6000,7 +6010,7 @@ measure those costs. Run them against it before a release that changes graph que
 lifecycle commands or permissions, when proving a performance fix before and after, and after taking
 a new snapshot.
 
-The store lives in three containers, Mongo 5.0.31, Neo4j 5.26.0 and OpenSearch 2.19.1, with the
+The store lives in three containers, Mongo 5.0.31, Neo4j 5.26.0 and OpenSearch 2.19.9, with the
 versions and settings the native stores had when it was built. The native stack has since moved to
 MongoDB 8.0.38 and Neo4j 5.26.32. The large store keeps the older engines because its volumes hold
 data they wrote. A 5.0 data directory does not open under 8.0, so moving it means loading it
@@ -6809,10 +6819,43 @@ Two moved again on 2026-11-23, to the versions production runs: Mongo to 8.0.38 
 MongoDB image needs Docker Desktop 4.93.0 or later, and an existing Docker volume needs migrating,
 as the [Docker runbook](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80) describes.
 
+**OpenSearch 2.19.9 on Apple Silicon.** The service uses
+[`cedar-opensearch.rb`](runtime/cedar-opensearch.rb) from a local Homebrew tap. The formula
+takes the shell launchers and portable Java libraries from the checksum-pinned minimal
+archive, omits systemd and the Linux JVM, and uses the Mac's Java 17. Keep the existing
+`etc/opensearch` configuration and `var/lib/opensearch` data under the Homebrew prefix.
+For a new installation with Java 17 available, run the following from `cedar-development`.
+
+```bash
+tap="$(brew --repository)/Library/Taps/cedar-local/homebrew-locked/Formula"
+mkdir -p "$tap"
+cp ops/runtime/cedar-opensearch.rb "$tap/"
+brew install cedar-local/locked/cedar-opensearch
+brew pin cedar-opensearch
+cedarcli check toolchain
+```
+
+For an upgrade from Homebrew core, stage the install with `--skip-link`. Record the cluster
+UUID, index UUIDs and document counts. Stop the old service and check for a directly launched
+fallback before copying the stopped data and configuration. Keep both copies and the old keg
+until verification. Run `brew unlink opensearch`, `brew link cedar-opensearch` and
+`brew services start cedar-opensearch`. Compare the live version, UUIDs, counts and active primary
+shards, then run `cedarcli test search --live --tier all`. A rollback needs the old offline
+data copy. Never open upgraded files with an older engine.
+
+The Docker server pin was set to 2.19.1 in `cedar-docker-build` at `26349a3c`. The CLI
+manifest at `07317c6` recorded the same patch. The client moved independently to 2.19.9
+in `cedar-parent` at `d1abee3`. Docker CI checks major/minor compatibility. For a server
+change, update the CLI server lock and image digest, Docker build variable, native formula,
+both Java workflows, local CI profile and large-store Compose. Run `cedarcli check toolchain`
+with those repositories checked out. It checks local declarations and the native node.
+The [release source check](RELEASE-RUNBOOK.md#what-plan-checks) compares the captured
+commits offline. Checking a deployed node is a separate operational task.
+
 The native workstation stack holds the lock only where Homebrew is told to. MongoDB comes from the
 versioned `mongodb-community@8.0` formula, with its data in `/opt/homebrew/var/mongodb-8.0`. MySQL
 comes from the versioned `mysql@8.4` formula, the 8.4 LTS line the images pin and the newest line
-Keycloak supports. `mongodb-community@8.0`, `redis`, `opensearch` and `mysql@8.4` are also pinned
+Keycloak supports. `mongodb-community@8.0`, `redis`, `cedar-opensearch` and `mysql@8.4` are also pinned
 with `brew pin`. Check `brew list --pinned` before upgrading Homebrew on a workstation.
 
 A workstation that still runs the unversioned `mysql` formula has whatever Innovation release

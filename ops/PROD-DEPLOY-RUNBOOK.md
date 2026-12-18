@@ -204,27 +204,21 @@ describes what a blocked write does once the limit is in force.
 
 ### OpenSearch Request Statistics
 
-OpenSearch 2.19.1 logs two stack traces for every point in time a deep search opens, because its
-request statistics have no phase for creating one. Nothing in CEDAR reads those statistics. The
-defect needs the statistics on, and whether they are depends on the version. Read the value in
-force:
+On each host compare the running server with the approved version. Check the setting before
+interpreting the log. A persistent override survives a patch upgrade.
 
 ```bash
-curl -s "http://localhost:9200/_cluster/settings?include_defaults=true&flat_settings=true" \
+curl -fsS 'http://localhost:9200/_nodes?filter_path=nodes.*.version'
+curl -fsS 'http://localhost:9200/_cluster/settings?include_defaults=true&flat_settings=true' \
   | tr ',' '\n' | grep request_stats_enabled
 ```
 
-Staging ran OpenSearch 2.15.0 on 2026-11-10, where the value is `false` by default, so nothing was
-changed there. On a host where it reads `true`, which is the default in 2.19.1, switch the
-statistics off. The setting is stored in the cluster state and needs no restart:
-
-```bash
-curl -s -XPUT "http://localhost:9200/_cluster/settings" -H 'Content-Type: application/json' \
-  -d '{"persistent":{"search.request_stats_enabled":false}}'
-```
-
-Then confirm that the OpenSearch log no longer gains lines naming `SearchPhaseName.CREATE_PIT`
-after a deep search. An upgrade of a host to 2.19 needs this step with it.
+With request statistics enabled, 2.19.1 can log `SearchPhaseName.CREATE_PIT` at both ends of
+a search phase. [Local verification](BACKEND-RUNBOOK.md#opensearch-pit-statistics)
+on 2.19.9 found no recurrence with either setting. Leave existing settings in place during
+the upgrade. Confirm a deep search succeeds and check for new warnings on that host. If
+an affected older build still logs the exception, a persistent `search.request_stats_enabled`
+value of `false` suppresses the listener without a restart. Recheck the log after the change.
 
 ### A · Connect
 See [SSH and the service account](DEPLOYMENT-RUNBOOK.md#connect-from-your-mac) for the macOS

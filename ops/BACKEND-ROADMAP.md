@@ -416,7 +416,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
   Production and the image pins disagree. On 2026-12-09 production (`cedr-prd-app-07`, Ubuntu
   24.04.5, kernel 6.8.0) ran the servers below, the same versions as on 2026-11-22, and staging
-  runs the same three behind their pins. The pins are those in
+  also needs the MySQL and Redis upgrades. The pins are those in
   `cedar-docker-build/bin/cedar-images-base.sh`. MongoDB 8.0.38 and Neo4j 5.26.32 are absent because
   their pins match production. nginx is absent because it holds no data: production runs 1.30.8,
   one patch ahead of its 1.30.7 pin.
@@ -425,7 +425,6 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   |------------|------------|-----------|----------------------------|
   | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
   | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
-  | OpenSearch | 2.15.0     | 2.19.1    | Upgrade production to 2.19 |
   | Keycloak   | 22.0.4     | 22.0.4    | Item 5                     |
 
   MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
@@ -439,16 +438,13 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   affected kernels. It ran for two minutes under load on a 7.0.12 kernel without a fault, so the
   listing describes a risk the GitHub runners may or may not meet.
 
-  The three servers production runs behind the pins are upgrades of production itself. MySQL 8.0
+  The two servers production runs behind the pins are upgrades of production itself. MySQL 8.0
   lost upstream support in April 2026, and Ubuntu's package is what keeps it patched. Its target is
   8.4, the LTS line the images pin, supported until about 2032, rather than a 9.x release. Keycloak
   decides this. Its realm lives in this MySQL, and Keycloak's supported configurations list only
   MySQL 8.0 and 8.4, so stay on 8.4 until a Keycloak release CEDAR runs supports a 9.x LTS. The
   client is ready either way, since Connector/J 9.7.0 supports MySQL 8.0 and later. Ubuntu 24.04
   ships MySQL 8.0 and Redis 7.0 only, so each upgrade comes from its vendor's own APT repository.
-  The OpenSearch upgrade to 2.19 needs `search.request_stats_enabled=false` with it, as the
-  [production runbook](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics) describes. Staging ran
-  production's OpenSearch 2.15.0 on 2026-11-10, so it can rehearse that upgrade.
 
   Production is the part this item owns for every store: each version rehearsed on a copy of
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap

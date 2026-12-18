@@ -50,7 +50,7 @@ services:
       retries: 60
 
   opensearch:
-    image: opensearchproject/opensearch:2.19.1
+    image: opensearchproject/opensearch:2.19.9@sha256:a18d1ba5245830372a50c159074e35caefbd9bf8300a3183815a5b6bae181b43
     container_name: large-store-opensearch
     environment:
       cluster.name: opensearch_cedar

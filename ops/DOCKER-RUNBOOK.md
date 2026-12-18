@@ -722,16 +722,16 @@ Verify with `cd "$CEDAR_HOME/cedar-development/ops/e2e" && npm run smoke`, then 
 a few thousand commands through the store, so a counter still near zero means the servers are
 talking to something else. `redis-cli -p 6379 info server` should report `redis_version:7.2.7`.
 
-**OpenSearch.** Use 2.19.1, the version already running natively. Same shape:
+**OpenSearch.** Use 2.19.9, the version already running natively. Same shape:
 
 ```bash
-brew services stop opensearch                 # frees 9200
+brew services stop cedar-opensearch                 # frees 9200
 docker compose up -d opensearch               # from cedar-infrastructure, Docker profile
 cedarat search-regenerateIndex                # native profile; rebuilds from Mongo + Neo4j
 ```
 
-Rolling back is `docker stop infra-opensearch && brew services start opensearch`. The native data
-directory under `/opt/homebrew/var/opensearch` is never touched by any of this, so the native index
+Rolling back is `docker stop infra-opensearch && brew services start cedar-opensearch`. The native data
+directory under `/opt/homebrew/var/lib/opensearch` is never touched by any of this, so the native index
 is still there when you go back.
 
 **Regenerate rather than migrate.** The index is derived from Mongo and Neo4j, so rebuilding it is
@@ -1043,6 +1043,3 @@ volumes are separate and keep their own engines, as the
   for an explicitly local experiment.
 - Artifact is intentionally private to `cedarnet`; host-only test runners cannot exercise its
   cross-store contract directly.
-- The runtime OpenSearch image is 2.19.1 while `cedar-parent` declares Java clients 2.19.7. This is
-  accepted because their compatibility contract is the shared 2.19 line; Docker-build CI enforces
-  that major/minor pairing mechanically.

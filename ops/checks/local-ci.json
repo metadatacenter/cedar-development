@@ -16,7 +16,7 @@
     "opensearch": {
       "substitute": {
         "Start OpenSearch": {
-          "run": "docker rm -f cedar-local-ci-opensearch >/dev/null 2>&1 || true\ndocker run --detach --name cedar-local-ci-opensearch --publish 29200:9200 --env discovery.type=single-node --env plugins.security.disabled=true --env DISABLE_INSTALL_DEMO_CONFIG=true --env \"OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m\" opensearchproject/opensearch:2.19.1 > \"$RUNNER_TEMP/opensearch-start.log\" 2>&1\n",
+          "run": "docker rm -f cedar-local-ci-opensearch >/dev/null 2>&1 || true\ndocker run --detach --name cedar-local-ci-opensearch --publish 127.0.0.1:29200:9200 --env discovery.type=single-node --env plugins.security.disabled=true --env DISABLE_INSTALL_DEMO_CONFIG=true --env \"OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m\" opensearchproject/opensearch:2.19.9@sha256:a18d1ba5245830372a50c159074e35caefbd9bf8300a3183815a5b6bae181b43 > \"$RUNNER_TEMP/opensearch-start.log\" 2>&1\n",
           "reason": "the native stack's OpenSearch holds port 9200, so the test instance listens on 29200 under a container name of its own"
         }
       },
@@ -234,6 +234,7 @@
         "ci.yml:test": {
           "profile": [
             "maven",
+            "embedded-mongo-on-linux",
             "opensearch"
           ]
         }

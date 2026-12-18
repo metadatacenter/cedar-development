@@ -4,12 +4,16 @@ echo Stopping Opensearch
 echo --------------------------------------------------------------------------------
 echo
 
+OS_FORMULA=opensearch
+if [ -x "$(brew --prefix)/opt/cedar-opensearch/bin/opensearch" ]; then
+  OS_FORMULA=cedar-opensearch
+fi
 OS_PIDFILE="${CEDAR_HOME:-$HOME}/log/opensearch-fallback.pid"
 OS_STOP_FAILED=0
-OS_PREFIX="$(brew --prefix opensearch 2>/dev/null)"
+OS_PREFIX="$(brew --prefix "$OS_FORMULA" 2>/dev/null)"
 
 # Stop the brew-managed service (no-op if it was never started that way).
-brew services stop opensearch
+brew services stop "$OS_FORMULA"
 
 # Also stop a directly-launched (fallback) instance, if we started one.
 if [ -f "${OS_PIDFILE}" ]; then
