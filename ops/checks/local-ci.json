@@ -301,6 +301,7 @@
     },
     "cedar-project": {
       "jobs": {
+        "error-prone.yml:analyze": {},
         "ci.yml:test": {
           "profile": "maven-tests",
           "skip": {

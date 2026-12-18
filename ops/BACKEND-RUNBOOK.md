@@ -6518,6 +6518,24 @@ records extra environment, what a job requires (Docker), which jobs exclude one 
 cleanup that an ephemeral runner would not need. A repository or job the file does not name is one
 GitHub still answers for.
 
+`cedarcli ci run cedar-project` runs Maven verification and the estate-wide
+`error-prone.yml:analyze` job in separate workspaces. The analysis job uses every workflow
+step, including the NullAway compile, Error Prone compile and blocking warning check.
+The second compile cleans the first pass's classes so Maven runs both sets of checks
+even when the source files have not changed.
+Look for `error-prone-reactor-log/error-prone.log` under the run's artifacts. A sibling
+checkout comes from its committed `develop` revision, so local edits are outside this run.
+The [cross-repository freshness check](BUILD-RUNBOOK.md#create-a-train) still requires a
+GitHub run that covers the current sibling commits.
+
+On 2026-12-17, local runs of `cedar-project` at `f3d1c2f4` and `96534fe7` with the same
+Java checkouts compared incremental and clean Error Prone compilation after NullAway.
+Maven reused 11 of 44 Java modules in the incremental run, which reported 117 warnings.
+The clean run compiled all 44 and reported 189 warnings. Both reported zero blocking
+findings. To check coverage after a compiler or profile change, compare the modules with
+`Compiling` and `Nothing to compile` in the retained Error Prone logs. Exclude aggregator
+projects without sources. The warning count alone cannot establish coverage.
+
 A leg that GitHub runs on Linux can run in a Linux container here. A job that names a `container:`
 runs in that image, as on GitHub. Any other leg on an Ubuntu runner runs in local CI's runner image,
 which the workstation builds from `cedar-cli/assets/local-ci/runner.Dockerfile` for the Ubuntu
