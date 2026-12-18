@@ -492,18 +492,34 @@ an open question, not a settled one — see item 3, whether the content-identity
 
 ## Pending
 
-- **1. Capture `skos:notation` / `oboInOwl:id` in local ontology snapshots and surface it in search.**
-   CEDAR already carries `skos:notation` on `FieldInstanceArtifact` and exposes `notation` on
-   `SearchResult`, but the local SQLite extractors (`OwlHierarchyExtractor`,
-   `RelationHierarchyExtractor`, `SkosHierarchyExtractor`) do not capture concept notations during
-   ingest. Extract `skos:notation` and `oboInOwl:id` into an additive table alongside labels and
-   definitions — **outside the normalized content hash** so existing snapshot `version_id` pins
-   remain unchanged — with deterministic selection when a concept declares multiple values (prefer
-   `skos:notation` over `oboInOwl:id`, deterministic tie-break). Serve the captured notation on
-   local class lookup, integrated search, and `POST /search` hits, and add a
-   `--backfill-notations-from-raw` path in `IngestJob` (mirroring label/definition backfill) for
-   retained raw snapshots. Retaining the vocabulary's declared local code avoids guessing codes from
-   IRI string-slicing and feeds the canonical FHIR `(system, code)` bridge (item 48).
+- **1. Refresh `skos:notation` / `oboInOwl:id` stores across all machines, staging, and production.**
+   **Code complete** (`cedar-terminology-server` `8d077674`; E2E fixture rebuilt in `0ed49a2d` and
+   updated for `source_system` in `ae06a726`): `OwlHierarchyExtractor`, `RelationHierarchyExtractor`,
+   and `SkosHierarchyExtractor` capture `skos:notation` and `oboInOwl:id` into an additive `notation`
+   table outside `normalizedContentHash` (preserving existing `version_id` pins; preferring
+   `skos:notation` over `oboInOwl:id` with deterministic tie-break). `IngestJob` supports
+   `--backfill-notations-from-raw [--current-only]` (`meta.notationsBackfilled`). `SearchIndexStore`
+   stores `term.notation` (indexed via `term_by_notation`) and matches exact case-insensitive
+   notations as identifiers across `search`, `searchLabelPage`, `searchLabelPages`, `matchCount`,
+   and `vocabularyFacet`; `SnapshotStore` does the same for pinned/unindexed snapshots and
+   companion `label_trigram` reads. `notation` is served on `OntologyClass`, `SearchResult`,
+   `ClassHit`, `BranchHit`, `HierarchyResponse`, and `HierarchyResponse.Child`.
+
+   **Remaining rollout:** ensure every environment runs the backfilled snapshots and rebuilt
+   `search-index.sqlite` (pre-sync schema check in
+   [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md#moving-the-store-to-another-host) must print `3`
+   for `term.definition`, `term.notation`, and `name.ont`, since read-only serving mounts cannot
+   auto-migrate):
+   - **Laptop (`raw/` archive)** — pilot, full `--backfill-notations-from-raw --current-only` (and
+     optional historical pass without `--current-only`), rebuild `search-index.sqlite.candidate`,
+     verify, swap, restart, and smoke test.
+   - **Primary workstation & other dev machines** — pull updated repos, rebuild/install jars and
+     `ingest-cp.txt`, sync the serving set + manifest (or backfill locally if retaining `raw/`),
+     restart native terminology server.
+   - **Staging & production** — verify ≥75 GB free, `rsync` snapshots then `catalog.sqlite`,
+     `search-index.sqlite`, and `serving-manifest.sha256`, verify `sha256sum --quiet -c`, deploy
+     and restart `cedar-terminology-server`, and verify exact notation lookup + `search-index`
+     health (staging before production).
 
 - **2. Label the OntoPortal authority on the snapshot.** The store reaches AgroPortal, EcoPortal and
    any other OntoPortal through `--source bioportal --base-url`, and records `bioportal` for all of
