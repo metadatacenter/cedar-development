@@ -46,7 +46,7 @@ export const DESIGNER_TYPES = [
 // Constraints, or Content for authored media; both widths must show that distinct editing surface.
 export const FIELD_DESIGNER_VALUE_TABS = DESIGNER_TYPES
   .filter(([slug]) => !['attribute-value', 'section-break', 'page-break'].includes(slug))
-  .map(([slug, label]) => [slug, label, ['image', 'rich-text', 'youtube'].includes(slug) ? 'Content' : 'Constraints']);
+  .map(([slug, label]) => [slug, label, ['image', 'rich-text', 'youtube'].includes(slug) ? 'Content' : 'Constraint']);
 export const PREVIEWLESS_TYPES = ['rich-text', 'page-break'];
 // The fields of the shared corpus template that holds one field per input type, by state slug and
 // field label, in form order.

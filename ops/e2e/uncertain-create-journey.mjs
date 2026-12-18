@@ -320,6 +320,8 @@ async function designerCreate(args, root, kind, outcome) {
       await designerShows(page, "#reload");
       // Reload confirms discarding the newer edit and opens what the late commit stored.
       await page.locator("#reload").click();
+      await page.locator("#confirm-dialog").waitFor({ state: "visible" });
+      await page.locator('#confirm-dialog button[value="confirm"]').click();
       await page.locator("#state").filter({hasText: /^Unmodified$/}).waitFor();
       await authoredAs("Submitted late");
       await designerShows(page);

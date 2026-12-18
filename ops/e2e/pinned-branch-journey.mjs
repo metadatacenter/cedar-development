@@ -115,7 +115,7 @@ export async function pinnedBranchJourney(args) {
   const settings = card.locator("app-field-settings");
   const toggle = settings.locator(".settings-toggle");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  await settings.getByRole("tab", { name: "Constraints", exact: true }).click();
+  await settings.getByRole("tab", { name: "Constraint", exact: true }).click();
   await page.getByRole("button", { name: /Select controlled-term constraints/ }).click();
 
   const picker = page.locator("cedar-embeddable-term-picker");

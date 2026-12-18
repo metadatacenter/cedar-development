@@ -110,7 +110,7 @@ export async function collectDesigner(session, record, options={}) {
     await record('single-preview-a', async () => {await preview(); await waitForPreview();});
     await record('single-preview-b', preview);
     await creationControls('single');
-    for (const tab of ['Configuration', 'Presentation', 'Constraints', 'Annotations', 'Metadata', 'Version'])
+    for (const tab of ['Configuration', 'Presentation', 'Constraint', 'Annotations', 'Metadata', 'Version'])
       await record(tab.toLowerCase(), () => settings(tab));
     await settings('Configuration');
     const multiple = on => setChecked(session, card().getByLabel('Allow multiple', {exact: true}), on);
@@ -355,7 +355,7 @@ export async function collectDesigner(session, record, options={}) {
         await expand.waitFor();
         await expand.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
         await click(expand);
-        const constraints = terms.getByRole('tab', {name: 'Constraints', exact: true});
+        const constraints = terms.getByRole('tab', {name: 'Constraint', exact: true});
         await constraints.waitFor();
         await click(constraints);
         await page.evaluate(() => {
@@ -397,7 +397,7 @@ export async function collectDesigner(session, record, options={}) {
       await record(`term-picker-open-${width}`, async () => {
         const expand = terms.getByRole('button', {name: 'Expand field settings', exact: true});
         if (await expand.isVisible()) await click(expand);
-        await click(terms.getByRole('tab', {name: 'Constraints', exact: true}));
+        await click(terms.getByRole('tab', {name: 'Constraint', exact: true}));
         await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
         await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).waitFor();
       }, 'The harness temporarily holds the initial search response so the opening and loading states can be inspected separately.');

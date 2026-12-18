@@ -34,7 +34,7 @@ export async function templateSharingJourney(args) {
   const { folderId, templateName, templateId } = await sharedTemplate(args, "sharing");
   const grant = async (p, role) => {
     await listed(p, base, folderId, templateName);
-    await menu(p, templateName, "Permissions…");
+    await menu(p, templateName, "Permissions");
     await setPermission(p, write, "/templates/", role);
   };
   await grant(page, "viewer");
@@ -53,7 +53,7 @@ export async function templateSharingJourney(args) {
     ]);
     await reader.getByRole("heading", { name: templateName, exact: true }).waitFor();
     assert.equal(await reader.getByRole("button", { name: "Edit description", exact: true }).count(), 0);
-    await menu(reader, templateName, "Permissions…");
+    await menu(reader, templateName, "Permissions");
     await modal(reader).getByRole("heading", { name: "Owner and direct role assignments", exact: true }).waitFor();
     assert.equal(await modal(reader).getByRole("combobox", { name: "User or group", exact: true }).count(), 0);
     assert.equal(await modal(reader).getByRole("combobox", { name: "Role for Test User 2", exact: true }).isDisabled(), true);
@@ -85,23 +85,22 @@ export async function templateSharingJourney(args) {
     assert.deepEqual((await call(user.auth, "GET", "/templates/" + enc(templateId))).body,
       beforeDesignerRevocation.body);
     // Reload asks before discarding the draft, and the answer is settled once the question is closed.
-    reader.removeAllListeners("dialog");
-    const askedToReload = reader.waitForEvent("dialog");
-    reader.once("dialog", dialog => dialog.dismiss());
     await reader.locator("#reload").click();
-    assert.equal((await askedToReload).type(), "confirm");
+    const reloadConfirm = reader.locator("#confirm-dialog");
+    await reloadConfirm.waitFor({ state: "visible" });
+    await reloadConfirm.locator('button[value="cancel"]').click();
+    await reloadConfirm.waitFor({ state: "hidden" });
     assert.equal(await readerDescription.inputValue(), "Designer draft after access loss");
-    reader.on("dialog", dialog => dialog.accept());
     pass("revoked-designer", "Designer loses edit permission while open: save refused, draft retained, server content unchanged");
 
     await grant(page, "manager");
     await openSharedWithMe(reader, () => reader.goto(dashboardAddress(base, { sharing: "shared-with-me" })));
     assert.ok(await sharedWithMeUntilListed(reader, templateName), "Shared with Me does not list the template");
-    await menu(reader, templateName, "Permissions…");
+    await menu(reader, templateName, "Permissions");
     await modal(reader).getByRole("combobox", { name: "User or group", exact: true }).waitFor();
     await permissionDone(reader);
     await listed(page, base, folderId, templateName);
-    await menu(page, templateName, "Permissions…");
+    await menu(page, templateName, "Permissions");
     await modal(page).getByRole("heading", {name: "Owner and direct role assignments", exact: true}).waitFor();
     await permissionAppearance(page, "editable");
     // Special groups remain Viewer-only and cannot be made owners.
@@ -181,16 +180,16 @@ export async function ownershipTransferJourney(args) {
   const { context, page: reader, errors } = await signInSecondUser(page, base);
   try {
     await listed(page, base, folderId, templateName);
-    await menu(page, templateName, "Permissions…");
+    await menu(page, templateName, "Permissions");
     await setPermission(page, write, "/templates/", "editor");
     await listed(page, base, folderId, templateName);
-    await menu(page, templateName, "Permissions…");
+    await menu(page, templateName, "Permissions");
     await transferOwnership(page, "Test User 2", user2);
     // The index follows the transfer, so the new owner searches again until the template is found.
     const transferred = await searchUntilListed(reader, templateName);
     assert.ok(!transferred.timedOut,
       `the transferred template never appeared in ${transferred.attempts} of the new owner's searches`);
-    await menu(reader, templateName, "Permissions…");
+    await menu(reader, templateName, "Permissions");
     await modal(reader).getByRole("combobox", { name: "User or group", exact: true }).fill("Test User 1");
     await modal(reader).getByRole("option", { name: "Test User 1", exact: true }).click();
     await modal(reader).getByRole("combobox", { name: "Role", exact: true }).selectOption("editor");

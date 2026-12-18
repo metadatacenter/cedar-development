@@ -117,7 +117,7 @@ export async function checkWorkspaceDefinition(page, { constraintId, fieldId, na
   ok(await information.locator('h2 svg[data-cedar-icon="field-multi-list"]').isVisible(),
     "The information panel repeats the folder icon");
   await information.locator(".vc-references").waitFor();
-  ok((await information.textContent()).includes("xsd:string"), "Information shows the value-constraint datatype");
+  ok((await information.textContent()).includes("Text"), "Information shows the value-constraint datatype");
   ok((await information.locator(".vc-references").textContent()).includes(names.field),
     "Information lists the bound field under Used by");
 

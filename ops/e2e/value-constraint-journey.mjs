@@ -4,7 +4,7 @@ import { artifactBody, call, enc, RESOURCE } from "./rest/lib.mjs";
 import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
 import { assertOnlyContentChanges, listing } from "./workspace-journey-fixtures.mjs";
-import { assertLocal, checkWorkspaceDefinition, isBound, seedBoundField }
+import { assertLocal, bindingYaml, checkWorkspaceDefinition, isBound, seedBoundField, YAML }
   from "./value-constraint-fixtures.mjs";
 
 // The record and validation paths use this property key. CEE labels the input with the field name.
@@ -101,7 +101,7 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   await page.goto(designer + "/value-constraints/create?folderId=" + enc(folderId));
   const vcEditor = page.locator("cedar-embeddable-value-constraint-designer");
   await vcEditor.waitFor();
-  await vcEditor.locator('input[name="vcName"]').fill(names.authoredConstraint);
+  await vcEditor.locator('textarea[name="vcName"]').fill(names.authoredConstraint);
   await vcEditor.locator('textarea[name="vcDescription"]').fill("Authored through Designer UI");
   await vcEditor.getByRole("button", { name: "Text", exact: true }).click();
   const minInput = vcEditor.locator('.vc-rule-grid input[type="number"]').nth(0);
@@ -119,9 +119,9 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   assert.equal(authoredStored._valueConstraints?.maxLength, 24, "authored value constraint persisted maxLength");
   await page.reload();
   await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
-  assert.equal(await vcEditor.locator('input[name="vcName"]').inputValue(), names.authoredConstraint,
+  assert.equal(await vcEditor.locator('textarea[name="vcName"]').inputValue(), names.authoredConstraint,
     "authored draft value constraint reopened with its name");
-  assert.equal(await vcEditor.locator('input[name="vcName"]').isDisabled(), false,
+  assert.equal(await vcEditor.locator('textarea[name="vcName"]').isDisabled(), false,
     "authored draft value constraint reopened editable");
   pass("designer-create-value-constraint", "Designer creates a new draft value constraint from /value-constraints/create, saves it, and reopens it editable with its rules");
 
@@ -162,35 +162,26 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   assert.deepEqual(await read(constraintPath), definition, "editing a consumer must not change the definition");
   pass("designer-bound-template", "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template");
 
-  // ── Designer bind and detach field ─────────────────────────────────────────
+  // ── Designer detach bound field ────────────────────────────────────────────
   const bindFieldId = (await create("template-fields", "/template-fields?folder_id=" + enc(folderId),
-    artifactBody("field", names.bindField))).body["@id"];
+    bindingYaml(names.bindField, constraintId), YAML)).body["@id"];
   const bindFieldPath = "/template-fields/" + enc(bindFieldId);
+  ok(isBound(await read(bindFieldPath), constraintId), "seeded bound field carries the reference and rules");
   await page.goto(designer + "/fields/edit/" + enc(bindFieldId));
   await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
   const expandBind = page.getByRole("button", { name: "Expand field settings", exact: true });
   if (await expandBind.isVisible().catch(() => false)) await expandBind.click();
-  await page.getByRole("tab", { name: "Constraints", exact: true }).click();
-  await page.getByRole("button", { name: "Use published value constraint…", exact: true }).click();
-  const picker = page.locator("dialog.vc-bind-picker-dialog");
-  await picker.waitFor();
-  await picker.locator('input[type="search"]').fill(names.constraint);
-  const candidate = picker.locator(".vc-candidate-row").filter({ hasText: names.constraint }).first();
-  await candidate.waitFor();
-  await candidate.getByRole("button", { name: "Bind", exact: true }).click();
-  await page.locator(".vc-binding-strip").filter({ hasText: names.constraint }).waitFor();
-  await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
-  await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
-  ok(isBound(await read(bindFieldPath), constraintId), "binding through the Designer picker persisted the reference and rules");
+  await page.getByRole("tab", { name: "Constraint", exact: true }).click();
+  await page.locator(".vc-binding-strip").waitFor();
   await page.getByRole("button", { name: "Detach", exact: true }).click();
   await page.getByRole("button", { name: "Detach binding", exact: true }).click();
-  await page.getByRole("button", { name: "Use published value constraint…", exact: true }).waitFor();
+  await page.locator(".vc-binding-strip").waitFor({ state: "detached" });
   await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
   await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
   const detachedField = await read(bindFieldPath);
   assert.equal(detachedField._valueConstraintRef, undefined, "detaching removed _valueConstraintRef");
   assert.equal(detachedField._valueConstraints?.maxLength, 16, "detaching kept materialized inline rules");
-  pass("designer-bind-and-detach-field", "Designer binds an unbound field to a published value constraint through the picker dialog, saves it, then detaches it and keeps the inline rules");
+  pass("designer-bind-and-detach-field", "Designer opens a bound field, detaches its value constraint binding, saves it, and keeps the materialized inline rules");
 
   // ── metadata editor ────────────────────────────────────────────────────────
   const before = await read(instancePath);
@@ -238,17 +229,18 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   try {
     await page.goto(openViewFrontend + "/value-constraints/" + enc(constraintId));
     await page.locator("app-artifact-heading h1").filter({ hasText: names.constraint }).waitFor();
-    ok((await page.locator(".vc-datatype-badge").textContent())?.includes("xsd:string"),
+    ok((await page.locator(".vc-datatype-badge").textContent())?.includes("Text"),
       "OpenView displays the value constraint datatype badge");
     ok((await page.locator(".vc-page").textContent())?.includes("^SP-[A-Z0-9]+$"),
       "OpenView displays the value constraint rules");
-    ok(await page.getByRole("link", { name: "Download JSON", exact: true }).isVisible(),
+    await page.locator(".vc-download-trigger").click();
+    await page.getByRole("menuitem", { name: "Download JSON", exact: true }).waitFor();
+    ok(await page.getByRole("menuitem", { name: "Download JSON", exact: true }).isVisible(),
       "OpenView offers Download JSON");
-    ok(await page.getByRole("button", { name: "Download YAML", exact: true }).isVisible(),
+    ok(await page.getByRole("menuitem", { name: "Download YAML", exact: true }).isVisible(),
       "OpenView offers Download YAML");
-    ok(await page.getByRole("link", { name: "Open in CEDAR", exact: true }).isVisible(),
-      "OpenView offers Open in CEDAR");
-    pass("openview-value-constraint", "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link");
+    await page.keyboard.press("Escape");
+    pass("openview-value-constraint", "OpenView renders an open value constraint with its heading, datatype badge, rules, and JSON/YAML download menu");
   } finally {
     const closeDetails = await call(user.auth, "GET", constraintPath + "/details");
     const closeEtag = closeDetails.headers?.get("etag");

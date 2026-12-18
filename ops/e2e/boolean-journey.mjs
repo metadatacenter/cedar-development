@@ -30,10 +30,10 @@ export async function booleanJourney(args) {
   async function defaults() {
     const toggle = settings.locator(".settings-toggle");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-    await settings.getByRole("tab", { name: "Constraints", exact: true }).click();
+    await settings.getByRole("tab", { name: "Constraint", exact: true }).click();
     const select = settings.getByRole("combobox", { name: "Default value", exact: true });
     await select.waitFor();
-    assert.deepEqual(await select.locator("option").allTextContents(), ["No default", "Yes", "No"]);
+    assert.deepEqual(await select.locator("option").allTextContents(), ["No default", "True", "False"]);
     assert.equal(await select.locator("option:checked").textContent(), "No default");
     assert.ok(await select.isEnabled());
     return select;
@@ -49,7 +49,7 @@ export async function booleanJourney(args) {
   await editor(page, base, folderId, title);
   assert.equal(await fieldName.inputValue(), title);
   const select = await defaults();
-  for (const [option, value] of [["No", false], ["Yes", true], ["No default", undefined]]) {
+  for (const [option, value] of [["False", false], ["True", true], ["No default", undefined]]) {
     await select.selectOption({ label: option });
     await editorSave(page, write, "PUT", "template-fields");
     checkField(await field.json(), source.id, value);
@@ -70,7 +70,7 @@ export async function booleanJourney(args) {
 
   const cee = page.locator("cedar-embeddable-editor");
   const group = label => cee.getByRole("radiogroup", { name: label, exact: true });
-  const radio = (key, yes) => group(key).getByRole("radio", { name: yes ? "Yes" : "No", exact: true });
+  const radio = (key, yes) => group(key).getByRole("radio", { name: yes ? "True" : "False", exact: true });
   const clear = key => group(key).getByRole("button", { name: "Clear", exact: true });
   const note = cee.getByLabel("Note", { exact: true });
   const warning = page.locator("details.validation-summary--warning");

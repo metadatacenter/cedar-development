@@ -76,7 +76,7 @@ export async function collectFieldDesigner(session, record, options={}) {
       await show(name());
     });
     await session.action('Expand the standalone field settings', () => click(root.getByRole('button', {name: 'Expand field settings', exact: true})));
-    for (const label of ['Presentation', 'Constraints', 'Annotations', 'Metadata', 'Version'])
+    for (const label of ['Presentation', 'Constraint', 'Annotations', 'Metadata', 'Version'])
       await r(label.toLowerCase(), () => tab(label));
     await session.action('Return to the field presentation before saving', () => tab('Presentation'));
     await r('saved', async () => {

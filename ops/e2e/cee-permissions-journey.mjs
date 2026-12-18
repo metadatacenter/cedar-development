@@ -17,30 +17,30 @@ export async function ceePermissionsJourney(args) {
   const instancePath = record.path, metadataUrl = record.url;
   // The record's template is shared to view, so only the record's own permission varies.
   await listed(page, base, record.folderId, templateName);
-  await menu(page, templateName, "Permissions…");
+  await menu(page, templateName, "Permissions");
   await setPermission(page, write, "/templates/", "viewer");
   const { context, page: reader, errors } = await signInSecondUser(page, base);
   try {
     await listed(page, base, record.folderId, instanceName);
-    await menu(page, instanceName, "Permissions…");
+    await menu(page, instanceName, "Permissions");
     await setPermission(page, write, "/template-instances/", "viewer");
     await reader.goto(metadataUrl);
     await reader.locator(".metadata-toolbar [role=status]").filter({ hasText: "Read only" }).waitFor();
     assert.equal(await reader.evaluate(() => typeof window.angular), "undefined");
     assert.equal(await reader.locator("#button-save-metadata").count(), 0);
     assert.equal(await reader.locator("#instance-name").getAttribute("readonly"), "");
-    await menu(page, instanceName, "Permissions…");
+    await menu(page, instanceName, "Permissions");
     await removePermission(page, write, "/template-instances/");
     pass("viewer-opening", "CEE host settles viewer permissions before configuring its read-only editor");
 
-    await menu(page, instanceName, "Permissions…");
+    await menu(page, instanceName, "Permissions");
     await setPermission(page, write, "/template-instances/", "editor");
     await reader.goto(metadataUrl);
     const readerNotes = reader.locator("cedar-embeddable-editor").getByLabel("Notes", {exact: false}).first();
     await editorStatus(reader, /^Unmodified$/).waitFor();
     await readerNotes.fill("Metadata draft after access loss");
     const beforeEditorRevocation = await call(user.auth, "GET", instancePath);
-    await menu(page, instanceName, "Permissions…");
+    await menu(page, instanceName, "Permissions");
     await setPermission(page, write, "/template-instances/", "viewer");
     await write(reader, "PUT", "/template-instances/",
       () => reader.locator("#button-save-metadata").click(), 403, true);
@@ -52,7 +52,7 @@ export async function ceePermissionsJourney(args) {
     await reloadQuestion.getByRole("button", {name: "Cancel", exact: true}).click();
     await reloadQuestion.waitFor({state: "hidden"});
     assert.equal(await readerNotes.inputValue(), "Metadata draft after access loss");
-    await menu(page, instanceName, "Permissions…");
+    await menu(page, instanceName, "Permissions");
     await removePermission(page, write, "/template-instances/");
     assert.deepEqual(errors, [], "uncaught browser errors on the reader's page");
   } finally {

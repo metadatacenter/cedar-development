@@ -22,7 +22,7 @@ export async function collectDesignerGaps(session,record){
     const card=page.locator('app-field-card').first();
     const expand=card.getByRole('button',{name:'Expand field settings',exact:true});
     if(await expand.isVisible())await tap(expand);
-    await tap(card.getByRole('tab',{name:'Constraints',exact:true}));
+    await tap(card.getByRole('tab',{name:'Constraint',exact:true}));
     await tap(card.getByRole('button',{name:'Select default term',exact:true}));
     const dialog=page.getByRole('dialog',{name:'Choose default term',exact:true});await dialog.waitFor();
     await dialog.getByRole('searchbox',{name:'Find terms',exact:true}).waitFor();

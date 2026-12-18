@@ -102,12 +102,11 @@ export async function groupAccessJourney({page, reader, base, designer, owner, m
       assert.deepEqual((await call(owner.auth, "GET", path)).body, before.body);
       // Reload asks before discarding the draft, and the answer is settled once the question has closed.
       if (designing) {
-        reader.removeAllListeners("dialog");
-        const asked = reader.waitForEvent("dialog");
-        reader.once("dialog", dialog => dialog.dismiss());
         await reload.click();
-        assert.equal((await asked).type(), "confirm");
-        reader.on("dialog", dialog => dialog.accept());
+        const confirmation = reader.locator("#confirm-dialog");
+        await confirmation.waitFor({ state: "visible" });
+        await confirmation.locator('button[value="cancel"]').click();
+        await confirmation.waitFor({ state: "hidden" });
       } else {
         await reload.click();
         const confirmation = reader.locator("dialog.confirmation-dialog");

@@ -27,17 +27,17 @@ export async function durationJourney(args) {
     const settings = page.locator("app-field-settings");
     const toggle = settings.locator(".settings-toggle");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-    await settings.getByRole("tab", { name: "Constraints", exact: true }).click();
+    await settings.getByRole("tab", { name: "Constraint", exact: true }).click();
     for (const name of ["Coarsest granularity", "Finest granularity"]) {
       const select = settings.getByLabel(name, { exact: true });
       assert.equal(await select.inputValue(), "", name + " defaults to unrestricted");
       assert.equal(await select.isDisabled(), bound, name + " follows rule ownership");
     }
     // Published bounds belong to the definition. A local default stays editable.
-    for (const name of ["Minimum value", "Maximum value", "Default value"]) {
+    for (const name of ["Minimum duration", "Maximum duration", "Default value"]) {
       const group = settings.getByRole("group", { name, exact: true });
       const locked = bound && name !== "Default value";
-      assert.equal(await group.getByRole("combobox", { name: "Sign" }).isDisabled(), locked, name + " sign");
+      assert.equal(await group.getByRole("checkbox", { name: "Negative" }).isDisabled(), locked, name + " sign");
       for (const unit of units) {
         const amount = group.getByRole("textbox", { name: unit, exact: true });
         assert.equal(await amount.isDisabled(), locked, name + " " + unit);

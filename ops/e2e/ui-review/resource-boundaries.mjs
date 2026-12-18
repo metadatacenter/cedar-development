@@ -22,7 +22,7 @@ export async function collectResourceBoundaries(session,record){
     await record(`ownership-transferred-${width}`,async()=>{
      const before=await session.request('GET',path);assert.equal(before.status,200);original=before.body;
      assert.equal((await mutate(session.user.auth,'PUT',path,{owner:{'@id':session.user.profile['@id']},userPermissions:[{user:{'@id':other.profile['@id']},role:'editor'}],groupPermissions:[]})).status,200);
-     await folderPage(session,folder,[id]);await openAction(id,'Permissions…');
+     await folderPage(session,folder,[id]);await openAction(id,'Permissions');
      const dialog=page.locator('cedar-permissions-dialog dialog[open]');await dialog.waitFor();
      await tap(dialog.getByRole('checkbox',{name:`Make ${person} the owner`,exact:true}));
      const response=page.waitForResponse(r=>r.request().method()==='PATCH'&&new URL(r.url()).pathname.endsWith('/permissions'));
@@ -33,7 +33,7 @@ export async function collectResourceBoundaries(session,record){
     },'Ownership transferred through the real confirmation; the server acknowledges the new owner and Workspace shows its success notice.');
     await record(`ownership-former-owner-${width}`,async()=>{
      assert.equal((await mutate(other.auth,'PUT',path,{owner:{'@id':other.profile['@id']},userPermissions:[{user:{'@id':session.user.profile['@id']},role:'viewer'}],groupPermissions:[]})).status,200);
-     await folderPage(session,folder,[id]);await openAction(id,'Permissions…');
+     await folderPage(session,folder,[id]);await openAction(id,'Permissions');
      const dialog=page.locator('cedar-permissions-dialog dialog[open]');await dialog.waitFor();
      const owner=dialog.getByRole('checkbox',{name:`${person} is the owner`,exact:true});await owner.waitFor();await owner.scrollIntoViewIfNeeded();
      assert.equal(await owner.getAttribute('aria-checked'),'true');

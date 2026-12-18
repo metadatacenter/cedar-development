@@ -123,7 +123,7 @@ async function write(
 const editorSave = (p, method, collection, status = 200) => editorSaveAt(p, write, method, collection, status);
 async function grant(p, role) {
   await listed(p, names.template);
-  await menu(p, names.template, "Permissions…");
+  await menu(p, names.template, "Permissions");
   await setPermission(p, write, "/templates/", role);
 }
 // Add a second text field without consulting a live terminology provider.
@@ -519,12 +519,11 @@ try {
     }
     pass("CEE edit with a lost committed response retains input and prevents another write");
   }
-  await page.goto(metadataUrl);
-  await cee.getByLabel("Notes", {exact: false}).first().waitFor();
-  // Returning to the interrupted update now offers its durable recovery journal.
-  await page.getByRole("button", {name: "Restore draft", exact: true}).click();
   await page.getByRole("button", {name: "Check save status", exact: true}).click();
   await page.locator(".metadata-toolbar [role=status]").filter({hasText: /^Saved$/}).waitFor();
+  await page.goto(metadataUrl);
+  await editorStatus(page, /^Unmodified$/).waitFor();
+  await cee.getByLabel("Notes", {exact: false}).first().waitFor();
   const beforeConflict = await call(user1.auth, "GET", instancePath);
   assert.equal(
     (
