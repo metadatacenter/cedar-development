@@ -6459,23 +6459,28 @@ No workflow runs a service container. Search-library and resource-server CI inte
 OpenSearch to verify permission-filter semantics rather than merely the shape of a mocked request.
 `cedar-monitor-server`'s suites boot the embedded MariaDB and Neo4j that its other suites share,
 with the graph and OpenSearch on dead ports where a test needs neither, so a new dependence on a
-running store fails rather than reading the developer's. One other exception comes from a real
-dependency rather than from CEDAR code. The embedded MongoDB that `cedar-artifact-server` and
-`cedar-admin-tool` boot was the 5.0 line, whose only Linux build links against OpenSSL 1.1, while
-Ubuntu 24.04 and later ship OpenSSL 3. Those jobs, and the jobs of `cedar-project`,
-`cedar-openview-server` and `cedar-repo-server`, therefore install `libssl1.1` on the runner first.
-Without it `mongod` cannot start and every resource test errors out. The suites now boot MongoDB
-8.0, the line production runs, which also has Linux builds linked against OpenSSL 3. Whether the
-step is still needed depends on which build flapdoodle chooses for the runner's Ubuntu release, so
-remove it only after a CI run without it passes.
+running store fails rather than reading the developer's.
 
-The runners also need flapdoodle to recognize their Ubuntu release, because it chooses the MongoDB
-build by release. The `de.flapdoodle.os` 1.10.0 that flapdoodle 4.22.0 brings predates Ubuntu
-26.04, which the `ubuntu-latest` runners now provide. With 1.10.0, every suite that starts the
-embedded store fails there with `could not resolve package for V5_0`. `cedar-parent` therefore
-holds `de.flapdoodle.os` at 1.11.1, which recognizes 26.04 and leads 4.22.0 to the Ubuntu 20.04
-build. A runner release newer than the one `de.flapdoodle.os` knows brings the same failure back,
-and the remedy is a newer `de.flapdoodle.os`.
+The Java suites use the Ubuntu runner's OpenSSL 3 for embedded MongoDB. Flapdoodle 5.0.0
+resolved `Version.Main.V8_0` to `mongodb-linux-x86_64-ubuntu2404-8.0.23.tgz` on the
+Ubuntu 26.04.1 x86-64 runner. The downloaded `mongod` lists `libssl.so.3` and
+`libcrypto.so.3` as required libraries. The old OpenSSL 1.1 installer served MongoDB 5.0.
+
+On 2026-12-17, six manual CI runs passed without the installer on fresh hosted runners.
+The [admin tool](https://github.com/metadatacenter/cedar-admin-tool/actions/runs/50203408133),
+[artifact server](https://github.com/metadatacenter/cedar-artifact-server/actions/runs/50203406278),
+[microservice libraries](https://github.com/metadatacenter/cedar-microservice-libraries/actions/runs/50203410165)
+and [backend reactor](https://github.com/metadatacenter/cedar-project/actions/runs/50203405733)
+exercise embedded MongoDB. The [repo server](https://github.com/metadatacenter/cedar-repo-server/actions/runs/50203406305)
+and [OpenView server](https://github.com/metadatacenter/cedar-openview-server/actions/runs/50203406023)
+also passed with the installer removed. Their proxy tests use an unreachable MongoDB port.
+
+Repeat the check when the runner image, Flapdoodle package or selector changes. Dispatch
+`ci.yml` on a temporary branch with an empty `~/.embedmongo`. Check `ldconfig -p` before
+and after Maven for the absence of `libssl.so.1.1` and `libcrypto.so.1.1`. Confirm the
+archive in the Maven download log and inspect `readelf -d` on the extracted `mongod` in
+`~/.embedmongo/fileSets`. A package resolution error calls for checking whether Flapdoodle
+recognizes the runner release. These results cover the tested Linux build and architecture.
 
 ### Local CI
 

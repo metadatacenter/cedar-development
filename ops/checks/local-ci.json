@@ -8,11 +8,6 @@
         "Publish the snapshot": "publication, not verification: Actions publishes the snapshot after a push to develop"
       }
     },
-    "embedded-mongo-on-linux": {
-      "skip": {
-        "Install OpenSSL 1.1 for the embedded MongoDB": "The legacy OpenSSL compatibility step applies only to the Linux runner. The embedded MongoDB selector is checked separately."
-      }
-    },
     "opensearch": {
       "substitute": {
         "Start OpenSearch": {
@@ -34,10 +29,7 @@
     "cedar-admin-tool": {
       "jobs": {
         "ci.yml:test": {
-          "profile": [
-            "maven",
-            "embedded-mongo-on-linux"
-          ]
+          "profile": "maven"
         }
       }
     },
@@ -51,10 +43,7 @@
     "cedar-artifact-server": {
       "jobs": {
         "ci.yml:test": {
-          "profile": [
-            "maven",
-            "embedded-mongo-on-linux"
-          ]
+          "profile": "maven"
         }
       }
     },
@@ -234,7 +223,6 @@
         "ci.yml:test": {
           "profile": [
             "maven",
-            "embedded-mongo-on-linux",
             "opensearch"
           ]
         }
@@ -296,10 +284,7 @@
     "cedar-openview-server": {
       "jobs": {
         "ci.yml:test": {
-          "profile": [
-            "maven",
-            "embedded-mongo-on-linux"
-          ]
+          "profile": "maven"
         }
       }
     },
@@ -317,10 +302,7 @@
     "cedar-project": {
       "jobs": {
         "ci.yml:test": {
-          "profile": [
-            "maven-tests",
-            "embedded-mongo-on-linux"
-          ],
+          "profile": "maven-tests",
           "skip": {
             "Set up Python for the coverage report": "reporting, not verification: the coverage summary is continue-on-error and never decides the conclusion, and it asks for a Python 3.12 this machine does not have",
             "Report coverage credited by any test": "reporting, not verification: continue-on-error, so it never decides the conclusion",
@@ -334,10 +316,7 @@
     "cedar-repo-server": {
       "jobs": {
         "ci.yml:test": {
-          "profile": [
-            "maven",
-            "embedded-mongo-on-linux"
-          ]
+          "profile": "maven"
         }
       }
     },

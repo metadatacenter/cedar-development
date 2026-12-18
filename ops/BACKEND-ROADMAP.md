@@ -770,10 +770,6 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   own wrapper, so the move is one change across all of them, gated on the full build and a train
   dry run and made just after a release.
 
-  The CI workflows of six repositories still install `libssl1.1` before their embedded Mongo
-  suites. The suites now run MongoDB 8.0 through Flapdoodle 5.0.0, so a CI run without that step
-  shows whether the runners still need it.
-
   Logback 1.6 belongs here rather than among the upgrades to make. SLF4J does not hold it back,
   since the newest 1.6 release, 1.6.8, builds against slf4j 2.0.19 and the estate carries 2.0.20.
   Dropwizard holds it back. Raising logback to 1.6 fails before a test runs —
