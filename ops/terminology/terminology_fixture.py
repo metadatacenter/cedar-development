@@ -47,7 +47,7 @@ SOURCES = {
 }
 ARCHIVE = Path(__file__).resolve().parents[1] / "e2e" / "fixtures" / "cedar-term-fixture.tar.gz"
 # The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
-SHA256 = "e9955b25158cd44a7f84501eda28f1c04f60fd278f5cc2aa09637987afbd7ff4"
+SHA256 = "c7de08fb748a8d753cba217120da552853f4882a4c6e0b03e8c8a682243062da"
 
 
 def sha256(path: Path) -> str:

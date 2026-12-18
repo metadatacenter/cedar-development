@@ -1149,8 +1149,9 @@ finish. An interrupted job leaves the same file behind, and rerunning the job is
 `.sqlite.tmp-journal` belongs to an ingest's private working file, which is never copied.
 
 Confirm too that the index is current before copying it. An index built before 2026-08-25 lacks two
-columns that the server adds on startup. A serving host opens the index read-only and cannot add
-them, so corpus-wide search starts off there. A current index prints 2.
+columns (`term.definition`, `name.ont`), and an index built before `term.notation` was added lacks a
+third. A serving host opens the index read-only and cannot add them, so corpus-wide search starts off
+there. A current index prints 3.
 
 Then build the list of files to copy and a manifest of their checksums. Keep both beside the store,
 because `/tmp` is swept. `shasum` reports any snapshot the catalog records and the workstation
@@ -1162,6 +1163,7 @@ cd $CEDAR_HOME/cedar-term
 find . -name '*.sqlite-journal'
 sqlite3 -readonly search-index.sqlite \
   "SELECT (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'definition')
+        + (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'notation')
         + (SELECT count(*) FROM pragma_table_info('name') WHERE name = 'ont')"
 sqlite3 -readonly catalog.sqlite "SELECT file_path FROM snapshot" > serving-snapshots.txt
 { cat serving-snapshots.txt; echo catalog.sqlite; echo search-index.sqlite; } |
