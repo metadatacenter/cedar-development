@@ -62,8 +62,9 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    3. Remove the laptop's rollback copies (`catalog.sqlite.bak-pre-notation-20261218` and
       `search-index.sqlite.bak-pre-notation-20261218`, about 9.7 GB).
 
-Some open work would leave stored artifacts, instances or published pins that need repair if the
-release shipped without it. Those items are part of the release, not follow-ups.
+Besides the rollout, the release carries the value-constraint work its first users need, a staging
+rehearsal, and the work that would otherwise leave stored artifacts, instances or published pins
+needing repair. None of it is a follow-up.
 
 2. **Record where a filled term came from, starting with the release.** A published constraint pins
    the vocabulary release; the filled value does not. When an author picks a term, the instance
@@ -92,24 +93,15 @@ release shipped without it. Those items are part of the release, not follow-ups.
    Provenance not captured at fill time cannot be recovered later: every instance filled before
    capture starts stays unreproducible wherever its constraint said `latest`.
 
-3. **Close the remaining gaps in the first release.**
-   - Restore linking an unbound field to a published value constraint in the designer. The
-     provenance strip (view, change version, detach) appears only on fields already bound, because
-     the "Use published value constraint…" trigger and its dialog were removed while
-     `openPicker()` and `selectCandidate()` remain in `value-constraint-binding.component.ts`.
-     Cover every compatible field family and check the field's default value against the
-     constraint.
-   - Verify that `/search?resource_types=value-constraint&publication_status=bibo:published`
-     returns `datatype`, or filters by family, so the binding picker offers only compatible
-     constraints.
-   - Add CEVCD to `cedar-component-demo`.
-   - After `cedar-artifact-library` 3.0.10 is released, move `mcp/cedar-artifact-mcp` to it and add
-     standalone value-constraint authoring, validation and binding tools.
-   - Rehearse on staging: creation, permission changes and revocation, concurrent edits, retries
-     after a lost response, recovery from an interrupted publication, and backup, restore and
-     search reindex.
-
-   The migration of legacy `valueSets` to value constraints is
+3. **Restore linking a field to a published value constraint in the designer.** The designer shows
+   a bound field's provenance strip (view, change version, detach), but an unbound field has no way
+   to bind: the "Use published value constraint…" trigger and its dialog were removed from
+   `value-constraint-binding.component.html`, while `openPicker()` and `selectCandidate()` remain in
+   the component. Restore the flow for every compatible field family, and check the field's default
+   value against the chosen constraint. The binding picker must offer only compatible constraints,
+   so make `/search?resource_types=value-constraint&publication_status=bibo:published` return
+   `datatype` or filter by family. Add CEVCD to `cedar-component-demo` alongside. The migration of
+   legacy `valueSets` to value constraints is
    [a backend item](BACKEND-ROADMAP.md#value-constraint-transition).
 
 4. **Decide whether content identity should fold in one label or all of them.** `version_id` is a
@@ -162,19 +154,7 @@ release shipped without it. Those items are part of the release, not follow-ups.
    published templates pin these releases, so until the fix lands every pick from them writes a code
    where a name belongs.
 
-8. **Finish compositional coded rules in the servers.** The model libraries, validation and CEVCD
-   support `reference`, one level of `intersection` and a top-level `exclude` on standalone value
-   constraints. The terminology server's evaluation and the resource server's handling of
-   references are not yet committed. A reference names a published coded value constraint by exact
-   ID and version, with cycle detection, delete protection and the same snapshot isolation as field
-   bindings. Each referenced constraint applies its own `includeInactive`, and a parent with
-   `includeInactive: false` removes inactive terms from its result. A server that does not support
-   an operator must refuse it (`unsupportedOperator`) rather than degrade an intersection or
-   exclusion to a union.
-   Until the servers evaluate them, a published composite constraint would be accepted and then
-   enforced as something else, so composition ships in the release complete or not at all.
-
-9. **Settle the meaning of result actions before more are stored.** A field's exclusions and moves
+8. **Settle the meaning of result actions before more are stored.** A field's exclusions and moves
    apply to the combined result of all its constraints, not to one constraint. Exclusion is settled:
    per-source exclusions on ontology and value-set constraints are honored across search, retrieval
    and membership, and standalone value constraints use a top-level `exclude` instead. Moves have no
@@ -189,6 +169,13 @@ release shipped without it. Those items are part of the release, not follow-ups.
    controls only once the contract is proven, compactly, without a permanent toolbar or pushing
    results down. Every field saved with a move in the meantime adds to what a later change would
    have to migrate, so settle at least whether moves stay in the authoring model before the release.
+
+9. **Rehearse value constraints on staging before the release.** Exercise creation, permission
+   changes and revocation, concurrent edits, retries after a lost response, recovery from an
+   interrupted publication, and backup, restore and search reindex. Include composition, which both
+   servers now evaluate: publish a constraint that references another, intersects and excludes,
+   then check search, retrieval, membership, delete protection of the referenced constraint, and a
+   private constraint referenced from a public one.
 
 ## Value Constraints
 
