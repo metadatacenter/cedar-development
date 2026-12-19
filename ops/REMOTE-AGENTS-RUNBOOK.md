@@ -184,6 +184,13 @@ GUI session. The example uses a private directory and a unique label. It
 passes arguments as data and installs nothing at login. Keep prompts free of
 secrets. Arguments can appear in process listings and the job definition.
 
+The job declares `ProcessType` as `Interactive`. Without it, macOS treats the
+job as background work and coalesces its timers. A headless browser started
+from such a job runs a 10 ms page timer at intervals of 50 to 90 ms. Timing
+assertions then fail, and WebKit clicks can stall. The effect is strongest with
+the display asleep or the lid closed. A browser launched from a plain SSH shell
+can also hang at startup, so run browser tests through a job like this one.
+
 For a transport check without starting a model, choose `set -- "$claude_bin" --version`
 or `set -- "$agy_bin" models` instead of a task. To run the selected command,
 use the worker shell where you set the argument list.
@@ -201,7 +208,7 @@ args = sys.argv[3:]
 if not args or not os.path.isabs(args[0]) or not os.access(args[0], os.X_OK):
     raise SystemExit("Select an installed CLI using its absolute path")
 job = dict(Label=sys.argv[2], ProgramArguments=args, RunAtLoad=True,
-           KeepAlive=False, WorkingDirectory=os.getcwd(),
+           KeepAlive=False, ProcessType="Interactive", WorkingDirectory=os.getcwd(),
            StandardOutPath=str(folder / "stdout"),
            StandardErrorPath=str(folder / "stderr"))
 with (folder / "job.plist").open("xb") as output:
@@ -284,4 +291,5 @@ fi
 | GUI session unavailable or bootstrap refused | Check the logged-in user and `launchctl print "gui/$(id -u)"`. Resolve sign-in locally. |
 | Neon unavailable | Compare `agy models` in the intended session with the private model ID. Report an unavailable requested model before substituting another. |
 | Command missing or job exits immediately | Verify the absolute path, working directory and stderr. SSH and desktop jobs may have different search paths. |
+| Browser tests time out or timing assertions fail only on the worker | Check that the job plist sets `ProcessType` to `Interactive`, and that the browser was not launched from a plain SSH shell. |
 | Job stalled or connection lost | Reconnect and inspect the original label, output and permission requests. Resolve the specific blocker before retrying. |
