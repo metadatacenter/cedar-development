@@ -271,11 +271,12 @@ and its sibling `<cedar-embeddable-term-picker>`):
   the terminology server, and building, testing and running the picker.
 - [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — the versioning model and rationale
   (content-hash identity, the constraint shape,
-  freeze-on-publish, multilingual labels), the numbered items still open across the model, store,
-  ranking/telemetry, and picker, the request and response shapes of `POST /search`,
-  `POST /search/selections` and `GET /search/hierarchy`, and the findings — what the picker
-  replaces, the ingestion tracker, the BioPortal reconciliation log, and the survey of ingesting
-  from other repositories. A finished item leaves the document; the numbers are not stable handles.
+  freeze-on-publish, multilingual labels), the numbered items still open across the store, ingest,
+  search and ranking, the designer and value constraints, the request and response shapes of
+  `POST /search`, `POST /search/selections` and `GET /search/hierarchy`, and the term picker's
+  agreed design. The investigations behind the model (the BioPortal reconciliation log, the
+  ingestion tracker and the survey of other repositories) are a finding in the private research
+  notebook. A finished item leaves the document; the numbers are not stable handles.
 
 The MCP servers under `$CEDAR_HOME/mcp` — the four that let a language model author, look at,
 resolve terms for and store CEDAR artifacts:
