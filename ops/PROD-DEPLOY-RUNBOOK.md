@@ -198,9 +198,14 @@ On staging and production the file is `/etc/neo4j/neo4j.conf`, from the Debian p
 carried the line since 2026-11-18 and production since 2026-12-07. Both hosts are provisioned by
 Puppet. If Puppet manages that file, the line belongs in the Puppet configuration, or the next run
 removes it. Neo4j reads the setting at start, so restart it while the microservices are stopped,
-during the deployment's outage. Then confirm, with the
-connection command from
-[Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand):
+during the deployment's outage. Then connect as `cedar`, whose profile supplies the credentials
+without the password appearing on a command line:
+
+```bash
+NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWORD" cypher-shell -a "bolt://$CEDAR_NEO4J_HOST:$CEDAR_NEO4J_BOLT_PORT"
+```
+
+and confirm:
 
 ```cypher
 SHOW SETTINGS YIELD name, value WHERE name = 'db.lock.acquisition.timeout' RETURN name, value
@@ -789,8 +794,8 @@ accounts have been provisioned requires repair on 26 rather than returning to th
   older CDN objects; see [cache invalidation](#cache-invalidation-for-cutover-and-rollback).
 - **`cypher-shell` is on the `PATH`, not under `$CEDAR_NEO4J_HOME`.** The shared profile sets
   `CEDAR_NEO4J_HOME=/srv/cedar/neo4j/`, which does not exist on the production host, so
-  `$CEDAR_NEO4J_HOME/bin/cypher-shell` fails. The connection command, which takes its credentials
-  from the profile, is in [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand).
+  `$CEDAR_NEO4J_HOME/bin/cypher-shell` fails. Connect as `cedar`, taking the credentials from the
+  profile: `NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWORD" cypher-shell -a "bolt://$CEDAR_NEO4J_HOST:$CEDAR_NEO4J_BOLT_PORT"`.
 - **Finish the app-DB migration before starting microservices.** Build before the outage; monitor
   Redis capacity while the separate log consumer is unavailable.
 - **A host must reach its own public names.** Every server fetches the realm's signing keys from

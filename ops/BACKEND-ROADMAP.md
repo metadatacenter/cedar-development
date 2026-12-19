@@ -20,9 +20,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain, and a verbatim write
   that changes any of the three is refused with `VERBATIM_WRITE_REFUSED` unless it only re-spells
   the same value. An author who decides partway through a draft that the change is a major one can
-  wait for publication, or delete the draft and lose its edits. [Renumbering a Draft by
-  Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand) writes `pav:version` with a verbatim `PUT`,
-  which the server now refuses, so an administrator has no working route either.
+  wait for publication, or delete the draft and lose its edits. The manual procedure an
+  administrator used until October needs that verbatim write, so it no longer works either, as
+  [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand) records.
 
   Add a lifecycle command that renumbers the head draft of a series. Under the version lock it
   refuses anything but a draft with no successor, and requires the new version to exceed the
@@ -34,7 +34,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
   Extend `cedarcli check artifact-versioning`, which reads only the graph, to compare each schema
   artifact's document with its node on `pav:version`, `bibo:status` and `pav:previousVersion`, and
-  retire the manual procedure from the runbook once the command exists.
+  replace the runbook's account of the retired procedure with the command.
 
   Done when an author can renumber a draft from the Workspace, the document, graph and search
   agree afterwards, and the command refuses a published artifact, a draft with a successor and a
