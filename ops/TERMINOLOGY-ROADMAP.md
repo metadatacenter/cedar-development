@@ -29,7 +29,7 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
 ## Release and Rollout
 
 1. **Roll out the store with notations, source systems and FHIR CodeSystems after the next
-   release.** The store now carries `skos:notation` and `oboInOwl:id` codes, the `source_system`
+   release, then move legacy `valueSets` onto value constraints.** The store now carries `skos:notation` and `oboInOwl:id` codes, the `source_system`
    key, and FHIR CodeSystem snapshots. The laptop's catalog and index were refreshed on
    2026-12-18. Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host running
    pre-release code, because both schemas changed. Individual snapshot files are additive and can be
@@ -62,8 +62,33 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    3. Remove the laptop's rollback copies (`catalog.sqlite.bak-pre-notation-20261218` and
       `search-index.sqlite.bak-pre-notation-20261218`, about 9.7 GB).
 
-Besides the rollout, the release carries the value-constraint work its first users need, a staging
-rehearsal, and the work that would otherwise leave stored artifacts, instances or published pins
+   <a id="legacy-value-set-migration"></a>Once value constraints are deployed and enabled on staging
+   and production, move every legacy BioPortal value set onto them, then retire `valueSets`. The
+   2026-11-16 production snapshot holds 40,741 artifacts with non-empty `valueSets` (40,606 fields,
+   112 templates and 23 elements): 41,086 `CADSR-VS`, 48 `CEDARVS` (37 by acronym, 11 by full IRI)
+   and 12 `NLMVS` occurrences. Removing `valueSets` from the schemas before the migration would
+   invalidate all of them.
+   1. Delete the `CADSR-VS`-backed caDSR CDEs and recreate them through `cedar-cadsr-tools`, as
+      value constraints holding explicit term lists and, where they apply, numeric and text rules.
+      Item 17 settles the mapping and rehearses the import on staging; verify that existing answers
+      stay valid before repeating it on production.
+   2. Inventory every template, element and field still holding `CEDARVS` or `NLMVS` value sets,
+      convert each value set into a value constraint with its list of terms, and migrate the
+      schemas that use it, on staging and then on production.
+   3. Confirm on a fresh snapshot of staging and of production that no stored template, element,
+      field or value constraint carries `valueSets`.
+   4. Then remove `valueSet` and `valueSets` from the meta-schemas
+      (`value-constraint-meta-schema.json`, `template-meta-schema.json`,
+      `element-meta-schema.json`, `iri-field-meta-schema.json`,
+      `multi-instance-field-meta-schema.json` and `literal-field-meta-schema.json`), from the YAML
+      readers, writers and documentation (`cedar-mkdocs`, `cedar-artifact-library`,
+      `cedar-model-typescript-library` and `cedar-model-validation-library`), and from
+      `cedar-terminology-server`, `cedar-embeddable-term-picker` and `cedar-embeddable-designer`.
+      Update the remaining `CADSR-VS` and `CEDARVS` fixtures in `cedar-test-artifacts` and the
+      Designer corpus.
+
+Besides the rollout, the release carries the value-constraint work its first users need, a
+whole-stack check of composition, and the work that would otherwise leave stored artifacts, instances or published pins
 needing repair. None of it is a follow-up.
 
 2. **Record where a filled term came from, starting with the release.** A published constraint pins
@@ -100,9 +125,8 @@ needing repair. None of it is a follow-up.
    the component. Restore the flow for every compatible field family, and check the field's default
    value against the chosen constraint. The binding picker must offer only compatible constraints,
    so make `/search?resource_types=value-constraint&publication_status=bibo:published` return
-   `datatype` or filter by family. Add CEVCD to `cedar-component-demo` alongside. The migration of
-   legacy `valueSets` to value constraints is
-   [a backend item](BACKEND-ROADMAP.md#value-constraint-transition).
+   `datatype` or filter by family. Add CEVCD to `cedar-component-demo` alongside. Item 1 moves
+   legacy `valueSets` onto value constraints.
 
 4. **Retire `uri` from the ontology constraint, backfill `iri`, and decide when `iri` becomes the
    key.** YAML names a BioPortal ontology by its acronym and states `sourceUri` only for an address
@@ -114,10 +138,11 @@ needing repair. None of it is a follow-up.
 
    The stored half is a production repair rather than a code change. Readers already treat a
    missing `sourceSystem` as BioPortal and derive the rest from the acronym, so only `iri` adds
-   anything. A repair walks each stored template's controlled-term constraints, looks up the
-   acronym's canonical IRI in the terminology catalog and writes it where it can be derived. Run it
-   as a report first, listing coverage and the acronyms with no derivable IRI, under the
-   production-data work on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md). Separately, decide when the
+   anything. Rule 31 of `ops/artifacts/cedar_artifact_patch.py` (`detect_constraint_iri`) already
+   looks up each acronym's canonical IRI in the terminology catalog and writes it where it can be
+   derived. Run it against a production snapshot as a report first, listing coverage and the
+   acronyms and `classes` entries with no derivable IRI, then apply it through the repair route
+   under the production-data work on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md). Separately, decide when the
    canonical `iri`, rather than the acronym, becomes an ontology's key across sources.
    Every standalone value constraint published in the release stores this field, so settle its
    shape before the release rather than migrating it afterwards.
@@ -277,7 +302,7 @@ cases kept for compatibility.
     public ID and version, compare effective rules, validate existing answers, review retired CDEs
     apart from conversion failures, and confirm that a second run on identical input creates
     nothing. Repeat it for production as part of the
-    [legacy value-set migration](BACKEND-ROADMAP.md#value-constraint-transition).
+    [legacy value-set migration](#legacy-value-set-migration) in item 1.
     Settle permissible-value lists and missing-value reasons (items 12 and 13) before the import, so
     the thousands of constraints it creates are written in their final shape rather than repaired
     afterwards.

@@ -17,11 +17,12 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   carry. The Workspace asks for it when the draft is created, starting at the next patch and
   accepting anything higher, and asks again at publication, where it accepts anything no lower.
   Between the two, nothing can change it. An ordinary update refuses any change to `pav:version`,
-  `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain. A verbatim write replaces
-  the document but updates only the name, description and identifier on the graph node, so it
-  leaves the graph's copy of the version behind. An author who decides partway through a draft that
-  the change is a major one can wait for publication, delete the draft and lose its edits, or have an
-  administrator follow [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand).
+  `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain, and a verbatim write
+  that changes any of the three is refused with `VERBATIM_WRITE_REFUSED` unless it only re-spells
+  the same value. An author who decides partway through a draft that the change is a major one can
+  wait for publication, or delete the draft and lose its edits. [Renumbering a Draft by
+  Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand) writes `pav:version` with a verbatim `PUT`,
+  which the server now refuses, so an administrator has no working route either.
 
   Add a lifecycle command that renumbers the head draft of a series. Under the version lock it
   refuses anything but a draft with no successor, and requires the new version to exceed the
@@ -31,11 +32,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   projection so that search follows. Offer it on a draft in the Workspace, with the version
   validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
 
-  Close the gap that makes the manual procedure necessary. A verbatim write that changes
-  `pav:version`, `bibo:status` or `pav:previousVersion` should either carry the change to the graph
-  or be refused, so that no route can leave the document and the graph disagreeing about an
-  artifact's lifecycle. Extend `cedarcli check artifact-versioning`, which reads only the graph, to
-  compare each schema artifact's document with its node on those three properties.
+  Extend `cedarcli check artifact-versioning`, which reads only the graph, to compare each schema
+  artifact's document with its node on `pav:version`, `bibo:status` and `pav:previousVersion`, and
+  retire the manual procedure from the runbook once the command exists.
 
   Done when an author can renumber a draft from the Workspace, the document, graph and search
   agree afterwards, and the command refuses a published artifact, a draft with a successor and a
@@ -46,7 +45,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   some callers that read today. No data migration. A findable DOI is permanent, so the journey must
   never reach production DataCite.
 
-  The DataCite metadata route (`DataCiteResource.getDOIMetadata`) asks DataCite what it holds for a
+  The DataCite metadata route, `GET /datacite/doi-metadata/{id}` (`DataCiteResource.getDOIMetadata`), asks DataCite what it holds for a
   DOI, and the request carries the deployment's DataCite basic credentials, so DataCite answers for
   the repository's drafts as well as for public DOIs. The route's only check is `LoggedIn`: any
   signed-in user can have CEDAR spend that credential on any DOI.
@@ -64,35 +63,197 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
-- **3. Add a duration field.** Represent elapsed time independently of a date or time of day.
-  Start with a count and unit. Support compound answers such as `1 day, 2 hours`. Decide which
-  units and fractions a reusable value constraint can permit and how to handle zero, negative
-  values and bounds. A month must stay distinct from a fixed number of days.
+## Shared Artifact Provenance
 
-  Evaluate [`xsd:duration`](https://www.w3.org/TR/xmlschema11-2/#duration) as the stored literal.
-  Specify how to preserve the entered unit when a conversion loses it, for example six weeks
-  represented as `P42D`. Keep existing clock fields and answers unchanged. Test the July caDSR
-  duration domain with both inline and referenced constraints.
+- **3. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
+  context and a shared set of rules for templates, elements, fields, value constraints and
+  metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
+  Record scientific authorship, editing, curation, review, endorsement and publication separately.
+  An importer may create a CEDAR revision on behalf of a research group without being its author.
 
-  Done when the Java and TypeScript models, generated schemas and API agree on valid and
-  invalid answers, JSON and YAML round trips preserve the agreed meaning, and a journey can
-  create, bind, publish, save and reopen a compound duration without treating it as a clock.
+  Represent people, organizations and research resources as typed RDF nodes. Use ORCID iDs for
+  people, ROR IDs for research organizations and RRIDs for registered resources such as software
+  and core facilities. Store persistent IRIs as `@id`, with explicit `@type`, display names and
+  affiliation links. Support registry lookup and identifier validation. Allow named contributors
+  without a registry ID and preserve recorded identities when a resolver is offline.
 
-- **4. Add a Boolean field.** Distinguish an explicit `false` from an unanswered field.
-  Specify the JSON and YAML representation, including how the typed literal maps to
-  `xsd:boolean`. Define requiredness, defaults and the treatment of string and numeric inputs.
-  Keep existing checkboxes and coded yes/no lists intact. A third answer such as “unknown”
-  must never silently become `false` or disappear during import.
+  Use Schema.org for people and organizations, Dublin Core Terms for sources and rights, and
+  PROV-O for activities, participants and their roles. Link each import, transformation, review
+  or approval to the affected revision, its inputs, the tools used and the date. Support CRediT
+  roles where applicable, DOI links to evidence, license IRIs, purpose, review and approval dates
+  and periods of applicability. Keep identifiers for participants and inputs distinct from the
+  artifact's own identifiers.
 
-  Done when both models, generated schemas and API agree on true, false, missing and null
-  values. Cover optional and required fields, a default of false, repeated values and
-  clearing an answer. Verify that explicit false survives a journey through publication,
-  instance save, readback, search and JSON and YAML export. Check caDSR Boolean domains
-  for any extra meanings before mapping them.
+  Done when shared fixtures for every artifact kind round-trip through JSON-LD and YAML in Java
+  and TypeScript with the same RDF meaning and validation verdict. Include a revision imported by
+  one account, authored by an ORCID-identified researcher affiliated with a ROR organization and
+  generated using RRID-identified software. Verify that export preserves each role and link and
+  that existing artifacts remain readable without new provenance assertions.
+
+### Value Constraint Example in YAML and JSON-LD
+
+Group scientific provenance under `provenance` in YAML and `_provenance` in JSON-LD. Keep
+repository-managed creation and modification fields at the root. Make the group optional on
+every artifact type and keep it outside the rules that determine which values a field accepts.
+
+Use [JSON-LD 1.1 property nesting](https://www.w3.org/TR/json-ld11/#property-nesting) as for
+`_annotations`. Define `"_provenance": "@nest"` so the author, license and generation activity
+are properties of the constraint itself. The group adds no RDF node or predicate. Define
+`"@nest": "_provenance"` on each of those terms so compaction restores the group. Keep the
+affiliation on the person and the software link on the activity.
+
+The proposed examples extend the epithelial cell fixture. The attribution, license and release
+pin are illustrative. The version `1.7.0` identifies the base fixture. Choose the model version
+for this extension before accepting either document in CEDAR.
+
+#### Proposed CEDAR YAML
+
+```yaml
+type: value-constraint
+name: Epithelial cell types
+description: Cell Ontology branch used for epithelial cell typing.
+id: https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003
+status: published
+version: 1.0.0
+modelVersion: 1.7.0
+datatype: iri
+values:
+  - type: branch
+    sourceAcronym: CL
+    sourceName: Cell Ontology
+    sourceSystem: bioportal
+    termBaseIri: http://purl.obolibrary.org/obo/CL_0000066
+    termBaseLabel: epithelial cell
+    termMaxDepth: 0
+    version:
+      id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      effectiveDate: "2026-07-01"
+      declaredVersion: "2026-07-01"
+
+provenance:
+  authors:
+    - type: person
+      id: https://orcid.org/0000-0001-2345-6789
+      name: Alex Example
+      affiliations:
+        - type: organization
+          id: https://ror.org/00f54p054
+          name: Stanford University
+  license: https://creativecommons.org/licenses/by/4.0/
+  generatedBy:
+    type: activity
+    name: Curate the epithelial cell branch
+    used:
+      - type: software
+        id: https://scicrunch.org/resolver/RRID:SCR_002713
+        name: BioPortal
+```
+
+#### Corresponding CEDAR JSON-LD
+
+```json
+{
+  "@id": "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003",
+  "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+  "@context": {
+    "@version": 1.1,
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "pav": "http://purl.org/pav/",
+    "bibo": "http://purl.org/ontology/bibo/",
+    "oslc": "http://open-services.net/ns/core#",
+    "schema": "http://schema.org/",
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "schema:name": { "@type": "xsd:string" },
+    "schema:description": { "@type": "xsd:string" },
+    "skos:prefLabel": { "@type": "xsd:string" },
+    "skos:altLabel": { "@type": "xsd:string" },
+    "pav:createdOn": { "@type": "xsd:dateTime" },
+    "pav:createdBy": { "@type": "@id" },
+    "pav:lastUpdatedOn": { "@type": "xsd:dateTime" },
+    "oslc:modifiedBy": { "@type": "@id" },
+    "prov": "http://www.w3.org/ns/prov#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "_provenance": "@nest",
+    "schema:author": { "@nest": "_provenance", "@container": "@set" },
+    "dcterms:license": { "@nest": "_provenance", "@type": "@id" },
+    "prov:wasGeneratedBy": { "@nest": "_provenance" },
+    "schema:affiliation": { "@container": "@set" },
+    "prov:used": { "@container": "@set" }
+  },
+  "schema:name": "Epithelial cell types",
+  "schema:description": "Cell Ontology branch used for epithelial cell typing.",
+  "pav:createdOn": null,
+  "pav:createdBy": null,
+  "pav:lastUpdatedOn": null,
+  "oslc:modifiedBy": null,
+  "pav:version": "1.0.0",
+  "bibo:status": "bibo:published",
+  "schema:schemaVersion": "1.7.0",
+  "_valueConstraints": {
+    "datatype": "iri",
+    "values": [
+      {
+        "type": "branch",
+        "sourceAcronym": "CL",
+        "sourceName": "Cell Ontology",
+        "sourceSystem": "bioportal",
+        "termBaseIri": "http://purl.obolibrary.org/obo/CL_0000066",
+        "termBaseLabel": "epithelial cell",
+        "termMaxDepth": 0,
+        "version": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effectiveDate": "2026-07-01",
+          "declaredVersion": "2026-07-01"
+        }
+      }
+    ]
+  },
+  "_provenance": {
+    "schema:author": [
+      {
+        "@id": "https://orcid.org/0000-0001-2345-6789",
+        "@type": "schema:Person",
+        "schema:name": "Alex Example",
+        "schema:affiliation": [
+          {
+            "@id": "https://ror.org/00f54p054",
+            "@type": "schema:Organization",
+            "schema:name": "Stanford University"
+          }
+        ]
+      }
+    ],
+    "dcterms:license": "https://creativecommons.org/licenses/by/4.0/",
+    "prov:wasGeneratedBy": {
+      "@type": "prov:Activity",
+      "schema:name": "Curate the epithelial cell branch",
+      "prov:used": [
+        {
+          "@id": "https://scicrunch.org/resolver/RRID:SCR_002713",
+          "@type": "schema:SoftwareApplication",
+          "schema:name": "BioPortal"
+        }
+      ]
+    }
+  }
+}
+```
+
+#### Checks for the shared model
+
+- Expand the JSON-LD twice, once as shown and once with the three properties moved to the
+  root. Require the same graph. Compact with the supplied context and check that the group
+  returns, the license remains an IRI and single authors, affiliations and tools remain arrays.
+- Verify the ORCID → ROR affiliation and the activity → RRID link through both model libraries.
+  Test the constraint rules and release pin separately through the CEDAR readers and writers.
+  JSON-LD expansion alone drops unmapped keys such as `_valueConstraints`.
+- Define how to preserve author order when it matters. `@set` keeps the array shape during
+  compaction but gives the graph no ordering. Specify predicates for approval, review,
+  endorsement and purpose, including how to associate a role with a particular revision.
 
 ## Security
 
-- **5. Deploy Keycloak 26.8.2 to staging and production.** Read the actual production Keycloak
+- **4. Deploy Keycloak 26.8.2 to staging and production.** Read the actual production Keycloak
   and MySQL versions, realm settings, `keycloak.conf` and auth nginx vhost before scheduling the
   change. Check production's redirect URIs, password-grant clients, brute-force protection and
   exposure of admin, broker and registration endpoints rather than assuming the development seed
@@ -124,10 +285,13 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     backout would orphan accounts already provisioned in CEDAR.
   - **Deliver the matching image.** Build and exercise the pinned 26.8.2 Keycloak image with the
     listener from the same captured Maven source, including both existing-realm migration and a
-    fresh seed import, before promoting it through the Docker delivery route.
+    fresh seed import, before promoting it through the Docker delivery route. The Docker image was
+    reverted to 22.0.4 on 2026-11-28: a fresh seed import on 26.8.2 stores `cedar-admin` and
+    `cadsr-admin` under their email addresses, because the realm sets `registrationEmailAsUsername`,
+    and the resource server's bootstrap then fails. Fix the seed before building the image again.
 
-- **6. Protect `main` in every repository, and give the release an identity of its own.** `main` is
-  unprotected in all forty-two repositories, so a commit can land there without ever reaching a
+- **5. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+  unprotected in all forty-three repositories, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
   one reading of an advisory line of going that way. The release gate refuses such a source now, and
@@ -140,7 +304,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
   **Give the release a GitHub App, and let only the app bypass the rule.** Register an app owned by
   the `metadatacenter` organization with read and write access to repository contents, and install
-  it on the forty-two repositories. Its private key stays with the release operator, outside every
+  it on the forty-three repositories. Its private key stays with the release operator, outside every
   repository. The release writes refs with plain `git push` in two places, `_push` and the deletion
   of superseded branches (`release_support/integration.py`), and both would authenticate through a
   credential helper that mints an installation token. A token lasts an hour and a release runs
@@ -148,7 +312,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   change. Only the pusher does.
 
   Apply two rulesets to `main` in each repository. Organization rulesets need the Team plan, and the
-  organization is on Free. Free does support rulesets on public repositories, which all forty-two
+  organization is on Free. Free does support rulesets on public repositories, which all forty-three
   are, so a script applies them one repository at a time through the repository rulesets API. The
   first ruleset restricts updates, creation and deletion of `main`, and lists the app as its only
   bypass actor, so a push by anyone else is refused, an administrator's included. The second blocks
@@ -158,7 +322,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   and `release/*` unprotected means the bypass covers `main` alone, so no other ref the release
   writes can be refused after its Maven and frontend builds have run.
 
-  The TypeScript model library, CEE, CED and CETP reach `main` through a pull request that
+  The TypeScript model library, CEE, CED and CEVCD reach `main` through a pull request that
   `cedarcli release npm` merges as the operator, and a restriction on updates would refuse that
   merge. Give each repository whose npm release works that way a ruleset that requires a pull
   request with no approvals instead, until the route can merge as the app.
@@ -183,7 +347,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   API. GitHub's merge produces a commit other than the one the release prepared, so the ledger's
   `expectedCommit` check would have to verify `main` by the tree it records beside that commit
   (`release_support/integration.py`). If the release may merge its own pull requests, the route buys
-  an audit trail rather than a review. If an approval is required, a person approves forty-two pull
+  an audit trail rather than a review. If an approval is required, a person approves forty-three pull
   requests mid-release, since GitHub refuses self-approval. A pull request can also be closed or
   merged out of order by someone else, which weakens the guarantee that a resumed run reproduces the
   refs it recorded.
@@ -196,7 +360,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **7. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
+- **6. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
   source.**
 
   **Keycloak provider rotation.** The 2023-07-05 development realm export carried its RSA
@@ -235,9 +399,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   rate-limits per key, and a burnt quota surfaces to users as controlled terms silently not existing,
   because the picker latches its empty cache for the life of the page.
 
-- **8. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
-  anonymous caller can spend the deployment's third-party quota, and only the development host
-  bounds how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
+- **7. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
+  anonymous caller can spend the deployment's third-party quota, and only the development host and
+  the Docker nginx image bound how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
   three of them on credentials the deployment holds, and they carry none of their own. Four
   terminology routes answer an anonymous caller and belong in the same limit, since each spends the
   deployment's BioPortal key: `GET /bioportal/search`, the class-descendants route, `POST
@@ -258,7 +422,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Three things remain. Staging is not covered: only its `sites-enabled` directory is mirrored here,
   and `limit_req_zone` is valid only in the `http` context, so the zone has to be added on that
   host. A per-address limit still multiplies for a caller holding many addresses, so a deployment
-  that cares about the quota needs a ceiling on the total as well as on each source. And the two
+  that cares about the quota needs a ceiling on the total as well as on each source. And the five
   terminology routes named above spend the same kind of credential with no limit at all, and they
   want the same treatment.
 
@@ -322,27 +486,22 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   environment states the mode and rates its authenticated quotas run at, both are recorded where the
   deployment is documented rather than only in the config, and a probe shows each taking effect.
 
-- **9. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
+- **8. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
   **Production consequence:** server certificates and client trust have to exist before rollout, and
   messaging, monitor and worker restart into the change. No schema migration.
 
   Both shipped connection blocks hardcode the same three properties: `useSSL: "false"`,
   `allowPublicKeyRetrieval: "true"` and `serverTimezone: "America/Los_Angeles"`
-  (`cedar-main.yml:82` for messaging, `:104` for the log store). The first two together permit
+  (`cedar-main.yml:95` for messaging, `:121` for the log store). The first two together permit
   public-key substitution on an unencrypted authentication channel, which is the part to fix.
 
   The timezone is a different matter. The comment beside it says that the aggregator is
   self-consistent under the connection timezone, and that forcing UTC would make the connection
   misread the years of existing rows in `log_request`, `log_cypher` and their `_pre284`
-  predecessors. The first claim no longer holds. Hibernate 6 writes each `Instant` as UTC wall-clock
-  time whatever the connection timezone is. On the local stack on 2026-10-20 the newest `log_request`
-  row read 04:24 while the server clock read 21:54 PDT. The logging library's native SQL reads and
-  binds `DATETIME` values in the connection timezone, so it places every row written since the
-  Hibernate 6 upgrade 7 or 8 hours after it happened. The aggregator still folds each row exactly
-  once, so its counts are right. But each day it settles runs from 17:00 to 17:00 UTC (16:00 in
-  winter), and the hourly rollups and the log explorer read 7 or 8 hours ahead.
-  `LogQueryDAO.normalize` records the shift in the explorer. An embedded MariaDB under the servers'
-  settings shows it in the aggregator, where a request logged at 10:01 UTC reads back as 17:01.
+  predecessors. Hibernate 6 writes each `Instant` as UTC wall-clock time whatever the connection
+  timezone is, and the logging library's native SQL now reads and binds `DATETIME` values as text
+  through `LogSqlTime`, so no zone is applied and the aggregator and explorer agree with what was
+  written. The comment's first claim is therefore stale and should go with this change.
 
   The second claim still holds for rows stored before the upgrade in Los Angeles time, so the tables
   can hold both forms, and no single setting reads all of them correctly. Converting those rows is
@@ -354,20 +513,20 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   no deployment reads the hardcoded values, a non-development stack refuses an untrusted server
   certificate, and the timezone is set by the profile that owns the data it was chosen for.
 
-- **10. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **9. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
   `resolveCorsAllowedOrigins` falls back to `DEFAULT_CORS_ALLOWED_ORIGINS`, which is `"*"`, whenever
   `CEDAR_CORS_ALLOWED_ORIGINS` is unset or blank
-  (`CedarMicroserviceApplication.java:56`, `:316`). Credentials are then allowed unless an entry
-  equals exactly `*` (`:339`), so a pattern Jetty's `CrossOriginFilter` accepts —
+  (`CedarMicroserviceApplication.java:59`, `:363`). Credentials are then allowed unless an entry
+  equals exactly `*` (`:393`), so a pattern Jetty's `CrossOriginHandler` accepts —
   `https://*.example.org` — receives credentialed access while the bare wildcard does not.
 
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 8 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 7 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
@@ -376,17 +535,17 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **11. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **10. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
   to be protected or expired accordingly.
 
   A presented key is matched against the cleartext list property: `getUserByApiKey` is
-  `WHERE {api_key} IN user.apiKeys` (`CypherQueryBuilderUser.java:128`), and `updateUserApiKeys`
+  `WHERE {api_key} IN user.apiKeys` (`CypherQueryBuilderUser.java:136`), and `updateUserApiKeys`
   writes that list plus an `apiKeyMap` object keyed by the key value itself
-  (`CypherParamBuilderUser.java:137`). Minting is random now, 32 bytes from a `SecureRandom`
-  (`CedarUserUtil.java:19`), but keys created by deployments that predate that change were derived
+  (`CypherParamBuilderUser.java:155`). Minting is random now, 32 bytes from a `SecureRandom`
+  (`CedarUserUtil.java:21`), but keys created by deployments that predate that change were derived
   and are still valid. No server holds the salt that derived them. It survives only as an optional
   input to `cedarcli dev generate-api-key`, which reproduces such a key.
 
@@ -404,10 +563,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Maintenance
 
-- **12. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
+- **11. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
-  remaining server upgrades except Keycloak's, which item 5 owns. Order them by risk, lowest first.
+  remaining server upgrades except Keycloak's, which item 4 owns. Order them by risk, lowest first.
   Rehearse each upgrade on a copy of production data and gate on the end-to-end smoke.
 
   Containerizing the production data stores needs each image pin moved up to at least the version
@@ -425,7 +584,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   |------------|------------|-----------|----------------------------|
   | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
   | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
-  | Keycloak   | 22.0.4     | 22.0.4    | Item 5                     |
+  | Keycloak   | 22.0.4     | 22.0.4    | Item 4                     |
 
   MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
   sequences behave, which breaks the tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and
@@ -450,12 +609,14 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **13. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **12. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
-  release's migration set, and the one such set that exists,
-  `cedar-logging-operations-library/db-migrations/2026-07-29-log-capture-phase1.sql`, was written
-  because `update` adds columns but not reliably their indexes. There is no versioned mechanism and
+  release's migration set, and three such sets now exist, each run by hand:
+  `cedar-microservice-libraries/cedar-logging-operations-library/db-migrations/2026-07-29-log-capture-phase1.sql`,
+  written because `update` adds columns but not reliably their indexes, `2026-10-12-log-event-receipts.sql`
+  beside it, and
+  `cedar-messaging-server/cedar-messaging-server-core/db-migrations/2026-11-16-message-sender-process-unique.sql`. There is no versioned mechanism and
   no gate that requires one. Years of `update` have also left drift behind: a removed or retyped
   field leaves its column behind, a rename creates a second column, and a local log database holds
   `hibernate_sequence` beside `log_request_SEQ` and `log_cypher_SEQ`, the generator tables of two
@@ -546,15 +707,15 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **14. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
+- **13. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
   and the build enforces it. 21 is the next LTS and the natural target, but the lock exists for a
   reason: newer JDKs (23/25) crash Keycloak (`getSubject … security manager`) and OpenSearch will not
   start under them. So this is not a blind bump — verify Keycloak and OpenSearch run on 21 first, then
   move the toolchain, the profile pins, and the build enforcement together, gated on the end-to-end
-  smoke. Low urgency while 17 is supported; parked at the end of the list for that reason.
+  smoke. Low urgency while 17 is supported.
 
-  **Tighten the pins as part of it, because there are three of them and they disagree.** The estate
-  pins Java in three places at three different strengths, and nothing compares them:
+  **Tighten the pins as part of it, because there are four of them and they disagree.** The estate
+  pins Java in four places at three different strengths, and nothing compares them:
 
   - the **build JVM**, `[17,18)` in `cedar-parent`'s enforcer — major only;
   - **CI**, `distribution: temurin` with `java-version: "17"` — major only, so whatever 17 the
@@ -575,7 +736,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
-- **15. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **14. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -634,7 +795,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **16. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **15. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -643,10 +804,10 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   every file appender archives by day with no size limit: `maxFileSize` and `totalSizeCap` appear in
   no configuration in the estate. A busy day therefore writes one file that nothing bounds, and
   request-path DEBUG buys I/O that nobody reads. Archive depth already disagrees, measured
-  2026-09-10: nine services keep `archivedFileCount: 30`, and messaging, monitor and worker keep
-  5.
+  2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
+  on their application log and 30 on their second appender.
 
-  Nothing connects these files to the Redis queue of item 15. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 14. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -658,7 +819,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **17. Choose the response timeouts from the durations the request log now carries, and give a
+- **16. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -716,7 +877,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **18. Take the dependency upgrades that need code changes.** The versions that could move without
+- **17. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
   What stayed behind stayed deliberately, and it separates into work to do, versions that follow
   something else, and versions whose newest release is not a final.
@@ -757,16 +918,16 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   would clear the one test-scope advisory left against the harness, a low-severity query-log escaping
   defect that only Neo4j 2026.01 fixes.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 11 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7 needs a separate compatibility check against the Keycloak admin
-  client; the Keycloak server rollout in item 5 does not require that framework move.
+  client; the Keycloak server rollout in item 4 does not require that framework move.
 
   HttpClient 5.7 and HttpCore 5.5.1 follow Dropwizard's Metrics. HttpClient 5.7 removed the
   `PoolingHttpClientConnectionManager` constructor that `metrics-httpclient5` 4.2.40 calls, so every
   Jersey client `dropwizard-client` builds fails with a `NoSuchMethodError`. The messaging server's
   suites showed it on 2026-12-16. The pair moves when a Metrics release is built against 5.7.
 
-  Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 26 repositories carries its
+  Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 27 repositories with a Maven wrapper, three of them under `mcp/`, carries its
   own wrapper, so the move is one change across all of them, gated on the full build and a train
   dry run and made just after a release.
 
@@ -830,7 +991,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **19. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **18. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1107,10 +1268,11 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   cannot establish. It needs no library change, since both model libraries already read the field and
   write it whenever a constraint carries one, so a patched artifact round-trips through the strict
   readers unchanged. Keep the scope to this one field. The canonical ontology identity (`iri`,
-  `sourceIri` in YAML) is absent from 3,973 artifacts over 27,485 constraints and needs the
-  terminology catalogue rather than a string rule, and the free-text `source` display string is
-  separately noncanonical — 497 of those 504 HuBMAP branch constraints record `"undefined (HRAVS)"`
-  where BioPortal has the real name — so each wants a rule of its own rather than a ride on this one.
+  `sourceIri` in YAML), absent from 3,973 artifacts over 27,485 constraints, already has a
+  catalog-backed rule of its own (rule 31, `detect_constraint_iri`), and the terminology roadmap's
+  `uri` retirement runs it on production. The free-text `source` display string is separately
+  noncanonical — 497 of those 504 HuBMAP branch constraints record `"undefined (HRAVS)"` where
+  BioPortal has the real name — and wants a rule of its own rather than a ride on this one.
   Background work with no deadline of its own. Its value lands at the terminology cutover, which
   means it has to be finished before a second source system is served, not before anything else.
 
@@ -1216,7 +1378,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **20. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **19. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1233,13 +1395,13 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 8 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 7 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **21. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
+- **20. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
   fault injection, and property coverage.** **Production consequence:** none
   at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
   fuzzing, and ordinary unit/integration suites do not reach.
@@ -1251,8 +1413,9 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     upgrades containers in place to *N* while preserving volumes, applies real-engine DDL/index
     migrations, and verifies existing data alongside `cedarcli test e2e`.
   - **Stateful mutation fuzzing and adversarial security checks.** The nightly Docker Schemathesis
-    pass currently exercises read-only methods (`GET`/`HEAD`/`OPTIONS`) as a single user. Extend
-    ephemeral-stack verification with a `--include-mutations` Schemathesis pass (safe because the
+    pass currently exercises read-only methods (`GET`/`HEAD`/`OPTIONS`) as a single user.
+    `cedar_openapi_fuzz.py` already accepts `--include-mutations`. Extend ephemeral-stack
+    verification to run that Schemathesis pass (safe because the
     containers are discarded afterward), a cross-tenant BOLA/IDOR replay check (mint identifiers as
     one user and replay every route as a second user and anonymously), and an OWASP ZAP baseline
     against the NGINX and frontend routes for security headers, CSP and path-normalization edge
@@ -1265,233 +1428,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
     jobs.
   - **Java property tests.** Add seeded shrinking property tests (`CEDAR_FUZZ_SEED` /
     `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML round-trip invariants; evaluate
-    `jqwik` for JUnit 6 once item 14 moves the build to Java 21.
+    `jqwik` for JUnit 6 once item 13 moves the build to Java 21.
 
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
   [TESTING-RUNBOOK.md](./TESTING-RUNBOOK.md).
-
-## Shared artifact provenance
-
-- **22. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
-  context and a shared set of rules for templates, elements, fields, value constraints and
-  metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
-  Record scientific authorship, editing, curation, review, endorsement and publication separately.
-  An importer may create a CEDAR revision on behalf of a research group without being its author.
-
-  Represent people, organizations and research resources as typed RDF nodes. Use ORCID iDs for
-  people, ROR IDs for research organizations and RRIDs for registered resources such as software
-  and core facilities. Store persistent IRIs as `@id`, with explicit `@type`, display names and
-  affiliation links. Support registry lookup and identifier validation. Allow named contributors
-  without a registry ID and preserve recorded identities when a resolver is offline.
-
-  Use Schema.org for people and organizations, Dublin Core Terms for sources and rights, and
-  PROV-O for activities, participants and their roles. Link each import, transformation, review
-  or approval to the affected revision, its inputs, the tools used and the date. Support CRediT
-  roles where applicable, DOI links to evidence, license IRIs, purpose, review and approval dates
-  and periods of applicability. Keep identifiers for participants and inputs distinct from the
-  artifact's own identifiers.
-
-  Done when shared fixtures for every artifact kind round-trip through JSON-LD and YAML in Java
-  and TypeScript with the same RDF meaning and validation verdict. Include a revision imported by
-  one account, authored by an ORCID-identified researcher affiliated with a ROR organization and
-  generated using RRID-identified software. Verify that export preserves each role and link and
-  that existing artifacts remain readable without new provenance assertions.
-
-### Value constraint example in YAML and JSON-LD
-
-Group scientific provenance under `provenance` in YAML and `_provenance` in JSON-LD. Keep
-repository-managed creation and modification fields at the root. Make the group optional on
-every artifact type and keep it outside the rules that determine which values a field accepts.
-
-Use [JSON-LD 1.1 property nesting](https://www.w3.org/TR/json-ld11/#property-nesting) as for
-`_annotations`. Define `"_provenance": "@nest"` so the author, license and generation activity
-are properties of the constraint itself. The group adds no RDF node or predicate. Define
-`"@nest": "_provenance"` on each of those terms so compaction restores the group. Keep the
-affiliation on the person and the software link on the activity.
-
-The proposed examples extend the epithelial cell fixture. The attribution, license and release
-pin are illustrative. The version `1.7.0` identifies the base fixture. Choose the model version
-for this extension before accepting either document in CEDAR.
-
-#### Proposed CEDAR YAML
-
-```yaml
-type: value-constraint
-name: Epithelial cell types
-description: Cell Ontology branch used for epithelial cell typing.
-id: https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003
-status: published
-version: 1.0.0
-modelVersion: 1.7.0
-datatype: iri
-values:
-  - type: branch
-    sourceAcronym: CL
-    sourceName: Cell Ontology
-    sourceSystem: bioportal
-    termBaseIri: http://purl.obolibrary.org/obo/CL_0000066
-    termBaseLabel: epithelial cell
-    termMaxDepth: 0
-    version:
-      id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-      effectiveDate: "2026-07-01"
-      declaredVersion: "2026-07-01"
-
-provenance:
-  authors:
-    - type: person
-      id: https://orcid.org/0000-0001-2345-6789
-      name: Alex Example
-      affiliations:
-        - type: organization
-          id: https://ror.org/00f54p054
-          name: Stanford University
-  license: https://creativecommons.org/licenses/by/4.0/
-  generatedBy:
-    type: activity
-    name: Curate the epithelial cell branch
-    used:
-      - type: software
-        id: https://scicrunch.org/resolver/RRID:SCR_002713
-        name: BioPortal
-```
-
-#### Corresponding CEDAR JSON-LD
-
-```json
-{
-  "@id": "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003",
-  "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
-  "@context": {
-    "@version": 1.1,
-    "xsd": "http://www.w3.org/2001/XMLSchema#",
-    "pav": "http://purl.org/pav/",
-    "bibo": "http://purl.org/ontology/bibo/",
-    "oslc": "http://open-services.net/ns/core#",
-    "schema": "http://schema.org/",
-    "skos": "http://www.w3.org/2004/02/skos/core#",
-    "schema:name": { "@type": "xsd:string" },
-    "schema:description": { "@type": "xsd:string" },
-    "skos:prefLabel": { "@type": "xsd:string" },
-    "skos:altLabel": { "@type": "xsd:string" },
-    "pav:createdOn": { "@type": "xsd:dateTime" },
-    "pav:createdBy": { "@type": "@id" },
-    "pav:lastUpdatedOn": { "@type": "xsd:dateTime" },
-    "oslc:modifiedBy": { "@type": "@id" },
-    "prov": "http://www.w3.org/ns/prov#",
-    "dcterms": "http://purl.org/dc/terms/",
-    "_provenance": "@nest",
-    "schema:author": { "@nest": "_provenance", "@container": "@set" },
-    "dcterms:license": { "@nest": "_provenance", "@type": "@id" },
-    "prov:wasGeneratedBy": { "@nest": "_provenance" },
-    "schema:affiliation": { "@container": "@set" },
-    "prov:used": { "@container": "@set" }
-  },
-  "schema:name": "Epithelial cell types",
-  "schema:description": "Cell Ontology branch used for epithelial cell typing.",
-  "pav:createdOn": null,
-  "pav:createdBy": null,
-  "pav:lastUpdatedOn": null,
-  "oslc:modifiedBy": null,
-  "pav:version": "1.0.0",
-  "bibo:status": "bibo:published",
-  "schema:schemaVersion": "1.7.0",
-  "_valueConstraints": {
-    "datatype": "iri",
-    "values": [
-      {
-        "type": "branch",
-        "sourceAcronym": "CL",
-        "sourceName": "Cell Ontology",
-        "sourceSystem": "bioportal",
-        "termBaseIri": "http://purl.obolibrary.org/obo/CL_0000066",
-        "termBaseLabel": "epithelial cell",
-        "termMaxDepth": 0,
-        "version": {
-          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "effectiveDate": "2026-07-01",
-          "declaredVersion": "2026-07-01"
-        }
-      }
-    ]
-  },
-  "_provenance": {
-    "schema:author": [
-      {
-        "@id": "https://orcid.org/0000-0001-2345-6789",
-        "@type": "schema:Person",
-        "schema:name": "Alex Example",
-        "schema:affiliation": [
-          {
-            "@id": "https://ror.org/00f54p054",
-            "@type": "schema:Organization",
-            "schema:name": "Stanford University"
-          }
-        ]
-      }
-    ],
-    "dcterms:license": "https://creativecommons.org/licenses/by/4.0/",
-    "prov:wasGeneratedBy": {
-      "@type": "prov:Activity",
-      "schema:name": "Curate the epithelial cell branch",
-      "prov:used": [
-        {
-          "@id": "https://scicrunch.org/resolver/RRID:SCR_002713",
-          "@type": "schema:SoftwareApplication",
-          "schema:name": "BioPortal"
-        }
-      ]
-    }
-  }
-}
-```
-
-#### Checks for the shared model
-
-- Expand the JSON-LD twice, once as shown and once with the three properties moved to the
-  root. Require the same graph. Compact with the supplied context and check that the group
-  returns, the license remains an IRI and single authors, affiliations and tools remain arrays.
-- Verify the ORCID → ROR affiliation and the activity → RRID link through both model libraries.
-  Test the constraint rules and release pin separately through the CEDAR readers and writers.
-  JSON-LD expansion alone drops unmapped keys such as `_valueConstraints`.
-- Define how to preserve author order when it matters. `@set` keeps the array shape during
-  compaction but gives the graph no ordering. Specify predicates for approval, review,
-  endorsement and purpose, including how to associate a role with a particular revision.
-
-## Value constraint transition
-
-- **23. Cut over caDSR CDEs and migrate all legacy `valueSets` to first-class value constraints,
-  then retire BioPortal value sets from JSON Schema and YAML.** **Prerequisite:** first-class value
-  constraints must be deployed and enabled on staging and production. **Production consequence:**
-  removing `valueSets` from the schemas before migration would invalidate stored artifacts — the
-  2026-11-16 production snapshot holds 40,741 artifacts with non-empty `valueSets` (40,606 fields,
-  112 templates and 23 elements), comprising 41,086 `CADSR-VS`, 48 `CEDARVS` (37 acronym + 11 full
-  IRI) and 12 `NLMVS` occurrences. Existing BioPortal value sets are broken and superseded by
-  first-class CEDAR value constraints (a set of terms is a value set).
-
-  - **Delete and reingest caDSR CDEs.** Delete the legacy `CADSR-VS`-backed caDSR CDEs and recreate
-    them through the updated `cedar-cadsr-tools` ingestion backed by first-class CEDAR value
-    constraints containing explicit term lists (and numeric/text rules where applicable), per
-    [TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md). Rehearse on staging first and verify
-    existing answers remain valid before repeating on production.
-  - **Convert remaining legacy `CEDARVS` and `NLMVS` value sets.** Inventory every template,
-    element and field still holding `CEDARVS` or `NLMVS` `valueSets`, convert each value set into a
-    first-class CEDAR value constraint with its list of terms, and migrate the referencing schemas
-    (rehearsed on staging, then applied to production).
-  - **Verify zero legacy usage before schema removal.** Confirm on a fresh post-cutover snapshot
-    (staging and production) that zero stored templates, elements, fields or value constraints
-    carry `valueSets`.
-  - **Retire `valueSet` / `valueSets` across schemas, libraries and UI.** Once stored usage is
-    zero, remove `valueSet` / `valueSets` from JSON Schema meta-schemas
-    (`value-constraint-meta-schema.json`, `template-meta-schema.json`, `element-meta-schema.json`,
-    `iri-field-meta-schema.json`, `multi-instance-field-meta-schema.json`,
-    `literal-field-meta-schema.json`), YAML readers, writers and documentation (`cedar-mkdocs`,
-    `cedar-artifact-library`, `cedar-model-typescript-library`, `cedar-model-validation-library`),
-    terminology and term-picker code (`cedar-terminology-server`, `cedar-embeddable-term-picker`,
-    `cedar-embeddable-designer`), and update the remaining `CADSR-VS` / `CEDARVS` fixtures in
-    `cedar-test-artifacts` and the Designer corpus.
-
-  Done when staging and production run on first-class value constraints with zero stored `valueSets`
-  references, all caDSR CDEs have been deleted and recreated on the new model, and `valueSet` /
-  `valueSets` support is removed from JSON Schema, YAML and the terminology/UI stack.
