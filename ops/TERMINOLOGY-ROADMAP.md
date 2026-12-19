@@ -154,21 +154,25 @@ needing repair. None of it is a follow-up.
    published templates pin these releases, so until the fix lands every pick from them writes a code
    where a name belongs.
 
-8. **Settle the meaning of result actions before more are stored.** A field's exclusions and moves
-   apply to the combined result of all its constraints, not to one constraint. Exclusion is settled:
-   per-source exclusions on ontology and value-set constraints are honored across search, retrieval
-   and membership, and standalone value constraints use a top-level `exclude` instead. Moves have no
-   contract. Both search paths read up to 1,000 results per source into a window
-   (`IntegratedSearchWindow`), apply the actions, then page, so "move this term to position N" means
-   a position in one query's window, not in a 100,000-term ontology. On the local path, a moved term
-   the constraint does not return is looked up in the latest release even when the field pins an
-   older one. Either replace moves with a small ordered set of preferred terms whose interaction
-   with query matching is defined, or remove them from authoring, with a compatibility rule for
-   stored actions. Prove the result with a large local ontology, overlapping branches from several
-   sources, pinned releases and terms admitted by more than one constraint. The picker adds ordering
-   controls only once the contract is proven, compactly, without a permanent toolbar or pushing
-   results down. Every field saved with a move in the meantime adds to what a later change would
-   have to migrate, so settle at least whether moves stay in the authoring model before the release.
+8. **Drop moves from controlled-term result actions.** A field's actions apply to the combined
+   result of all its constraints. Exclusion stays: per-source exclusions on ontology and value-set
+   constraints are honored across search, retrieval and membership, and standalone value constraints
+   use a top-level `exclude` instead. A move ("put this term at position N") cannot mean what it
+   says. Both search paths read up to 1,000 results per source into a window
+   (`IntegratedSearchWindow`), apply the actions, then page, so a position refers to one query's
+   window rather than to the ontology, and differs between two queries. On the local path, a moved
+   term that the constraint does not return is looked up in the latest release even when the field
+   pins an older one. FHIR has no equivalent: it orders only an explicitly enumerated list of
+   concepts and leaves the order of an expansion to the server.
+
+   Remove the move action from authoring: CEVCD's term picker offers a "move" mode that writes
+   `{action: 'move', to: N}`, and that mode goes, leaving delete. Readers in both libraries keep
+   accepting stored moves and write them back unchanged, so no stored artifact becomes invalid.
+   Audit the production snapshot for how many fields carry moves, then stop applying them to search
+   and retrieval results. Where an author needs a fixed order, they enumerate the terms, and the
+   order of the explicit class entries is the order the field presents. A short list of preferred
+   terms shown ahead of query results can follow if authors ask for one. Every field saved with a
+   move before the release adds to what stays behind as dead data, so this lands with the release.
 
 9. **Rehearse value constraints on staging before the release.** Exercise creation, permission
    changes and revocation, concurrent edits, retries after a lost response, recovery from an

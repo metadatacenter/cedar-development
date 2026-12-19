@@ -118,9 +118,10 @@ by name in commits.
   text through `withHeader` and `withFooter`. Both survive a round trip; neither is settable.
 
 - **8. Expose the per-term actions a controlled-term constraint carries.** A constraint may carry
-  `ControlledTermValueConstraintsAction` entries, the keep, delete and move tweaks the CEDAR editor
-  applies on top of a class, ontology, branch or value-set binding — pulling one class out of an
-  otherwise-included branch, for instance. The library models and round-trips them.
+  `ControlledTermValueConstraintsAction` entries, the tweaks the CEDAR editor applies on top of a
+  class, ontology, branch or value-set binding — pulling one class out of an otherwise-included
+  branch, for instance. The library models and round-trips them. Expose exclusion only: moves are
+  leaving the authoring model, and stored ones are carried unchanged.
   `set_*_constraint` and `remove_constraint` work at the whole-constraint level and leave actions
   alone, which is deliberate: this is a finer-grained surface, and it belongs beside those tools
   rather than inside them.
