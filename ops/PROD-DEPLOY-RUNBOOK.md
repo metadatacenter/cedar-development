@@ -153,6 +153,13 @@ tool built from the same release as the services. Keep definition and binding wr
 4. Restart the services to refresh cached permissions. Verify artifact store health and
    check the [disabled-write behavior](TESTING-RUNBOOK.md#reusable-value-constraints) on
    staging. Qualify write-enabled workflows on an isolated catalog before enabling them.
+5. On staging, check the failure paths the automated journeys do not reach: revoke a
+   permission and confirm the next write is refused, edit one value constraint from two
+   sessions and confirm the second save reports the conflict, retry a write whose response
+   was lost and confirm it creates nothing twice, and interrupt a publication and confirm it
+   recovers. Then restore the MongoDB and Neo4j backups to a scratch environment, rebuild the
+   search index, and confirm the value constraints, their bindings and their search results
+   match the source.
 
 ### Search fixes: trusted proxy and possible-value data prerequisites
 

@@ -174,12 +174,13 @@ needing repair. None of it is a follow-up.
    terms shown ahead of query results can follow if authors ask for one. Every field saved with a
    move before the release adds to what stays behind as dead data, so this lands with the release.
 
-9. **Rehearse value constraints on staging before the release.** Exercise creation, permission
-   changes and revocation, concurrent edits, retries after a lost response, recovery from an
-   interrupted publication, and backup, restore and search reindex. Include composition, which both
-   servers now evaluate: publish a constraint that references another, intersects and excludes,
-   then check search, retrieval, membership, delete protection of the referenced constraint, and a
-   private constraint referenced from a public one.
+9. **Cover composition in the value-constraint journey.** Both servers evaluate `reference`,
+   `intersection` and a top-level `exclude`, and their suites test it, but no whole-stack journey
+   does. Extend `ops/e2e/value-constraint-journey.mjs` to publish a constraint that references
+   another, intersects and excludes, then check search, retrieval and membership through the
+   running stack, that the referenced constraint cannot be deleted while it is referenced, and that
+   a private constraint referenced from a public one is served from its snapshot rather than
+   exposed. The journey then runs on every release instead of once by hand.
 
 ## Value Constraints
 
