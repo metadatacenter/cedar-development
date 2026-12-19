@@ -372,24 +372,22 @@ Apart from the legacy Template Editor, whose npm dependencies are frozen, every 
 dependency is at its newest release except the ones below. Most of them wait on an upstream
 release, one is held by a design decision, one failed its trial and the Keycloak realm
 compatibility shims wait on retiring the legacy Template Editor and rolling out Keycloak 26.8.2.
-The upstream figures were measured on 2026-11-25.
+The upstream figures were measured on 2026-12-18.
 
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
   compiler, ts-jest and typescript-eslint are all built on that API. None accepted TypeScript 7 on
-  2026-11-25.
-  - Angular's compiler, `@angular/build` and ng-packagr 22.3.0 accept only `>=6.0 <6.1`. Every
-    Angular project builds with them.
+  2026-12-18.
+  - Angular's compiler 22.3.4, `@angular/build` 22.3.2 and ng-packagr 22.3.0 accept only
+    `>=6.0 <6.1`. Every Angular project builds with them.
   - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.74.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
+  - typescript-eslint 8.76.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
     demo and the model library lint with it.
 
-  TypeScript 7.1 is expected to ship a new API. Its
-  [iteration plan](https://github.com/microsoft/TypeScript/issues/63703) set the stable release for
-  2026-11-24. That date has passed with the 7.1 beta published and no revised stable date.
-  Angular closed the request to widen the 22.x range as not planned. The team is
+  TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release
+  ([iteration plan](https://github.com/microsoft/TypeScript/issues/63703)). Angular closed the request to widen the 22.x range as not planned. The team is
   [writing a compiler front end](https://blog.angular.dev/an-update-on-angulars-typescript-7-powered-compiler-9619a35e2b0a)
   that uses the 7.1 API for type-checking, and has named no release for it. The post expects
   breaking changes, so the likely release is Angular 23, listed for about June 2027. The model
