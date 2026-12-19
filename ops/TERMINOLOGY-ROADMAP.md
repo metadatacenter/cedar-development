@@ -31,7 +31,7 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
 1. **Roll out the store with notations, source systems and FHIR CodeSystems after the next
    release, then move legacy `valueSets` onto value constraints.** The store now carries `skos:notation` and `oboInOwl:id` codes, the `source_system`
    key, and FHIR CodeSystem snapshots. The laptop's catalog and index were refreshed on
-   2026-12-18. Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host running
+   2026-12-19 (including the 7-ontology SKOS `rdfs:label` re-ingest). Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host running
    pre-release code, because both schemas changed. Individual snapshot files are additive and can be
    synced ahead of the cutover to shorten the restart.
 
@@ -59,8 +59,9 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
       Resolve the six current releases that failed: five multi-file archives with no
       `archive_master_file` (AAT, ICPS, OCDARWN, OCDARWNE, OCRE), the duplicate ontology IRI in
       QUDT2-1, and one release with no matching raw.
-   3. Remove the laptop's rollback copies (`catalog.sqlite.bak-pre-notation-20261218` and
-      `search-index.sqlite.bak-pre-notation-20261218`, about 9.7 GB).
+   3. Remove the laptop's rollback copies (`catalog.sqlite.bak-pre-notation-20261218`,
+      `search-index.sqlite.bak-pre-notation-20261218`, and
+      `backups/catalog-before-skos-rdfs-label-20261219.sqlite`).
 
    <a id="legacy-value-set-migration"></a>Once value constraints are deployed and enabled on staging
    and production, move every legacy BioPortal value set onto them, then retire `valueSets`. The

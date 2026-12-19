@@ -154,9 +154,10 @@ by name in commits.
 
 - **11. Author, validate and bind standalone value constraints.** The server pins
   `cedar-artifact-library` 3.0.9, which predates standalone value constraints. Once 3.0.10 is
-  released, move to it on `main` and add tools to author and validate a value constraint and to
-  bind a field to a published one. `cedar-artifact-rest-mcp` already stores, publishes and lists
-  references for them.
+  released, move to it on `main`, drop the 3.0.9-required `uri` slot from `SetOntologyConstraintTool`
+  (canonical `iri` writing and `RemoveConstraintTool` `iri` matching are already in place), and add
+  tools to author and validate a value constraint and to bind a field to a published one.
+  `cedar-artifact-rest-mcp` already stores, publishes and lists references for them.
 
 ## cedar-artifact-rest-mcp
 
