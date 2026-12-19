@@ -149,24 +149,23 @@ needing repair. None of it is a follow-up.
    `datatype` or filter by family. Add CEVCD to `cedar-component-demo` alongside. Item 1 moves
    legacy `valueSets` onto value constraints.
 
-4. **Retire `uri` from the ontology constraint, backfill `iri`, and decide when `iri` becomes the
-   key.** YAML names a BioPortal ontology by its acronym and states `sourceUri` only for an address
-   outside BioPortal, but the Java model still requires `uri` (`OntologyValueConstraint`), the
-   TypeScript builder requires it, the field schema requires `uri`, and the standalone
-   value-constraint schema requires `sourceUri`. Two production templates address an ontology by its
-   OBO PURL, which no acronym yields, so retiring `uri` needs those addresses repaired or given a
-   home of their own, the model field made optional, and the editors to stop writing it.
+4. **Backfill `iri` on stored ontology constraints, and decide when `iri` becomes the key.** No
+   code requires or derives an ontology's service address any more, and a new constraint states
+   none. Stored ontology constraints still state theirs, and may lack the canonical `iri`.
 
    The stored half is a production repair rather than a code change. Readers already treat a
-   missing `sourceSystem` as BioPortal and derive the rest from the acronym, so only `iri` adds
-   anything. Rule 31 of `ops/artifacts/cedar_artifact_patch.py` (`detect_constraint_iri`) already
-   looks up each acronym's canonical IRI in the terminology catalog and writes it where it can be
-   derived. Run it against a production snapshot as a report first, listing coverage and the
-   acronyms and `classes` entries with no derivable IRI, then apply it through the repair route
-   under the production-data work on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md). Separately, decide when the
-   canonical `iri`, rather than the acronym, becomes an ontology's key across sources.
-   Every standalone value constraint published in the release stores this field, so settle its
-   shape before the release rather than migrating it afterwards.
+   missing `sourceSystem` as BioPortal, so only `iri` adds anything. Rule 31 of
+   `ops/artifacts/cedar_artifact_patch.py` (`detect_constraint_iri`) already looks up each
+   acronym's canonical IRI in the terminology catalog and writes it where it can be derived. Run it
+   against a production snapshot as a report first, listing coverage and the acronyms and `classes`
+   entries with no derivable IRI, then apply it through the repair route under the production-data
+   work on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md). Two production templates address an ontology
+   by its OBO PURL, which no acronym yields. Decide whether those entries keep the PURL as their
+   only identity or gain an acronym and IRI of their own.
+
+   Separately, decide when the canonical `iri`, rather than the acronym, becomes an ontology's key
+   across sources. Every standalone value constraint published in the release stores an ontology's
+   identity, so settle which key it uses before the release rather than migrating it afterwards.
 
 5. **Drop moves from controlled-term result actions.** A field's actions apply to the combined
    result of all its constraints. Exclusion stays: per-source exclusions on ontology and value-set

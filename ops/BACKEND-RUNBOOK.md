@@ -1935,17 +1935,14 @@ with `ops/artifacts/cedar_artifact_rest_audit.py`, repair, and only then tighten
 
 `cedar-artifact-library` (Java) and `cedar-model-typescript-library` (TypeScript) implement the same
 model. JSON and both full and compact YAML match over all 87 corpus artifacts.
-Both YAML writers name a BioPortal ontology by its acronym and leave its service address out, and
-both readers derive `https://data.bioontology.org/ontologies/{ACRONYM}` for an entry that states
-none. A stored BioPortal address may take another form, over `http://` or at
-`bioportal.bioontology.org`. It comes back through YAML as the derived address, and the comparison
-of JSON written directly and through YAML counts that as its `ontologyAddress` family. The CEE
-suite's templates 021, 042, 043, 045 and 071 show it. An address outside BioPortal, such as an
-OBO PURL under `purl.obolibrary.org`, is written as `sourceUri` and read back unchanged, and so is
-a BioPortal address that names another acronym. Two production templates store an OBO PURL.
-Template 029 stores the derived MESH address, so its YAML carries no `sourceUri`. JSON carries the
-stored address unchanged. YAML keeps `sourceIri`, the ontology's canonical identity, as a separate
-key.
+An ontology entry's service address (`uri` in JSON, `sourceUri` in YAML) is optional, and an entry
+written now states none. A lookup finds an ontology by its source system and acronym, and `iri`
+(`sourceIri` in YAML) carries its canonical identity. Both JSON writers state `uri` only for an
+entry that has one. Both YAML writers state any address an entry has, verbatim, as `sourceUri`, and
+neither reader derives an address for an entry that states none. A stored address therefore
+survives a trip through YAML in any form: a BioPortal address over `http://` or at
+`bioportal.bioontology.org`, or an OBO PURL under `purl.obolibrary.org`. Two production templates
+address an ontology by an OBO PURL, which no acronym yields.
 The parity gate permits no current differences and also verifies that the committed
 TypeScript fixtures match freshly generated output.
 
