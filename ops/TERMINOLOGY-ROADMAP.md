@@ -104,29 +104,7 @@ needing repair. None of it is a follow-up.
    legacy `valueSets` to value constraints is
    [a backend item](BACKEND-ROADMAP.md#value-constraint-transition).
 
-4. **Decide whether content identity should fold in one label or all of them.** `version_id` is a
-   hash over the normalized model including each concept's single preferred label, chosen by a
-   deterministic English-first rule, with the IRI fragment for unlabeled classes. Now that every
-   language variant and synonym is captured, two releases that differ only in a French label or a
-   synonym hash identically, and identity turns on a tie-break rather than on the vocabulary's own
-   naming. There are three directions. Keep the single-label hash, which is stable but blind beyond
-   the chosen label. Hash the full label set, so that any translation or synonym edit mints a new
-   version. Or hash structure only (`includeLabels=false`) and treat labels as display, so that a
-   pure relabeling is no longer a new version. Freeze-on-publish works under any of them; the
-   question is what "the same release" should mean for a multilingual, synonym-rich vocabulary.
-   Published templates already store these ids, and production has resolved them against the local
-   store since 2026-12-09. Changing what the hash covers after more pins accumulate would need a
-   mapping from every old id to its new one, so decide before the release, even if the decision is
-   to keep the current rule and record why.
-
-5. **Guard content identity against nondeterministic extraction.** Pinning, freeze-on-publish and
-   cross-source deduplication all rest on one release extracting to one hash. Fixes so far have been
-   made one case at a time, on synthetic fixtures. Add a standing test that extracts a handful of
-   representative real ontologies twice and asserts equal hashes. Audit the other single-valued
-   fields chosen from multi-valued annotations, as `replaced_by` was.
-   A release that extracts to two hashes would split one set of pins across two ids.
-
-6. **Retire `uri` from the ontology constraint, backfill `iri`, and decide when `iri` becomes the
+4. **Retire `uri` from the ontology constraint, backfill `iri`, and decide when `iri` becomes the
    key.** YAML names a BioPortal ontology by its acronym and states `sourceUri` only for an address
    outside BioPortal, but the Java model still requires `uri` (`OntologyValueConstraint`), the
    TypeScript builder requires it, the field schema requires `uri`, and the standalone
@@ -143,6 +121,28 @@ needing repair. None of it is a follow-up.
    canonical `iri`, rather than the acronym, becomes an ontology's key across sources.
    Every standalone value constraint published in the release stores this field, so settle its
    shape before the release rather than migrating it afterwards.
+
+5. **Decide whether content identity should fold in one label or all of them.** `version_id` is a
+   hash over the normalized model including each concept's single preferred label, chosen by a
+   deterministic English-first rule, with the IRI fragment for unlabeled classes. Now that every
+   language variant and synonym is captured, two releases that differ only in a French label or a
+   synonym hash identically, and identity turns on a tie-break rather than on the vocabulary's own
+   naming. There are three directions. Keep the single-label hash, which is stable but blind beyond
+   the chosen label. Hash the full label set, so that any translation or synonym edit mints a new
+   version. Or hash structure only (`includeLabels=false`) and treat labels as display, so that a
+   pure relabeling is no longer a new version. Freeze-on-publish works under any of them; the
+   question is what "the same release" should mean for a multilingual, synonym-rich vocabulary.
+   Published templates already store these ids, and production has resolved them against the local
+   store since 2026-12-09. Changing what the hash covers after more pins accumulate would need a
+   mapping from every old id to its new one, so decide before the release, even if the decision is
+   to keep the current rule and record why.
+
+6. **Guard content identity against nondeterministic extraction.** Pinning, freeze-on-publish and
+   cross-source deduplication all rest on one release extracting to one hash. Fixes so far have been
+   made one case at a time, on synthetic fixtures. Add a standing test that extracts a handful of
+   representative real ontologies twice and asserts equal hashes. Audit the other single-valued
+   fields chosen from multi-valued annotations, as `replaced_by` was.
+   A release that extracts to two hashes would split one set of pins across two ids.
 
 7. **Name SKOS concepts that carry only `rdfs:label`.** The SKOS extractor takes a concept's name
    from `skos:prefLabel` alone (`RelationHierarchyExtractor.recordLabel`), while it stores
@@ -614,7 +614,7 @@ Renumbering one means fixing what cites it.
 | Published templates freeze `latest` → the triple | **settled** |
 | Canonical `iri` form — normalized namespace (OBO → `obo/doid`; others → namespace, trailing separator stripped) | **settled** (§6.4) |
 | Hash over raw bytes vs normalized extracted model | **settled** — normalized, incl. labels (§4.3); shipped |
-| When to promote `iri` to the ontology key across sources | OPEN (item 6) |
+| When to promote `iri` to the ontology key across sources | OPEN (item 4) |
 
 ### 1. The Problem
 
@@ -1016,7 +1016,7 @@ The local read path now serves the captured names:
 English-preferred).
 
 Whether the served `pref_label` is the right thing to fold into content identity is
-an open question, not a settled one — see item 4, whether content identity should fold in one label or all of them.
+an open question, not a settled one — see item 5, whether content identity should fold in one label or all of them.
 
 ## The Search API
 
@@ -1813,7 +1813,7 @@ sometimes needs a deprecated term deliberately, to match data that already uses 
 
 **Constraints written by the old picker are not migrated.** An absent `sourceSystem` already
 means BioPortal, and the acronym derives the rest, which is how the backend reads them
-today. The canonical-IRI backfill in item 6 stays a robustness improvement
+today. The canonical-IRI backfill in item 4 stays a robustness improvement
 rather than something this work depends on.
 
 ### What Each Tab Shows
