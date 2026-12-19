@@ -1380,6 +1380,41 @@ the necessary terminology releases can be resolved.
   separately. Repeat the paired R4/R5 comparison after each mapping change. Keep authorized VSAC
   data and confirmed operational uses separate from published examples.
 
+- **52. Resolve remaining unmappable released caDSR CDEs.**
+  Follow-up to item 16 from the 2026-12-18 full-catalog rehearsal against the `2026-07-01` caDSR
+  bulk export (`60,301` released CDEs: `59,769` converted under default options, `132` mapped via
+  native `xsd:duration` for `ISO21090PQTIMEv1.0` domain `2848092v1`, and `357` recoverable via
+  `--separate-code-meanings` across `131` ambiguous-code domains). Decide policy and add mappings
+  where faithful for the remaining **43 released CDEs** (`19` domains):
+  - **Enumerated by Reference (16 CDEs, 9 domains):** external vocabularies where caDSR XML only
+    ships 1–5 placeholder/fallback rows rather than the authoritative list — Uberon
+    (`11365369v1`, 7; `14864421v1`, 1), NCI Thesaurus (`14905524v1`, 2; `14912947v1`, 1),
+    ICD-10-CM (`11344532v1`, 1; `17265470v1`, 1), NCBI Taxonomy (`12136510v1`, 1), OBIB
+    (`12114297v1`, 1), and HGNC (`12461466v1`, 1). Evaluate mapping these to CEDAR
+    ontology/branch value constraints backed by the local terminology store, with an explicit policy
+    for any bundled fallback rows.
+  - **Temporal display-format and datatype gaps (20 CDEs, 6 domains):**
+    - Unrecognized `rr` (AM/PM) time formats (`8` CDEs): `7169246v1` (`hh:mm:rr`, 5) and
+      `3412599v1` (`hh:mm:ss:rr`, 3) — mappable to `xsd:time` at minute/second granularity with
+      12-hour clock presentation.
+    - Variable-precision `HL7TSv3` (`7` CDEs): `5332931v1` ("Point in Time Type") — admits date,
+      date-time, or reduced-precision timestamps; needs a decision on whether reduced-precision
+      temporal constraints or explicit refusal is preferred.
+    - Temporal datatypes carrying quantity metadata (`4` CDEs): `2719039v1` (`TIME` with unit
+      `min`, 3 — semantically a duration in minutes) and `2178085v1` (`DATETIME` with `decimals=0`,
+      1).
+    - Conflicting display format (`1` CDE): `10428052v1` (`DATE/TIME` with `hh:mm`).
+  - **Floating-point with character length limits (4 CDEs, 2 domains):** `7771543v1` (3) and
+    `15099152v1` (1) — currently refused, whereas length limits on other numeric datatypes are
+    downgraded to warnings (`1,851` occurrences). Decide whether to align policy.
+  - **Contradictory source bounds (3 CDEs, 3 domains):** `minLength > maxLength` (`3134663v1`,
+    10 > 4; `6835333v1`, 200 > 1) and `minValue > maxValue` (`2429797v1`, 4 > 1) — genuinely
+    invalid upstream caDSR definitions to keep refused (or report upstream).
+  - **Additional policy decisions:** whether to enable `--separate-code-meanings` by default for
+    production re-ingest (`357` released CDEs), and whether unreleased-only domain families
+    (`java.lang.Boolean`, `UMLUriv1.0`, `java.util.Date`, `binary`, empty enumerations) ever need
+    live binding support if promoted to released status.
+
 See [terminology lessons](TERMINOLOGY-LESSONS.md) and the private
 [research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
 for the lessons retained from the December 2026 investigations before proposing new
