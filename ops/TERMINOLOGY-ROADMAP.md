@@ -492,42 +492,49 @@ an open question, not a settled one — see item 3, whether the content-identity
 
 ## Pending
 
-- **1. Refresh `skos:notation` / `oboInOwl:id` stores across all machines, staging, and production.**
-   **Code complete** (`cedar-terminology-server` `8d077674`; E2E fixture rebuilt in `0ed49a2d` and
-   updated for `source_system` in `ae06a726`): `OwlHierarchyExtractor`, `RelationHierarchyExtractor`,
-   and `SkosHierarchyExtractor` capture `skos:notation` and `oboInOwl:id` into an additive `notation`
-   table outside `normalizedContentHash` (preserving existing `version_id` pins; preferring
-   `skos:notation` over `oboInOwl:id` with deterministic tie-break). `IngestJob` supports
-   `--backfill-notations-from-raw [--current-only]` (`meta.notationsBackfilled`). `SearchIndexStore`
-   stores `term.notation` (indexed via `term_by_notation`) and matches exact case-insensitive
-   notations as identifiers across `search`, `searchLabelPage`, `searchLabelPages`, `matchCount`,
-   and `vocabularyFacet`; `SnapshotStore` does the same for pinned/unindexed snapshots and
-   companion `label_trigram` reads. `notation` is served on `OntologyClass`, `SearchResult`,
-   `ClassHit`, `BranchHit`, `HierarchyResponse`, and `HierarchyResponse.Child`.
+- **1. Propagate the refreshed `skos:notation` / `oboInOwl:id` + `source_system` store after the next release.**
+   **Target: immediately after the next release** (do **not** copy `catalog.sqlite` or
+   `search-index.sqlite` onto hosts running pre-release code — the store carries both
+   `source_system` composite-key schema changes from `24b07dd6` and `term.notation` from
+   `8d077674`/`aac9ba79`). Individual snapshot `.sqlite` files are additive and backwards-compatible
+   and may be pre-synced ahead of the cutover window to keep restart downtime brief.
 
-   **Remaining rollout:** ensure every environment runs the backfilled snapshots and rebuilt
-   `search-index.sqlite` (pre-sync schema check in
+   **Code complete** (`cedar-terminology-server` `8d077674` / `aac9ba79`; E2E fixture rebuilt in
+   `0ed49a2d` and `ae06a726`): extractors capture `skos:notation` and `oboInOwl:id` into an additive
+   `notation` table outside `normalizedContentHash` (preserving `version_id` pins; preferring
+   `skos:notation` over `oboInOwl:id` with deterministic tie-break). `IngestJob` supports
+   `--backfill-notations-from-raw [--current-only]` (`meta.notationsBackfilled`) with fast byte
+   pre-scan and notation-only extraction. `SearchIndexStore` indexes `term.notation`
+   (`term_by_notation`) for exact case-insensitive identifier matching across `search`,
+   `searchLabelPage`, `searchLabelPages`, `matchCount`, and `vocabularyFacet`; `SnapshotStore` does
+   the same for pinned/unindexed snapshots and `label_trigram` reads. `notation` is served on
+   `OntologyClass`, `SearchResult`, `ClassHit`, `BranchHit`, `HierarchyResponse`, and
+   `HierarchyResponse.Child`.
+
+   **Laptop (`raw/` archive) — done (2026-12-18):** fast batched backfill (1,260/1,267 current
+   releases, 0 OOMs), rebuilt `search-index.sqlite` (15,332,618 terms, **5,785,685 with notation /
+   37.7%**, `SCHEMA_CHECK=3`, `label_order` built), swapped, restarted, and live-verified `E11.9`,
+   `LA10-4`, `CHEBI:102166`, and `/search/hierarchy`.
+
+   **Post-release propagation checklist** (pre-sync schema check in
    [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md#moving-the-store-to-another-host) must print `3`
-   for `term.definition`, `term.notation`, and `name.ont`, since read-only serving mounts cannot
-   auto-migrate). *Deploying updated `cedar-terminology-server` code in lockstep is required when
-   propagating `catalog.sqlite` + `search-index.sqlite` (the store now carries both `source_system`
-   schema changes from `24b07dd6` and `term.notation` from `8d077674`/`aac9ba79`; individual snapshot
-   `.sqlite` files alone remain additive and backwards-compatible).*
-   - **Laptop (`raw/` archive) — done (2026-12-18):** fast pre-scan + notation-only backfill
-     (`aac9ba79`, 1,260/1,267 current releases, 0 OOMs), rebuilt `search-index.sqlite`
-     (15,332,618 terms, **5,785,685 with notation / 37.7%**, `SCHEMA_CHECK=3`, `label_order` built),
-     swapped, restarted, and live-verified `E11.9`, `LA10-4`, `CHEBI:102166`, and `/search/hierarchy`.
-   - **Primary workstation & other dev machines** — pull updated repos (`cedar-model-library`,
-     `cedar-artifact-library`, `cedar-terminology-server`, `cedar-development`), rebuild/install jars
-     and `ingest-cp.txt`, sync the serving set + manifest from the laptop (or backfill locally if
-     retaining `raw/`), restart native `terminology`.
-   - **Staging & production** — verify ≥75 GB free, `rsync` snapshots then `catalog.sqlite`,
+   for `term.definition`, `term.notation`, and `name.ont`):
+   - **Build transfer manifest on the laptop** (no ingest/index job running, no `.sqlite-journal`):
+     generate `serving-snapshots.txt` and `serving-manifest.sha256`.
+   - **Primary workstation & other dev machines** — pull/update to the release (or `develop` with
+     `cedar-model-library`, `cedar-artifact-library`, `cedar-terminology-server`), rebuild/install
+     jars and `ingest-cp.txt`, `rsync` the serving set + manifest from the laptop, verify
+     `sha256sum --quiet -c`, and restart native `terminology`.
+   - **Staging (before production)** — verify ≥75 GB free, `rsync` snapshots then `catalog.sqlite`,
      `search-index.sqlite`, and `serving-manifest.sha256`, verify `sha256sum --quiet -c`, deploy
-     and restart `cedar-terminology-server`, and verify exact notation lookup + `search-index`
-     health (staging before production).
+     and restart the new `cedar-terminology-server` release, and smoke-test exact notation lookup,
+     `/search/hierarchy`, and `search-index` health.
+   - **Production** — repeat the staging sync + checksum verification, roll out the new
+     `cedar-terminology-server` release and restart, verify exact notation lookup + `search-index`
+     health, and confirm existing pinned `version_id` constraints still resolve.
 
    **Follow-ups:**
-   1. Remove laptop rollback backups once verified/propagated (`catalog.sqlite.bak-pre-notation-20261218`
+   1. Remove laptop rollback backups once propagation is verified (`catalog.sqlite.bak-pre-notation-20261218`
       and `search-index.sqlite.bak-pre-notation-20261218`, ~9.7 GB).
    2. Add `NCIT`'s local code property (`NHC0`) to `NotationProperties` (bump `NOTATION_REVISION`)
       and re-backfill `NCIT` (currently 0 notations under `skos:notation`/`oboInOwl:id`).
