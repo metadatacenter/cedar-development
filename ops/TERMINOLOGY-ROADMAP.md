@@ -509,17 +509,32 @@ an open question, not a settled one — see item 3, whether the content-identity
    `search-index.sqlite` (pre-sync schema check in
    [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md#moving-the-store-to-another-host) must print `3`
    for `term.definition`, `term.notation`, and `name.ont`, since read-only serving mounts cannot
-   auto-migrate):
-   - **Laptop (`raw/` archive)** — pilot, full `--backfill-notations-from-raw --current-only` (and
-     optional historical pass without `--current-only`), rebuild `search-index.sqlite.candidate`,
-     verify, swap, restart, and smoke test.
-   - **Primary workstation & other dev machines** — pull updated repos, rebuild/install jars and
-     `ingest-cp.txt`, sync the serving set + manifest (or backfill locally if retaining `raw/`),
-     restart native terminology server.
+   auto-migrate). *Deploying updated `cedar-terminology-server` code in lockstep is required when
+   propagating `catalog.sqlite` + `search-index.sqlite` (the store now carries both `source_system`
+   schema changes from `24b07dd6` and `term.notation` from `8d077674`/`aac9ba79`; individual snapshot
+   `.sqlite` files alone remain additive and backwards-compatible).*
+   - **Laptop (`raw/` archive) — done (2026-12-18):** fast pre-scan + notation-only backfill
+     (`aac9ba79`, 1,260/1,267 current releases, 0 OOMs), rebuilt `search-index.sqlite`
+     (15,332,618 terms, **5,785,685 with notation / 37.7%**, `SCHEMA_CHECK=3`, `label_order` built),
+     swapped, restarted, and live-verified `E11.9`, `LA10-4`, `CHEBI:102166`, and `/search/hierarchy`.
+   - **Primary workstation & other dev machines** — pull updated repos (`cedar-model-library`,
+     `cedar-artifact-library`, `cedar-terminology-server`, `cedar-development`), rebuild/install jars
+     and `ingest-cp.txt`, sync the serving set + manifest from the laptop (or backfill locally if
+     retaining `raw/`), restart native `terminology`.
    - **Staging & production** — verify ≥75 GB free, `rsync` snapshots then `catalog.sqlite`,
      `search-index.sqlite`, and `serving-manifest.sha256`, verify `sha256sum --quiet -c`, deploy
      and restart `cedar-terminology-server`, and verify exact notation lookup + `search-index`
      health (staging before production).
+
+   **Follow-ups:**
+   1. Remove laptop rollback backups once verified/propagated (`catalog.sqlite.bak-pre-notation-20261218`
+      and `search-index.sqlite.bak-pre-notation-20261218`, ~9.7 GB).
+   2. Add `NCIT`'s local code property (`NHC0`) to `NotationProperties` (bump `NOTATION_REVISION`)
+      and re-backfill `NCIT` (currently 0 notations under `skos:notation`/`oboInOwl:id`).
+   3. Backfill historical pinned releases (`--backfill-notations-from-raw` without `--current-only`)
+      and resolve the 6 remaining current-release failures (5 multi-file zip archives missing
+      `archive_master_file`: `AAT`, `ICPS`, `OCDARWN`, `OCDARWNE`, `OCRE`; 1 duplicate ontology IRI
+      in OWLAPI: `QUDT2-1`) plus 1 `no-matching-raw`.
 
 - **2. Label the OntoPortal authority on the snapshot.** The store reaches AgroPortal, EcoPortal and
    any other OntoPortal through `--source bioportal --base-url`, and records `bioportal` for all of
