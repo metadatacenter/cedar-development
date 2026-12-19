@@ -57,8 +57,8 @@ pipeline and shadow telemetry** are also shipped across Terms folds, Branches fo
 minimal narrowing-panel sort / imported-provenance cues, and `POST /search/selections` (weighted at
 `0.0` until calibrated). The remaining major gaps are
 [instance-level capture](#5-instance-level-version-capture-design-decision-documented),
-authority-explicit snapshot identity (item 3), and the remaining ranking calibration and host
-preference items (items 33–35).
+post-release store and FHIR CodeSystem propagation (item 1), remaining caDSR mapping policy
+decisions (item 2), and the remaining ranking calibration and host preference items (items 33–35).
 
 ## The Model
 
@@ -492,24 +492,35 @@ an open question, not a settled one — see item 4, whether the content-identity
 
 ## Pending
 
-- **1. Propagate the refreshed `skos:notation` / `oboInOwl:id` + `source_system` store after the next release.**
+- **1. Propagate the refreshed `skos:notation` / `oboInOwl:id` + `source_system` + FHIR CodeSystem store after the next release.**
    **Target: immediately after the next release** (do **not** copy `catalog.sqlite` or
    `search-index.sqlite` onto hosts running pre-release code — the store carries both
    `source_system` composite-key schema changes from `24b07dd6` and `term.notation` from
    `8d077674`/`aac9ba79`). Individual snapshot `.sqlite` files are additive and backwards-compatible
    and may be pre-synced ahead of the cutover window to keep restart downtime brief.
 
-   **Code complete** (`cedar-terminology-server` `8d077674` / `aac9ba79`; E2E fixture rebuilt in
-   `0ed49a2d` and `ae06a726`): extractors capture `skos:notation` and `oboInOwl:id` into an additive
-   `notation` table outside `normalizedContentHash` (preserving `version_id` pins; preferring
-   `skos:notation` over `oboInOwl:id` with deterministic tie-break). `IngestJob` supports
-   `--backfill-notations-from-raw [--current-only]` (`meta.notationsBackfilled`) with fast byte
-   pre-scan and notation-only extraction. `SearchIndexStore` indexes `term.notation`
-   (`term_by_notation`) for exact case-insensitive identifier matching across `search`,
-   `searchLabelPage`, `searchLabelPages`, `matchCount`, and `vocabularyFacet`; `SnapshotStore` does
-   the same for pinned/unindexed snapshots and `label_trigram` reads. `notation` is served on
-   `OntologyClass`, `SearchResult`, `ClassHit`, `BranchHit`, `HierarchyResponse`, and
-   `HierarchyResponse.Child`.
+   **Code complete** (`cedar-terminology-server` `24b07dd6`, `3b2cd8de`, `4461826b`, `8d077674`,
+   `aac9ba79`, `c35c6fef`, `3df78fe9`, `6e77168f`; `cedar-model-library` `2c9ec9e`;
+   `cedar-artifact-library` `a4853f93`; `cedar-resource-server` `fcf27924`;
+   `cedar-embeddable-term-picker` `baf77f8`; E2E fixture rebuilt in `0ed49a2d` and `ae06a726`):
+   - **Notations:** extractors capture `skos:notation` and `oboInOwl:id` into an additive `notation`
+     table outside `normalizedContentHash` (preserving `version_id` pins; preferring `skos:notation`
+     over `oboInOwl:id` with deterministic tie-break). `IngestJob` supports
+     `--backfill-notations-from-raw [--current-only]` (`meta.notationsBackfilled`) with fast byte
+     pre-scan and notation-only extraction. `SearchIndexStore` indexes `term.notation`
+     (`term_by_notation`) for exact case-insensitive identifier matching across `search`,
+     `searchLabelPage`, `searchLabelPages`, `matchCount`, and `vocabularyFacet`; `SnapshotStore`
+     does the same for pinned/unindexed snapshots and `label_trigram` reads. `notation` is served on
+     `OntologyClass`, `SearchResult`, `ClassHit`, `BranchHit`, `HierarchyResponse`, and
+     `HierarchyResponse.Child`.
+   - **Authoritative CodeSystem registry & FHIR NPM package ingestor:** Tier 1 curated mapping table
+     (`registry.json`, 37 biomedical/OBO authorities) ships inside `cedar-terminology-server-core.jar`
+     and deploys automatically with the release; Tier 2 resolves any ingested catalog CodeSystem via
+     `CatalogStore.listSourcesByIri` (with `GET /code-systems` and `POST /code-systems/resolve`
+     serving bidirectional FHIR ↔ CEDAR resolution without downgrading unheld release pins).
+     `IngestJob --source fhir-package --package <tgz> [--set-latest]` ingests HL7/FHIR NPM `.tgz`
+     packages under `source_system = "fhir"`, `backend = "fhir"` (verified against all 5 pinned HL7
+     packages in temp catalogs: 1,301 complete CodeSystems, 0 failures).
 
    **Laptop (`raw/` archive) — done (2026-12-18):** fast batched backfill (1,260/1,267 current
    releases, 0 OOMs), rebuilt `search-index.sqlite` (15,332,618 terms, **5,785,685 with notation /
@@ -519,19 +530,33 @@ an open question, not a settled one — see item 4, whether the content-identity
    **Post-release propagation checklist** (pre-sync schema check in
    [TERMINOLOGY-RUNBOOK.md](TERMINOLOGY-RUNBOOK.md#moving-the-store-to-another-host) must print `3`
    for `term.definition`, `term.notation`, and `name.ont`):
-   - **Build transfer manifest on the laptop** (no ingest/index job running, no `.sqlite-journal`):
-     generate `serving-snapshots.txt` and `serving-manifest.sha256`.
+   - **Pre-manifest catalog preparation on the laptop** (no other ingest/index job running, no
+     `.sqlite-journal`):
+     1. Run `IngestJob --backfill-source-systems` once if any non-BioPortal OntoPortal snapshots
+        (AgroPortal/EcoPortal) were previously ingested under `bioportal`.
+     2. Ingest the pinned HL7 FHIR `.tgz` packages (`hl7.fhir.r4.core@4.0.1`,
+        `hl7.fhir.r5.core@5.0.0`, `hl7.fhir.us.core@7.0.0`,
+        `hl7.fhir.uv.genomics-reporting@3.0.0`, `hl7.fhir.uv.ips@2.0.0`) via
+        `IngestJob --source fhir-package --package <tgz> --set-latest` so the Tier 2 `fhir/*`
+        CodeSystem snapshots ride along in the same serving transfer.
+     3. Generate `serving-snapshots.txt` and `serving-manifest.sha256`.
    - **Primary workstation & other dev machines** — pull/update to the release (or `develop` with
-     `cedar-model-library`, `cedar-artifact-library`, `cedar-terminology-server`), rebuild/install
-     jars and `ingest-cp.txt`, `rsync` the serving set + manifest from the laptop, verify
-     `sha256sum --quiet -c`, and restart native `terminology`.
+     `cedar-model-library`, `cedar-artifact-library`, `cedar-resource-server`,
+     `cedar-terminology-server`), rebuild/install jars and `ingest-cp.txt`, confirm
+     `terminologyStore.localOntologies` includes `fhir:*` (or wildcard) if serving FHIR CodeSystems,
+     `rsync` the serving set + manifest from the laptop, verify `sha256sum --quiet -c`, restart
+     native `terminology`, and smoke-test `GET /code-systems?include_catalog=true` and
+     `POST /code-systems/resolve`.
    - **Staging (before production)** — verify ≥75 GB free, `rsync` snapshots then `catalog.sqlite`,
-     `search-index.sqlite`, and `serving-manifest.sha256`, verify `sha256sum --quiet -c`, deploy
-     and restart the new `cedar-terminology-server` release, and smoke-test exact notation lookup,
-     `/search/hierarchy`, and `search-index` health.
-   - **Production** — repeat the staging sync + checksum verification, roll out the new
-     `cedar-terminology-server` release and restart, verify exact notation lookup + `search-index`
-     health, and confirm existing pinned `version_id` constraints still resolve.
+     `search-index.sqlite`, and `serving-manifest.sha256`, verify `sha256sum --quiet -c`, confirm
+     `terminologyStore.localOntologies` profile setting (`fhir:*` / wildcard) if serving FHIR
+     CodeSystems, deploy and restart the new `cedar-terminology-server` release, and smoke-test
+     exact notation lookup, `/search/hierarchy`, `GET /code-systems`, `POST /code-systems/resolve`,
+     and `search-index` health.
+   - **Production** — repeat the staging sync + checksum verification + profile check, roll out the
+     new `cedar-terminology-server` release and restart, verify exact notation lookup,
+     `GET /code-systems`, `POST /code-systems/resolve`, and `search-index` health, and confirm
+     existing pinned `version_id` constraints still resolve.
 
    **Follow-ups:**
    1. Remove laptop rollback backups once propagation is verified (`catalog.sqlite.bak-pre-notation-20261218`
@@ -578,25 +603,16 @@ an open question, not a settled one — see item 4, whether the content-identity
     (`java.lang.Boolean`, `UMLUriv1.0`, `java.util.Date`, `binary`, empty enumerations) ever need
     live binding support if promoted to released status.
 
-- **3. Label the OntoPortal authority on the snapshot.** The store reaches AgroPortal, EcoPortal and
-   any other OntoPortal through `--source bioportal --base-url`, and records `bioportal` for all of
-   them: `snapshot.backend` exists and takes a `--backend <name>` label, but nothing derives it from
-   the instance that answered, so the authority is lost unless an operator remembers the flag. The
-   consequence used to be provenance, which is why this sat as a clause under ingest. It is now
-   structural. `sourceSystem` and `sourceAcronym` are the pair that addresses a source in
-   [The Search API](#the-search-api) — an acronym means nothing outside a system —
-   and while every OntoPortal reads as `bioportal`, that pair cannot tell AgroPortal's AGROVOC from a
-   BioPortal ontology of the same acronym, and routing cannot honour the rule that a non-BioPortal
-   source is never proxied to BioPortal. Derive the label from the base URL, and backfill the
-   snapshots already ingested this way.
-
-   The routes have to name the system once the store holds it. The routes that answer a tree, a
-   property or a source's releases take a source acronym alone, and an integrated search's hits
-   state no system. The picker therefore looks up three things by acronym alone: the releases a
-   field pins for each source, the release an author steps a source to, and the vocabulary a hit
-   came from. Each lookup can take the pair once the routes accept a system and every hit states
-   its own. A move action names its source by acronym, as the model stores it, so a chosen term
-   keeps matching an action by acronym.
+- **3. Label the OntoPortal authority on the snapshot — Code complete (2026-12-18).**
+   Composite `(source_system, acronym)` addressing (`SourceKey`), OntoPortal authority derivation
+   from `--base-url` in `BioPortalDownloader`, `--backfill-source-systems` in `IngestJob`,
+   `source_system` query parameter and response propagation across version/tree/property/search
+   routes, freezer propagation, and CETP forwarding are shipped (`cedar-terminology-server`
+   `24b07dd6`, `cedar-model-library` `2c9ec9e`, `cedar-artifact-library` `a4853f93`,
+   `cedar-resource-server` `fcf27924`, `cedar-embeddable-term-picker` `baf77f8`, E2E fixture
+   `ae06a726`). Only the one-time `--backfill-source-systems` catalog pass (if non-BioPortal
+   OntoPortal snapshots exist on the canonical catalog) remains, folded into item 1's pre-transfer
+   checklist above.
 
 ## Future
 
