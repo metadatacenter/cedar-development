@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { env } from "node:process";
-import { artifactBody, call, enc, RESOURCE } from "./rest/lib.mjs";
+import { actors, artifactBody, call, enc, everybodyGroup, mutate, OPENVIEW, permissions, RESOURCE, TERMINOLOGY }
+  from "./rest/lib.mjs";
 import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
 import { assertOnlyContentChanges, listing } from "./workspace-journey-fixtures.mjs";
 import { assertLocal, bindingYaml, checkWorkspaceDefinition, isBound, seedBoundField, YAML }
   from "./value-constraint-fixtures.mjs";
+import { checkComposedInDesigner, compositionChecks } from "./value-constraint-composition.mjs";
 
 // The record and validation paths use this property key. CEE labels the input with the field name.
 const KEY = "Specimen code";
@@ -28,12 +30,23 @@ const reportsNoProblem = key => {
 // reference and the materialized rules. The metadata editor reports an answer that breaks the rules,
 // and saves and reopens one that keeps them.
 //
+// The journey then composes coded definitions over the ISSVA snapshot the local terminology store
+// serves. It publishes a base definition and a second one that references the base at its exact
+// version, intersects two branches and excludes two terms. Expansion, membership, the semantic
+// diff and the search a bound field drives must all honour that composition. The base cannot be
+// deleted while the composed definition references it. A private definition referenced from one
+// shared with everybody and opened in OpenView is evaluated for the second user and for an
+// anonymous OpenView reader, neither of whom can read it directly. Designer's standalone
+// value-constraint editor shows the composition and previews its expansion without a page or
+// console error. The journey then deletes these fixtures in reverse dependency order.
+//
 // Value-constraint definition and binding writes are enabled by default, so this journey runs as
 // part of the ordinary split browser tier. Cleanup removes the record, the template and the field
 // before the definition they bind, which the server refuses to delete while it is bound.
 //
-// The journey acts as the runner's first test user only and never signs in as another account.
-export async function valueConstraintJourney({ page, base, designer, user, folderId, name, created, write, pass }) {
+// The journey signs in to the browser as the runner's first test user only. The private-reference
+// checks read as the second test user by REST token, never in a browser.
+export async function valueConstraintJourney({ page, base, designer, user, otherUser, folderId, name, created, write, pass }) {
   for (const [label, address] of [["Workspace", base], ["Designer", designer], ["resource server", RESOURCE]])
     await assertLocal(label, address);
   folderId = await journeyFolder({ user, folderId, name, created }, "value constraints");
@@ -42,6 +55,9 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
     template: name + " bound template", instance: name + " bound answers",
     authoredConstraint: name + " authored in Designer",
     bindField: name + " bind-detach field",
+    baseConstraint: name + " composition base", composedConstraint: name + " composed definition",
+    composedField: name + " composed field", privateConstraint: name + " private referenced definition",
+    sharedConstraint: name + " shared composed definition",
   };
 
   async function create(collection, path, body, contentType) {
@@ -172,10 +188,12 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
   const expandBind = page.getByRole("button", { name: "Expand field settings", exact: true });
   if (await expandBind.isVisible().catch(() => false)) await expandBind.click();
   await page.getByRole("tab", { name: "Constraint", exact: true }).click();
-  await page.locator(".vc-binding-strip").waitFor();
-  await page.getByRole("button", { name: "Detach", exact: true }).click();
+  // The card that identifies the bound definition, by the setting it represents.
+  const bindingCard = page.locator('[data-setting="valueConstraintBinding"]');
+  await bindingCard.waitFor();
+  await bindingCard.getByRole("button", { name: "Detach", exact: true }).click();
   await page.getByRole("button", { name: "Detach binding", exact: true }).click();
-  await page.locator(".vc-binding-strip").waitFor({ state: "detached" });
+  await bindingCard.waitFor({ state: "detached" });
   await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
   await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
   const detachedField = await read(bindFieldPath);
@@ -248,4 +266,30 @@ export async function valueConstraintJourney({ page, base, designer, user, folde
       await call(user.auth, "PATCH", constraintPath, { isOpen: false }, { headers: { "If-Match": closeEtag } });
     }
   }
+
+  // ── composed coded definitions ─────────────────────────────────────────────
+  const composition = compositionChecks({ call, mutate, enc, user, other: otherUser ?? (await actors()).user2,
+    folderId, names, create, expect, ok, bases: { terminology: TERMINOLOGY, openview: OPENVIEW } });
+  const composed = await composition.publishComposition();
+  await composition.checkEvaluation(composed);
+  pass("composition-evaluation", "A published definition that references another at its exact version, intersects two branches and excludes two terms expands to exactly the referenced terms and the intersection less the exclusions, and validate-term admits and refuses terms accordingly");
+
+  const { fieldId: composedFieldId } = await composition.checkBoundField(composed);
+  pass("composition-bound-field", "A controlled-term field bound to the composed definition carries the resolved reference and exclusions in its snapshot, and the terminology search and verification it drives offer only admitted terms");
+
+  await composition.checkDiff(composed);
+  pass("composition-diff", "The semantic diff of the composed definition against its base reports the intersection's terms as added and the excluded referenced term as removed, and the reverse diff swaps them");
+
+  await composition.checkReferencedDelete(composed.baseId, "the base definition");
+  pass("composition-referenced-delete", "Deleting a published definition another definition references is refused with 409 and leaves it readable");
+
+  const snapshot = await composition.checkPrivateSnapshot({ everybody: await everybodyGroup(user.auth), permissions });
+  await composition.checkReferencedDelete(snapshot.privateId, "the private definition");
+  pass("composition-private-reference", "A private definition referenced from one shared with everybody and opened in OpenView is evaluated for the second user and anonymously through OpenView, while neither can read, expand or verify against it directly, and it cannot be deleted while referenced");
+
+  await checkComposedInDesigner(page, { designer, enc, fixture: composed, names, ok });
+  pass("designer-composed-value-constraint", "Designer's standalone value-constraint editor shows the composed definition's reference, intersection and exclusions read-only and previews exactly its expansion, without a page or console error");
+
+  await composition.removeInReverse({ ...snapshot, fieldId: composedFieldId, composedId: composed.composedId, baseId: composed.baseId });
+  pass("composition-reverse-delete", "The composition's fixtures delete in reverse dependency order, the base staying protected until the definition referencing it is gone");
 }

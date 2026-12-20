@@ -1033,6 +1033,34 @@
     {
       "id": "openview-value-constraint",
       "promise": "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link"
+    },
+    {
+      "id": "composition-evaluation",
+      "promise": "A published definition that references another at its exact version, intersects two branches and excludes two terms expands to exactly the referenced terms and the intersection less the exclusions, and validate-term admits and refuses terms accordingly"
+    },
+    {
+      "id": "composition-bound-field",
+      "promise": "A controlled-term field bound to the composed definition carries the resolved reference and exclusions in its snapshot, and the terminology search and verification it drives offer only admitted terms"
+    },
+    {
+      "id": "composition-diff",
+      "promise": "The semantic diff of the composed definition against its base reports the intersection's terms as added and the excluded referenced term as removed, and the reverse diff swaps them"
+    },
+    {
+      "id": "composition-referenced-delete",
+      "promise": "Deleting a published definition another definition references is refused with 409 and leaves it readable"
+    },
+    {
+      "id": "composition-private-reference",
+      "promise": "A private definition referenced from one shared with everybody and opened in OpenView is evaluated for the second user and anonymously through OpenView, while neither can read, expand or verify against it directly, and it cannot be deleted while referenced"
+    },
+    {
+      "id": "designer-composed-value-constraint",
+      "promise": "Designer's standalone value-constraint editor shows the composed definition's reference, intersection and exclusions read-only and previews exactly its expansion, without a page or console error"
+    },
+    {
+      "id": "composition-reverse-delete",
+      "promise": "The composition's fixtures delete in reverse dependency order, the base staying protected until the definition referencing it is gone"
     }
   ]
 }

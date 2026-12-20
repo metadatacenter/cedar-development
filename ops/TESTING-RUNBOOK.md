@@ -282,6 +282,20 @@ type filters and visibility before and after permission and deletion changes.
 The [registered journey](e2e/value-constraint-journey.mjs) checks Workspace, edits the bound field
 and template in Designer, then enters an invalid and a valid answer in the metadata editor. It
 saves and reopens the record and checks the stored reference, effective rules and untouched data.
+
+The journey then composes coded definitions over the ISSVA release the local terminology store
+serves. It publishes a base definition and a second definition that references the base at its
+exact version, intersects two partly overlapping branches and excludes two terms. The expected
+terms are derived from each branch's own expansion. The journey checks the expansion,
+`validate-term`, the semantic diff in both directions, and the search and verification that a
+bound controlled-term field drives. Deleting the referenced base must return 409. A private
+definition is then referenced from one shared with everybody and opened in OpenView. The second
+test user and an anonymous OpenView reader must both be able to evaluate the shared definition,
+and neither may read, expand or verify against the private one directly. Designer's standalone
+value-constraint editor must show the composition and preview exactly its expansion without a
+page or console error. The journey finally deletes these fixtures in reverse dependency order. A
+local store that does not serve ISSVA fails the journey with a message that says so.
+
 The switch adds this journey to the split browser run. Its [opt-in scenarios](e2e/journey-scenarios-opt-in.json)
 are verified separately so the normal whole-stack gate still requires every ordinary scenario.
 Use the focused command above on the write-enabled stack. Run the standard gate with writes disabled.
