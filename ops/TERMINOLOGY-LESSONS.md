@@ -75,6 +75,28 @@ retired, deprecated or non-selectable codes can remove members retained by the p
 Compare the root in browse and validation results for every hierarchy rule. A single inclusive
 branch minus its own root can use strict descendants if no other operand can admit that root.
 
+## What a Release Pin Reproduces
+
+**Established for the tested code and a paired sample of four releases. Not yet deployed.** A
+content hash over the extracted model identifies what was extracted, not every input that decides
+an answer. Test each operation promised as reproducible on its own: checking a stored identifier,
+resolving a code, searching and browsing can each depend on different inputs. An unchanged identity
+cannot validate a refresh, so compare search, pinned lookup and a clean index rebuild after one.
+
+Give an excluded input that decides an answer an identity of its own, and return it with the answer.
+Code resolution now does this with a code mapping: replaying every code of the sample under the
+mapping it was first resolved with reproduced every verdict after a notation backfill that changed
+most of them. When a pinned input is not held, report the answer as unavailable rather than give it
+under another. Report a code that names several terms as ambiguous instead of choosing one.
+
+Treat the document's location, imports fetched at extraction time, the parser release and ties
+broken by document position as extraction inputs, and record them with each snapshot. Fix an input
+before extraction where possible: read a document under a published base rather than its local path,
+and archive every import an ingest fetches so that a replay reads the same bytes without the network.
+In a local measurement, most releases that request a remote import extracted differently without it. Before relying
+on a historical measurement, check which of its files still exist and whether the claim holds for
+the current corpus.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

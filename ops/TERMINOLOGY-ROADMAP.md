@@ -56,10 +56,22 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    counts, then rerun with `--apply` to populate missing reference lists. Repeat the report
    without `--apply` and require zero eligible and zero unreadable documents before proceeding.
 
+   Ship the release-pin, code-mapping and backfill corrections and the pre-release cutover with this
+   rollout. They are implemented and tested on `develop`, not yet deployed. Run the
+   [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover) on the prepared
+   store before moving it, so that every host serves v2 identities before versioned terms are
+   released. It carries out items 13 to 16. Without the corrections, a notation backfill on a host
+   changes code verdicts under unchanged pins and keeps no mapping to replay them, and a refresh of
+   identical content can index values the pinned snapshot lacks. On each host, also check that a
+   missing 64-character pin answers as not held, and that a code verified again under the
+   `codeMapping` its first answer returned gives the same verdict.
+
    Three follow-ups remain once the rollout is verified:
    1. Add NCIT's local code property (`NHC0`) to `NotationProperties`, bump `NOTATION_REVISION`
       and re-backfill NCIT, which has no notations under `skos:notation` or `oboInOwl:id`.
    2. Backfill historical releases with `--backfill-notations-from-raw` without `--current-only`.
+      A release from before import manifests whose document imports something it does not bundle is
+      refused and counted under `unarchivedImports`.
       Resolve the six current releases that failed: five multi-file archives with no
       `archive_master_file` (AAT, ICPS, OCDARWN, OCDARWNE, OCRE), the duplicate ontology IRI in
       QUDT2-1, and one release with no matching raw.
@@ -236,7 +248,7 @@ Nothing above blocks adding them later.
   server.
 - **Typed external identifiers and versions**: FHIR canonical URL, VSAC OID, caDSR public ID, and
   business versions such as `4.0.1-ballot`.
-- **Per-member designations and a constraint-level term language** (see item 25).
+- **Per-member designations and a constraint-level term language** (see item 29).
 - **Richer non-coded domains**: UCUM or QUDT units and allowed unit sets, exclusive bounds, `step`,
   temporal and relative bounds, and hybrid domains such as a decimal or a coded qualifier.
 - **Similarity-based discovery**: set overlap, numeric range and unit matching, and branch overlap.
@@ -275,17 +287,54 @@ are also outside value-constraint management.
     rejected. Choose between ingesting only the imported classes that production constraints use and
     leaving these sources on BioPortal.
 
-13. **Resolve relative IRIs against a published base, not the ingest machine's path.** COGAT
-    submission 8 declares its classes with relative IRIs and no `xml:base`. BioPortal resolved them
-    against its repository file (`file:/srv/ncbo/repository/COGAT/8/cogat.owl#…`), and production
-    artifacts store those identifiers. The ingest resolved them against the downloaded file's local
-    path, so 4,051 of COGAT's 4,053 concepts carry a workstation path, and a term picked from that
-    snapshot would store it in an artifact. Decide which base applies, BioPortal's published
-    identifiers for a BioPortal-distributed submission or the retrieval URL, then re-ingest COGAT.
-    CARRE's and ALLERGYDETECTOR's `file:` IRIs are different: their publishers wrote them into the
-    source.
+13. **Re-ingest COGAT under BioPortal's published base before the store is moved.** The base rule is
+    implemented on `develop`, not yet deployed. An extraction reads a document under its retrieval URL,
+    under a distributor's published base where `DocumentBase` lists one, or under a deterministic
+    base of the source and the download's hash, never under a local path. COGAT submission 8 is
+    listed under `file:/srv/ncbo/repository/COGAT/8/cogat.owl`, the base BioPortal resolved its
+    relative IRIs against and whose identifiers production artifacts store. The served snapshot's
+    4,051 relative concept IRIs still carry a workstation path. Re-ingest COGAT during the
+    [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover), and check that
+    no served concept IRI names a local directory. Add an override only for a submission whose
+    distributor published identifiers under a base other than its retrieval URL. CARRE's and
+    ALLERGYDETECTOR's `file:` IRIs were written by their publishers and stay.
 
-14. **Keep the served catalog consistent with what search offers.** Define a refresh and fallback
+14. **Run the content-form cutover and patch stored templates before versioned terms are released.**
+    Identifying new snapshots in the length-prefixed form, `CEDAR-content-v2`, and the cutover
+    command are implemented on `develop`, not yet deployed. `IngestJob --content-format-cutover`
+    registers a verified v2 copy of each held release beside the v1 one and writes a deterministic
+    mapping from old to new identities. Run it on the store each host will serve, as the
+    [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover) describes. Cover
+    every release a stored template pins, not only the one `latest` names. On the laptop, copies of
+    the latest releases take 10.5 GB and copies of every release 54.9 GB. No tool patches the
+    templates yet. Add a rule to `cedar_artifact_patch.py` that rewrites every `version.id` a
+    mapping names and lists every pin no mapping names, rehearse it on the 2026-11-16 production
+    snapshot, and apply it once through the production-data route on
+    [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
+
+15. **Re-ingest the sources that fetch imports, so that each has an archived capture.** Archiving
+    fetched imports and replaying them offline is implemented on `develop`, not yet deployed. Of the
+    1,267 latest local releases, 217 request a remote import, and for 154 of them an offline
+    extraction differs from the stored snapshot. In those, 1,426,613 stored concepts and 1,606,019
+    stored edges arrive only through imports. Until a source is re-ingested, a raw-file backfill of
+    it is refused unless the operator fetches again with `--legacy-live-imports`, which gives an
+    answer but not a reproduction. Re-ingest them on a host with network access during the cutover,
+    and compare each new release with the one it replaces before patching templates. Decide how to
+    handle an upstream that serves an import only as an archive, which the fetcher does not expand.
+
+16. **Freeze the source identity of every existing release.** The catalog-wide freeze and freezing
+    before `clearOntologyIri` are implemented on `develop`, not yet deployed. On a copy of the laptop's
+    catalog, `IngestJob --freeze-snapshot-identities --apply` froze 5,479 of 5,827 releases, left
+    348 whose source has no IRI yet, and changed no resolved identity. Run it during the cutover on
+    the store each host will serve, before any IRI changes. The 348 read their source until it
+    receives a first IRI, which by design fills in every release.
+
+17. **Keep a history of tag moves.** A date selects the newest release published by that date, but
+    nothing records which release `latest` named on a given day, so a held candidate or a deliberate
+    rollback cannot be reconstructed later. Append each tag move, with its time and reason, to the
+    catalog, and let a date selector answer either question by name.
+
+18. **Keep the served catalog consistent with what search offers.** Define a refresh and fallback
     policy so that BioPortal-backed search cannot offer terms that local detail and membership refuse
     as upstream releases advance, while preserving explicit version resolution. Decide whether and
     where to show source comments that BioPortal serves as definitions (TRANS, ACAS,
@@ -296,7 +345,7 @@ are also outside value-constraint management.
     [promotion procedure](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
     Treat BioPortal's differences as evidence, not as behavior to reproduce.
 
-15. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
+19. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
     local candidate into staging's catalog, keep its historical snapshots and the RO and TRANS
     per-version identities, rebuild FLOPO's slice of the index, and verify search, browse, selection
     and old-version pins. The source, content and hierarchy review is in the
@@ -305,7 +354,7 @@ are also outside value-constraint management.
     release to match BioPortal's counts. Production promotion is a separate decision after staging
     accepts it.
 
-16. **Ingest from more sources, and restore the refreshes that failed.** Bulk-harvest the remaining
+20. **Ingest from more sources, and restore the refreshes that failed.** Bulk-harvest the remaining
     OLS `fileLocation`s with `ops/terminology/harvest-ols-ingest.sh --max N`, and add another
     OntoPortal instance such as EcoPortal or IndustryPortal, each of which needs its own API key.
     Keep each current release served until its replacement passes the
@@ -326,13 +375,13 @@ are also outside value-constraint management.
      1,279,414,670-byte submission 94 with the reviewed publisher file, keeping each source's
      provenance distinct.
 
-17. **Backfill releases for the largest ontologies.** Every ontology under 400,000 classes now
+21. **Backfill releases for the largest ontologies.** Every ontology under 400,000 classes now
     holds several recent releases, and NCIT holds one per year from 2007. DDSS (807,000 classes),
     GAZ (669,000) and NCBITAXON (2.85 million) hold two to four apiece. Each needs its own heap and
     download timeout; NCBITAXON took 40 GB and 82 minutes. Run them one at a time with the server
     stopped, and never rebuild the ingest classpath while an ingest is running.
 
-18. **Follow sources that move, and set a retention budget.** Every harvest so far has been run by
+22. **Follow sources that move, and set a retention budget.** Every harvest so far has been run by
     hand. For sources that list their versions (BioPortal and other OntoPortals, GitHub releases),
     poll the list on a schedule and ingest what the catalog lacks, using
     `harvest-github-releases.sh` and `backfill-tail.sh`. Re-read single-file sources such as OLS
@@ -343,37 +392,37 @@ are also outside value-constraint management.
     archival of superseded staging evidence only after checking catalog references, approvals,
     historical pins and review requirements.
 
-19. **Give the title-less ontologies a name.** Thirteen ontologies declare no header title and still
+23. **Give the title-less ontologies a name.** Thirteen ontologies declare no header title and still
     show their acronym in the picker: VODANANIGERIA, MCHVODANATERMS, DSIP_FL_7, ETHANC, M4M-CHAR,
     OCDARREUSE, OCDARV1, OCDARWN, OCDARWNE, OCDO, RDL, REGN_BRO and STY1. No source supplies one, so
     each needs a hand-assigned title written to `ontology_source.name`. This is cosmetic and low
     priority.
 
-20. **Index a manual re-ingest automatically.** The server's refresh pipeline indexes a candidate
+24. **Index a manual re-ingest automatically.** The server's refresh pipeline indexes a candidate
     and publishes the catalog and index together. A re-ingest run directly with `IngestJob` still
     leaves the index behind the catalog until `SearchIndexJob` runs. Either make every re-ingest go
     through the refresh pipeline, or have `IngestJob` update the index slice it changed.
 
-21. **Refuse to serve an empty catalog as an enabled store.** The server now opens a missing
+25. **Refuse to serve an empty catalog as an enabled store.** The server now opens a missing
     catalog read-only and falls back with an error. An existing file that is empty or carries no
     schema still has `initSchema` applied and is served empty, and the startup log reports the
     store as enabled from the allowlist rather than from what the catalog holds. Check the schema
     before opening, and log what the store actually serves.
 
-22. **Proxy the ontologies the store cannot hold.** `proxied` is a designed availability state the
+26. **Proxy the ontologies the store cannot hold.** `proxied` is a designed availability state the
     server never produces. A source the store does not hold, including the UMLS-licensed SNOMEDCT,
     MEDDRA, RCD and ICPC2P, is reported unavailable. Reporting it as proxied while returning none of
     its terms would be the silent wrong answer the state exists to prevent, so the state waits until
     something fills it.
 
-23. **Extend targeted EPA PFAS coverage when a study needs it.** Reconcile SRS's draft Method 1633
+27. **Extend targeted EPA PFAS coverage when a study needs it.** Reconcile SRS's draft Method 1633
     list with the final EPA Method 1633A analyte panel before offering it, and assess further panels
     one at a time rather than exposing the whole CompTox list catalog. Define a reviewed refresh
     policy and a membership-change report before automating updates. Preserve published pins, and
     keep a CEDAR retrieval date distinct from an EPA release. The import procedure is in
     [Targeted EPA PFAS Value Sets](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets).
 
-24. **Persist the CompTox substance registry.** The bridge server rebuilds its registry of about
+28. **Persist the CompTox substance registry.** The bridge server rebuilds its registry of about
     14,700 substances from the CompTox API on every start, in batches of a thousand, into memory
     (`SubstanceRegistry`). The load takes about ninety seconds, depends on the third party and the
     API key at that moment, and repeats a download of slowly changing data. The health check no
@@ -381,7 +430,7 @@ are also outside value-constraint management.
     readiness check. Persist the registry, for example in SQLite as the terminology store does,
     refresh it on a schedule or when stale, and separate readiness from liveness.
 
-25. **Decide the remaining multilingual options.** Capture, serving with `lang=<code>` on the class
+29. **Decide the remaining multilingual options.** Capture, serving with `lang=<code>` on the class
     and integrated-search endpoints, and the label backfill are in place. Three options were deferred
     by decision: `lang=all` returning a `{lang: value}` map, `lang=` on the public search and tree
     output, and honoring a submission's `naturalLanguage` as the default instead of preferring
@@ -391,7 +440,7 @@ are also outside value-constraint management.
 
 ## Search and Ranking
 
-26. **Order terms by why they matched, on every path.** The search index orders an exact preferred
+30. **Order terms by why they matched, on every path.** The search index orders an exact preferred
     label ahead of an exact synonym, other exact names, whole words and prefixes. Two paths do not.
     The snapshot path, which serves pinned releases, still places synonym-only matches last and
     orders them by preferred label. The cross-source merge (`Util.sortByClosestMatch`) still orders
@@ -401,20 +450,20 @@ are also outside value-constraint management.
     rank *Human Disease Ontology* for `disease ontology` above ontologies that match only by terms,
     or whether discovery needs a separate tier. Do not add a structural prior: size, depth,
     submission count and recency did not recover BioPortal's order. If a prior is wanted, use
-    demand, which item 29 measures.
+    demand, which item 33 measures.
 
-27. **Recommend ontologies when browsing the catalog.** `CatalogStore.listOntologies()` orders by
+31. **Recommend ontologies when browsing the catalog.** `CatalogStore.listOntologies()` orders by
     acronym. Keep A–Z for looking up a known acronym, and evaluate a recommended default or toggle
     for browsing the whole catalog.
 
-28. **Calibrate ranking across authorities.** Verify with configured API keys whether AgroPortal's
+32. **Calibrate ranking across authorities.** Verify with configured API keys whether AgroPortal's
     and EcoPortal's `/analytics` return populated monthly counts. Once several authorities run side
     by side, check whether normalizing within each authority leaves systematic imbalances, and
     experiment with Reciprocal Rank Fusion across the signal lists if it does. Add Bioregistry
     cross-walking, or capture `rdfs:isDefinedBy` at extraction, only if error analysis shows real
     gaps in `ontology_base_prefix` or cross-source IRI linkage.
 
-29. **Evaluate CEDAR's own usage signals and raise `w_cedar` above zero.** Template counts, author
+33. **Evaluate CEDAR's own usage signals and raise `w_cedar` above zero.** Template counts, author
     counts and the shadow-logged selections from `POST /search/selections` are collected and weighted
     at `0.0`. Once coverage is sufficient, calibrate offline against external analytics and the
     evaluation suites (`tools/ranking/eval_ranking.py`, `tools/ranking/eval_ontology_ranking.py`).
@@ -423,12 +472,12 @@ are also outside value-constraint management.
     conservatively under a new `formula_version`, keeping external adoption and snapshot hygiene in
     the blend for new ontologies and authorities.
 
-30. **Let a host prefer sources.** The picker embeds in clinical, HuBMAP, agricultural and other
+34. **Let a host prefer sources.** The picker embeds in clinical, HuBMAP, agricultural and other
     portals. Let a host pass a list of preferred sources through the picker and `SearchRequest`, so
     that domain context can override global priors without per-host weight tables on the server.
     Start with a silent boost, and add a visible marker only if hosts ask for one.
 
-31. **Fill gaps in indexed definitions.** The 12 December 2026 audit found 460 sources with no
+35. **Fill gaps in indexed definitions.** The 12 December 2026 audit found 460 sources with no
     indexed definitions, 82 of them referenced by CEDAR. Start with NCBITAXON, ICD10CM and CEDARVS,
     and check GENEPIO, whose backfilled definitions landed on an older snapshot than the one served.
     Distinguish missing publisher text from unavailable originals, unsupported formats, extraction
@@ -437,7 +486,7 @@ are also outside value-constraint management.
     [refresh and verification procedure](TERMINOLOGY-RUNBOOK.md#safe-signal-refresh-and-prior-materialization),
     then verify that the picker shows the selected text and that older pins are unchanged.
 
-32. **Verify publisher status and resolve conflicting M4M identifiers.** Seek explicit status
+36. **Verify publisher status and resolve conflicting M4M identifiers.** Seek explicit status
     evidence for the 58 BioPortal sources whose status is unknown, starting with the seven CEDAR
     references: COGPO, ACGT-MO, BRO, BP, MCBCC, PMA and RNPRIO. Record the publisher's submission ID
     with each confirmed status, and leave blank or missing answers unknown so that they cannot
@@ -446,7 +495,7 @@ are also outside value-constraint management.
     `http://purl.org/m4m/1000` to "institution" in GFF-M4M and to "project descriptor" in M4M-CHAR,
     and that a catalog holding only one of them still leaves ownership unknown.
 
-33. **Retire `/bioportal/search`.** `POST /search` was built to replace it, so that ordering,
+37. **Retire `/bioportal/search`.** `POST /search` was built to replace it, so that ordering,
     obsolete-term and language work land in one endpoint rather than two that drift apart. The old
     route still exists. Find its remaining consumers, move them or let them go with the legacy
     Template Editor, then remove the route.
@@ -469,20 +518,20 @@ The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchange
 backend, then evaluate it separately against the picker targets and request volume. The harnesses
 these items use are described in [What a Lookup Costs](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs).
 
-34. **Measure typing under load.** Pair the controlled picker builds with server timings and CPU
+38. **Measure typing under load.** Pair the controlled picker builds with server timings and CPU
     counters for simultaneous users, and measure how much work continues after a cancellation.
     Compare burst, paste and deletion sequences on real releases in all three browsers with
     representative network delays. Collect enough independent sessions for a credible 95th
     percentile, then choose a delay policy from request amplification, stale responses and the
     visibility budgets.
 
-35. **Protect search relevance in any fast path.** Determine which non-OBO compact forms have an
+39. **Protect search relevance in any fast path.** Determine which non-OBO compact forms have an
     authoritative, release-specific expansion. Test conflicting prefix claims, and never assign an
     owner from a matching suffix. Extend the completion controls with independently reviewed tasks
     across communities, and compare a proposed fast path with full search for missed targets,
     ordering, group rank and position within a group.
 
-36. **Make short queries cheap where it pays.** A single letter beside a common word is expensive:
+40. **Make short queries cheap where it pays.** A single letter beside a common word is expensive:
     `t cell` took 1.7 s and `protein c` 2.7 s per statement across the corpus on 2026-11-10, because
     the index intersects two broad prefixes. Measure the `terminology.search.pinnedLabels` counters
     (`one`, `two`, `three`, `longer`) over a representative period, excluding test traffic. Extend
@@ -491,37 +540,37 @@ these items use are described in [What a Lookup Costs](TERMINOLOGY-RUNBOOK.md#wh
     where short-query indexes go. [When a Lookup Is
     Slow](TERMINOLOGY-RUNBOOK.md#when-a-lookup-is-slow) records what has been tried.
 
-37. **Test index maintenance under historical growth.** Model a tenfold increase in stored releases
+41. **Test index maintenance under historical growth.** Model a tenfold increase in stored releases
     with the current corpus roughly stable. Measure catalog latency, cold historical lookups,
     storage, and backup and restore time. Compare incremental grouping-key maintenance with offline
     rebuilds across representative ontology replacements, then verify pins and results with the
     [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
-38. **Decide whether to share work across result pages.** Measure how often requests for the same
+42. **Decide whether to share work across result pages.** Measure how often requests for the same
     query and scope overlap at different offsets in ordinary use, estimate the avoidable CPU at that
     frequency, and test sharing grouping work across offsets at the observed concurrency. Preserve
     ranking, group membership, counts, page boundaries, pins and field constraints.
 
 ## The Designer and Shared Resource Resolution
 
-39. **Make the picker overlay behave in a host's own layers.** The designer's overlay is a modal
+43. **Make the picker overlay behave in a host's own layers.** The designer's overlay is a modal
     whose layer comes from the shared `--cedar-layer-modal` property, which a host can set. It still
     sits inside the host element's stacking context and has not been tried against a real
     embedder's layers. Escape also closes it and discards the author's picks without asking, which
     is wrong midway through choosing constraints.
 
-40. **Show the pinned version in the field's configuration panel.** The panel shows a field's
+44. **Show the pinned version in the field's configuration panel.** The panel shows a field's
     constraints as a read-only preview of the field, which carries no version. A field constrained
     to two branches of DOID at different releases looks the same there as one pinned to neither.
 
-41. **Derive the resource-reference projection from the constraint model.** Public-link
+45. **Derive the resource-reference projection from the constraint model.** Public-link
     descriptions share one `links` schema with the core model, but `POST /resources/description`
     still validates a reduced reference against a schema of its own. Define that projection from the
     core constraint vocabulary. Keep YAML `values` and JSON `_valueConstraints` compatible, leave
     labels, depth and selection rules in the core constraints, and keep the Java and TypeScript
     readers and validators aligned.
 
-42. **Measure public-link freshness at scale.** Revision negotiation and polling are built. Measure
+46. **Measure public-link freshness at scale.** Revision negotiation and polling are built. Measure
     304 responses through the deployed proxies, and requests and latency when reopening large
     artifacts with mixed providers and several pins. Decide when separate embedded fields should
     share a poll without crossing access contexts, review reuse in consumers outside CEE, and decide
@@ -554,6 +603,9 @@ Renumbering one means fixing what cites it.
 | Published templates freeze `latest` → the triple | **settled** |
 | Canonical `iri` form — normalized namespace (OBO → `obo/doid`; others → namespace, trailing separator stripped) | **settled** (§6.4) |
 | Hash over raw bytes vs normalized extracted model | **settled** — normalized, single English-first `pref_label` + `replaced_by`, aux `label`/`definition`/`notation` excluded (§4.3); shipped |
+| A stored `version.id` resolves exactly within its source or not at all | **settled** — implemented locally, not deployed |
+| A code resolves under a code mapping with its own identity, returned with every answer and accepted back as `codeMapping` | **settled** — implemented locally, not deployed |
+| Length-prefixed canonical form for new ingests | OPEN (item 13) |
 | When to promote `iri` to the ontology key across sources | OPEN (item 3) |
 
 ### 1. The Problem
@@ -655,11 +707,17 @@ complete at ingest and never backfilled). Reopen only if a measurement over mult
 finds non-default-label-only releases that consumers need to pin, or if `naturalLanguage` replaces
 English-first as the default label. Measurement over the 7 multi-version ontologies (76 snapshots) decided the
 labels knob: raw hashing over-split 2 snapshots (byte-different re-uploads of identical content), and
-structure-only vs +labels never diverged, so labels are in at zero observed cost. The cutover
+structure-only vs +labels never diverged, so labels are in at zero observed cost. A December 2026
+remeasurement found 74 of those 76 files and confirmed the agreement for them only: across the
+current corpus, structure-only identity would merge 446 of 4,560 consecutive pairs that differ only
+in labels. The cutover
 recomputed every `version_id` from the on-disk snapshots (no re-download), kept the raw hash as
 `file_hash` provenance, and merged the 2 duplicates (INCENTIVE 6→5, MODSCI 3→2). Existing snapshot
 files keep their raw-hash names (`file_path` is authoritative); new ingests name files by the content
-hash and compute identity from the extracted model.
+hash and compute identity from the extracted model. New snapshots are identified in the length-prefixed form,
+`CEDAR-content-v2`, which frames every field with its length. The pre-release cutover gives each
+held release a v2 identity and keeps its v1 one, so every recorded pin still resolves. Both are
+local and not yet deployed.
 
 Property extraction extends that same canonical model with property IRIs and kinds, labels,
 obsolete flags, literal annotations, and asserted superproperty edges. Classes and properties share
@@ -667,6 +725,15 @@ one snapshot and one ontology version identity. Enriching an older class-only sn
 new combined version; the original snapshot remains readable for existing pins. The extraction
 coverage marker distinguishes an ontology with no properties from a snapshot whose properties
 have not been extracted. See [the property backfill procedure](TERMINOLOGY-RUNBOOK.md#versioned-properties-in-ontology-snapshots).
+
+The identity selects concepts, preferred labels, obsolescence and replacement links, edges, typed
+relations and property data. It does not select a code's meaning: a code resolves through a notation
+map outside the identity, so code resolution carries a separate code mapping identity, and replaying
+a code needs both. The complete specification, including the extraction guarantees, the FHIR
+coverage table and the length-prefixed form, is the [ontology hash
+decision](https://github.com/metadatacenter/cedar-research/blob/develop/decisions/OntologyHash.MD)
+in the private research notebook. Operating it is described in [Release Pins, Code Mappings and
+Backfills](TERMINOLOGY-RUNBOOK.md#release-pins-code-mappings-and-backfills).
 
 #### 4.4 Both Date-Ish Members Must Stay Quoted in YAML
 

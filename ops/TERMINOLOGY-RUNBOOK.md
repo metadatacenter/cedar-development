@@ -247,7 +247,7 @@ index is derived and rebuilds in minutes, so a backup can leave it out.
 
 ### Snapshot identity and ingest history
 
-The catalog keeps one snapshot per `(acronym, content hash)`. Ordinary ingestion only inserts a
+The catalog keeps one snapshot per `(source system, acronym, content hash)`. Ordinary ingestion only inserts a
 snapshot: encountering the same hash preserves both its catalog metadata and its existing file,
 including link metadata outside the content hash. It returns the catalog's existing file path even
 when the new invocation requested another output directory. A missing catalogued file is an error
@@ -287,6 +287,241 @@ The existing constraint `effectiveDate` convention remains the source release da
 the snapshot's first-observed ingest day when no source release is known. That fallback is a CEDAR
 observation date, not an upstream publication claim, and repeated retrievals no longer move it.
 No additional version or presentation keywords are needed in constraint JSON/YAML.
+
+### Release Pins, Code Mappings and Backfills
+
+The behavior below is implemented and tested in the working tree of `cedar-terminology-server` and
+`cedar-resource-server`. It is not yet released, so no host runs it.
+
+**A pin resolves exactly.** A stored `version.id` names one release of one source. Search,
+retrieval, hierarchy, descriptions, properties, membership, expansion, code verification and
+code-system translation either serve that release or report it as not held. None falls back to a
+tag, a date, a declared version or `latest` that reads the same. A bare string typed into a lookup
+can still name a tag, a date or a declared version. A declared version seen only on an ingest event
+resolves to the snapshot that event registered.
+
+**A code carries its mapping.** Every code resolution and verification returns
+`resolution.codeMapping`: the release, the digest of its notation map, whether its notations were
+captured, the case setting, the policy revision and the derivation rule, under one identifier. To
+check a stored answer again, send the mapping back as `codeMapping`, either its identifier or the
+whole object, with the code. The answer is then given under that mapping or reported
+`unavailable`; it is never given under another. `notationsCaptured: false` means only the IRI the
+code system derives was checked, so a code not found is not an authoritative negative. A code that
+names several terms fails with `controlledTermCodeAmbiguous` and lists each candidate with its own
+verdict. Send the IRI of the term meant. The resource server forwards `codeMapping` unchanged.
+
+**Every raw-file backfill verifies its archive.** `--backfill-labels-from-raw`,
+`--backfill-definitions-from-raw`, `--backfill-notations-from-raw` and `PropertyBackfillJob` accept
+a retained download only when its bytes, or one archival gzip layer of them, give the snapshot's
+`file_hash`. A file with the expected name and other bytes is skipped in favor of one that matches,
+and with none the snapshot is counted as a rejected archive and left untouched. Rows and the
+completion marker commit together. The marker records `revision:file_hash`, so a revision bump
+reprocesses populated snapshots. Every source system is reached: select one source with
+`SYSTEM:ACRONYM` or every system's source of an acronym with the bare acronym. A snapshot whose
+identity covers every name never receives labels in place. A notation backfill archives the map it
+replaces, so an earlier `codeMapping` still replays. The summary separates sources, filled,
+reprocessed, already current, asserting none, no matching download and failures, with rejected
+archives among the failures. A fresh ingest records every marker as current, so a backfill skips it. A
+backfill re-extracts the download under the document base the snapshot recorded, with the imports
+its ingest archived. A snapshot from before import manifests whose document imports something it
+does not bundle is refused and counted under `unarchivedImports`, because its ingest fetched that
+import and the result could differ. `--legacy-live-imports` fetches such imports again; that gives
+an answer, not a reproduction, so use it only when re-ingesting is impossible.
+
+**Deep verification covers every release.** `IngestJob CATALOG SNAPSHOTS --verify --deep`
+recomputes the identity of every snapshot that holds concepts or properties, the same rule ingest
+applies, in the canonical form the snapshot names. It reports property-only releases separately and
+counts the snapshots identified in the length-prefixed form. It also reports any notation map whose
+rows no longer give its recorded digest.
+
+**A refresh of identical content keeps the served snapshot.** When a candidate's identity equals
+the served release, activation keeps the retained file and builds the index from it. A clean index
+rebuild then reproduces the activated index. The FHIR package ingester likewise never replaces a
+held file.
+
+**New snapshots are identified in the length-prefixed form.** Every ingest, refresh, FHIR
+extraction and property enrichment names `CEDAR-content-v2` in `meta['content_hash_format']` before
+computing the identity. A snapshot without that key keeps its original (v1) identity, which still
+verifies. The [pre-release cutover](#pre-release-content-form-cutover) gives every held release a v2
+identity as well.
+
+**No local path becomes a document base.** A document that writes a relative IRI takes its concepts'
+IRIs from the base it is read under. Ingest reads each download under its retrieval URL, under a
+distributor's published base where one is listed, or, with no URL, under
+`cedar-ingest:/<sourceSystem>/<acronym>/<fileHash>`. COGAT submission 8 is listed under
+`file:/srv/ncbo/repository/COGAT/8/cogat.owl`, the base its identifiers were published under.
+
+**Ingest archives the imports it fetches.** An import is read from the download's own archive when
+it bundles one. Otherwise ingest fetches it over `http` or `https` only, with timeouts, at most 10
+redirects and at most 4 GiB, and keeps it gzip-compressed as `snapshots/<ACRONYM>/raw/imports/<sha256>.gz`.
+A capture that fetched or missed an import also writes a manifest beside it,
+`<rawFileHash>-<sha256>.json`. A replay reads only the archive, checks each document's SHA-256 and
+keeps a recorded miss missing, so it needs no network. Back up `raw/imports/` with the originals. A
+refresh candidate carries its imports and activation publishes them before the catalog changes.
+
+**New snapshots record how they were extracted.** `meta['extraction_provenance']` names the
+extractor and its configuration, the label policy revision, the OWLAPI release, the document IRI
+with the rule that chose it (`basePolicy`), and how many concepts resolved under the `file` scheme.
+`meta['extraction_imports']` lists each import read, with its document, origin and SHA-256, the
+manifest a replay reads, and each import that could not be read, with the reason.
+`meta['root_policy']` records the browse-root rule, and `meta['content_v1_framing_hazards']` counts
+values holding a tab, line feed or NUL. Older snapshots carry none of these keys.
+
+**Identities can be frozen for every release.** `IngestJob CATALOG SNAPSHOTS
+--freeze-snapshot-identities [--apply]` records the current name, IRI and namespace of every release
+that has no `snapshot_identity` row and whose source has an IRI, in one transaction. It changes no
+answer, and a second run freezes nothing. A release whose source has no IRI yet keeps reading its
+source, because the first IRI set for a source fills in every release. Clearing an IRI now freezes
+the earlier releases first.
+
+**Raw identity in the report.** `ContentHashReport` reads raw identity from `file_hash` and the raw
+hashes of successful ingest events, and prints, per ontology, the number of releases, raw identities,
+stored identities, structure-only and full recomputations, merges and drift.
+
+### Pre-Release Content-Form Cutover
+
+Before versioned terms are released, the store moves to the length-prefixed canonical form, so
+that every pin published from then on uses it. New snapshots are already identified in that form.
+The cutover gives each held release its v2 identity without rewriting anything. It registers a
+verified copy beside the v1 release, moves `latest` to the copy, and writes a mapping from each old
+identity to its new one, from which the stored templates are patched once. Every v1 identity keeps
+resolving, so a pin the patch misses still answers. Versioned terms in filled instances have not
+been released, so the templates are the only artifacts to patch. The commands are implemented and
+tested locally but not yet released, so no host runs them yet.
+
+Run the procedure on the store a host will serve: the laptop's prepared store before
+[Moving the Store to Another Host](#moving-the-store-to-another-host), and any host that keeps a
+catalog of its own. Run nothing else against that store meanwhile, no ingest, refresh, backfill or
+index build. Build the classpath for the release first, as [Ingesting](#ingesting) describes, and
+back up the catalog:
+
+```bash
+STORE=$CEDAR_HOME/cedar-term
+JOB=org.metadatacenter.terms.ingest.IngestJob
+CP="$CEDAR_HOME/cedar-terminology-server/cedar-terminology-server-ingest/target/classes:$(cat $STORE/ingest-cp.txt)"
+mkdir -p "$STORE/backups" "$STORE/cutover"
+cp "$STORE/catalog.sqlite" "$STORE/backups/catalog-before-content-cutover-$(date +%Y%m%d).sqlite"
+```
+
+**1. Re-ingest COGAT and the sources whose extraction fetches imports.** These run first so that the
+release each source serves carries its document base and its archived imports. Run after the
+cutover, a re-ingest of unchanged content would find the cutover copy under the same identity and
+keep it, without the capture. A re-ingest of unchanged content run first has the identity the cutover
+computes, and the cutover pairs the old release with it instead of copying. The re-ingests need
+network access and the BioPortal key.
+
+```bash
+BIOPORTAL_API_KEY=$CEDAR_BIOPORTAL_API_KEY java -Xmx10g -cp "$CP" $JOB \
+    "$STORE/catalog.sqlite" "$STORE/snapshots" COGAT
+```
+
+While BioPortal's current COGAT submission is 8, it is read under BioPortal's repository file and
+`latest` moves to it. If a newer submission is current, it is read under its retrieval URL. In that
+case also ingest submission 8 with `--submission 8`, which leaves `latest` where it is. No served
+COGAT concept should name a local directory, so this query prints `0`:
+
+```bash
+f=$(sqlite3 -readonly "$STORE/catalog.sqlite" "SELECT s.file_path FROM version_tag t JOIN snapshot s
+    USING (source_system, acronym, version_id) WHERE t.tag='latest' AND t.acronym='COGAT'")
+sqlite3 -readonly "$STORE/$f" "SELECT count(*) FROM concept
+    WHERE iri GLOB 'file:/*' AND iri NOT GLOB 'file:/srv/ncbo/repository/COGAT/*'"
+```
+
+The 2026-12-20 probe of the laptop's latest releases lists the 217 BioPortal sources whose documents
+request a remote import. Re-ingest each:
+
+```bash
+python3 -c 'import json, sys; print("\n".join(sorted({r["acronym"] for r in json.load(open(sys.argv[1]))["rows"]})))' \
+    $CEDAR_HOME/.cedar/reports/owl-import-audit-20261220/probe-report.json > "$STORE/cutover/import-sources.txt"
+while read -r acronym; do
+  BIOPORTAL_API_KEY=$CEDAR_BIOPORTAL_API_KEY java -Xmx10g -cp "$CP" $JOB \
+      "$STORE/catalog.sqlite" "$STORE/snapshots" "$acronym" \
+    || echo "$acronym" >> "$STORE/cutover/import-reingest-failed.txt"
+done < "$STORE/cutover/import-sources.txt"
+```
+
+Each re-ingest keeps the source's imports under `raw/imports/` and records them in the new snapshot.
+A changed import or a newer submission gives a new identity, so compare each new release with the
+one it replaced before patching templates. Concept and edge counts are the first check:
+
+```bash
+sqlite3 -readonly -header -column "$STORE/catalog.sqlite" "SELECT acronym, version_id, submission_id,
+    class_count, edge_count, ingested_at FROM snapshot WHERE source_system='bioportal'
+    AND acronym IN ($(sed "s/.*/'&'/" "$STORE/cutover/import-sources.txt" | paste -sd, -))
+    ORDER BY acronym, ingested_at DESC;"
+```
+
+**2. Run the cutover, dry first.** By default it covers the release `latest` names. A source whose
+`latest` moved in step 1, and a source whose earlier releases stored templates pin, needs
+`--all-releases`, which covers every release. On the laptop, copies of the latest releases take
+10.5 GB and copies of every release 54.9 GB. Run the first command over the sources that need every
+release, adding any source the templates pin, and the second over every source:
+
+```bash
+ALL="COGAT $(paste -sd' ' "$STORE/cutover/import-sources.txt")"
+java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" \
+    --content-format-cutover --all-releases --mapping "$STORE/cutover/all-releases-dry.json" $ALL
+java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" \
+    --content-format-cutover --mapping "$STORE/cutover/latest-dry.json"
+```
+
+A dry run writes the mapping and nothing else. The mapping, `CEDAR-content-cutover-v1`, holds one
+entry per release, sorted, with `sourceSystem`, `acronym`, `oldVersionId`, `newVersionId`,
+`fileHash` and `declaredVersion`, and no time. The summary counts the selected snapshot rows, those
+already in the current form, those to convert, those already paired with the other form, the
+`latest` tags moved and the failures. A failure leaves its release untouched and makes the command
+exit `1`. The usual cause is a snapshot that no longer hashes to its identity, which the deep
+verification in step 5 also reports.
+
+Then run both commands again with `--apply`, writing `all-releases.json` and `latest.json`. Each
+must be byte-identical to its dry run (`cmp`). A second applying run changes nothing and writes the
+same bytes. On the laptop's subset rehearsal, the applying run over latest releases printed this,
+with the mapping's path shortened:
+
+```text
+content-format-cutover APPLIED: 10 snapshots considered, 0 already current, 10 converted, 0 earlier cutovers kept, 10 latest moved, 0 failed; mapping latest.json (10 entries)
+```
+
+**3. Freeze every release's source identity.** Run it dry, then with `--apply`. On a copy of the
+laptop's catalog it froze 5,479 of 5,827 releases and left 348 whose source has no IRI yet.
+
+```bash
+java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities
+java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities --apply
+```
+
+**4. Backfill notations on the served releases.** `latest` now names the v2 releases. A copy keeps
+its original's completion markers, so a release already filled is skipped.
+
+```bash
+java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" \
+    --backfill-notations-from-raw --current-only
+```
+
+**5. Verify, rebuild the index and restart.** Deep verification must be clean, and it counts every
+copy in the current form. The index lists each source's `latest`, which the cutover moved, so
+rebuild it whole before search offers the v2 identities.
+
+```bash
+java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --verify --deep
+java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
+    "$STORE/catalog.sqlite" "$STORE/search-index.sqlite" --force
+cedarcli native restart microservice terminology
+```
+
+**6. Patch the stored templates once.** Rewrite every stored `version.id` that a mapping names to its
+`newVersionId`, through the production-data route, so that each artifact is validated and read back.
+No tool carries out this patch yet; the [roadmap](TERMINOLOGY-ROADMAP.md#store-ingest-and-identity)
+tracks it. List the pins no mapping names before patching. They still resolve to their v1 release,
+and each source they name needs `--all-releases`.
+
+**7. Smoke the stack.** Run `cedarcli test e2e`. Then check on the host that a v1 pin and its
+`newVersionId` both resolve, to the same concepts, and repeat the rollout checks in the
+[roadmap's rollout item](TERMINOLOGY-ROADMAP.md#release-and-rollout).
+
+To undo the cutover before templates are patched, restore the backed-up catalog and rebuild the
+index. The copies the restored catalog no longer lists are orphan files, which `--prune-orphans`
+reports.
 
 ### Terminology in Monitoring
 
