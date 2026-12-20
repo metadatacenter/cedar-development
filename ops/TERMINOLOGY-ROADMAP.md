@@ -120,23 +120,32 @@ designer and the ontology identity backfill/key work. None of it is a follow-up.
    `datatype` or filter by family. Add CEVCD to `cedar-component-demo` alongside. Item 1 moves
    legacy `valueSets` onto value constraints.
 
-3. **Backfill `iri` on stored ontology constraints, and decide when `iri` becomes the key.** No
-   code requires or derives an ontology's service address any more, and a new constraint states
-   none. Stored ontology constraints still state theirs, and may lack the canonical `iri`.
+3. **Fix Rule-31 `iri` blockers, backfill `iri` on stored constraints, and decide when `iri`
+   becomes the key.** No code requires or derives an ontology's service address any more, and a new
+   constraint states none. Stored ontology constraints still state theirs, and lack canonical `iri`.
 
-   The stored half is a production repair rather than a code change. Readers already treat a
-   missing `sourceSystem` as BioPortal, so only `iri` adds anything. Rule 31 of
-   `ops/artifacts/cedar_artifact_patch.py` (`detect_constraint_iri`) already looks up each
-   acronym's canonical IRI in the terminology catalog and writes it where it can be derived. Run it
-   against a production snapshot as a report first, listing coverage and the acronyms and `classes`
-   entries with no derivable IRI, then apply it through the repair route under the production-data
-   work on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md). Two production templates address an ontology
-   by its OBO PURL, which no acronym yields. Decide whether those entries keep the PURL as their
-   only identity or gain an acronym and IRI of their own.
+   The offline Rule-31 (`detect_constraint_iri`) report ran on 2026-12-19 against the 2026-11-16
+   production snapshot: excluding legacy `valueSets`, 26,552 of 31,287 entries (84.9%) across 281
+   acronyms are patchable, with 75 unmapped acronyms (28 in catalog with no `iri`, 47 absent from
+   catalog) and 21 no-acronym `classes` entries (19 `"FBbi"` case mismatches and 2 `"Unknown
+   Ontology"`). Both OBO PURL templates (`a8329cd0…` and `de1fc77b…`, both drafts) already carry
+   `acronym: "GAZ"` and map cleanly to `http://purl.obolibrary.org/obo/gaz` with no special repair.
 
-   Separately, decide when the canonical `iri`, rather than the acronym, becomes an ontology's key
-   across sources. Every standalone value constraint published in the release stores an ontology's
-   identity, so settle which key it uses before the release rather than migrating it afterwards.
+   Three blockers found by the report must be fixed before running `--apply` through the
+   production-data route on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md):
+   1. Guard Rule 31 and catalog IRI derivation so it never writes non-HTTP IRIs (18 entries,
+      including 14 `file:` COGAT paths and 3 `urn:` IRIs) or ambiguous IRIs shared by
+      content-distinct ontologies (34 entries across 6 shared IRIs / 15 acronyms), and align
+      file-like `.owl` IRIs (2,010 entries) with §6.4.
+   2. Verify production's `terminologyStore.localOntologies` covers every acronym being patched,
+      since adding `iri` disables BioPortal fallback and requires exact catalog equality.
+   3. Scope Rule 31's catalog lookup by `source_system` so multi-source catalogs cannot collide.
+
+   Separately, decide when canonical `iri`, rather than `(sourceSystem, acronym)`, becomes an
+   ontology's cross-source lookup key (currently every lookup uses `(sourceSystem, acronym)`;
+   99 catalog rows lack an `iri` and 6 IRIs are shared across content-distinct ontologies, so
+   shipping `3.0.10` keyed by `(sourceSystem, acronym)` and switching after catalog identities are
+   clean requires no data migration).
 
 ## Value Constraints
 
