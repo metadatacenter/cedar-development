@@ -108,6 +108,12 @@
       ],
       "consumers": [
         {
+          "repository": "cedar-workspace",
+          "dependency": "cedar-embeddable-value-constraint-designer",
+          "manifest": "package.json",
+          "lock": "package-lock.json"
+        },
+        {
           "repository": "cedar-template-designer",
           "dependency": "cedar-embeddable-value-constraint-designer",
           "manifest": "package.json",
