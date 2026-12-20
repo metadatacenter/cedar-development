@@ -408,7 +408,7 @@
       "repository": "cedar-workspace",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "568ba41accbb7d7b9434486c5cc622d469f6e630415a68ce855b960bcf7920fb",
+      "sha256": "a4add81a72aeff2ef42d1aca61eeaf4609dcf4234c1c56e0c211366dd20c1c2d",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -432,7 +432,7 @@
       "repository": "cedar-template-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "193912798612d80a7fa7d5f18ce9a1e90c6df3abe0cb29e53bbfff752d8ad354",
+      "sha256": "c556381d18805abd3de24e8c74d08c42b8e848d402f152c685ff510b8e4d299c",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
