@@ -146,6 +146,7 @@ tool built from the same release as the services. Keep definition and binding wr
    [legacy relationship migration](#neo4j-legacy-role-relationship-migration) separately.
 2. Run `cedarat artifactServer-initDB` and check that all five artifact collections pass
    the index checks. Resolve any duplicate identities or predecessor links before continuing.
+   For existing catalogs, also [populate the reference indexes](#backfill-value-constraint-references).
 3. Run `cedarat userProfile-upgradeValueConstraintPermissions` to count affected accounts.
    Review the count before adding `--apply`. The upgrade gives existing template creators
    the value constraint permissions corresponding to their field permissions. It preserves
@@ -160,6 +161,22 @@ tool built from the same release as the services. Keep definition and binding wr
    recovers. Then restore the MongoDB and Neo4j backups to a scratch environment, rebuild the
    search index, and confirm the value constraints, their bindings and their search results
    match the source.
+
+### Backfill value constraint references
+
+After upgrading an existing store or importing older artifacts, use the admin tool from the
+same build as the artifact server. The MongoDB indexes alone cannot populate missing lists.
+An OpenSearch rebuild does not populate them either.
+
+1. Confirm the target database and backup. Run `cedarat artifactServer-backfillValueConstraintReferences`
+   for a read-only count of eligible and unreadable documents. This reads the full bodies of
+   unrecorded fields, elements, templates and value constraints. Schedule it outside peak hours.
+2. Run `cedarat artifactServer-backfillValueConstraintReferences --apply`. This creates missing
+   indexes and sets only the internal reference list on documents that still have the same MongoDB
+   identity, public identifier and storage revision. It never changes instance answers or ETags.
+3. Repeat the report and confirm both counts are zero. Retry after an interrupted run or concurrent
+   updates. Check server logs for unreadable references and repair the affected artifacts separately.
+   They remain on the full-document lookup path. Deletion continues to use the authoritative scan.
 
 ### Search fixes: trusted proxy and possible-value data prerequisites
 

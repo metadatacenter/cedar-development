@@ -256,7 +256,12 @@ function enabledStack(faults = {}) {
         }
         return reply(200, { resources: lineage.map(member => definitions.get(member).doc), totalCount: lineage.length });
       }
-      if (sub === '/details') return reply(200, { ...d.doc, isOpen: d.isOpen }, { ETag: tag(d.revision) });
+      if (sub === '/details') {
+        const details = { ...d.doc, isOpen: d.isOpen };
+        if (faults.boxesPredecessor && details['pav:previousVersion'])
+          details['pav:previousVersion'] = { id: details['pav:previousVersion'] };
+        return reply(200, details, { ETag: tag(d.revision) });
+      }
       if (sub === '/references') {
         const referrers = [...fields.values()].filter(f => f.ref === id);
         if (caller === 'owner') {
@@ -283,6 +288,11 @@ function enabledStack(faults = {}) {
         if (selectors.length && !faults.ignoresExactVersion && (selectors.length !== 1
             || selectors[0] !== d.doc['pav:version'] || d.doc['bibo:status'] !== 'bibo:published')) {
           return reply(404, { errorKey: 'valueConstraintNotFound' });
+        }
+        if (searchParams.get('format') === 'json' && !(faults.exactIgnoresFormat && selectors.length)) {
+          const etag = `"${d.revision}-json"`;
+          if (header('If-None-Match') === etag) return reply(304, null, { ETag: etag });
+          return reply(200, { 'schema:name': d.doc['schema:name'] }, { ETag: etag });
         }
         if (header('If-None-Match') === tag(d.revision)) return reply(304, null, { ETag: tag(d.revision) });
         if (header('Accept') === YAML) return reply(200, yamlOf(d.doc), { ETag: tag(d.revision) });
@@ -429,6 +439,8 @@ test('a viewer who may write fails the denied-write case', async t => {
 for (const [fault, suiteName, failing] of [
   ['ignoresExactVersion', 'versioning', ['value constraint: an exact read of an unpublished revision answers 404',
     'value constraint: an exact read of any other selector answers 404 without disclosing the definition']],
+  ['exactIgnoresFormat', 'versioning', ['value constraint: a conditional exact read of the unchanged revision answers 304']],
+  ['boxesPredecessor', 'versioning', ['value constraint: the draft reads back as the successor of its source']],
   ['refusesDraftId', 'versioning', ['value constraint: a successor draft is created under the supplied draftId']],
   ['validatesWithoutReferences', 'artifacts', ['value constraint: and validation refuses it as the create does']],
   ['parametersBeforeOpenness', 'sharing', [

@@ -254,7 +254,9 @@ disabled switch covers is refused with 403 and the reason `definitionWritesDisab
 `bindingWritesDisabled` or `compositionDisabled`, and the standard suites fail. Run the standard
 gate with every switch on.
 Existing local stores need the [index and permission upgrade](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
-before these checks can pass. A 403 with `permissionMissing` means authorization stopped the
+before these checks can pass. For an existing catalog, verify the
+[reference backfill](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-references) before
+timing `/references`. A 403 with `permissionMissing` means authorization stopped the
 request before any value-constraint check. Run `cedarat userProfile-upgradeValueConstraintPermissions`
 to count pending accounts.
 

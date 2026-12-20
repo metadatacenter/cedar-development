@@ -6188,21 +6188,27 @@ self-contained. Sharing the faces saves about 180 kB of compressed transfer.
 
 ### Template Designer Shared Runtime
 
-CEE, CED and CETP also package `integration.mjs`, an AOT-compiled host-fonts module whose
+CEE, CED and CEVCD also package `integration.mjs`, an AOT-compiled host-fonts module whose
 Angular, RxJS, translation and model dependencies remain external. CEE also names its exact
 `jsonld` and `n3` runtimes and imports them only when exporting RDF. This is an explicit host-build
 input; the default package entry and standalone scripts remain self-contained. The component
 production builds generate both standalone variants and the integration module. Packaging verifies
 the module's source fingerprint, bytes and runtime identities against `integration-manifest.json`.
 
-The Template Designer combines a complete integration cohort with Angular's production linker,
-then flattens the eager module graph into `cedar-editors.js`. It bundles just the RDF processor
-exports CEE uses into two hashed `cedar-rdf-*.js` modules, loaded on the first RDF download.
-Older CEE integration packages with embedded processors retain their original single-script path.
-Standalone CEE still includes its processors in one script; its embedding contract is unchanged.
-Each component keeps its application
-injector, per-element state and configuration. Registration waits for CEE, then CETP, then CED;
-the host downloads the shared script once. Exact dependency versions must match the component
+The host starts fetching the public component manifest while its configuration and sign-in code
+load. The access checks still run before it mounts an editor. Angular links all components against
+one runtime. The shared `cedar-editors.js` registers CEE first so field summaries are ready when
+CED starts. CED and the linked `cedar-terminology-<hash>.js` start in parallel. The second script
+registers both CEVCD and the term picker using bindings from the first. A value constraint page
+waits for its controls. A template can open while the picker downloads.
+
+Serve both scripts from the same components directory. Keep their matching manifest and retain
+hashed assets for pages still using an earlier build. If terminology controls fail to load, check
+the request for the exact filename from the manifest and run `cedarcli check components`.
+The two hashed `cedar-rdf-*.js` modules still load on the first RDF export. Standalone CEE
+keeps its processors in its own bundle.
+
+Each component keeps its injector, per-element state and configuration. Exact dependency versions must match the component
 manifests. The model may cross public and development package identities only when its ESM files
 and package metadata match after removing `name`, `version` and `publishConfig`. The manifest's
 `runtimeSha256` records that comparison; its original `sha256` still records the exact build input.
@@ -6213,24 +6219,23 @@ The build checks its module graph for duplicate runtime copies.
 `cedarcli build frontends` supplies these modules from current source automatically. No registry
 pin changes or publication are required. Older registry cohorts without integration modules and
 explicit local standalone overrides retain the separate-script path. The host's browser suite runs
-`shared-editors.spec.mjs` unless a `CEDAR_CED_BUNDLE`, `CEDAR_CEE_BUNDLE` or `CEDAR_CETP_BUNDLE`
+`shared-editors.spec.mjs` unless a `CEDAR_CED_BUNDLE`, `CEDAR_CEE_BUNDLE` or `CEDAR_CEVCD_BUNDLE`
 override stages a standalone bundle. Only such an override leaves the spec out, and the run then
 prints a line naming it. Any other standalone staging runs the spec, whose first test fails and
 names the editors staged standalone. `CEDAR_REQUIRE_SHARED_EDITORS=1` runs the spec in every case. Runtime upgrades require
 rebuilding the coordinated cohort. The manifests record both compiled input identities and the
-combined script's digest and deferred asset hashes and sizes; `cedarcli check components` verifies
+shared script's digest and asset hashes and sizes. `cedarcli check components` verifies
 the installed input modules and every served delivery file. Cached builds also verify those files
 before reuse. The hash in the script URL
 changes whenever its bytes change. Third-party notices travel beside the shared output.
 
 The host's `npm run check:size` runs during preparation and native startup. It counts each
-manifest delivery once, host JavaScript, imported CSS, deferred font subsets and RDF processors,
-and the deferred schema-validator fallback.
+manifest delivery once. Both initial scripts count toward the initial limit alongside host
+JavaScript and imported CSS. The total includes font subsets and RDF processors.
 `app/components/page-size.json` records raw and gzip sizes by file and phase. Browser coverage
-checks that observed JavaScript/CSS/font requests belong to that inventory. Shared delivery limits
-are 4,000,000 raw / 1,000,000 gzip initially and 4,500,000 / 1,150,000 including the fallback.
-Older standalone cohorts have separate 5,200,000 / 1,300,000 and 5,700,000 / 1,450,000 limits.
-`dist/editors/browser-stats.json` contains the build graph for investigating growth.
+checks that observed JavaScript, CSS and font requests belong to that inventory. The limits in
+`cedar-template-designer/scripts/check-page-size.mjs` apply separately to shared and standalone
+delivery. `dist/editors/browser-stats.json` contains the build graph for investigating growth.
 
 Measured on 2026-11-07 against the same sources before RDF deferral, the shared script falls
 from 3,443,265 to 3,263,429 raw bytes. The whole page's initial JavaScript/CSS falls from

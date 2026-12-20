@@ -11,6 +11,7 @@
 // Check names are fixed strings, so an inventory entry identifies exactly one assertion. Failure
 // details carry statuses and counts, never response bodies, since a body can name people.
 import { env } from 'node:process';
+import { isDeepStrictEqual } from 'node:util';
 import { JOURNEY_SWITCH, journeyEnabled } from './value-constraint-guard.mjs';
 import {
   suite, check, checkStatus, call, mutate, updateArtifact, cleanup, permissions, enc, mintId, RUN, OPENVIEW,
@@ -248,9 +249,17 @@ export const enabledCases = {
         && exact.body?.['bibo:status'] === 'bibo:published',
         'value constraint: an exact read of the published version answers that revision',
         `exact read ${exact.status}, version ${exact.body?.['pav:version']}, status ${exact.body?.['bibo:status']}`);
-    checkStatus(await readJson(auth, `${created.at}?exact_version=${VERSION}`,
-        { headers: { 'If-None-Match': etagOf(exact) ?? '"none"' } }), 304,
-        'value constraint: a conditional exact read of the unchanged revision answers 304');
+    const plain = await readJson(auth, `${created.at}?format=json`);
+    const exactPlain = `${created.at}?exact_version=${VERSION}&format=json`;
+    const different = await readJson(auth, exactPlain, { headers: { 'If-None-Match': etagOf(exact) } });
+    const unchangedPlain = await readJson(auth, exactPlain, { headers: { 'If-None-Match': etagOf(plain) } });
+    const unchangedLd = await readJson(auth, `${created.at}?exact_version=${VERSION}`,
+        { headers: { 'If-None-Match': etagOf(exact) } });
+    check(plain.status === 200 && different.status === 200 && etagOf(plain) !== etagOf(exact)
+        && etagOf(different) === etagOf(plain) && isDeepStrictEqual(plain.body, different.body)
+        && unchangedPlain.status === 304 && unchangedLd.status === 304,
+        'value constraint: a conditional exact read of the unchanged revision answers 304',
+        `plain ${plain.status}, cross-format ${different.status}, unchanged JSON ${unchangedPlain.status}, JSON-LD ${unchangedLd.status}`);
     // Another version, a blank or malformed selector, and a repeated one name no revision of this identity.
     const misses = [];
     for (const query of ['exact_version=9.8.7', 'exact_version=', 'exact_version=1.0',
@@ -359,10 +368,12 @@ export const enabledCases = {
     check(drafted.body?.['@id'] === draftId && !!etagOf(drafted), 'value constraint: and the reply names that identity and its revision',
         `same identity ${drafted.body?.['@id'] === draftId}, ETag ${!!etagOf(drafted)}`);
     const successor = await readJson(auth, definitionPath(draftId));
-    check(successor.status === 200 && successor.body?.['pav:previousVersion'] === source.id
+    const successorDetails = await readJson(auth, `${definitionPath(draftId)}/details`);
+    check(successorDetails.status === 200 && successorDetails.body?.['pav:previousVersion'] === source.id
+        && successor.status === 200 && successor.body?.['pav:previousVersion'] === source.id
         && successor.body?.['bibo:status'] === 'bibo:draft' && successor.body?.['pav:version'] === SUCCESSOR_VERSION,
         'value constraint: the draft reads back as the successor of its source',
-        `read ${successor.status}, previous ${successor.body?.['pav:previousVersion'] === source.id}, `
+        `read ${successor.status}, details predecessor ${typeof successorDetails.body?.['pav:previousVersion']}, previous ${successor.body?.['pav:previousVersion'] === source.id}, `
           + `status ${successor.body?.['bibo:status']}, version ${successor.body?.['pav:version']}`);
     const lineage = await readJson(auth, `${definitionPath(draftId)}/versions`);
     const revisions = (lineage.body?.resources ?? []).map(row => row?.['@id']);
