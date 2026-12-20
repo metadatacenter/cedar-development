@@ -60,7 +60,7 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    rollout. They are implemented and tested on `develop`, not yet deployed. Run the
    [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover) on the prepared
    store before moving it, so that every host serves v2 identities before versioned terms are
-   released. It carries out items 13 to 16. Without the corrections, a notation backfill on a host
+   released. It carries out items 12 to 15. Without the corrections, a notation backfill on a host
    changes code verdicts under unchanged pins and keeps no mapping to replay them, and a refresh of
    identical content can index values the pinned snapshot lacks. On each host, also check that a
    missing 64-character pin answers as not held, and that a code verified again under the
@@ -105,7 +105,7 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
         invalid upstream; keep refusing them and report them to caDSR.
 
       Decide whether `--separate-code-meanings` (which recovers 357 released CDEs) becomes the
-      default, and settle permissible-value lists and missing-value reasons (items 6 and 7) before
+      default, and settle permissible-value lists and missing-value reasons (items 5 and 6) before
       the full cutover so the thousands of constraints it creates are written in their final shape
       rather than repaired afterwards. Rehearse on staging — reconciling source and destination
       inventories by caDSR public ID and version, comparing effective rules, verifying that existing
@@ -126,20 +126,10 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
       Update the remaining `CADSR-VS` and `CEDARVS` fixtures in `cedar-test-artifacts` and the
       Designer corpus.
 
-The release also includes field binding in the designer, the ontology identity backfill and key
-decision, and the user guide to reusable value constraints.
+The release also includes the ontology identity backfill and key decision, and the user guide to
+reusable value constraints.
 
-2. **Restore linking a field to a published value constraint in the designer.** The designer shows
-   a bound field's provenance strip (view, change version, detach), but an unbound field has no way
-   to bind: the "Use published value constraint…" trigger and its dialog were removed from
-   `value-constraint-binding.component.html`, while `openPicker()` and `selectCandidate()` remain in
-   the component. Restore the flow for every compatible field family, and check the field's default
-   value against the chosen constraint. The binding picker must offer only compatible constraints,
-   so make `/search?resource_types=value-constraint&publication_status=bibo:published` return
-   `datatype` or filter by family. Add CEVCD to `cedar-component-demo` alongside. Item 1 moves
-   legacy `valueSets` onto value constraints.
-
-3. **Fix Rule-31 `iri` blockers, backfill `iri` on stored constraints, and decide when `iri`
+2. **Fix Rule-31 `iri` blockers, backfill `iri` on stored constraints, and decide when `iri`
    becomes the key.** No code requires or derives an ontology's service address any more, and a new
    constraint states none. Stored ontology constraints still state theirs, and lack canonical `iri`.
 
@@ -166,7 +156,7 @@ decision, and the user guide to reusable value constraints.
    shipping `3.0.10` keyed by `(sourceSystem, acronym)` and switching after catalog identities are
    clean requires no data migration).
 
-4. **Document reusable value constraints in `cedar-mkdocs`.** Add a User Guide walkthrough
+3. **Document reusable value constraints in `cedar-mkdocs`.** Add a User Guide walkthrough
    showing when to use inline rules and when to share a versioned constraint. Follow one example
    from creating a draft in Workspace through editing, publishing, sharing and binding a field
    to an exact revision. Show how to find fields that use it, publish a successor and update
@@ -189,7 +179,7 @@ matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/f
 give the method and limits. Prefer one rule across inline and standalone constraints to special
 cases kept for compatibility.
 
-5. **Add stewardship, governance and a deprecation lifecycle.** Extend draft and published with
+4. **Add stewardship, governance and a deprecation lifecycle.** Extend draft and published with
     `deprecated` and `retired`, a `replacedBy` link to a successor's ID and version, and a change
     note. Show deprecation and the replacement in the Workspace, CEVCD, OpenView and the designer.
     Adopt the [shared artifact provenance](BACKEND-ROADMAP.md#shared-artifact-provenance) for
@@ -197,27 +187,27 @@ cases kept for compatibility.
     (needed for SNOMED CT, LOINC and redistribution), and ORCID, ROR and RRID links. Expose these in
     CEVCD's Metadata and Version tabs and in OpenView.
 
-6. **Add standalone permissible-value lists.** A literal enumeration whose entries carry a code,
+5. **Add standalone permissible-value lists.** A literal enumeration whose entries carry a code,
     a display, a definition, an optional concept IRI and an optional ordinal value would cover
     CEDAR's 522 recurring literal lists, caDSR and CDISC permissible values, Likert scales and small
     local code lists.
 
-7. **Separate missing-value reasons from domain values.** Let a field attach a standard
+6. **Separate missing-value reasons from domain values.** Let a field attach a standard
     missing-value policy (Unknown, Not Applicable, Not Reported, below the limit of detection,
     aligned with HL7 `DataAbsentReason`) to a coded, numeric, temporal or duration field, instead of
     mixing "unknown" into the value set, as 1,669 caDSR constraints do.
 
-8. **Add binding strength.** An optional `bindingStrength` (`required`, the default, `extensible`
+7. **Add binding strength.** An optional `bindingStrength` (`required`, the default, `extensible`
     or `preferred`) on a field's binding would let an author accept out-of-set terms or free text,
     with an explicit warning in CEE and in instance validation, when a curated vocabulary lags new
     science.
 
-9. **Find value constraints by the values inside them.** Promote the explicit-answer `[pv]`
+8. **Find value constraints by the values inside them.** Promote the explicit-answer `[pv]`
     OpenSearch projection, validated offline in
     [finding 017](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/017-constraint-search.md),
     into live, permission-scoped search.
 
-10. **Import and export FHIR R4 and R5 `ValueSet` JSON.** Convert between FHIR `ValueSet` (`compose`
+9. **Import and export FHIR R4 and R5 `ValueSet` JSON.** Convert between FHIR `ValueSet` (`compose`
     and core metadata) and CEDAR value constraints in `cedar-artifact-library` and
     `cedar-model-typescript-library`, using the CodeSystem registry. Translate CEDAR's spellings
     (`descendant-*` and FHIR's `descendent-*`; `descendant-of` with depth 1 and `child-of`; explicit
@@ -248,7 +238,7 @@ Nothing above blocks adding them later.
   server.
 - **Typed external identifiers and versions**: FHIR canonical URL, VSAC OID, caDSR public ID, and
   business versions such as `4.0.1-ballot`.
-- **Per-member designations and a constraint-level term language** (see item 29).
+- **Per-member designations and a constraint-level term language** (see item 28).
 - **Richer non-coded domains**: UCUM or QUDT units and allowed unit sets, exclusive bounds, `step`,
   temporal and relative bounds, and hybrid domains such as a decimal or a coded qualifier.
 - **Similarity-based discovery**: set overlap, numeric range and unit matching, and branch overlap.
@@ -267,7 +257,7 @@ are also outside value-constraint management.
 
 ## Store, Ingest and Identity
 
-11. **Make NCBITAXON's identifiers compatible before serving it locally.** Existing templates and
+10. **Make NCBITAXON's identifiers compatible before serving it locally.** Existing templates and
     instances use BioPortal IRIs such as `http://purl.bioontology.org/ontology/NCBITAXON/561`, while
     the OBO release uses `http://purl.obolibrary.org/obo/NCBITaxon_561`. Establish a source-backed
     mapping or ingest a compatible representation; equal numeric suffixes alone are not verification.
@@ -277,7 +267,7 @@ are also outside value-constraint management.
     [cutover comparison](TERMINOLOGY-RUNBOOK.md#legacy-picker-cutover-comparison--2026-12-04)
     records the measured exposure.
 
-12. **Decide how to serve terms that arrive only through imports.** Six classes and three branch
+11. **Decide how to serve terms that arrive only through imports.** Six classes and three branch
     roots that production resolves are absent from the local snapshots of CCONT, CHEAR, HHEARP, NDDO
     and DINTO, and templates and elements reference them 13 times. Eight arrive through the source's
     `owl:imports`, which BioPortal merged into its submission; the ninth is DINTO's `owl:Thing`,
@@ -287,7 +277,7 @@ are also outside value-constraint management.
     rejected. Choose between ingesting only the imported classes that production constraints use and
     leaving these sources on BioPortal.
 
-13. **Re-ingest COGAT under BioPortal's published base before the store is moved.** The base rule is
+12. **Re-ingest COGAT under BioPortal's published base before the store is moved.** The base rule is
     implemented on `develop`, not yet deployed. An extraction reads a document under its retrieval URL,
     under a distributor's published base where `DocumentBase` lists one, or under a deterministic
     base of the source and the download's hash, never under a local path. COGAT submission 8 is
@@ -299,7 +289,7 @@ are also outside value-constraint management.
     distributor published identifiers under a base other than its retrieval URL. CARRE's and
     ALLERGYDETECTOR's `file:` IRIs were written by their publishers and stay.
 
-14. **Run the content-form cutover and patch stored templates before versioned terms are released.**
+13. **Run the content-form cutover and patch stored templates before versioned terms are released.**
     Identifying new snapshots in the length-prefixed form, `CEDAR-content-v2`, and the cutover
     command are implemented on `develop`, not yet deployed. `IngestJob --content-format-cutover`
     registers a verified v2 copy of each held release beside the v1 one and writes a deterministic
@@ -312,7 +302,7 @@ are also outside value-constraint management.
     snapshot, and apply it once through the production-data route on
     [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
 
-15. **Re-ingest the sources that fetch imports, so that each has an archived capture.** Archiving
+14. **Re-ingest the sources that fetch imports, so that each has an archived capture.** Archiving
     fetched imports and replaying them offline is implemented on `develop`, not yet deployed. Of the
     1,267 latest local releases, 217 request a remote import, and for 154 of them an offline
     extraction differs from the stored snapshot. In those, 1,426,613 stored concepts and 1,606,019
@@ -322,19 +312,19 @@ are also outside value-constraint management.
     and compare each new release with the one it replaces before patching templates. Decide how to
     handle an upstream that serves an import only as an archive, which the fetcher does not expand.
 
-16. **Freeze the source identity of every existing release.** The catalog-wide freeze and freezing
+15. **Freeze the source identity of every existing release.** The catalog-wide freeze and freezing
     before `clearOntologyIri` are implemented on `develop`, not yet deployed. On a copy of the laptop's
     catalog, `IngestJob --freeze-snapshot-identities --apply` froze 5,479 of 5,827 releases, left
     348 whose source has no IRI yet, and changed no resolved identity. Run it during the cutover on
     the store each host will serve, before any IRI changes. The 348 read their source until it
     receives a first IRI, which by design fills in every release.
 
-17. **Keep a history of tag moves.** A date selects the newest release published by that date, but
+16. **Keep a history of tag moves.** A date selects the newest release published by that date, but
     nothing records which release `latest` named on a given day, so a held candidate or a deliberate
     rollback cannot be reconstructed later. Append each tag move, with its time and reason, to the
     catalog, and let a date selector answer either question by name.
 
-18. **Keep the served catalog consistent with what search offers.** Define a refresh and fallback
+17. **Keep the served catalog consistent with what search offers.** Define a refresh and fallback
     policy so that BioPortal-backed search cannot offer terms that local detail and membership refuse
     as upstream releases advance, while preserving explicit version resolution. Decide whether and
     where to show source comments that BioPortal serves as definitions (TRANS, ACAS,
@@ -345,7 +335,7 @@ are also outside value-constraint management.
     [promotion procedure](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
     Treat BioPortal's differences as evidence, not as behavior to reproduce.
 
-19. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
+18. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
     local candidate into staging's catalog, keep its historical snapshots and the RO and TRANS
     per-version identities, rebuild FLOPO's slice of the index, and verify search, browse, selection
     and old-version pins. The source, content and hierarchy review is in the
@@ -354,7 +344,7 @@ are also outside value-constraint management.
     release to match BioPortal's counts. Production promotion is a separate decision after staging
     accepts it.
 
-20. **Ingest from more sources, and restore the refreshes that failed.** Bulk-harvest the remaining
+19. **Ingest from more sources, and restore the refreshes that failed.** Bulk-harvest the remaining
     OLS `fileLocation`s with `ops/terminology/harvest-ols-ingest.sh --max N`, and add another
     OntoPortal instance such as EcoPortal or IndustryPortal, each of which needs its own API key.
     Keep each current release served until its replacement passes the
@@ -375,13 +365,13 @@ are also outside value-constraint management.
      1,279,414,670-byte submission 94 with the reviewed publisher file, keeping each source's
      provenance distinct.
 
-21. **Backfill releases for the largest ontologies.** Every ontology under 400,000 classes now
+20. **Backfill releases for the largest ontologies.** Every ontology under 400,000 classes now
     holds several recent releases, and NCIT holds one per year from 2007. DDSS (807,000 classes),
     GAZ (669,000) and NCBITAXON (2.85 million) hold two to four apiece. Each needs its own heap and
     download timeout; NCBITAXON took 40 GB and 82 minutes. Run them one at a time with the server
     stopped, and never rebuild the ingest classpath while an ingest is running.
 
-22. **Follow sources that move, and set a retention budget.** Every harvest so far has been run by
+21. **Follow sources that move, and set a retention budget.** Every harvest so far has been run by
     hand. For sources that list their versions (BioPortal and other OntoPortals, GitHub releases),
     poll the list on a schedule and ingest what the catalog lacks, using
     `harvest-github-releases.sh` and `backfill-tail.sh`. Re-read single-file sources such as OLS
@@ -392,37 +382,37 @@ are also outside value-constraint management.
     archival of superseded staging evidence only after checking catalog references, approvals,
     historical pins and review requirements.
 
-23. **Give the title-less ontologies a name.** Thirteen ontologies declare no header title and still
+22. **Give the title-less ontologies a name.** Thirteen ontologies declare no header title and still
     show their acronym in the picker: VODANANIGERIA, MCHVODANATERMS, DSIP_FL_7, ETHANC, M4M-CHAR,
     OCDARREUSE, OCDARV1, OCDARWN, OCDARWNE, OCDO, RDL, REGN_BRO and STY1. No source supplies one, so
     each needs a hand-assigned title written to `ontology_source.name`. This is cosmetic and low
     priority.
 
-24. **Index a manual re-ingest automatically.** The server's refresh pipeline indexes a candidate
+23. **Index a manual re-ingest automatically.** The server's refresh pipeline indexes a candidate
     and publishes the catalog and index together. A re-ingest run directly with `IngestJob` still
     leaves the index behind the catalog until `SearchIndexJob` runs. Either make every re-ingest go
     through the refresh pipeline, or have `IngestJob` update the index slice it changed.
 
-25. **Refuse to serve an empty catalog as an enabled store.** The server now opens a missing
+24. **Refuse to serve an empty catalog as an enabled store.** The server now opens a missing
     catalog read-only and falls back with an error. An existing file that is empty or carries no
     schema still has `initSchema` applied and is served empty, and the startup log reports the
     store as enabled from the allowlist rather than from what the catalog holds. Check the schema
     before opening, and log what the store actually serves.
 
-26. **Proxy the ontologies the store cannot hold.** `proxied` is a designed availability state the
+25. **Proxy the ontologies the store cannot hold.** `proxied` is a designed availability state the
     server never produces. A source the store does not hold, including the UMLS-licensed SNOMEDCT,
     MEDDRA, RCD and ICPC2P, is reported unavailable. Reporting it as proxied while returning none of
     its terms would be the silent wrong answer the state exists to prevent, so the state waits until
     something fills it.
 
-27. **Extend targeted EPA PFAS coverage when a study needs it.** Reconcile SRS's draft Method 1633
+26. **Extend targeted EPA PFAS coverage when a study needs it.** Reconcile SRS's draft Method 1633
     list with the final EPA Method 1633A analyte panel before offering it, and assess further panels
     one at a time rather than exposing the whole CompTox list catalog. Define a reviewed refresh
     policy and a membership-change report before automating updates. Preserve published pins, and
     keep a CEDAR retrieval date distinct from an EPA release. The import procedure is in
     [Targeted EPA PFAS Value Sets](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets).
 
-28. **Persist the CompTox substance registry.** The bridge server rebuilds its registry of about
+27. **Persist the CompTox substance registry.** The bridge server rebuilds its registry of about
     14,700 substances from the CompTox API on every start, in batches of a thousand, into memory
     (`SubstanceRegistry`). The load takes about ninety seconds, depends on the third party and the
     API key at that moment, and repeats a download of slowly changing data. The health check no
@@ -430,7 +420,7 @@ are also outside value-constraint management.
     readiness check. Persist the registry, for example in SQLite as the terminology store does,
     refresh it on a schedule or when stale, and separate readiness from liveness.
 
-29. **Decide the remaining multilingual options.** Capture, serving with `lang=<code>` on the class
+28. **Decide the remaining multilingual options.** Capture, serving with `lang=<code>` on the class
     and integrated-search endpoints, and the label backfill are in place. Three options were deferred
     by decision: `lang=all` returning a `{lang: value}` map, `lang=` on the public search and tree
     output, and honoring a submission's `naturalLanguage` as the default instead of preferring
@@ -440,7 +430,7 @@ are also outside value-constraint management.
 
 ## Search and Ranking
 
-30. **Order terms by why they matched, on every path.** The search index orders an exact preferred
+29. **Order terms by why they matched, on every path.** The search index orders an exact preferred
     label ahead of an exact synonym, other exact names, whole words and prefixes. Two paths do not.
     The snapshot path, which serves pinned releases, still places synonym-only matches last and
     orders them by preferred label. The cross-source merge (`Util.sortByClosestMatch`) still orders
@@ -450,20 +440,20 @@ are also outside value-constraint management.
     rank *Human Disease Ontology* for `disease ontology` above ontologies that match only by terms,
     or whether discovery needs a separate tier. Do not add a structural prior: size, depth,
     submission count and recency did not recover BioPortal's order. If a prior is wanted, use
-    demand, which item 33 measures.
+    demand, which item 32 measures.
 
-31. **Recommend ontologies when browsing the catalog.** `CatalogStore.listOntologies()` orders by
+30. **Recommend ontologies when browsing the catalog.** `CatalogStore.listOntologies()` orders by
     acronym. Keep A–Z for looking up a known acronym, and evaluate a recommended default or toggle
     for browsing the whole catalog.
 
-32. **Calibrate ranking across authorities.** Verify with configured API keys whether AgroPortal's
+31. **Calibrate ranking across authorities.** Verify with configured API keys whether AgroPortal's
     and EcoPortal's `/analytics` return populated monthly counts. Once several authorities run side
     by side, check whether normalizing within each authority leaves systematic imbalances, and
     experiment with Reciprocal Rank Fusion across the signal lists if it does. Add Bioregistry
     cross-walking, or capture `rdfs:isDefinedBy` at extraction, only if error analysis shows real
     gaps in `ontology_base_prefix` or cross-source IRI linkage.
 
-33. **Evaluate CEDAR's own usage signals and raise `w_cedar` above zero.** Template counts, author
+32. **Evaluate CEDAR's own usage signals and raise `w_cedar` above zero.** Template counts, author
     counts and the shadow-logged selections from `POST /search/selections` are collected and weighted
     at `0.0`. Once coverage is sufficient, calibrate offline against external analytics and the
     evaluation suites (`tools/ranking/eval_ranking.py`, `tools/ranking/eval_ontology_ranking.py`).
@@ -472,12 +462,12 @@ are also outside value-constraint management.
     conservatively under a new `formula_version`, keeping external adoption and snapshot hygiene in
     the blend for new ontologies and authorities.
 
-34. **Let a host prefer sources.** The picker embeds in clinical, HuBMAP, agricultural and other
+33. **Let a host prefer sources.** The picker embeds in clinical, HuBMAP, agricultural and other
     portals. Let a host pass a list of preferred sources through the picker and `SearchRequest`, so
     that domain context can override global priors without per-host weight tables on the server.
     Start with a silent boost, and add a visible marker only if hosts ask for one.
 
-35. **Fill gaps in indexed definitions.** The 12 December 2026 audit found 460 sources with no
+34. **Fill gaps in indexed definitions.** The 12 December 2026 audit found 460 sources with no
     indexed definitions, 82 of them referenced by CEDAR. Start with NCBITAXON, ICD10CM and CEDARVS,
     and check GENEPIO, whose backfilled definitions landed on an older snapshot than the one served.
     Distinguish missing publisher text from unavailable originals, unsupported formats, extraction
@@ -486,7 +476,7 @@ are also outside value-constraint management.
     [refresh and verification procedure](TERMINOLOGY-RUNBOOK.md#safe-signal-refresh-and-prior-materialization),
     then verify that the picker shows the selected text and that older pins are unchanged.
 
-36. **Verify publisher status and resolve conflicting M4M identifiers.** Seek explicit status
+35. **Verify publisher status and resolve conflicting M4M identifiers.** Seek explicit status
     evidence for the 58 BioPortal sources whose status is unknown, starting with the seven CEDAR
     references: COGPO, ACGT-MO, BRO, BP, MCBCC, PMA and RNPRIO. Record the publisher's submission ID
     with each confirmed status, and leave blank or missing answers unknown so that they cannot
@@ -495,7 +485,7 @@ are also outside value-constraint management.
     `http://purl.org/m4m/1000` to "institution" in GFF-M4M and to "project descriptor" in M4M-CHAR,
     and that a catalog holding only one of them still leaves ownership unknown.
 
-37. **Retire `/bioportal/search`.** `POST /search` was built to replace it, so that ordering,
+36. **Retire `/bioportal/search`.** `POST /search` was built to replace it, so that ordering,
     obsolete-term and language work land in one endpoint rather than two that drift apart. The old
     route still exists. Find its remaining consumers, move them or let them go with the legacy
     Template Editor, then remove the route.
@@ -518,20 +508,20 @@ The 250 ms debounce alone consumes the first-suggestion budget. Keep it unchange
 backend, then evaluate it separately against the picker targets and request volume. The harnesses
 these items use are described in [What a Lookup Costs](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs).
 
-38. **Measure typing under load.** Pair the controlled picker builds with server timings and CPU
+37. **Measure typing under load.** Pair the controlled picker builds with server timings and CPU
     counters for simultaneous users, and measure how much work continues after a cancellation.
     Compare burst, paste and deletion sequences on real releases in all three browsers with
     representative network delays. Collect enough independent sessions for a credible 95th
     percentile, then choose a delay policy from request amplification, stale responses and the
     visibility budgets.
 
-39. **Protect search relevance in any fast path.** Determine which non-OBO compact forms have an
+38. **Protect search relevance in any fast path.** Determine which non-OBO compact forms have an
     authoritative, release-specific expansion. Test conflicting prefix claims, and never assign an
     owner from a matching suffix. Extend the completion controls with independently reviewed tasks
     across communities, and compare a proposed fast path with full search for missed targets,
     ordering, group rank and position within a group.
 
-40. **Make short queries cheap where it pays.** A single letter beside a common word is expensive:
+39. **Make short queries cheap where it pays.** A single letter beside a common word is expensive:
     `t cell` took 1.7 s and `protein c` 2.7 s per statement across the corpus on 2026-11-10, because
     the index intersects two broad prefixes. Measure the `terminology.search.pinnedLabels` counters
     (`one`, `two`, `three`, `longer`) over a representative period, excluding test traffic. Extend
@@ -540,37 +530,37 @@ these items use are described in [What a Lookup Costs](TERMINOLOGY-RUNBOOK.md#wh
     where short-query indexes go. [When a Lookup Is
     Slow](TERMINOLOGY-RUNBOOK.md#when-a-lookup-is-slow) records what has been tried.
 
-41. **Test index maintenance under historical growth.** Model a tenfold increase in stored releases
+40. **Test index maintenance under historical growth.** Model a tenfold increase in stored releases
     with the current corpus roughly stable. Measure catalog latency, cold historical lookups,
     storage, and backup and restore time. Compare incremental grouping-key maintenance with offline
     rebuilds across representative ontology replacements, then verify pins and results with the
     [index rebuild benchmark](TERMINOLOGY-RUNBOOK.md#index-rebuild-performance).
 
-42. **Decide whether to share work across result pages.** Measure how often requests for the same
+41. **Decide whether to share work across result pages.** Measure how often requests for the same
     query and scope overlap at different offsets in ordinary use, estimate the avoidable CPU at that
     frequency, and test sharing grouping work across offsets at the observed concurrency. Preserve
     ranking, group membership, counts, page boundaries, pins and field constraints.
 
 ## The Designer and Shared Resource Resolution
 
-43. **Make the picker overlay behave in a host's own layers.** The designer's overlay is a modal
+42. **Make the picker overlay behave in a host's own layers.** The designer's overlay is a modal
     whose layer comes from the shared `--cedar-layer-modal` property, which a host can set. It still
     sits inside the host element's stacking context and has not been tried against a real
     embedder's layers. Escape also closes it and discards the author's picks without asking, which
     is wrong midway through choosing constraints.
 
-44. **Show the pinned version in the field's configuration panel.** The panel shows a field's
+43. **Show the pinned version in the field's configuration panel.** The panel shows a field's
     constraints as a read-only preview of the field, which carries no version. A field constrained
     to two branches of DOID at different releases looks the same there as one pinned to neither.
 
-45. **Derive the resource-reference projection from the constraint model.** Public-link
+44. **Derive the resource-reference projection from the constraint model.** Public-link
     descriptions share one `links` schema with the core model, but `POST /resources/description`
     still validates a reduced reference against a schema of its own. Define that projection from the
     core constraint vocabulary. Keep YAML `values` and JSON `_valueConstraints` compatible, leave
     labels, depth and selection rules in the core constraints, and keep the Java and TypeScript
     readers and validators aligned.
 
-46. **Measure public-link freshness at scale.** Revision negotiation and polling are built. Measure
+45. **Measure public-link freshness at scale.** Revision negotiation and polling are built. Measure
     304 responses through the deployed proxies, and requests and latency when reopening large
     artifacts with mixed providers and several pins. Decide when separate embedded fields should
     share a poll without crossing access contexts, review reuse in consumers outside CEE, and decide
@@ -606,7 +596,7 @@ Renumbering one means fixing what cites it.
 | A stored `version.id` resolves exactly within its source or not at all | **settled** — implemented locally, not deployed |
 | A code resolves under a code mapping with its own identity, returned with every answer and accepted back as `codeMapping` | **settled** — implemented locally, not deployed |
 | Length-prefixed canonical form for new ingests | OPEN (item 13) |
-| When to promote `iri` to the ontology key across sources | OPEN (item 3) |
+| When to promote `iri` to the ontology key across sources | OPEN (item 2) |
 
 ### 1. The Problem
 
@@ -1823,7 +1813,7 @@ sometimes needs a deprecated term deliberately, to match data that already uses 
 
 **Constraints written by the old picker are not migrated.** An absent `sourceSystem` already
 means BioPortal, and the acronym derives the rest, which is how the backend reads them
-today. The canonical-IRI backfill in item 3 stays a robustness improvement
+today. The canonical-IRI backfill in item 2 stays a robustness improvement
 rather than something this work depends on.
 
 ### What Each Tab Shows
