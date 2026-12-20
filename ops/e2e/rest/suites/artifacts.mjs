@@ -37,6 +37,9 @@ export async function run({ user1, user2, admin, folderId }) {
     checkStatus(get, 200, `${kind}: read back`);
     check(get.body?.['schema:name'] === label, `${kind}: served content matches what was stored`,
         `expected "${label}", got "${get.body?.['schema:name']}"`);
+    // A read naming the representation the caller holds is answered 304, as a value constraint's is.
+    checkStatus(await call(auth, 'GET', at, undefined, { headers: { 'If-None-Match': get.headers.get('etag') ?? '"none"' } }),
+        304, `${kind}: a conditional read of the current revision answers 304`);
 
     // Explicit browser-link formats must win over Accept on reads and attachments alike.
     for (const suffix of ['', '/download']) {

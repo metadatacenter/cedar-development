@@ -2,9 +2,10 @@
 //
 // The journey signs in through the real Keycloak, seeds one synthetic value constraint and one bound
 // field through the resource server in a temporary folder of its own, and checks what Workspace shows
-// for them: the folder row, its type, the absence of a Create action and of an editor link, and the
-// information panel. A second test user confirms the definition stays private until granted. Deletion
-// of the bound definition is refused. Cleanup removes only what this run created.
+// for them: the folder row, its type, its Designer link, the action menu and the information panel.
+// Workspace then creates a successor draft of a second published definition from the action menu. A
+// second test user confirms the definition stays private until granted. Deletion of the bound
+// definition is refused. Cleanup removes only what this run created.
 //
 // It runs only against a loopback or local `.orgx` development stack and only when
 // CEDAR_VALUE_CONSTRAINT_JOURNEY=1. The default smoke tiers leave it off.
@@ -18,8 +19,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { env, exit } from "node:process";
-import { assertLocal, checkWorkspaceDefinition, optedIn, seedBoundField, VERSION, YAML }
-  from "./value-constraint-fixtures.mjs";
+import { assertLocal, checkWorkspaceDefinition, createDraftInWorkspace, optedIn, seedBoundField, seedPublishedDefinition,
+  VERSION, YAML } from "./value-constraint-fixtures.mjs";
 
 const HOST = env.CEDAR_HOST ?? "metadatacenter.orgx";
 const BASE = env.CEDAR_WORKSPACE_BASE ?? env.CEDAR_BASE ?? `https://workspace.${HOST}`;
@@ -45,6 +46,7 @@ const names = {
   folder: `Value constraint journey ${tag}`,
   constraint: `Synthetic identifier ${tag}`,
   field: `Synthetic bound field ${tag}`,
+  draftSource: `Synthetic draft source ${tag}`,
 };
 const created = [];
 const statuses = new Map();
@@ -84,17 +86,20 @@ let failure;
 let icon = "not-reached";
 try {
   // ── seed ───────────────────────────────────────────────────────────────────
-  const { folderId, constraintId, fieldId } = await timed("seed", async () => {
+  const { folderId, constraintId, fieldId, draftSourceId } = await timed("seed", async () => {
     const folder = await create("folders", user1.auth, "/folders", {
       folderId: user1.profile.homeFolderId, "schema:name": names.folder,
       "schema:description": "Isolated temporary value constraint journey fixtures",
     });
     const folderId = folder.body["@id"];
-    const { constraintId, fieldId } = await seedBoundField({
-      call, enc, auth: user1.auth, folderId, names, expect, ok,
+    const seeding = {
+      call, enc, auth: user1.auth, folderId, expect, ok,
       create: (collection, path, body, contentType) => create(collection, user1.auth, path, body, contentType),
-    });
-    return { folderId, constraintId, fieldId };
+    };
+    const { constraintId, fieldId } = await seedBoundField({ ...seeding, names });
+    // Workspace drafts a successor of this definition, which leaves the bound one as the later checks expect it.
+    const draftSourceId = await seedPublishedDefinition({ ...seeding, name: names.draftSource });
+    return { folderId, constraintId, fieldId, draftSourceId };
   });
 
   // ── Workspace as the owner ─────────────────────────────────────────────────
@@ -109,6 +114,9 @@ try {
   icon = await timed("workspace", async () => {
     await listing(page, BASE, folderId);
     const glyph = await checkWorkspaceDefinition(page, { constraintId, fieldId, names, ok });
+    // The successor is recorded last, so cleanup removes it before its source and the folder.
+    await createDraftInWorkspace(page, { call, enc, auth: user1.auth, constraintId: draftSourceId, name: names.draftSource,
+      record: fixture => { if (!created.some(item => item.id === fixture.id)) created.push(fixture); }, expect, ok });
     ok(owner.errors.length === 0, "Workspace raised no uncaught errors");
     return glyph;
   });

@@ -7,9 +7,9 @@ import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata,
 // the plan, the fixtures and the expected check inventory stay exactly as they were.
 //
 // The phase seeds one synthetic definition and one field bound to its published version in the run
-// root. It checks type filtering, exact identities, private, shared and revoked access, refused
-// deletion while bound, and that deleted fixtures leave no stale search result. Importing this module
-// makes no request and reads no credential.
+// root. It checks type filtering, exact identities, the datatype a definition's result carries,
+// private, shared and revoked access, refused deletion while bound, and that deleted fixtures leave no
+// stale search result. Importing this module makes no request and reads no credential.
 
 export const VALUE_CONSTRAINT_FLAG = 'CEDAR_VALUE_CONSTRAINT_JOURNEY';
 export const VALUE_CONSTRAINT_KIND = 'value-constraint';
@@ -31,6 +31,7 @@ export const typeCases = {
 export const valueConstraintChecks = [
   'identity/stored', 'binding/pinned',
   ...endpoints.flatMap(endpoint => [`publication/published/${endpoint}`, `publication/draft-absent/${endpoint}`]),
+  ...endpoints.map(endpoint => `projection/datatype/${endpoint}`),
   ...Object.keys(typeCases).flatMap(name => endpoints.map(endpoint => `types/${name}/${endpoint}`)),
   ...endpoints.map(endpoint => `identity/lookup/${endpoint}`),
   ...actors.flatMap(actor => endpoints.map(endpoint => `access/private/${actor}/${endpoint}`)),
@@ -168,6 +169,15 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
     });
     await record(`publication/draft-absent/${endpoint}`, async () => exactResults(await search('owner', [VALUE_CONSTRAINT_KIND],
       { endpoint, parameters: { publication_status: 'bibo:draft' } }), []));
+    // A value-constraint result carries its datatype, so a designer can tell a compatible definition
+    // without reading each one. Other kinds carry none.
+    await record(`projection/datatype/${endpoint}`, async () => {
+      const response = await search('owner', typeCases.combined.types, { endpoint });
+      exactResults(response, both);
+      const row = id => response.body.resources.find(item => item?.['@id'] === id);
+      assert.equal(row(definitionId)?.datatype, RULES.datatype, 'A value-constraint result does not carry its datatype');
+      assert.ok(row(fieldId)?.datatype == null, 'A field result carries a datatype');
+    });
     for (const [name, { types, expect }] of Object.entries(typeCases)) await record(`types/${name}/${endpoint}`, async () => {
       const response = await search('owner', types, { endpoint });
       exactResults(response, expect.map(key => idOf[key]));

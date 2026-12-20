@@ -579,6 +579,7 @@ function fakeValueConstraintStack(fault) {
       .filter(item => !status || status === 'all' || item.status === status)
       .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
       .map(item => ({ '@id': item.id, 'schema:name': item.name, resourceType: item.kind, activeUserCanRead: true,
+        ...(item.kind === 'value-constraint' && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
         currentUserPermissions: actor === 'owner'
           ? { role: 'owner', owner: true, capabilities: ['readResource', 'updateResource', 'manageGrants'] }
           : { role: 'viewer', owner: false, capabilities: ['readResource'] } }));
@@ -663,6 +664,7 @@ for (const [fault, expected] of [
   ['leaks-field', { failed: ['access/shared/field-private/search', 'access/shared/field-private/search-deep'] }],
   ['stale-delete', { failed: ['deletion/definition-unsearchable/search', 'deletion/stays-unsearchable'] }],
   ['unrefused-delete', { failed: ['deletion/bound-refused', 'deletion/bound-retained'], rejects: /delete vc-definition/ }],
+  ['omits-datatype', { failed: ['projection/datatype/search', 'projection/datatype/search-deep'] }],
 ]) test(`the value-constraint phase cannot pass when the stack ${fault}`, async () => {
   const { error, outcome } = await runFakeValueConstraints(fault);
   if (expected.rejects) assert.match(error?.message ?? '', expected.rejects);

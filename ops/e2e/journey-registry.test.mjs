@@ -190,6 +190,7 @@ test("the standalone smoke and the journey share one seeding and one set of Work
     assert.match(source, /from "\.\/value-constraint-fixtures\.mjs"/, file);
     assert.match(source, /seedBoundField\(/, file);
     assert.match(source, /checkWorkspaceDefinition\(/, file);
+    assert.match(source, /createDraftInWorkspace\(/, file);
   }
 });
 

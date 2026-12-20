@@ -5,8 +5,8 @@ import { actors, artifactBody, call, enc, everybodyGroup, mutate, OPENVIEW, perm
 import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
 import { assertOnlyContentChanges, listing } from "./workspace-journey-fixtures.mjs";
-import { assertLocal, bindingYaml, checkWorkspaceDefinition, isBound, seedBoundField, YAML }
-  from "./value-constraint-fixtures.mjs";
+import { assertLocal, bindingYaml, checkWorkspaceDefinition, createDraftInWorkspace, isBound, seedBoundField,
+  seedPublishedDefinition, YAML } from "./value-constraint-fixtures.mjs";
 import { checkComposedInDesigner, compositionChecks } from "./value-constraint-composition.mjs";
 
 // The record and validation paths use this property key. CEE labels the input with the field name.
@@ -25,8 +25,9 @@ const reportsNoProblem = key => {
 
 // A reusable value constraint, as its authors and consumers meet it in the browser. The journey seeds
 // a published definition, a text field bound to it, a template embedding that field and an empty record
-// through the resource server. Workspace then shows the definition as the standalone smoke checks it.
-// Designer edits the description of the bound field and of the template, and each save keeps the
+// through the resource server. Workspace then shows the definition as the standalone smoke checks it,
+// and creates a successor draft of a second published definition from its action menu. Designer edits
+// the description of the bound field and of the template, and each save keeps the
 // reference and the materialized rules. The metadata editor reports an answer that breaks the rules,
 // and saves and reopens one that keeps them.
 //
@@ -53,6 +54,7 @@ export async function valueConstraintJourney({ page, base, designer, user, other
   const names = {
     constraint: name + " synthetic identifier", field: name + " bound field",
     template: name + " bound template", instance: name + " bound answers",
+    draftSource: name + " draft source",
     authoredConstraint: name + " authored in Designer",
     bindField: name + " bind-detach field",
     baseConstraint: name + " composition base", composedConstraint: name + " composed definition",
@@ -106,6 +108,16 @@ export async function valueConstraintJourney({ page, base, designer, user, other
   await listing(page, base, folderId);
   await checkWorkspaceDefinition(page, { constraintId, fieldId, names, ok });
   pass("workspace-definition", "Workspace lists a seeded value constraint beside its bound field with its Designer link, Create menu entry, full actions, and Details datatype/usage panel");
+
+  // ── Workspace Create Draft ─────────────────────────────────────────────────
+  // A definition of its own, so that a successor cannot change what the later steps read of the
+  // bound definition. Its successor is recorded for cleanup, which removes it before its source.
+  const draftSourceId = await seedPublishedDefinition({ call, enc, auth: user.auth, folderId, name: names.draftSource,
+    create, expect, ok });
+  await listing(page, base, folderId);
+  await createDraftInWorkspace(page, { call, enc, auth: user.auth, constraintId: draftSourceId, name: names.draftSource,
+    record: fixture => { if (!created.some(item => item.id === fixture.id)) created.push(fixture); }, expect, ok });
+  pass("workspace-create-draft", "Workspace creates a successor draft of a published value constraint from its action menu under the identity it sends as draftId, lists it beside its source and records both revisions in the version history");
 
   // ── Designer value-constraint viewer ───────────────────────────────────────
   await page.goto(designer + "/value-constraints/edit/" + enc(constraintId));

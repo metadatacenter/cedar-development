@@ -1,5 +1,5 @@
 // Fixtures and Workspace checks for reusable value constraints, shared by the standalone
-// value-constraint-smoke.mjs and the opt-in value-constraint journey.
+// value-constraint-smoke.mjs and the registered value-constraint journey.
 //
 // The module imports neither the REST harness nor Playwright. The REST harness relaxes TLS
 // verification as it loads, and the standalone smoke loads it only after its opt-in check, so each
@@ -12,6 +12,8 @@ export const optedIn = (environment = process.env) => environment[OPT_IN_VARIABL
 
 export const YAML = "application/yaml";
 export const VERSION = "1.0.0";
+/** The version Workspace's Create Draft proposes for the successor of VERSION: the next patch. */
+export const SUCCESSOR_VERSION = "1.0.1";
 /** The rules the definition declares, which a bound field carries as its materialized projection. */
 export const RULES = Object.freeze({ minLength: 6, maxLength: 16, regex: "^SP-[A-Z0-9]+$" });
 
@@ -56,16 +58,16 @@ export const isBound = (field, constraintId, version = VERSION) =>
   && field?._valueConstraints?.regex === RULES.regex;
 
 /**
- * Seeds a published value constraint and one text field bound to it in `folderId`.
+ * Seeds a value constraint named `name` in `folderId` and publishes it at VERSION. Answers its identity.
  *
  * `create(collection, path, body, contentType)` makes a resource and records it for cleanup before
  * anything else can fail. `expect(what, response, ...statuses)` asserts a status, `ok(condition, what)`
  * a condition, and `call` is the REST harness's request helper.
  */
-export async function seedBoundField({ call, enc, auth, folderId, names, create, expect, ok }) {
+export async function seedPublishedDefinition({ call, enc, auth, folderId, name, create, expect, ok }) {
   const definitionPath = id => `/value-constraints/${enc(id)}`;
   const draft = await create("value-constraints", `/value-constraints?folder_id=${enc(folderId)}`,
-    definitionYaml(names.constraint), YAML);
+    definitionYaml(name), YAML);
   const constraintId = draft.body["@id"];
   ok(String(constraintId).includes("/value-constraints/"), "The created definition is a value constraint");
   const etag = draft.headers.get("etag");
@@ -75,6 +77,15 @@ export async function seedBoundField({ call, enc, auth, folderId, names, create,
   const published = expect("read published", await call(auth, "GET", definitionPath(constraintId)), 200);
   ok(published.body?.["bibo:status"] === "bibo:published", "The definition is published");
   ok(published.body?.["pav:version"] === VERSION, "The definition carries the published version");
+  return constraintId;
+}
+
+/**
+ * Seeds a published value constraint and one text field bound to it in `folderId`, with the
+ * callbacks seedPublishedDefinition takes.
+ */
+export async function seedBoundField({ call, enc, auth, folderId, names, create, expect, ok }) {
+  const constraintId = await seedPublishedDefinition({ call, enc, auth, folderId, name: names.constraint, create, expect, ok });
 
   const field = await create("template-fields", `/template-fields?folder_id=${enc(folderId)}`,
     bindingYaml(names.field, constraintId), YAML);
@@ -139,4 +150,70 @@ export async function checkWorkspaceDefinition(page, { constraintId, fieldId, na
     "New offers Create Value constraint linking to Designer");
   await page.keyboard.press("Escape");
   return glyph;
+}
+
+/** Whether a request is the Create Draft command Workspace sends. */
+export const isDraftCommand = request => request.method() === "POST"
+  && /\/command\/create-draft-artifact$/.test(new URL(request.url()).pathname);
+const DEFINITION_IDENTITY = /\/value-constraints\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const lastSegment = id => String(id ?? "").split("/").at(-1);
+
+/**
+ * Creates a successor draft of the published definition `constraintId`, named `name`, from Workspace's
+ * action menu in the folder listing already open on `page`, then checks what the server stored.
+ * Workspace mints the successor's identity before it sends the command, as `draftId`, so a lost reply
+ * can be settled by reading that identity. The reply must therefore name the identity Workspace sent.
+ *
+ * `record(fixture)` adds the successor to the caller's cleanup list as soon as an identity for it is
+ * known, before any check can fail. Cleanup runs newest first, so it removes the successor before the
+ * definition it was drafted from. `call`, `expect` and `ok` are as for seedPublishedDefinition. Answers
+ * the successor's identity.
+ */
+export async function createDraftInWorkspace(page, { call, enc, auth, constraintId, name, record, expect, ok }) {
+  const definitionPath = id => `/value-constraints/${enc(id)}`;
+  const row = page.locator(`tbody tr[data-resource-id="${constraintId}"]`);
+  await row.waitFor();
+  await row.getByRole("button", { name: "Actions for " + name, exact: true }).click();
+  const menu = page.locator(".resource-menu");
+  await menu.waitFor();
+  await menu.getByRole("button", { name: "Create Draft", exact: true }).click();
+  // The dialog proposes the next patch, in the folder it was opened from, once its folder list has loaded.
+  const dialog = page.locator("cedar-resource-dialog dialog");
+  await dialog.locator('.folder-scroll[aria-busy="false"]').waitFor();
+  const [request, response] = await Promise.all([
+    page.waitForRequest(isDraftCommand),
+    page.waitForResponse(answer => isDraftCommand(answer.request())),
+    dialog.getByRole("button", { name: "Ok", exact: true }).click(),
+  ]);
+  const sent = request.postDataJSON() ?? {};
+  const body = await response.json().catch(() => undefined);
+  const named = typeof body?.["@id"] === "string" ? body["@id"] : undefined;
+  // A server error leaves the outcome unknown, and the identity Workspace sent is the only one it can have.
+  const uncertain = response.status() >= 500 && DEFINITION_IDENTITY.test(String(sent.draftId ?? ""));
+  if (named || uncertain) record({ collection: "value-constraints", id: named ?? sent.draftId });
+  ok(response.status() === 201, `Create Draft answers 201 Created, not ${response.status()}`);
+  ok(lastSegment(sent["@id"]) === lastSegment(constraintId), "Create Draft names the published definition");
+  ok(sent.newVersion === SUCCESSOR_VERSION, "Create Draft proposes the next patch version");
+  ok(DEFINITION_IDENTITY.test(String(sent.draftId ?? "")), "Workspace sends a value-constraint identity of its choosing as draftId");
+  ok(named === sent.draftId, "The successor takes the identity Workspace sent");
+
+  // The dialog closes, and the reloaded listing shows the successor beside its source.
+  await page.locator("cedar-resource-dialog").waitFor({ state: "detached" });
+  await page.locator(`tbody tr[data-resource-id="${named}"]`).waitFor();
+
+  const stored = expect("read the successor", await call(auth, "GET", definitionPath(named)), 200);
+  ok(stored.body?.["bibo:status"] === "bibo:draft", "The successor is a draft");
+  ok(stored.body?.["pav:version"] === SUCCESSOR_VERSION, "The successor carries the proposed version");
+  ok(stored.body?.["pav:previousVersion"] === constraintId, "The successor names its source as its previous version");
+  ok(stored.body?.["schema:name"] === name, "The successor keeps its source's name");
+  ok(stored.body?._valueConstraints?.minLength === RULES.minLength && stored.body?._valueConstraints?.maxLength === RULES.maxLength
+    && stored.body?._valueConstraints?.regex === RULES.regex, "The successor carries its source's rules");
+  const source = expect("read the source", await call(auth, "GET", definitionPath(constraintId)), 200);
+  ok(source.body?.["bibo:status"] === "bibo:published" && source.body?.["pav:version"] === VERSION,
+    "The source stays published at its version");
+  const history = expect("read the successor's history", await call(auth, "GET", definitionPath(named) + "/versions"), 200);
+  const revisions = (history.body?.resources ?? []).map(entry => entry?.["@id"]);
+  ok(revisions.length === 2 && revisions[0] === named && revisions[1] === constraintId,
+    "The version history lists the successor, then its source");
+  return named;
 }

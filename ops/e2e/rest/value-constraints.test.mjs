@@ -88,7 +88,14 @@ test('an unknown suite has no value-constraint cases', async () => {
 
 // ── a stack whose deployment enables definition writes ─────────────────────
 
-function enabledStack() {
+/**
+ * An in-memory stack. Each fault restores one defect the value-constraint audit found, so a test can show
+ * that the cases catch it: `ignoresExactVersion` answers any exact read with the stored revision,
+ * `refusesDraftId` refuses a caller-chosen successor identity, `validatesWithoutReferences` validates a
+ * definition without resolving its references, and `parametersBeforeOpenness` reads expansion parameters
+ * before it decides whether the definition is open.
+ */
+function enabledStack(faults = {}) {
   let next = 0;
   const definitions = new Map();
   const fields = new Map();
@@ -102,6 +109,30 @@ function enabledStack() {
     `status: ${doc['bibo:status'].replace('bibo:', '')}`, `version: ${doc['pav:version']}`, '',
   ].join('\n');
   const nested = (text, key) => new RegExp(`^\\s+${key}:\\s*(.+)$`, 'm').exec(text)?.[1]?.trim();
+  // A reference resolves only to a published revision at exactly the stated version.
+  const referenceRefusal = text => {
+    for (const [, id, version] of String(text).matchAll(/-\s+type: reference\n\s+id:\s*(\S+)\n\s+version:\s*(\S+)/g)) {
+      const d = definitions.get(id);
+      if (!d || d.doc['bibo:status'] !== 'bibo:published' || d.doc['pav:version'] !== version) {
+        return reply(403, { errorKey: 'valueConstraintNotCreated', errorReasonKey: 'valueConstraintReferenceUnavailable' });
+      }
+    }
+    return null;
+  };
+  const integer = (value, minimum, maximum = Infinity) => /^\d+$/.test(value) && Number(value) >= minimum && Number(value) <= maximum;
+  const malformedExpansion = params =>
+    ['limit', 'count'].some(key => params.has(key) && !integer(params.get(key), 1, 200))
+    || (params.has('offset') && !integer(params.get('offset'), 0))
+    || (params.has('activeOnly') && !['true', 'false'].includes(params.get('activeOnly')));
+  // Openness is decided first; only an open definition has its parameters read.
+  const expansion = (d, params, headers = {}) => {
+    if (faults.parametersBeforeOpenness && malformedExpansion(params)) return reply(400, { errorKey: 'invalidInput' }, headers);
+    if (!d) return reply(404, { errorKey: 'notFound' }, headers);
+    if (!d.isOpen) return reply(401, { errorKey: 'notAuthorized' }, headers);
+    if (malformedExpansion(params)) return reply(400, { errorKey: 'invalidInput' }, headers);
+    return reply(200, { status: 'complete', total: 0, totalCapped: false, offset: 0, limit: 50, members: [], diagnostics: [] },
+      headers);
+  };
 
   const fetchImpl = async (url, options) => {
     const { pathname, searchParams, origin } = new URL(url);
@@ -113,6 +144,9 @@ function enabledStack() {
 
     // Anonymous OpenView routes
     if (origin.includes('openview') || origin.includes('open.') || origin.endsWith(':9013')) {
+      if ((match = /^\/value-constraints\/([^/]+)\/expand$/.exec(pathname))) {
+        return expansion(definitions.get(decodeURIComponent(match[1])), searchParams);
+      }
       if ((match = /^\/value-constraints\/([^/]+)(\/download)?$/.exec(pathname))) {
         const id = decodeURIComponent(match[1]);
         const d = definitions.get(id);
@@ -121,7 +155,17 @@ function enabledStack() {
       }
     }
 
+    // The resource server's anonymous route, whose answer no cache may keep.
+    if ((match = /^\/open\/value-constraints\/([^/]+)\/expand$/.exec(pathname))) {
+      return expansion(definitions.get(decodeURIComponent(match[1])), searchParams, { 'Cache-Control': 'no-store' });
+    }
+
     if (!caller) return reply(401, { errorKey: 'notAuthorized' });
+
+    if (pathname === '/artifact-validations/value-constraint' && method === 'POST') {
+      const refusal = faults.validatesWithoutReferences ? null : referenceRefusal(body);
+      return refusal ?? reply(200, { canSave: true, isValid: true, findings: [], errors: [], warnings: [] });
+    }
 
     if ((match = /^\/folders\/([^/]+)\/contents$/.exec(pathname))) {
       if (caller !== 'owner') return reply(403, {});
@@ -140,12 +184,24 @@ function enabledStack() {
       const req = JSON.parse(body);
       const source = definitions.get(req['@id']);
       if (!source) return reply(404, {});
-      const id = `https://repo.test/value-constraints/${++next}`;
+      let id = `https://repo.test/value-constraints/${++next}`;
+      if (req.draftId !== undefined) {
+        if (faults.refusesDraftId || !/^https:\/\/repo\.[^/]+\/value-constraints\/[0-9a-f-]{36}$/.test(String(req.draftId))) {
+          return reply(400, { errorKey: 'invalidData' });
+        }
+        // An identity already taken is refused first, so a repeat reads as "check again".
+        if (definitions.has(req.draftId)) return reply(409, { errorKey: 'nodeAlreadyPresent' });
+        id = req.draftId;
+      }
+      if ([...definitions.values()].some(d => d.doc['pav:previousVersion'] === req['@id'])) {
+        return reply(400, { errorKey: 'versioningOnlyOnLatest' });
+      }
       const doc = {
         ...source.doc,
         '@id': id,
         'bibo:status': 'bibo:draft',
         'pav:version': req.newVersion,
+        'pav:previousVersion': req['@id'],
       };
       definitions.set(id, { doc, revision: 1, folder: req.folderId, viewers: new Set(), aclRevision: 1, isOpen: false });
       return reply(201, doc, { ETag: tag(1) });
@@ -157,6 +213,8 @@ function enabledStack() {
       if (yamlScalar(body, 'type') !== 'value-constraint' || /^name: \[/m.test(body)) {
         return reply(400, { errorReasonKey: 'unreadableYaml' });
       }
+      const refusal = referenceRefusal(body);
+      if (refusal) return refusal;
       const id = `https://repo.test/value-constraints/${++next}`;
       const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), 'schema:description': yamlScalar(body, 'description'),
         'bibo:status': 'bibo:draft', 'pav:version': '0.0.1' };
@@ -183,7 +241,21 @@ function enabledStack() {
         d.aclRevision++;
         return reply(200, grant, { ETag: tag(d.aclRevision) });
       }
-      if (sub === '/versions') return caller === 'owner' ? reply(200, { resources: [d.doc], totalCount: 1 }) : reply(403, {});
+      if (sub === '/versions') {
+        if (caller !== 'owner') return reply(403, {});
+        // The whole lineage, newest first: every successor ahead of this revision, then every predecessor.
+        const lineage = [id];
+        for (let back = d.doc['pav:previousVersion']; definitions.has(back); back = definitions.get(back).doc['pav:previousVersion']) {
+          lineage.push(back);
+        }
+        for (let ahead = id; ;) {
+          const following = [...definitions].find(([, other]) => other.doc['pav:previousVersion'] === ahead)?.[0];
+          if (!following) break;
+          lineage.unshift(following);
+          ahead = following;
+        }
+        return reply(200, { resources: lineage.map(member => definitions.get(member).doc), totalCount: lineage.length });
+      }
       if (sub === '/details') return reply(200, { ...d.doc, isOpen: d.isOpen }, { ETag: tag(d.revision) });
       if (sub === '/references') {
         const referrers = [...fields.values()].filter(f => f.ref === id);
@@ -206,6 +278,12 @@ function enabledStack() {
         return reply(200, d.doc, { ETag: tag(d.revision) });
       }
       if (method === 'GET') {
+        // An exact read names one published revision of this identity; anything else is not found.
+        const selectors = searchParams.getAll('exact_version');
+        if (selectors.length && !faults.ignoresExactVersion && (selectors.length !== 1
+            || selectors[0] !== d.doc['pav:version'] || d.doc['bibo:status'] !== 'bibo:published')) {
+          return reply(404, { errorKey: 'valueConstraintNotFound' });
+        }
         if (header('If-None-Match') === tag(d.revision)) return reply(304, null, { ETag: tag(d.revision) });
         if (header('Accept') === YAML) return reply(200, yamlOf(d.doc), { ETag: tag(d.revision) });
         return reply(200, d.doc, { ETag: tag(d.revision) });
@@ -345,6 +423,43 @@ test('a viewer who may write fails the denied-write case', async t => {
   const failed = result.checks.filter(c => c.status === 'failed').map(c => c.name);
   assert.ok(failed.includes('value constraint: the second user cannot replace it'));
   assert.ok(failed.includes('value constraint: the viewer cannot write it'));
+});
+
+// Each defect the value-constraint audit found, restored in the stand-in, fails the case written for it.
+for (const [fault, suiteName, failing] of [
+  ['ignoresExactVersion', 'versioning', ['value constraint: an exact read of an unpublished revision answers 404',
+    'value constraint: an exact read of any other selector answers 404 without disclosing the definition']],
+  ['refusesDraftId', 'versioning', ['value constraint: a successor draft is created under the supplied draftId']],
+  ['validatesWithoutReferences', 'artifacts', ['value constraint: and validation refuses it as the create does']],
+  ['parametersBeforeOpenness', 'sharing', [
+    'value constraint: an anonymous expansion of a closed definition answers 401 whatever its parameters',
+    'value constraint: OpenView refuses to expand a closed definition whatever its parameters']],
+]) {
+  test(`a deployment with the ${fault} defect fails the ${suiteName} case written for it`, async t => {
+    const stack = enabledStack({ [fault]: true });
+    const result = await exercise(t, stack.fetchImpl, [[suiteName,
+      () => enabledCases[suiteName]({ user1, user2, homeFolderId: HOME, folderId: `https://repo.test/folders/${suiteName}` })]]);
+    const failed = result.checks.filter(c => c.status === 'failed').map(c => c.name);
+    for (const name of failing) assert.ok(failed.includes(name), `${fault} did not fail "${name}"`);
+    assert.deepEqual(result.teardownFailures, []);
+  });
+}
+
+test('a successor created under a supplied draftId is torn down before its source', async t => {
+  const stack = enabledStack();
+  const deletions = [];
+  const recording = async (url, options) => {
+    if (options.method === 'DELETE') deletions.push(stack.definitions.get(decodeURIComponent(new URL(url).pathname.split('/').at(-1)))?.doc);
+    return stack.fetchImpl(url, options);
+  };
+  const result = await exercise(t, recording, [['versioning',
+    () => enabledCases.versioning({ user1, user2, homeFolderId: HOME, folderId: 'https://repo.test/folders/versioning' })]]);
+  assert.equal(result.failed, 0, JSON.stringify(result.checks.filter(c => c.status === 'failed')));
+  // The stand-in numbers the identities it mints; only a supplied draftId ends in a UUID.
+  const supplied = deletions.findIndex(doc => /\/value-constraints\/[0-9a-f-]{36}$/.test(doc?.['@id'] ?? ''));
+  const source = deletions.findIndex(doc => doc && doc['@id'] === deletions[supplied]?.['pav:previousVersion']);
+  assert.ok(supplied >= 0 && source > supplied, 'the successor is deleted before the definition it was drafted from');
+  assert.equal(stack.definitions.size, 0);
 });
 
 // ── inventories ────────────────────────────────────────────────────────────

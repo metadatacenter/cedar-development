@@ -246,17 +246,22 @@ are required by the hosted train; see [CI and release evidence](#ci-trains-and-r
 
 ### Reusable value constraints
 
-The normal REST smoke checks that definition writes are disabled. Existing local stores
-need the [index and permission upgrade](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
-even for this check. A creator looking up a nonexistent constraint should get a 404.
-A disabled create should return 403 with `valueConstraintNotCreated`. A 403 with
-`permissionMissing` means authorization stopped the request before either check.
-Run `cedarat userProfile-upgradeValueConstraintPermissions` to count pending accounts.
+Definition writes, binding writes and composition are enabled by default, so the standard REST
+suites exercise the value-constraint lifecycle on every run. Each can be turned off in an emergency
+through its deployment switch, `CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES`,
+`CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES` or `CEDAR_VALUE_CONSTRAINTS_COMPOSITION`. A write that a
+disabled switch covers is refused with 403 and the reason `definitionWritesDisabled`,
+`bindingWritesDisabled` or `compositionDisabled`, and the standard suites fail. Run the standard
+gate with every switch on.
+Existing local stores need the [index and permission upgrade](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
+before these checks can pass. A 403 with `permissionMissing` means authorization stopped the
+request before any value-constraint check. Run `cedarat userProfile-upgradeValueConstraintPermissions`
+to count pending accounts.
 
-Run the additional checks below on a local candidate with definition and field binding writes enabled. Use an
-isolated catalog and index, local Keycloak and current Workspace, Designer and metadata editor
-builds. Source the native development profile before running npm directly. Run the commands
-separately from `cedar-development/ops/e2e` and keep the switch scoped to each command.
+Run the additional checks below on a local candidate. Use an isolated catalog and index, local
+Keycloak and current Workspace, Designer and metadata editor builds. Source the native development
+profile before running npm directly. Run the commands separately from `cedar-development/ops/e2e`
+and keep `CEDAR_VALUE_CONSTRAINT_JOURNEY` scoped to each command.
 
 ```bash
 npm run test:journey-harness
@@ -272,16 +277,32 @@ npm run perf:rest:value-constraints -- --duration=60s --vus=2
 npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writers=4
 ```
 
-The [REST inventory](e2e/rest/value-constraint-checks.json) covers creation, conditional writes,
-publication, binding, sharing, revocation and deletion. The public `/versions` endpoint returns
-history. Exercise exact version resolution by attempting to bind a field to a draft, a published
-revision and a version that does not exist. A query parameter on an ordinary GET cannot establish
-that behavior. The [search cases](e2e/rest/search/value-constraints.mjs) check result identities,
-type filters and visibility before and after permission and deletion changes.
+The [REST inventory](e2e/rest/value-constraint-checks.json) covers creation, validation,
+conditional writes, publication, exact-version reads, successor drafts, binding, sharing,
+revocation and deletion. The standard REST suites run the same cases. Standalone validation must
+refuse a definition whose reference does not resolve, with the status a create of that definition
+returns. A passing validation then means the definition can be stored. An exact read through
+`?exact_version=` must return the published revision at that version and answer 304 to its own
+`If-None-Match`. A draft, another version, and a blank, malformed or repeated selector must each
+return 404. A field bound to a draft or to a version nobody published must be refused.
+
+A successor draft created through `POST /command/create-draft-artifact` with a caller-supplied
+`draftId` must take that identity. The version history, `GET /value-constraints/{id}/versions`,
+must then list the successor before its source. A repeat of the request must be refused with 409
+and `nodeAlreadyPresent` and must write nothing. An anonymous expansion of a closed definition must
+answer 401 whatever its parameters, both through the resource server's `/open` route, which also
+sends `Cache-Control: no-store`, and through OpenView. The artifact checks in the standard suites
+also require a 304 for a conditional read of each template, element, field and instance. The
+[search cases](e2e/rest/search/value-constraints.mjs) check result identities, the datatype a
+definition's result carries, type filters and visibility before and after permission and deletion
+changes.
 
 The [registered journey](e2e/value-constraint-journey.mjs) checks Workspace, edits the bound field
 and template in Designer, then enters an invalid and a valid answer in the metadata editor. It
 saves and reopens the record and checks the stored reference, effective rules and untouched data.
+In Workspace it also creates a successor draft of a second published definition from the action
+menu. The successor must take the identity Workspace sent as `draftId`, appear in the folder, and
+follow its source in the version history.
 
 The journey then composes coded definitions over the ISSVA release the local terminology store
 serves. It publishes a base definition and a second definition that references the base at its
@@ -296,9 +317,10 @@ value-constraint editor must show the composition and preview exactly its expans
 page or console error. The journey finally deletes these fixtures in reverse dependency order. A
 local store that does not serve ISSVA fails the journey with a message that says so.
 
-The switch adds this journey to the split browser run. Its [opt-in scenarios](e2e/journey-scenarios-opt-in.json)
-are verified separately so the normal whole-stack gate still requires every ordinary scenario.
-Use the focused command above on the write-enabled stack. Run the standard gate with writes disabled.
+The value-constraint journey needs no switch. The split browser tier runs it on every run, and the
+whole-stack gate requires its scenarios in the [scenario inventory](e2e/journey-scenarios.json).
+In the split browser run, `CEDAR_VALUE_CONSTRAINT_JOURNEY` adds the Duration and Boolean journeys,
+whose [opt-in scenarios](e2e/journey-scenarios-opt-in.json) are verified separately.
 
 The [Duration journey](e2e/duration-journey.mjs) creates a field in Designer, binds it through
 the API and reopens it in Designer. Check that the field's unit settings are editable before
@@ -331,11 +353,12 @@ the k6 prerequisites below. Each user creates and deletes a bound field and upda
 of three answers cyclically through false, blank and true. The other two stay false, so exact
 No search must return the specimen once on every cycle. Compare errors, throughput, median
 and p95 per route with matching users, duration, hardware and initial index state. Verify cleanup
-and restore the local write switches before ordinary smoke.
+before ordinary smoke.
 
 The [browser journey](e2e/value-constraint-smoke.mjs) creates a private folder, publishes a
 string definition and saves a field with an exact reference through the local API. Playwright
-checks the Workspace list, accessible type, shared icon, information panel and action menus.
+checks the Workspace list, accessible type, shared icon, information panel and action menus, then
+creates a successor draft of a second published definition from the action menu.
 The REST checks cover a second user before, during and after a viewer grant, JSON and YAML reads,
 and the conflict when deleting a definition in use. The journey removes its own resources in
 dependency order and checks that they are gone. It refuses non-loopback destinations.
@@ -354,7 +377,7 @@ The contention profile sends a batch of PUTs with one revision to a fresh draft 
 Require one successful update, a precondition failure for each stale writer and a readback of
 the winning revision. Inspect the k6 thresholds and cleanup report before accepting a run.
 
-These checks supplement the normal smoke run while creation remains disabled by default.
+These checks supplement the value-constraint cases the normal smoke run already includes.
 
 For a generated case failure, copy the reported base seed into `CEDAR_VC_FUZZ_SEED` and
 run `npx --no-install jest ValueConstraintGenerated.spec.ts --runInBand` from the TypeScript

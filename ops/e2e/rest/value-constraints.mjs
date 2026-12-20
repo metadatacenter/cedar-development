@@ -1,17 +1,19 @@
 // Value-constraint cases for the standard REST suites, and for the dedicated value-constraint
 // journey runner.
 //
-// Definition and binding writes are enabled by default. The artifacts, versioning, sharing and
-// deletion suites each end by calling valueConstraintCases(), exercising standalone CRUD,
-// publication, successor drafts, binding, rebinding, detaching, reverse references (with privacy
-// filtering), sharing/OpenView, and 409 deletion protection as part of rest/expected-checks.json.
+// Definition writes, binding writes and composition are enabled by default. The artifacts,
+// versioning, sharing and deletion suites each end by calling valueConstraintCases(), exercising
+// standalone CRUD, validation that resolves references as a create does, publication, exact-version
+// reads, successor drafts with and without a caller-chosen identity, binding, rebinding, detaching,
+// reverse references (with privacy filtering), sharing/OpenView, the refusal of a closed expansion
+// before its parameters are read, and 409 deletion protection as part of rest/expected-checks.json.
 //
 // Check names are fixed strings, so an inventory entry identifies exactly one assertion. Failure
 // details carry statuses and counts, never response bodies, since a body can name people.
 import { env } from 'node:process';
 import { JOURNEY_SWITCH, journeyEnabled } from './value-constraint-guard.mjs';
 import {
-  suite, check, checkStatus, call, mutate, updateArtifact, cleanup, permissions, enc, RUN, OPENVIEW,
+  suite, check, checkStatus, call, mutate, updateArtifact, cleanup, permissions, enc, mintId, RUN, OPENVIEW,
 } from './lib.mjs';
 
 export const YAML = 'application/yaml';
@@ -19,11 +21,14 @@ const JSON_TYPE = 'application/json';
 export const VERSION = '1.0.0';
 const SUCCESSOR_VERSION = '1.0.1';
 const DRAFT_VERSION = '0.0.1';
+const DRAFT_COMMAND = '/command/create-draft-artifact';
+const VALIDATE = '/artifact-validations/value-constraint';
 
 /** The section names, by suite. The tests use them to find each suite's identities in an inventory. */
 const ENABLED_SECTIONS = {
   artifacts: ['artifacts: value constraint standalone HTTP API'],
-  versioning: ['versioning: value constraint publication', 'versioning: value constraint binding'],
+  versioning: ['versioning: value constraint publication', 'versioning: value constraint binding',
+    'versioning: value constraint successor identity'],
   sharing: ['sharing: value constraint access and revocation'],
   deletion: ['deletion: value constraint deletion'],
 };
@@ -63,6 +68,21 @@ export function boundFieldYaml(name, constraintId, version) {
     'constraint:',
     `  id: ${constraintId}`,
     `  version: ${version}`,
+    '',
+  ].join('\n');
+}
+
+/** A coded definition whose only operand references `referencedId` at VERSION. */
+export function referenceYaml(name, referencedId) {
+  return [
+    'type: value-constraint',
+    `name: ${name}`,
+    'description: Synthetic definition that references another revision.',
+    'datatype: iri',
+    'values:',
+    '  - type: reference',
+    `    id: ${referencedId}`,
+    `    version: ${VERSION}`,
     '',
   ].join('\n');
 }
@@ -178,6 +198,22 @@ export const enabledCases = {
       cleanup('value-constraint', definitionPath(unreadable.body['@id']), 'Value constraint unreadable');
     }
     checkStatus(unreadable, 400, 'value constraint: a definition the reader cannot read is refused');
+
+    // Standalone validation resolves references as a create does, so a definition it accepts is one a
+    // create would store.
+    const flat = await call(auth, 'POST', VALIDATE, definitionYaml(`Value constraint validated ${RUN}`), { contentType: YAML });
+    check(flat.status === 200 && flat.body?.canSave === true, 'value constraint: validation accepts a flat definition',
+        `validation ${flat.status}, canSave ${flat.body?.canSave}`);
+    const dangling = referenceYaml(`Value constraint dangling reference ${RUN}`, mintId('value-constraints'));
+    const validated = await call(auth, 'POST', VALIDATE, dangling, { contentType: YAML });
+    const stored = await call(auth, 'POST', createPath(folderId), dangling, { contentType: YAML });
+    if (stored.status === 201 && typeof stored.body?.['@id'] === 'string') {
+      cleanup('value-constraint', definitionPath(stored.body['@id']), 'Value constraint dangling reference', auth);
+    }
+    check(isClientError(stored.status), 'value constraint: a definition referencing a revision nobody published is not stored',
+        `the create answered ${stored.status}`);
+    check(validated.status === stored.status, 'value constraint: and validation refuses it as the create does',
+        `validation ${validated.status}, create ${stored.status}`);
     const listed = await contents(auth, folderId);
     check(listed.status === 200 && listed.definitions.length === 1 && listed.definitions[0]['@id'] === created.id,
         'value constraint: and the folder holds only the created definition',
@@ -194,6 +230,9 @@ export const enabledCases = {
     checkStatus(await updateArtifact(auth, created.at,
         { ...read.body, 'schema:description': `Revised before publication (${RUN})` }, { current: read }), 200,
         'value constraint: the draft is revised before publication');
+    // An exact read resolves only a published revision.
+    checkStatus(await readJson(auth, `${created.at}?exact_version=${DRAFT_VERSION}`), 404,
+        'value constraint: an exact read of an unpublished revision answers 404');
     checkStatus(await publish(auth, created.at, original), 412, 'value constraint: publishing a stale revision is refused');
     checkStatus(await publish(auth, created.at, undefined), 428, 'value constraint: an unconditional publication is refused');
 
@@ -204,6 +243,23 @@ export const enabledCases = {
     check(published.status === 200 && published.body?.['bibo:status'] === 'bibo:published'
         && published.body?.['pav:version'] === VERSION, 'value constraint: it reads back published at that version',
         `read ${published.status}, status ${published.body?.['bibo:status']}, version ${published.body?.['pav:version']}`);
+    const exact = await readJson(auth, `${created.at}?exact_version=${VERSION}`);
+    check(exact.status === 200 && exact.body?.['@id'] === created.id && exact.body?.['pav:version'] === VERSION
+        && exact.body?.['bibo:status'] === 'bibo:published',
+        'value constraint: an exact read of the published version answers that revision',
+        `exact read ${exact.status}, version ${exact.body?.['pav:version']}, status ${exact.body?.['bibo:status']}`);
+    checkStatus(await readJson(auth, `${created.at}?exact_version=${VERSION}`,
+        { headers: { 'If-None-Match': etagOf(exact) ?? '"none"' } }), 304,
+        'value constraint: a conditional exact read of the unchanged revision answers 304');
+    // Another version, a blank or malformed selector, and a repeated one name no revision of this identity.
+    const misses = [];
+    for (const query of ['exact_version=9.8.7', 'exact_version=', 'exact_version=1.0',
+      `exact_version=${VERSION}&exact_version=${VERSION}`]) {
+      misses.push(await readJson(auth, `${created.at}?${query}`));
+    }
+    check(misses.every(res => res.status === 404) && !misses.some(res => discloses(res, created.name)),
+        'value constraint: an exact read of any other selector answers 404 without disclosing the definition',
+        `the reads answered ${misses.map(res => res.status).join(', ')}`);
     const history = await readJson(auth, `${created.at}/versions`);
     const entry = history.body?.resources?.[0];
     check(history.status === 200 && history.body?.totalCount === 1 && entry?.['@id'] === created.id,
@@ -284,6 +340,47 @@ export const enabledCases = {
       check(isClientError(toDraft.res.status), 'value constraint: a field bound to a draft is refused',
           `the create answered ${toDraft.res.status}`);
     }
+
+    // Workspace mints a successor's identity and sends it as draftId, so that a lost reply can be settled
+    // by reading that identity and a repeat cannot create a second successor.
+    suite(SECTIONS.enabled.versioning[2]);
+    const source = await createDefinition(auth, folderId, 'Value constraint successor source');
+    const sourcePublished = source.id ? await publish(auth, source.at, etagOf(source.res)) : undefined;
+    if (!check(sourcePublished?.status === 200, 'value constraint: a published definition is created to draft under a chosen identity',
+        `create ${source.res.status}, publish ${sourcePublished?.status ?? 'not attempted'}`)) return;
+    const draftRequest = { '@id': source.id, newVersion: SUCCESSOR_VERSION, folderId, propagateSharing: true, newFolderName: null };
+    checkStatus(await call(auth, 'POST', DRAFT_COMMAND, { ...draftRequest, draftId: mintId('template-fields') }), 400,
+        'value constraint: a draftId outside the value-constraint collection is refused');
+    const draftId = mintId('value-constraints');
+    // Registered before the request, so what is deleted does not depend on the reply.
+    cleanup('value-constraint', definitionPath(draftId), `${source.name} successor`, auth);
+    const drafted = await call(auth, 'POST', DRAFT_COMMAND, { ...draftRequest, draftId });
+    if (!checkStatus(drafted, 201, 'value constraint: a successor draft is created under the supplied draftId')) return;
+    check(drafted.body?.['@id'] === draftId && !!etagOf(drafted), 'value constraint: and the reply names that identity and its revision',
+        `same identity ${drafted.body?.['@id'] === draftId}, ETag ${!!etagOf(drafted)}`);
+    const successor = await readJson(auth, definitionPath(draftId));
+    check(successor.status === 200 && successor.body?.['pav:previousVersion'] === source.id
+        && successor.body?.['bibo:status'] === 'bibo:draft' && successor.body?.['pav:version'] === SUCCESSOR_VERSION,
+        'value constraint: the draft reads back as the successor of its source',
+        `read ${successor.status}, previous ${successor.body?.['pav:previousVersion'] === source.id}, `
+          + `status ${successor.body?.['bibo:status']}, version ${successor.body?.['pav:version']}`);
+    const lineage = await readJson(auth, `${definitionPath(draftId)}/versions`);
+    const revisions = (lineage.body?.resources ?? []).map(row => row?.['@id']);
+    check(lineage.status === 200 && lineage.body?.totalCount === 2 && revisions[0] === draftId && revisions[1] === source.id,
+        'value constraint: version history lists the successor, then its source',
+        `history ${lineage.status}, ${revisions.length} revision(s), successor first ${revisions[0] === draftId}`);
+    // The identity is taken now, and the server says so before it considers that the source already has
+    // a successor. A client therefore reads the repeat as "check again", never as a failure.
+    const repeated = await call(auth, 'POST', DRAFT_COMMAND, { ...draftRequest, draftId });
+    if (checkStatus(repeated, 409, 'value constraint: a repeated request is refused')) {
+      check((repeated.text ?? '').includes('nodeAlreadyPresent'),
+          'value constraint: and the refusal of the repeat says the identity is already present', 'the refusal gave another reason');
+    }
+    const afterRepeat = await readJson(auth, definitionPath(draftId));
+    const lineageAfter = await readJson(auth, `${definitionPath(draftId)}/versions`);
+    check(etagOf(afterRepeat) === etagOf(successor) && lineageAfter.body?.totalCount === 2,
+        'value constraint: and the repeat writes nothing',
+        `same revision ${etagOf(afterRepeat) === etagOf(successor)}, ${lineageAfter.body?.totalCount} revision(s)`);
   },
 
   async sharing({ user1, user2, folderId }) {
@@ -353,6 +450,20 @@ export const enabledCases = {
       }
       const openBefore = await call(null, 'GET', at, undefined, { base: OPENVIEW });
       checkStatus(openBefore, 401, 'value constraint: OpenView refuses a closed definition');
+      // Openness is decided before any parameter is read, so a closed definition is refused alike whatever
+      // its expansion parameters say, and the refusal is never cached.
+      const queries = ['', '?limit=abc', '?count=1.5', '?offset=x', '?activeOnly=maybe'];
+      const closedOpen = [], closedOpenView = [];
+      for (const query of queries) {
+        closedOpen.push(await call(null, 'GET', `/open${at}/expand${query}`));
+        closedOpenView.push(await call(null, 'GET', `${at}/expand${query}`, undefined, { base: OPENVIEW }));
+      }
+      check(closedOpen.every(res => res.status === 401 && /no-store/i.test(res.headers?.get?.('cache-control') ?? '')),
+          'value constraint: an anonymous expansion of a closed definition answers 401 whatever its parameters',
+          `the expansions answered ${closedOpen.map(res => res.status).join(', ')}`);
+      check(closedOpenView.every(res => res.status === 401),
+          'value constraint: OpenView refuses to expand a closed definition whatever its parameters',
+          `the expansions answered ${closedOpenView.map(res => res.status).join(', ')}`);
       const details = await readJson(user1.auth, `${at}/details`);
       const opened = await call(user1.auth, 'PATCH', at, { isOpen: true },
           { headers: { 'If-Match': etagOf(details) ?? etagOf(await readJson(user1.auth, at)) ?? '"0"' } });

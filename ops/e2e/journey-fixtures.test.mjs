@@ -70,6 +70,38 @@ test("only a create is recorded, whether or not its reply was read", () => {
   assert.equal(createdFixture("POST", `${resource}/groups`, 201, {"@id": `https://repo.metadatacenter.orgx/groups/${uuid}`}), undefined);
 });
 
+// Workspace's Create Draft of a value constraint is a command whose reply names the successor. The
+// capture route records it, and cleanup deletes it before the definition it was drafted from.
+test("a value-constraint successor or create is recorded under its full identity", () => {
+  const definition = `https://repo.metadatacenter.orgx/value-constraints/${uuid}`;
+  assert.deepEqual(createdFixture("POST", `${resource}/command/create-draft-artifact`, 201, {"@id": definition}),
+    {collection: "value-constraints", id: definition});
+  assert.equal(createdFixture("POST", `${resource}/command/create-draft-artifact`, 409, {"@id": definition}), undefined);
+  assert.deepEqual(fixtureAt(`${resource}/value-constraints/${uuid}?folder_id=x`), {collection: "value-constraints", id: definition});
+  assert.deepEqual(createdFixture("PUT", `${resource}/value-constraints/${encodeURIComponent(definition)}`, 201, undefined),
+    {collection: "value-constraints", id: definition});
+  assert.equal(createdFixture("PUT", `${resource}/value-constraints/${uuid}`, 200, {"@id": definition}), undefined);
+  assert.equal(fixtureAt(`${resource}/value-constraints/${uuid}/expand`), undefined);
+  assert.equal(fixtureAt(`${resource}/value-constraints/${encodeURIComponent(full)}`), undefined);
+});
+
+test("a successful command reply naming a value constraint passes the capture route and is recorded once", async () => {
+  let registered;
+  const created = [];
+  await captureCreates({ async route(_pattern, handler) { registered = handler; } }, created);
+  const definition = `https://repo.metadatacenter.orgx/value-constraints/${uuid}`;
+  let fulfilled = 0;
+  const draft = () => ({
+    request: () => ({method: () => "POST", url: () => `${resource}/command/create-draft-artifact`, headers: () => ({})}),
+    async fetch() { return {status: () => 201, async json() { return {"@id": definition}; }}; },
+    async fulfill() { fulfilled++; },
+  });
+  await registered(draft());
+  await registered(draft());
+  assert.equal(fulfilled, 2, "the page receives each reply");
+  assert.deepEqual(created, [{collection: "value-constraints", id: definition}]);
+});
+
 test("an unconditional PUT to an identity is a create attempt, and nothing else is", () => {
   const request = (method, url, headers = {}) => ({method: () => method, url: () => url, headers: () => headers});
   assert.equal(createAttempt(request("PUT", `${resource}/templates/${uuid}`)), true);
@@ -206,6 +238,87 @@ test("seeding creates, publishes and binds in dependency order, recording each c
     "create template-fields /template-fields?folder_id=f application/yaml",
   ]);
   assert.ok(checks.includes("The field refers to the definition"));
+});
+
+// Workspace's Create Draft, driven through a scripted page and server. The dialog's OK sends the command
+// Workspace sends. `status` and `named` decide the reply, and `stored` alters the successor read back.
+function draftRig({status = 201, named = draftId => draftId, stored = {}} = {}) {
+  const host = "https://repo.metadatacenter.orgx";
+  const source = `${host}/value-constraints/${uuid}`;
+  const sentId = `${host}/value-constraints/1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b`;
+  const name = "Draft source";
+  const events = [], recorded = [], waiting = [];
+  const submit = () => {
+    const request = {method: () => "POST", url: () => "https://resource.metadatacenter.orgx/command/create-draft-artifact",
+      postDataJSON: () => ({"@id": `value-constraints/${uuid}`, newVersion: "1.0.1", folderId: "folders/x",
+        propagateSharing: true, newFolderName: null, draftId: sentId})};
+    const response = {status: () => status, request: () => request,
+      json: async () => (named(sentId) ? {"@id": named(sentId)} : {errorKey: "invalidData"})};
+    for (const {kind, predicate, resolve} of waiting.splice(0))
+      if (predicate(kind === "request" ? request : response)) resolve(kind === "request" ? request : response);
+  };
+  const locator = selector => ({
+    waitFor: async options => { events.push(`wait ${selector}${options?.state ? ` ${options.state}` : ""}`); },
+    locator: inner => locator(`${selector} ${inner}`),
+    getByRole: (role, {name: label}) => ({click: async () => { events.push(`click ${label}`); if (label === "Ok") submit(); }}),
+  });
+  const wait = kind => predicate => new Promise(resolve => waiting.push({kind, predicate, resolve}));
+  const page = {locator, waitForRequest: wait("request"), waitForResponse: wait("response")};
+  const rules = {minLength: 6, maxLength: 16, regex: "^SP-[A-Z0-9]+$"};
+  const call = async (_auth, method, path) => {
+    events.push(`${method} ${path}`);
+    if (path === `/value-constraints/${encodeURIComponent(sentId)}`) return {status: 200, body: {"@id": sentId,
+      "bibo:status": "bibo:draft", "pav:version": "1.0.1", "pav:previousVersion": source, "schema:name": name,
+      _valueConstraints: rules, ...stored}};
+    if (path === `/value-constraints/${encodeURIComponent(source)}`)
+      return {status: 200, body: {"@id": source, "bibo:status": "bibo:published", "pav:version": "1.0.0"}};
+    if (path === `/value-constraints/${encodeURIComponent(sentId)}/versions`)
+      return {status: 200, body: {resources: [{"@id": sentId}, {"@id": source}], totalCount: 2}};
+    return {status: 404, body: {}};
+  };
+  const options = {call, enc: encodeURIComponent, auth: "u1", constraintId: source, name,
+    record: fixture => recorded.push(fixture),
+    expect: (what, response, ...allowed) => { assert.ok(allowed.includes(response.status), what); return response; },
+    ok: (condition, what) => assert.ok(condition, what)};
+  return {page, options, events, recorded, source, sentId};
+}
+
+test("Create Draft runs from the action menu, records the successor and checks what was stored", async () => {
+  const {createDraftInWorkspace} = await import("./value-constraint-fixtures.mjs");
+  const rig = draftRig();
+  assert.equal(await createDraftInWorkspace(rig.page, rig.options), rig.sentId);
+  assert.deepEqual(rig.recorded, [{collection: "value-constraints", id: rig.sentId}]);
+  const encoded = encodeURIComponent(rig.sentId);
+  assert.deepEqual(rig.events, [
+    `wait tbody tr[data-resource-id="${rig.source}"]`, "click Actions for Draft source", "wait .resource-menu", "click Create Draft",
+    'wait cedar-resource-dialog dialog .folder-scroll[aria-busy="false"]', "click Ok", "wait cedar-resource-dialog detached",
+    `wait tbody tr[data-resource-id="${rig.sentId}"]`, `GET /value-constraints/${encoded}`,
+    `GET /value-constraints/${encodeURIComponent(rig.source)}`, `GET /value-constraints/${encoded}/versions`,
+  ]);
+});
+
+test("a Create Draft the server refuses or answers under another identity fails, leaving cleanup what was made", async () => {
+  const {createDraftInWorkspace} = await import("./value-constraint-fixtures.mjs");
+  // The deployment that refused a value-constraint draftId with 400 created nothing.
+  const refused = draftRig({status: 400, named: () => undefined});
+  await assert.rejects(createDraftInWorkspace(refused.page, refused.options), /Create Draft answers 201 Created, not 400/);
+  assert.deepEqual(refused.recorded, []);
+  // A successor minted under another identity is still removed.
+  const other = `https://repo.metadatacenter.orgx/value-constraints/${"2".repeat(8)}-2222-4222-8222-${"2".repeat(12)}`;
+  const minted = draftRig({named: () => other});
+  await assert.rejects(createDraftInWorkspace(minted.page, minted.options), /takes the identity Workspace sent/);
+  assert.deepEqual(minted.recorded, [{collection: "value-constraints", id: other}]);
+  // An unknown outcome is recorded under the identity Workspace sent.
+  const lost = draftRig({status: 503, named: () => undefined});
+  await assert.rejects(createDraftInWorkspace(lost.page, lost.options), /not 503/);
+  assert.deepEqual(lost.recorded, [{collection: "value-constraints", id: lost.sentId}]);
+  // A stored successor that is not the draft of its source fails after it was recorded.
+  for (const [stored, message] of [[{"pav:previousVersion": null}, /names its source/], [{"bibo:status": "bibo:published"}, /is a draft/],
+    [{_valueConstraints: {minLength: 6}}, /carries its source's rules/]]) {
+    const wrong = draftRig({stored});
+    await assert.rejects(createDraftInWorkspace(wrong.page, wrong.options), message);
+    assert.deepEqual(wrong.recorded, [{collection: "value-constraints", id: wrong.sentId}]);
+  }
 });
 
 test("the value-constraint fixtures refuse a stack that is not local before any lookup", async () => {

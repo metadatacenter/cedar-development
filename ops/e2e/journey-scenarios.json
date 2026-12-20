@@ -1007,6 +1007,10 @@
       "promise": "Workspace lists a seeded value constraint beside its bound field with its Designer link, Create menu entry, full actions, and Details datatype/usage panel"
     },
     {
+      "id": "workspace-create-draft",
+      "promise": "Workspace creates a successor draft of a published value constraint from its action menu under the identity it sends as draftId, lists it beside its source and records both revisions in the version history"
+    },
+    {
       "id": "designer-value-constraint",
       "promise": "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version"
     },
