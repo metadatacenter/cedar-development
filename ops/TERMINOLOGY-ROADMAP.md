@@ -30,21 +30,18 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
 
 1. **Roll out the store with notations, source systems and FHIR CodeSystems after the next
    release, then move legacy `valueSets` onto value constraints.** The store now carries `skos:notation` and `oboInOwl:id` codes, the `source_system`
-   key, and FHIR CodeSystem snapshots. The laptop's catalog and index were refreshed on
-   2026-12-19 (including the 7-ontology SKOS `rdfs:label` re-ingest). Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host running
-   pre-release code, because both schemas changed. Individual snapshot files are additive and can be
-   synced ahead of the cutover to shorten the restart.
+   key, and FHIR CodeSystem snapshots. The laptop's catalog and index were refreshed on 2026-12-19
+   (including the 7-ontology SKOS `rdfs:label` re-ingest and all five pinned HL7 FHIR packages:
+   `hl7.fhir.r4.core@4.0.1`, `hl7.fhir.r5.core@5.0.0`, `hl7.fhir.us.core@7.0.0`,
+   `hl7.fhir.uv.genomics-reporting@3.0.0` and `hl7.fhir.uv.ips@2.0.0` — 1,301 FHIR sources / 1,353
+   snapshots, 2,568 total sources / 6,788 snapshots / 15,356,152 indexed terms;
+   `serving-snapshots.txt` and `serving-manifest.sha256` regenerated; no AgroPortal or EcoPortal
+   snapshots under `bioportal`). Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host
+   running pre-release code, because both schemas changed. Individual snapshot files are additive
+   and can be synced ahead of the cutover to shorten the restart.
 
-   Prepare the catalog on the laptop with no other ingest or index job running:
-   1. Run `IngestJob --backfill-source-systems` once if any AgroPortal or EcoPortal snapshots were
-      ingested under `bioportal`.
-   2. Ingest the five pinned HL7 FHIR packages (`hl7.fhir.r4.core@4.0.1`, `hl7.fhir.r5.core@5.0.0`,
-      `hl7.fhir.us.core@7.0.0`, `hl7.fhir.uv.genomics-reporting@3.0.0` and `hl7.fhir.uv.ips@2.0.0`)
-      with `IngestJob --source fhir-package --package <tgz> --set-latest`.
-   3. Generate `serving-snapshots.txt` and `serving-manifest.sha256`.
-
-   Then move the store to the workstation and other development machines, to staging, and to
-   production, in that order, following
+   Move the prepared store from the laptop to the workstation and other development machines, to
+   staging, and to production, in that order, following
    [Moving the Store to Another Host](TERMINOLOGY-RUNBOOK.md#moving-the-store-to-another-host). The
    schema check must print `3` on each host. Where FHIR CodeSystems are served, confirm that
    `terminologyStore.localOntologies` includes `fhir:*` or a wildcard. On each host, verify exact
@@ -60,8 +57,9 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
       `archive_master_file` (AAT, ICPS, OCDARWN, OCDARWNE, OCRE), the duplicate ontology IRI in
       QUDT2-1, and one release with no matching raw.
    3. Remove the laptop's rollback copies (`catalog.sqlite.bak-pre-notation-20261218`,
-      `search-index.sqlite.bak-pre-notation-20261218`, and
-      `backups/catalog-before-skos-rdfs-label-20261219.sqlite`).
+      `search-index.sqlite.bak-pre-notation-20261218`,
+      `backups/catalog-before-skos-rdfs-label-20261219.sqlite`, and
+      `backups/catalog-before-fhir-20261219.sqlite`).
 
    <a id="legacy-value-set-migration"></a>Once value constraints are deployed and enabled on staging
    and production, move every legacy BioPortal value set onto them, then retire `valueSets`. The
