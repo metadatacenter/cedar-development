@@ -55,6 +55,11 @@ Choose the guide by task:
 
 - **Choose tests, understand the layers, inspect evidence or review results:**
   `cedar-development/ops/TESTING-RUNBOOK.md`
+- **Delegate to another machine when requested:** read the
+  [remote agents runbook](ops/REMOTE-AGENTS-RUNBOOK.md) first. Use the private settings under
+  `$CEDAR_HOME/.cedar/remote-agents/` on each host. Verify the target checkout and commit, give
+  each writer a separate checkout, and review the returned diff and tests before integration.
+  Keep machine identities, settings, prompts and job output out of Git.
 - **Native backend and native stack:** `cedar-development/ops/BACKEND-RUNBOOK.md`
 - **Open work for the main browser applications:** `cedar-development/ops/FRONTEND-ROADMAP.md`
 - **Maven and Docker build trains:** `cedar-development/ops/BUILD-RUNBOOK.md`
@@ -188,8 +193,8 @@ change and the surface it affects.
 Before a substantive investigation, read the area's lessons and prior findings. Check what evidence
 would justify reopening a parked question. For terminology, start with
 [TERMINOLOGY-LESSONS.md](ops/TERMINOLOGY-LESSONS.md) and, with authorized access, the
-[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
-in the private `metadatacenter/cedar-terminology` repository (locally `$CEDAR_HOME/cedar-research/research`).
+[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
+in the private `metadatacenter/cedar-research` repository (locally `$CEDAR_HOME/cedar-research/research`).
 Use the existing area documentation for other projects that have no notebook.
 
 When completing a substantive experiment or investigation, record the question, hypothesis,
@@ -241,13 +246,13 @@ The browser applications and embeddable components — `cedar-workspace`,
   editor theming and host contracts, authoring and lifecycle, and the model-library
   work those surfaces require.
 - [NPMJS-RELEASE-RUNBOOK.md](ops/NPMJS-RELEASE-RUNBOOK.md) — public TypeScript model
-  library, CEE, CED and CETP releases through `cedarcli release npm`, where that route stops,
+  library, CEE, CED and CEVCD releases through `cedarcli release npm`, where that route stops,
   consumer pins, and adoption by a train-backed release.
 
 `cedar-design-tokens` owns the design vocabulary every browser application and embeddable
 component shares: the font stack, type scale, colours, control metrics, spacing, motion and
 layers. It also owns the shared Sass recipes, the embedded fonts and the icon registry. Its
-README is the reference. CEE, CED, CETP, Workspace, OpenView, Monitoring, Bridging and the
+README is the reference. CEE, CED, CEVCD, Workspace, OpenView, Monitoring, Bridging and the
 Template Designer host consume `@org.metadatacenter/cedar-design-tokens` at build time through
 the scoped Nexus registry, and `cedarcli check design-tokens --strict` gates all eight. The same
 check covers the MCP session page in `mcp/cedar-cee-mcp`, which vendors compiled stylesheets
@@ -257,7 +262,8 @@ sprite outside the check. Change shared values in that package and follow the co
 
 The terminology platform — the local content-addressed store, multi-authority ingestion, search and
 cross-ontology ranking, shadow selection telemetry, versioned constraints, and
-`cedar-embeddable-term-picker` (the Web Component replacing the Workbench's controlled-term picker):
+`cedar-embeddable-value-constraint-designer` (CEVCD, shipping `<cedar-embeddable-value-constraint-designer>`
+and its sibling `<cedar-embeddable-term-picker>`):
 - [TERMINOLOGY-LESSONS.md](ops/TERMINOLOGY-LESSONS.md) — decisions, evidence limits and when
   to revisit a research question.
 - [TERMINOLOGY-RUNBOOK.md](ops/TERMINOLOGY-RUNBOOK.md) — running it: the store on disk, ingesting
@@ -265,11 +271,12 @@ cross-ontology ranking, shadow selection telemetry, versioned constraints, and
   the terminology server, and building, testing and running the picker.
 - [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — the versioning model and rationale
   (content-hash identity, the constraint shape,
-  freeze-on-publish, multilingual labels), the numbered items still open across the model, store,
-  ranking/telemetry, and picker, the request and response shapes of `POST /search`,
-  `POST /search/selections` and `GET /search/hierarchy`, and the findings — what the picker
-  replaces, the ingestion tracker, the BioPortal reconciliation log, and the survey of ingesting
-  from other repositories. A finished item leaves the document; the numbers are not stable handles.
+  freeze-on-publish, multilingual labels), the numbered items still open across the store, ingest,
+  search and ranking, the designer and value constraints, the request and response shapes of
+  `POST /search`, `POST /search/selections` and `GET /search/hierarchy`, and the term picker's
+  agreed design. The investigations behind the model (the BioPortal reconciliation log, the
+  ingestion tracker and the survey of other repositories) are a finding in the private research
+  notebook. A finished item leaves the document; the numbers are not stable handles.
 
 The MCP servers under `$CEDAR_HOME/mcp` — the four that let a language model author, look at,
 resolve terms for and store CEDAR artifacts:
@@ -282,7 +289,7 @@ resolve terms for and store CEDAR artifacts:
 
 The rest:
 - [RELEASE-RUNBOOK.md](ops/RELEASE-RUNBOOK.md) — `cedarcli release start` across the ~40
-  versioned repos, front and back. The TypeScript model library, CEE, CED and CETP release to
+  versioned repos, front and back. The TypeScript model library, CEE, CED and CEVCD release to
   npmjs on versions of their own, as [NPMJS-RELEASE-RUNBOOK.md](ops/NPMJS-RELEASE-RUNBOOK.md)
   describes, and the platform release pins their public packages. The design tokens publish their
   own development packages and take no release commit either.

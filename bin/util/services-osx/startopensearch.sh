@@ -4,6 +4,11 @@ echo Starting Opensearch
 echo --------------------------------------------------------------------------------
 echo
 
+OS_FORMULA=opensearch
+if [ -x "$(brew --prefix)/opt/cedar-opensearch/bin/opensearch" ]; then
+  OS_FORMULA=cedar-opensearch
+fi
+
 # Where we track a directly-launched (fallback) OpenSearch process.
 OS_PIDFILE="${CEDAR_HOME:-$HOME}/log/opensearch-fallback.pid"
 OS_LOGFILE="${CEDAR_HOME:-$HOME}/log/opensearch-fallback.log"
@@ -39,8 +44,8 @@ if opensearch_is_up; then
 fi
 
 # Preferred path: let Homebrew manage it via launchd.
-echo "Attempting: brew services start opensearch"
-brew services start opensearch
+echo "Attempting: brew services start $OS_FORMULA"
+brew services start "$OS_FORMULA"
 
 echo "Waiting up to ${OS_WAIT_SECONDS}s for OpenSearch on port ${OS_PORT}..."
 if wait_for_opensearch; then
@@ -54,7 +59,7 @@ echo "brew services did not bring OpenSearch up; falling back to launching the b
 # Resolve the binary without hardcoding a version.
 #
 # IMPORTANT: prefer the real launcher under libexec/, NOT the "bin/opensearch"
-# wrapper Homebrew puts on the PATH. That wrapper hardcodes
+# wrapper Homebrew puts on the PATH. The old core formula hardcodes
 # JAVA_HOME=/opt/homebrew/opt/openjdk, which tracks Homebrew's latest openjdk
 # (currently Java 26). OpenSearch 2.18 needs the Java Security Manager, which
 # newer JDKs no longer allow, so the wrapper crashes on startup. Calling the
@@ -62,7 +67,7 @@ echo "brew services did not bring OpenSearch up; falling back to launching the b
 # this is exactly what a manual `.../libexec/bin/opensearch &` launch does.
 OS_BIN=""
 if command -v brew > /dev/null 2>&1; then
-  OS_PREFIX="$(brew --prefix opensearch 2>/dev/null)"
+  OS_PREFIX="$(brew --prefix "$OS_FORMULA" 2>/dev/null)"
   if [ -n "${OS_PREFIX}" ] && [ -x "${OS_PREFIX}/libexec/bin/opensearch" ]; then
     OS_BIN="${OS_PREFIX}/libexec/bin/opensearch"
   elif [ -n "${OS_PREFIX}" ] && [ -x "${OS_PREFIX}/bin/opensearch" ]; then
@@ -74,7 +79,7 @@ if [ -z "${OS_BIN}" ] && command -v opensearch > /dev/null 2>&1; then
 fi
 
 if [ -z "${OS_BIN}" ]; then
-  echo "ERROR: could not locate an opensearch binary (tried 'brew --prefix opensearch' and PATH)." >&2
+  echo "ERROR: could not locate an opensearch binary (tried 'brew --prefix $OS_FORMULA' and PATH)." >&2
   exit 1
 fi
 

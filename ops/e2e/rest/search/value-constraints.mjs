@@ -1,0 +1,284 @@
+import assert from 'node:assert/strict';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata, resultAuthority } from './assertions.mjs';
+
+// Opt-in search coverage for reusable value constraints. The standard runner adds this phase only when
+// CEDAR_VALUE_CONSTRAINT_JOURNEY=1 and only against a loopback or local `.orgx` stack. Without the flag
+// the plan, the fixtures and the expected check inventory stay exactly as they were.
+//
+// The phase seeds one synthetic definition and one field bound to its published version in the run
+// root. It checks type filtering, exact identities, the datatype a definition's result carries,
+// private, shared and revoked access, refused deletion while bound, and that deleted fixtures leave no
+// stale search result. Importing this module makes no request and reads no credential.
+
+export const VALUE_CONSTRAINT_FLAG = 'CEDAR_VALUE_CONSTRAINT_JOURNEY';
+export const VALUE_CONSTRAINT_KIND = 'value-constraint';
+const YAML = 'application/yaml';
+const VERSION = '1.0.0';
+const MARKER = 'Vcwitness';
+const RULES = Object.freeze({ datatype: 'xsd:string', minLength: 6, maxLength: 16, regex: '^SP-[A-Z0-9]+$' });
+const endpoints = ['search', 'search-deep'];
+const actors = ['reader', 'observer'];
+const LOCAL_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
+
+export const typeCases = {
+  'definition-only': { types: [VALUE_CONSTRAINT_KIND], expect: ['definition'] },
+  'field-only': { types: ['field'], expect: ['field'] },
+  combined: { types: ['field', VALUE_CONSTRAINT_KIND], expect: ['definition', 'field'] },
+  excluded: { types: ['template', 'element', 'instance'], expect: [] },
+};
+
+export const valueConstraintChecks = [
+  'identity/stored', 'binding/pinned',
+  ...endpoints.flatMap(endpoint => [`publication/published/${endpoint}`, `publication/draft-absent/${endpoint}`]),
+  ...endpoints.map(endpoint => `projection/datatype/${endpoint}`),
+  ...Object.keys(typeCases).flatMap(name => endpoints.map(endpoint => `types/${name}/${endpoint}`)),
+  ...endpoints.map(endpoint => `identity/lookup/${endpoint}`),
+  ...actors.flatMap(actor => endpoints.map(endpoint => `access/private/${actor}/${endpoint}`)),
+  'access/private/read',
+  ...endpoints.flatMap(endpoint => [`access/shared/reader/${endpoint}`, `access/shared/observer/${endpoint}`,
+    `access/shared/field-private/${endpoint}`]),
+  'access/shared/shared-with-me', 'access/shared/read',
+  ...actors.flatMap(actor => endpoints.map(endpoint => `access/revoked/immediate/${actor}/${endpoint}`)),
+  ...endpoints.map(endpoint => `access/revoked/settled/${endpoint}`),
+  'access/revoked/read',
+  'deletion/bound-refused', 'deletion/bound-retained', 'deletion/field-read-404', 'deletion/field-unsearchable',
+  'deletion/definition-read-404', ...endpoints.map(endpoint => `deletion/definition-unsearchable/${endpoint}`),
+  'deletion/stays-unsearchable',
+].map(id => `value-constraint/${id}`);
+
+/** Whether the run asked for value-constraint coverage. A value other than 1, 0 or empty is refused. */
+export function valueConstraintsRequested(env = process.env) {
+  const value = env[VALUE_CONSTRAINT_FLAG];
+  if (value === undefined || value === '' || value === '0') return false;
+  assert.equal(value, '1', `${VALUE_CONSTRAINT_FLAG} must be 1 to enable value-constraint search coverage, or unset`);
+  return true;
+}
+
+export function localStackAddresses(api, env = process.env) {
+  return {
+    'resource server': api.RESOURCE,
+    'user server': api.USER_SERVER,
+    'group server': api.GROUP_SERVER,
+    Keycloak: env.CEDAR_KEYCLOAK_BASE
+      ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`,
+  };
+}
+
+/** Refuses every address that is neither loopback nor a local `.orgx` name resolving only to loopback. */
+export async function requireLocalStack(addresses, { lookup = dnsLookup } = {}) {
+  for (const [label, address] of Object.entries(addresses)) {
+    assert.ok(address, `Value-constraint search coverage requires the ${label} address`);
+    const host = new URL(address).hostname.replace(/^\[|\]$/g, '');
+    assert.ok(LOCAL_NAMES.has(host) || host.endsWith('.orgx'),
+      `Value-constraint search coverage requires a local stack; the ${label} is not a loopback or local .orgx address`);
+    const resolved = await lookup(host, { all: true });
+    const loopback = entry => entry.family === 4 ? entry.address.startsWith('127.') : entry.address === '::1';
+    assert.ok(resolved.length && resolved.every(loopback),
+      `Value-constraint search coverage requires a local stack; the ${label} does not resolve only to loopback`);
+  }
+}
+
+// A JSON string is a valid YAML double-quoted scalar, so names, identifiers and patterns need no escaping.
+const scalar = value => JSON.stringify(String(value));
+export function definitionYaml(name, description) {
+  return ['type: value-constraint', `name: ${scalar(name)}`, `description: ${scalar(description)}`,
+    `datatype: ${RULES.datatype}`, `minLength: ${RULES.minLength}`, `maxLength: ${RULES.maxLength}`,
+    `regex: ${scalar(RULES.regex)}`, ''].join('\n');
+}
+export function boundFieldYaml(name, description, constraintId, version = VERSION) {
+  return ['type: text-field', `name: ${scalar(name)}`, `description: ${scalar(description)}`,
+    'constraint:', `  id: ${scalar(constraintId)}`, `  version: ${scalar(version)}`, ''].join('\n');
+}
+
+export async function runValueConstraints({ fixtures: f, request, check, timing = {}, settleMs = 3000,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  // Always scope by the run token, also in isolated mode, so no other definition can enter a result.
+  const scope = f.scope;
+  const names = { definition: `${scope} ${MARKER} definition`, field: `${scope} ${MARKER} field` };
+  const folder = f.id('root');
+  const definitionId = await f.create('vc-definition', 'value-constraints', definitionYaml(names.definition, scope),
+    { folder, contentType: YAML });
+  // Publication is conditional on the definition's own revision, not on a read of the command route.
+  const draft = await request('owner', 'GET', f.path('vc-definition'));
+  assert.equal(draft.status, 200, `read draft value constraint: ${draft.status}`);
+  const publication = await request('owner', 'PATCH', f.path('vc-definition') + '/publication', { newVersion: VERSION },
+    { conditional: true, current: draft });
+  assert.equal(publication.status, 200, `publish value constraint: ${publication.status}`);
+  const fieldId = await f.create('vc-field', 'template-fields', boundFieldYaml(names.field, scope, definitionId),
+    { folder, contentType: YAML });
+
+  const idOf = { definition: definitionId, field: fieldId };
+  const both = [definitionId, fieldId];
+  const metadata = new Map([[definitionId, { name: names.definition, kind: VALUE_CONSTRAINT_KIND }],
+    [fieldId, { name: names.field, kind: 'field' }]]);
+  const search = (actor, types, { endpoint = 'search', parameters } = {}) => request(actor, 'GET',
+    searchPath({ query: MARKER, types, ...(parameters ? { parameters } : {}) }, scope, { endpoint }));
+  const lookupId = (actor, id, endpoint = 'search') => request(actor, 'GET', `/${endpoint}?${new URLSearchParams({ id })}`);
+  const settle = (describe, probe) => converge(probe, { ...timing, describe });
+  const record = (id, action) => check(`value-constraint/${id}`, action);
+  const published = { publication_status: 'bibo:published' };
+  const withheld = response => { exactResults(response, []); assertNoDisclosure(response, both); };
+  // AbstractSearchResource.readableOrRedacted preserves the requested identity for a
+  // known-id lookup. Every other search must omit unreadable resources entirely.
+  const redacted = response => {
+    exactResults(response, [definitionId]);
+    const row = response.body.resources[0];
+    const visible = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
+    assert.deepEqual(visible, { '@id': definitionId, resourceType: VALUE_CONSTRAINT_KIND, activeUserCanRead: false },
+      'An unreadable definition must only identify its type and id and deny access');
+    assertNoDisclosure(response, [fieldId, names.definition, names.field]);
+  };
+  const refusedRead = response => {
+    assert.ok([403, 404].includes(response.status), `A refused definition read answered ${response.status}`);
+    assert.ok(!String(response.text ?? '').includes(names.definition), 'A refused read disclosed the definition');
+  };
+  const read = alias => request('owner', 'GET', f.path(alias));
+
+  // ── stored identities ──────────────────────────────────────────────────────
+  await record('identity/stored', async () => {
+    assert.ok(definitionId.includes('/value-constraints/'), 'The created definition is not a value constraint');
+    const stored = await read('vc-definition');
+    assert.equal(stored.status, 200);
+    assert.equal(stored.body?.['@id'], definitionId, 'The definition read returned another identity');
+    assert.equal(stored.body?.['schema:name'], names.definition);
+    assert.equal(stored.body?.['bibo:status'], 'bibo:published', 'The definition is not published');
+    assert.equal(stored.body?.['pav:version'], VERSION, 'The definition lacks its published version');
+  });
+  await record('binding/pinned', async () => {
+    const stored = await read('vc-field');
+    assert.equal(stored.status, 200);
+    assert.equal(stored.body?.['@id'], fieldId);
+    assert.equal(stored.body?._valueConstraintRef?.id, definitionId, 'The field refers to another definition');
+    assert.equal(stored.body?._valueConstraintRef?.version, VERSION, 'The field does not pin the published version');
+    assert.equal(stored.body?._valueConstraints?.maxLength, RULES.maxLength, 'The field lacks the published rules');
+    assert.equal(stored.body?._valueConstraints?.regex, RULES.regex, 'The field lacks the published pattern');
+  });
+
+  // Asynchronous indexing settles once. Every check below is a single static read.
+  await settle('value-constraint fixtures indexed as published', async () => {
+    exactResults(await search('owner', typeCases.combined.types), both);
+    exactResults(await search('owner', [VALUE_CONSTRAINT_KIND], { parameters: published }), [definitionId]);
+    exactResults(await search('owner', [VALUE_CONSTRAINT_KIND], { parameters: { publication_status: 'bibo:draft' } }), []);
+  });
+  for (const endpoint of endpoints) {
+    await record(`publication/published/${endpoint}`, async () => {
+      const response = await search('owner', [VALUE_CONSTRAINT_KIND], { endpoint, parameters: published });
+      exactResults(response, [definitionId]);
+      resultMetadata(response, metadata);
+    });
+    await record(`publication/draft-absent/${endpoint}`, async () => exactResults(await search('owner', [VALUE_CONSTRAINT_KIND],
+      { endpoint, parameters: { publication_status: 'bibo:draft' } }), []));
+    // A value-constraint result carries its datatype, so a designer can tell a compatible definition
+    // without reading each one. Other kinds carry none.
+    await record(`projection/datatype/${endpoint}`, async () => {
+      const response = await search('owner', typeCases.combined.types, { endpoint });
+      exactResults(response, both);
+      const row = id => response.body.resources.find(item => item?.['@id'] === id);
+      assert.equal(row(definitionId)?.datatype, RULES.datatype, 'A value-constraint result does not carry its datatype');
+      assert.ok(row(fieldId)?.datatype == null, 'A field result carries a datatype');
+    });
+    for (const [name, { types, expect }] of Object.entries(typeCases)) await record(`types/${name}/${endpoint}`, async () => {
+      const response = await search('owner', types, { endpoint });
+      exactResults(response, expect.map(key => idOf[key]));
+      resultMetadata(response, metadata);
+    });
+    await record(`identity/lookup/${endpoint}`, async () => {
+      const response = await lookupId('owner', definitionId, endpoint);
+      exactResults(response, [definitionId]);
+      resultMetadata(response, metadata);
+    });
+  }
+
+  // ── private ────────────────────────────────────────────────────────────────
+  for (const actor of actors) for (const endpoint of endpoints) await record(`access/private/${actor}/${endpoint}`, async () => {
+    withheld(await search(actor, typeCases.combined.types, { endpoint }));
+    redacted(await lookupId(actor, definitionId, endpoint));
+  });
+  await record('access/private/read', async () => refusedRead(await request('reader', 'GET', f.path('vc-definition'))));
+
+  // ── shared with the reader ─────────────────────────────────────────────────
+  await f.permissions('vc-definition', { direct: 'viewer' });
+  await settle('value-constraint reader grant', async () =>
+    exactResults(await search('reader', [VALUE_CONSTRAINT_KIND]), [definitionId]));
+  for (const endpoint of endpoints) {
+    await record(`access/shared/reader/${endpoint}`, async () => {
+      const response = await search('reader', [VALUE_CONSTRAINT_KIND], { endpoint });
+      exactResults(response, [definitionId]);
+      resultMetadata(response, metadata);
+      resultAuthority(response.body.resources[0], 'viewer', false);
+      exactResults(await lookupId('reader', definitionId, endpoint), [definitionId]);
+    });
+    await record(`access/shared/observer/${endpoint}`, async () => {
+      withheld(await search('observer', typeCases.combined.types, { endpoint }));
+      redacted(await lookupId('observer', definitionId, endpoint));
+    });
+    // A grant on the definition does not extend to the private field bound to it.
+    await record(`access/shared/field-private/${endpoint}`, async () => {
+      const response = await search('reader', typeCases.combined.types, { endpoint });
+      exactResults(response, [definitionId]);
+      assertNoDisclosure(response, [fieldId]);
+    });
+  }
+  await record('access/shared/shared-with-me', async () => exactResults(await search('reader', [VALUE_CONSTRAINT_KIND],
+    { parameters: { sharing: 'shared-with-me' } }), [definitionId]));
+  await record('access/shared/read', async () => {
+    const granted = await request('reader', 'GET', f.path('vc-definition'));
+    assert.equal(granted.status, 200, 'A viewer cannot read the granted definition');
+    assert.equal(granted.body?.['@id'], definitionId);
+    assert.equal(granted.body?.['schema:name'], names.definition);
+  });
+
+  // ── revoked ────────────────────────────────────────────────────────────────
+  await f.permissions('vc-definition', {});
+  // Security assertion is immediate; eventual index cleanup must not hide a disclosure.
+  for (const actor of actors) for (const endpoint of endpoints) await record(`access/revoked/immediate/${actor}/${endpoint}`, async () => {
+    assertNoDisclosure(await search(actor, typeCases.combined.types, { endpoint }), both);
+    redacted(await lookupId(actor, definitionId, endpoint));
+  });
+  for (const endpoint of endpoints) await record(`access/revoked/settled/${endpoint}`, () => settle(`value-constraint revocation ${endpoint}`,
+    async () => {
+      exactResults(await search('reader', typeCases.combined.types, { endpoint }), []);
+      redacted(await lookupId('reader', definitionId, endpoint));
+    }));
+  await record('access/revoked/read', async () => refusedRead(await request('reader', 'GET', f.path('vc-definition'))));
+
+  // ── deletion ───────────────────────────────────────────────────────────────
+  await record('deletion/bound-refused', async () => {
+    const refused = await request('owner', 'DELETE', f.path('vc-definition'), undefined, { conditional: true });
+    assert.equal(refused.status, 409, 'Deleting a bound definition must be refused');
+    const text = String(refused.text ?? '');
+    assert.ok(!text.includes(fieldId) && !text.includes(names.field), 'The refusal identifies the referring field');
+  });
+  await record('deletion/bound-retained', async () => {
+    assert.equal((await read('vc-definition')).status, 200, 'A refused deletion removed the definition');
+    for (const endpoint of endpoints) exactResults(await search('owner', [VALUE_CONSTRAINT_KIND], { endpoint }), [definitionId]);
+  });
+  await f.remove('vc-field');
+  await record('deletion/field-read-404', async () => assert.equal((await read('vc-field')).status, 404));
+  await record('deletion/field-unsearchable', () => settle('deleted bound field leaves search', async () => {
+    for (const endpoint of endpoints) {
+      exactResults(await search('owner', ['field'], { endpoint }), []);
+      exactResults(await search('owner', [VALUE_CONSTRAINT_KIND], { endpoint }), [definitionId]);
+    }
+  }));
+  await f.remove('vc-definition');
+  await record('deletion/definition-read-404', async () => assert.equal((await read('vc-definition')).status, 404));
+  for (const endpoint of endpoints) await record(`deletion/definition-unsearchable/${endpoint}`, () => settle(
+    `deleted definition leaves ${endpoint}`, async () => {
+      exactResults(await search('owner', typeCases.combined.types, { endpoint }), []);
+      exactResults(await lookupId('owner', definitionId, endpoint), []);
+    }));
+  // A projection rebuilt after deletion once resurrected a document: read twice, apart, as both users.
+  await record('deletion/stays-unsearchable', async () => {
+    for (const pass of [1, 2]) {
+      await sleep(settleMs);
+      for (const actor of ['owner', 'reader']) for (const endpoint of endpoints) {
+        const response = await search(actor, typeCases.combined.types, { endpoint });
+        assert.equal(response.body?.totalCount, 0, `Deleted value-constraint fixtures returned for the ${actor} on read ${pass}`);
+        exactResults(response, []);
+        exactResults(await lookupId(actor, definitionId, endpoint), []);
+      }
+    }
+  });
+}

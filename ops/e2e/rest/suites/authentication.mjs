@@ -134,9 +134,12 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
         `expected 201, got ${created.status}: ${(created.text ?? '').slice(0, 200)}`)) {
       // Creating a sub-resource says where it now lives. The body stays the updated profile, because
       // the new key's credential value is readable in this response and nowhere else.
-      check((created.headers.get('location') ?? '').includes('/api-keys/'),
+      const location = created.headers.get('location') ?? '';
+      let locationOrigin = null;
+      try { locationOrigin = new URL(location).origin; } catch { /* checked below */ }
+      check(location.includes('/api-keys/') && locationOrigin === new URL(USER_SERVER).origin,
           'creation names the new key in a Location header',
-          `expected a Location naming the key, got ${created.headers.get('location') ?? 'none'}`);
+          `expected a Location on ${new URL(USER_SERVER).origin} naming the key, got ${location || 'none'}`);
       const createdKey = created.body?.apiKeys?.find(key => key.description === description);
       if (check(createdKey?.id && createdKey?.key,
           'the created key has both a management id and a credential value',

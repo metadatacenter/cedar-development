@@ -27,6 +27,23 @@ def broken_multi_select(required: bool = False) -> dict:
     }
 
 
+class BoundFieldTest(unittest.TestCase):
+
+    def test_missing_rules_are_reported_without_guessing_a_pinned_source(self):
+        ref = {"id": "urn:constraint", "version": "1.2.2"}
+        document = {"properties": {
+            "When": {"type": "array", "items": {
+                "_valueConstraintRef": ref, "_valueConstraints": {},
+                "_ui": {"inputType": "temporal", "temporalGranularity": "day"}}},
+            "Where": {"_valueConstraintRef": ref,
+                      "_valueConstraints": {"branches": [{"acronym": "CL", "@id": ""}]}},
+        }}
+        catalog = PATCHER.Catalog("/path/that/does/not/exist")
+        found = list(PATCHER.inspect_document(document, "fixture.json", {25, 27, 31}, catalog))
+        self.assertEqual([finding.item for finding in found], [25, 31])
+        self.assertTrue(all(not finding.fixable for finding in found))
+
+
 class InherentlyMultipleShapeTest(unittest.TestCase):
 
     def findings(self, document: dict):

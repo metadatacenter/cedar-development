@@ -2,7 +2,7 @@
 """Validate every artifact a deployment holds, and count the legacy shapes it still carries.
 
 Two questions about a production deployment are answered in one read-only pass. The first is whether
-each stored template, element, field and instance passes ``cedar-model-validation-library``, the
+each stored template, element, field, value constraint and instance passes ``cedar-model-validation-library``, the
 arbiter nothing enters production without; an instance is validated against the exact template its
 ``schema:isBasedOn`` names. The second is how many artifacts carry one of the legacy representations
 the backend roadmap's production-data item lists, shapes a valid artifact may still have: an
@@ -23,7 +23,7 @@ progress report, and an interrupted run continues with ``--resume``.
       --server https://resource.metadatacenter.org \\
       --out production-validation.jsonl
 
-A template, element or field is also read with ``cedar-artifact-library``'s reader. The artifact
+A template, element, field or value constraint is also read with ``cedar-artifact-library``'s reader. The artifact
 server refuses on write what that reader refuses, and every editor and viewer opens an artifact
 through it or its TypeScript twin, so the summary's ``reader.validButUnreadable`` counts the stored
 artifacts the validator accepts and nothing can open.
@@ -56,9 +56,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cedar_artifact_rest_audit as rest  # noqa: E402
 
 REFS_FORMAT_VERSION = 1
-# Mirrors ModelNodeNames.MODEL_VERSION in cedar-model-library, the version the artifact library
-# writes and the disabled comparison in JsonArtifactShapeChecks would compare against.
-MODEL_VERSION = "1.6.0"
+# Mirrors ModelVersions.requiredFor in cedar-artifact-library. Inline siblings stay on 1.6.0.
+MODEL_VERSION = rest.CURRENT_MODEL_VERSION
+BOUND_MODEL_VERSION = rest.BOUND_MODEL_VERSION
+VALUE_CONSTRAINT_TYPE = rest.VALUE_CONSTRAINT_TYPE
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 DEFAULT_TYPES = "all"
 DEFAULT_PROGRESS_EVERY = 200
@@ -437,6 +438,9 @@ def check_ui_order(nodes: list[SchemaNode]) -> Iterator[Condition]:
             seen.add(name)
 
 
+model_version_for = rest.model_version_for
+
+
 def check_model_version(nodes: list[SchemaNode]) -> Iterator[Condition]:
     """The model version each schema definition declares, against the version the libraries write."""
     for node in nodes:
@@ -452,7 +456,7 @@ def check_model_version(nodes: list[SchemaNode]) -> Iterator[Condition]:
                 yield Condition("schema-version-unparsable", key_path, version)
             else:
                 yield Condition("schema-version-nested-stale", key_path, version)
-        elif version != MODEL_VERSION:
+        elif version != model_version_for(definition):
             yield Condition("schema-version-stale" if node.is_root else "schema-version-nested-stale",
                             key_path, version)
 
@@ -500,7 +504,9 @@ def inventory_conditions(ref: rest.ArtifactRef, artifact: Any,
         conditions.extend(check_annotations(artifact))
         if ref.artifact_type == "field":
             conditions.extend(check_standalone_requirement(artifact))
-        if ref.artifact_type != "instance":
+        if ref.artifact_type == "value-constraint":
+            conditions.extend(check_model_version([SchemaNode("", artifact)]))
+        elif ref.artifact_type != "instance":
             nodes = list(iter_schema_nodes(artifact))
             conditions.extend(check_titles(nodes))
             conditions.extend(check_cardinality(nodes))
@@ -871,6 +877,7 @@ def normalize_message(message: str) -> str:
 class Aggregate:
     """Everything the summary says, rebuilt from the records alone on resume."""
     processed_by_type: collections.Counter = field(default_factory=collections.Counter)
+    bindings_by_type: collections.Counter = field(default_factory=collections.Counter)
     fetched_by_type: collections.Counter = field(default_factory=collections.Counter)
     validation_by_type: dict[str, collections.Counter] = field(
         default_factory=lambda: collections.defaultdict(collections.Counter))
@@ -935,13 +942,18 @@ class Aggregate:
             self.skip_reasons_by_type[artifact_type]["fetch-failed"] += 1
             return
         self.fetched_by_type[artifact_type] += 1
+        if record.get("bindings"):
+            self.bindings_by_type[artifact_type] += record["bindings"]
         self.validation_by_type[artifact_type][status] += 1
         reason = validation.get("reason")
         # Counted from the record rather than when it happens, or a resumed run would forget every
         # incident before the stop and could call an audit with bridge failures complete.
         if record.get("bridgeIncident"):
             self.bridge_incidents += 1
-        if status == "error" and str(reason or "").startswith("bridge: "):
+        if artifact_type == "value-constraint" and (
+                status not in ("valid", "invalid") or validation.get("reader", {}).get("status") not in ("read", "refused")):
+            self.bridge_incidents += 1
+        elif status == "error" and str(reason or "").startswith("bridge: "):
             self.bridge_incidents += 1
         if status == "skipped" and reason:
             self.skip_reasons_by_type[artifact_type][reason] += 1
@@ -1113,6 +1125,7 @@ def summary_document(aggregate: Aggregate, enumeration: rest.AuditState, status:
             "bridgeSha256": file_sha256(BRIDGE_SOURCE),
             "restAuditRuleset": rest.AUDIT_RULESET_VERSION,
             "modelVersion": MODEL_VERSION,
+            "boundModelVersion": BOUND_MODEL_VERSION,
             "bridge": {key: bridge.hello.get(key) for key in ("validator", "reader", "java", "templateCache")},
             "bridgeStarts": bridge.starts,
         },
@@ -1138,6 +1151,7 @@ def summary_document(aggregate: Aggregate, enumeration: rest.AuditState, status:
         },
         "processedByType": dict(sorted(aggregate.processed_by_type.items())),
         "fetchedByType": dict(sorted(aggregate.fetched_by_type.items())),
+        "valueConstraintBindingsByType": dict(aggregate.bindings_by_type),
         "expectedByType": enumeration.expected_by_type,
         "enumeratedByType": enumeration.enumerated_by_type,
         "paginationByType": enumeration.pagination_by_type,
@@ -1370,6 +1384,7 @@ def manifest_expectations(arguments: argparse.Namespace) -> dict[str, Any]:
         "recheck": arguments.recheck,
         "recheckOutcomes": sorted(arguments.recheck_outcomes) if arguments.recheck_outcomes else None,
         "modelVersion": MODEL_VERSION,
+        "boundModelVersion": BOUND_MODEL_VERSION,
         "restAuditRuleset": rest.AUDIT_RULESET_VERSION,
         "scriptSha256": file_sha256(Path(__file__)),
         "bridgeSha256": file_sha256(BRIDGE_SOURCE),
@@ -1631,6 +1646,8 @@ def run_audit(arguments: argparse.Namespace, client: rest.GetOnlyClient, bridge:
                 bridge.start()
             validation, shape = validation_result(bridge, resolver, ref, artifact, aggregate)
             record["validation"] = validation
+            if ref.artifact_type in ("template", "element", "field"):
+                record["bindings"] = rest.binding_count(artifact)
             conditions = inventory_conditions(ref, artifact, shape)
             record["conditions"] = [condition.json_record() for condition in conditions]
             rule_counts = collections.Counter(condition.rule for condition in conditions)
@@ -1853,7 +1870,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                               java_log_path, arguments.bridge_timeout)
     print(f"GET-only validation audit of {arguments.server}")
     print(f"Scope: {', '.join(arguments.selected_types)}; permission-scoped to this key")
-    print(f"Model version: {MODEL_VERSION}; REST audit ruleset: {rest.AUDIT_RULESET_VERSION}")
+    print(f"Model versions: {MODEL_VERSION} inline, {BOUND_MODEL_VERSION} bound; "
+          f"REST audit ruleset: {rest.AUDIT_RULESET_VERSION}")
     print(f"Records: {records_path}; summary: {summary_path}; refs: {refs_path}; JVM log: {java_log_path}")
     print("Mode: resume (append records, reuse enumerated refs)" if arguments.resume else "Mode: new audit")
     print(f"Progress: every {arguments.progress_every} artifacts or {arguments.progress_seconds:.0f}s; "

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {actors, call, enc, mutate} from "./rest/lib.mjs";
 import {journeyFolder} from "./journey-fixtures.mjs";
-import {assertNoRecoveryFiles} from "./recovery-boundary-journey.mjs";
+import {assertNoRecoveryFiles} from "./recovery-helpers.mjs";
 import {
   createNewDraft, designerShows, draftIdSent, editAddress, hasNotes, keep, removeUsedField, saveEnabled,
   versionCommand, versionedTemplate, versionsOf, withoutNotes,
@@ -170,16 +170,6 @@ export async function partialVersionDraftJourney(args) {
     await nothingStored(user, templateId, opened, draftIds);
     pass("destination-refused", "Designer Create new draft: a parent folder the author may not create in is refused before publication, and nothing is stored");
 
-    await page.reload();
-    await page.locator("#draft-offer").waitFor();
-    await designerShows(page, "#draft-offer");
-    await page.locator("#restore-draft").click();
-    await page.locator("#message").filter({hasText: "Your changes have been restored. Before saving again, use Recheck access or Sign in again."}).waitFor();
-    await withoutNotes(page);
-    assert.equal(await page.locator("#save").isDisabled(), true);
-    await designerShows(page, "#recheck-access", "#sign-in-again", "#reload");
-    await nothingStored(user, templateId, opened, draftIds);
-
     // The author still holds the template's own permissions, so the recheck re-enables Save, and the folder refuses again.
     await page.locator("#recheck-access").click();
     await restored.waitFor();
@@ -193,7 +183,7 @@ export async function partialVersionDraftJourney(args) {
     await page.locator("#recheck-access").waitFor();
     await designerShows(page, "#recheck-access", "#sign-in-again", "#reload");
     await nothingStored(user, templateId, opened, draftIds);
-    pass("refusal-retained", "Designer Create new draft: the refusal survives a reload, a restored draft and an access recheck without a successor");
+    pass("refusal-retained", "Designer Create new draft: the refusal keeps the edit blocked across an access recheck without creating a successor");
 
     granted = await grant("editor");
     assert.equal(granted.status, 200, granted.text.slice(0, 600));

@@ -141,7 +141,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     const leave=()=>escapeFrom(page.locator('dialog[open]').first());
     for(const [scenario,label,id,ready] of [['rename-dialog','Rename',f.mixedTemplate,()=>openDialog.getByRole('textbox').first().waitFor()],
       ['copy-dialog','Copy',f.mixedTemplate,picker],['move-dialog','Move',f.mixedTemplate,picker],
-      ['permissions-dialog','Permissions…',f.mixedTemplate,idle],['publish-dialog','Publish',f.mixedTemplate,settled],
+      ['permissions-dialog','Permissions',f.mixedTemplate,idle],['publish-dialog','Publish',f.mixedTemplate,settled],
       ['delete-dialog','Delete',f.mixedTemplate,settled],['folder-delete-dialog','Delete',f.mixedIds[0],idle]]){
       await r(scenario,async()=>{await rowAction(id,label);await ready();});
       await leave();
@@ -259,7 +259,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     await escapeFrom(openDialog);
     await r('share-search',async()=>{
       await rowActions(own.template);
-      await tap(page.locator('#resource-menu').getByRole('button',{name:'Permissions…',exact:true}));
+      await tap(page.locator('#resource-menu').getByRole('button',{name:'Permissions',exact:true}));
       const picker=openDialog.getByRole('combobox',{name:'User or group'});
       await picker.waitFor();await picker.fill(person);
       await openDialog.getByRole('option',{name:person,exact:true}).waitFor();

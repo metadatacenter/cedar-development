@@ -1,3 +1,4 @@
+import { exactNoMatch, matchesSpecimen, resolvedBoolean } from './boolean-model.js';
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
@@ -7,6 +8,11 @@ import {
 } from './permission-model.js';
 import { scheduledValue } from './schedule.js';
 import { authoringInstance, authoringValues } from './authoring-model.js';
+import {
+  evaluateContentionBatch, evaluateContentionReadback, evaluateDeniedIdentity, isBoundField,
+  isDraftDefinition, isPublishedDefinition, isPublishedDefinitionYaml, isReferencesListing,
+  refusalDiscloses, valueConstraintContentionMarker,
+} from './value-constraint-model.js';
 
 const manifestPath = __ENV.CEDAR_PERF_MANIFEST;
 if (!manifestPath) throw new Error('CEDAR_PERF_MANIFEST must name a prepared run.json');
@@ -27,6 +33,7 @@ const client = __ENV.CEDAR_KEYCLOAK_CLIENT || 'cedar-e2e';
 const configuredVus = Number(__ENV.CEDAR_PERF_VUS || (profile === 'soak' ? 50 : profile === 'permissions' ? 1 : 10));
 const configuredDuration = __ENV.CEDAR_PERF_DURATION;
 const contentionWidth = Math.min(Number(__ENV.CEDAR_PERF_CONTENTION_WIDTH || 20), manifest.actors.length);
+const valueConstraintWriters = Number(__ENV.CEDAR_PERF_VALUE_CONSTRAINT_WRITERS || 4);
 const matrixRounds = Number(__ENV.CEDAR_PERF_ROUNDS || manifest.matrixRounds || 3);
 const scheduleSeed = String(__ENV.CEDAR_PERF_SEED || manifest.scheduleSeed || manifest.runId);
 const faultStartEpochMs = Number(__ENV.CEDAR_PERF_FAULT_START_EPOCH_MS || 0);
@@ -63,6 +70,14 @@ const burstBaselineCompleted = new Counter('cedar_burst_baseline_completed');
 const burstPeakCompleted = new Counter('cedar_burst_peak_completed');
 const burstRecoveryCompleted = new Counter('cedar_burst_recovery_completed');
 const permissionMatrixCompleted = new Counter('cedar_permission_matrix_completed');
+const booleanCycles = new Counter('cedar_boolean_cycles');
+const valueConstraintReadsCompleted = new Counter('cedar_value_constraint_reads_completed');
+const valueConstraintRefusalsCompleted = new Counter('cedar_value_constraint_refusals_completed');
+const valueConstraintContentionRoundsCompleted = new Counter('cedar_value_constraint_contention_rounds_completed');
+const valueConstraintContentionWinners = new Counter('cedar_value_constraint_contention_winners');
+const valueConstraintContentionStaleRefusals = new Counter('cedar_value_constraint_contention_stale_refusals');
+const valueConstraintContentionDeniedReads = new Counter('cedar_value_constraint_contention_denied_reads');
+const valueConstraintContentionDeniedWrites = new Counter('cedar_value_constraint_contention_denied_writes');
 const burstBaselineDuration = new Trend('cedar_burst_baseline_duration', true);
 const burstPeakDuration = new Trend('cedar_burst_peak_duration', true);
 const burstRecoveryDuration = new Trend('cedar_burst_recovery_duration', true);
@@ -118,6 +133,13 @@ const findingOperations = [
   'details', 'report', 'versions', 'category-tree',
   'open-artifact', 'open-artifact', 'openview-artifact', 'openview-artifact', 'openview-folder',
   'membership',
+];
+// Owner reads of the definition (JSON & YAML), its reverse references, and the field bound to it,
+// plus an unrelated user's refused reads of all three. Refusals stay roughly a quarter of the cycle,
+// enough to hold the no-disclosure invariant under load.
+const valueConstraintOperations = [
+  'definition', 'definition-yaml', 'definition', 'field', 'field', 'references', 'references',
+  'denied-definition', 'denied-field', 'denied-references',
 ];
 const yamlKinds = ['template', 'element', 'field', 'instance'];
 // The sources setup found served from the local store, smallest first. A source BioPortal would
@@ -235,6 +257,15 @@ const measuredOperations = [
   'lifecycle second draft preflight', 'lifecycle second draft PUT', 'lifecycle versions GET',
   'lifecycle copy', 'lifecycle deletion inventory GET', 'lifecycle recursive deletion',
   'lifecycle deletion verification',
+  'boolean field POST', 'boolean field DELETE', 'boolean instance GET', 'boolean instance PUT',
+  'boolean readback GET', 'boolean search No GET',
+  'value-constraints definition GET', 'value-constraints definition YAML GET',
+  'value-constraints field GET', 'value-constraints references GET',
+  'value-constraints denied definition GET', 'value-constraints denied field GET',
+  'value-constraints denied references GET',
+  'value-constraints-contention draft GET', 'value-constraints-contention draft PUT',
+  'value-constraints-contention readback GET', 'value-constraints-contention denied GET',
+  'value-constraints-contention denied PUT',
 ];
 const routeMetrics = Object.fromEntries(
     measuredOperations.map(operation => [operation, new Trend(routeMetricName(operation), true)]));
@@ -284,6 +315,12 @@ const profileRouteThresholds = {
   // A publication, a draft and a recursive deletion each touch several artifacts and both stores.
   lifecycle: routeThresholds(
       measuredOperations.filter(operation => operation.startsWith('lifecycle ')), 750, 3000),
+  boolean: routeThresholds(measuredOperations.filter(operation => operation.startsWith('boolean ')), 750, 2000),
+  // Every value-constraints route is a read.
+  'value-constraints': routeThresholds(
+      measuredOperations.filter(operation => operation.startsWith('value-constraints ')), 750, 750),
+  'value-constraints-contention': routeThresholds(
+      measuredOperations.filter(operation => operation.startsWith('value-constraints-contention ')), 750, 2000),
 };
 
 function recordDuration(operation, response) {
@@ -494,9 +531,47 @@ const profiles = {
       },
     },
   },
+  boolean: {
+    scenarios: {
+      boolean_cycle: { executor: 'constant-vus', exec: 'booleanCycle', vus: configuredVus,
+        duration: configuredDuration || '1m' },
+    },
+  },
+  // Opt-in and short: a few VUs for one minute, each pausing between reads.
+  'value-constraints': {
+    scenarios: {
+      value_constraints: {
+        executor: 'constant-vus',
+        exec: 'valueConstraints',
+        vus: configuredVus,
+        duration: configuredDuration || '1m',
+      },
+    },
+  },
+  // Separately opt-in, finite and deterministic: one VU drives bounded concurrent conditional
+  // write batches against synthetic disposable drafts prepared for this run.
+  'value-constraints-contention': {
+    scenarios: {
+      value_constraints_contention: {
+        executor: 'per-vu-iterations',
+        exec: 'valueConstraintsContention',
+        vus: 1,
+        iterations: matrixRounds,
+        maxDuration: configuredDuration || '5m',
+      },
+    },
+  },
 };
 
 if (!profiles[profile]) throw new Error(`unknown CEDAR_PERF_PROFILE ${profile}`);
+if (profile === 'value-constraints-contention') {
+  if (!Number.isInteger(valueConstraintWriters) || valueConstraintWriters < 2 || valueConstraintWriters > 16) {
+    throw new Error(`CEDAR_PERF_VALUE_CONSTRAINT_WRITERS must be an integer from 2 to 16; got ${valueConstraintWriters}`);
+  }
+  if (!Number.isInteger(matrixRounds) || matrixRounds < 1 || matrixRounds > 20) {
+    throw new Error(`CEDAR_PERF_ROUNDS must be an integer from 1 to 20; got ${matrixRounds}`);
+  }
+}
 if (profile === 'resilience' && (!Number.isFinite(faultStartEpochMs) || faultStartEpochMs <= 0
     || !Number.isFinite(recoveryBudgetMs) || recoveryBudgetMs <= 0)) {
   throw new Error('resilience requires fault start and recovery budget timing from run-rest.mjs');
@@ -541,6 +616,25 @@ export const options = {
     ...(profile === 'lifecycle' ? {
       cedar_lifecycle_completed: ['count>10'],
       dropped_iterations: ['count==0'],
+    } : {}),
+    ...(profile === 'boolean' ? {
+      checks: ['rate==1'], cedar_unexpected_responses: ['rate==0'], http_req_failed: ['rate==0'],
+      cedar_boolean_cycles: ['count>0'],
+    } : {}),
+    ...(profile === 'value-constraints' ? {
+      cedar_value_constraint_reads_completed: ['count>10'],
+      cedar_value_constraint_refusals_completed: ['count>0'],
+    } : {}),
+    ...(profile === 'value-constraints-contention' ? {
+      checks: ['rate==1'],
+      cedar_unexpected_responses: ['rate==0'],
+      cedar_invariant_failures: ['rate==0'],
+      http_req_failed: ['rate==0'],
+      cedar_value_constraint_contention_rounds_completed: [`count==${matrixRounds}`],
+      cedar_value_constraint_contention_winners: [`count==${matrixRounds}`],
+      cedar_value_constraint_contention_stale_refusals: [`count==${matrixRounds * (valueConstraintWriters - 1)}`],
+      cedar_value_constraint_contention_denied_reads: [`count==${matrixRounds}`],
+      cedar_value_constraint_contention_denied_writes: [`count==${matrixRounds}`],
     } : {}),
   },
 };
@@ -2671,6 +2765,222 @@ export function lifecycle(data) {
       'lifecycle deletion verification', {}, resource, [404]);
   complete = accepted(absent, [404], 'lifecycle recursive deletion is durable') && complete;
   if (complete) lifecycleCompleted.add(1);
+}
+
+export function booleanCycle(data) {
+  // One writer per specimen. The stamped root sweep recovers a field interrupted before DELETE.
+  const index = __VU - 1;
+  const fixture = manifest.actors[index].boolean;
+  const created = cedarText(data, index, 'POST', fixture.createPath, fixture.fieldYaml, 'application/yaml',
+      'boolean field POST');
+  if (!accepted(created, [201], 'create Boolean field')
+      || !invariant(created, 'resolve Boolean binding and retain No',
+          response => !!etag(response) && resolvedBoolean(response.json(), fixture.pin))) return;
+  const fieldPath = '/template-fields/' + encodeURIComponent(created.json()['@id']);
+  const removed = cedar(data, index, 'DELETE', fieldPath, undefined, 'boolean field DELETE',
+      { 'If-Match': etag(created) });
+  if (!accepted(removed, [200, 204], 'delete timed Boolean field')) return;
+
+  const current = cedar(data, index, 'GET', fixture.path, undefined, 'boolean instance GET');
+  const revision = requireEtag(current, 'read repeated Booleans');
+  const cycle = [true, false, null];
+  if (!revision || !invariant(current, 'previous answer persisted',
+      response => matchesSpecimen(response.json(), fixture, cycle[__ITER % 3]))) return;
+  const body = mutableResponseBody(current);
+  const next = cycle[(__ITER + 1) % 3];
+  body.Frozen[1]['@value'] = next;
+  const updated = cedar(data, index, 'PUT', fixture.path, body, 'boolean instance PUT', { 'If-Match': revision });
+  if (!accepted(updated, [200], 'replace middle Boolean')) return;
+  const saved = cedar(data, index, 'GET', fixture.path, undefined, 'boolean readback GET');
+  if (!accepted(saved, [200], 'read updated specimen')
+      || !invariant(saved, 'middle answer changed and both No answers survived',
+          response => matchesSpecimen(response.json(), fixture, next))) return;
+  const matches = cedar(data, index, 'GET', fixture.searchPath, undefined, 'boolean search No GET');
+  if (accepted(matches, [200], 'search for No')
+      && invariant(matches, 'repeated No answers identify a single specimen',
+          response => exactNoMatch(response.json(), fixture.id))) booleanCycles.add(1);
+  sleep(0.2);
+}
+
+// Reads of one published value constraint and one text field bound to it, both owned by the first
+// participant. The owner must see the definition's identifier, name, published status and exact
+// version, and the field must pin that version and carry its rules materialized. The second
+// participant, an authenticated user with no grant, must be refused both without the refusal
+// naming either. Each VU pauses between reads, so the profile stays a bounded probe.
+export function valueConstraints(data) {
+  const fixture = manifest.valueConstraints;
+  if (!fixture?.constraint?.path || !fixture.field?.path) {
+    fail('value-constraints fixtures are missing from the manifest');
+  }
+  const { constraint, field, ownerIndex, outsiderIndex } = fixture;
+  const operation = scheduledValue(valueConstraintOperations, scheduleSeed, __VU - 1, __ITER);
+  switch (operation) {
+    case 'definition': {
+      const response = cedar(data, ownerIndex, 'GET', constraint.path, undefined, 'value-constraints definition GET');
+      if (accepted(response, [200], 'value-constraints definition GET succeeds')
+          && invariant(response, 'value-constraints definition GET returns the published version',
+              result => isPublishedDefinition(result.json(), constraint))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'definition' });
+      }
+      break;
+    }
+    case 'definition-yaml': {
+      const response = cedar(data, ownerIndex, 'GET', constraint.path, undefined,
+          'value-constraints definition YAML GET', { Accept: 'application/yaml' });
+      if (accepted(response, [200], 'value-constraints definition YAML GET succeeds')
+          && invariant(response, 'value-constraints definition YAML GET returns the published version',
+              result => isPublishedDefinitionYaml(result.body, constraint))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'definition-yaml' });
+      }
+      break;
+    }
+    case 'field': {
+      const response = cedar(data, ownerIndex, 'GET', field.path, undefined, 'value-constraints field GET');
+      if (accepted(response, [200], 'value-constraints field GET succeeds')
+          && invariant(response, 'value-constraints field GET pins the version and carries its rules',
+              result => isBoundField(result.json(), field, constraint))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'field' });
+      }
+      break;
+    }
+    case 'references': {
+      const response = cedar(data, ownerIndex, 'GET', `${constraint.path}/references`, undefined,
+          'value-constraints references GET');
+      if (accepted(response, [200], 'value-constraints references GET succeeds')
+          && invariant(response, 'value-constraints references GET lists the bound field',
+              result => isReferencesListing(result.json(), field))) {
+        valueConstraintReadsCompleted.add(1, { kind: 'references' });
+      }
+      break;
+    }
+    case 'denied-definition':
+    case 'denied-field':
+    case 'denied-references': {
+      const kind = operation === 'denied-field' ? 'field'
+          : operation === 'denied-references' ? 'references' : 'definition';
+      const target = kind === 'field' ? field : constraint;
+      const path = kind === 'references' ? `${constraint.path}/references` : target.path;
+      const response = cedar(data, outsiderIndex, 'GET', path, undefined,
+          `value-constraints denied ${kind} GET`, {}, resource, [403, 404]);
+      if (invariant(response, `value-constraints unrelated user is refused the ${kind}`,
+          result => result.status === 403 || result.status === 404)
+          && invariant(response, `value-constraints refusal of the ${kind} discloses nothing`,
+              result => !refusalDiscloses(result.body, target, [constraint, field]))) {
+        valueConstraintRefusalsCompleted.add(1, { kind });
+      }
+      break;
+    }
+    default:
+      fail(`unknown value-constraints operation ${operation}`);
+  }
+  sleep(0.5);
+}
+
+// Deterministic bounded contention on synthetic disposable draft value constraints. Each round
+// reads its own disposable draft as the owner, fires `valueConstraintWriters` concurrent
+// conditional PUTs with the same If-Match ETag and distinct synthetic markers, verifies exactly
+// one 200 winner and N-1 412 stale refusals, verifies owner readback matches the winning write
+// without loser bleed, and confirms the unrelated second identity remains denied on both GET and
+// conditional PUT without disclosing draft details or winning markers.
+export function valueConstraintsContention(data) {
+  const fixture = manifest.valueConstraintContention;
+  if (!fixture?.drafts?.length) {
+    fail('value-constraints-contention fixtures are missing from the manifest');
+  }
+  const round = __ITER;
+  const draft = fixture.drafts[round];
+  if (!draft?.path) {
+    fail(`value-constraints-contention draft is missing for round ${round + 1}`);
+  }
+  const { ownerIndex, outsiderIndex, drafts } = fixture;
+
+  const current = cedar(data, ownerIndex, 'GET', draft.path, undefined,
+      'value-constraints-contention draft GET');
+  const revision = requireEtag(current, 'value-constraints-contention draft preflight');
+  if (!revision) return;
+  if (!invariant(current, 'value-constraints-contention preflight returns the disposable draft',
+      result => isDraftDefinition(result.json(), draft))) {
+    return;
+  }
+
+  const markers = Array.from({ length: valueConstraintWriters }, (_, writerIndex) =>
+    valueConstraintContentionMarker(manifest.prefix, scheduleSeed, round + 1, writerIndex + 1));
+  const operations = Array(valueConstraintWriters).fill('value-constraints-contention draft PUT');
+  const requests = markers.map(marker => {
+    const body = mutableResponseBody(current);
+    body['schema:description'] = marker;
+    return batchRequest(data, ownerIndex, 'PUT', resource, draft.path, body,
+        'value-constraints-contention draft PUT', revision, { expected: [200, 412] });
+  });
+  const responses = executeBatch(requests, operations);
+  const attempts = responses.map((response, writerIndex) => {
+    let parsed = null;
+    try { parsed = response.status === 200 ? response.json() : null; } catch { parsed = null; }
+    return {
+      writerIndex,
+      marker: markers[writerIndex],
+      status: response.status,
+      etag: etag(response),
+      body: parsed,
+    };
+  });
+  const batchVerdict = evaluateContentionBatch(attempts, revision, draft);
+  if (batchVerdict.winnerCount > 0) valueConstraintContentionWinners.add(batchVerdict.winnerCount);
+  if (batchVerdict.staleCount > 0) valueConstraintContentionStaleRefusals.add(batchVerdict.staleCount);
+
+  let roundOk = true;
+  roundOk = invariant(responses, 'value-constraints-contention batch has exactly one winner',
+      () => batchVerdict.exactlyOneWinner) && roundOk;
+  roundOk = invariant(responses, 'value-constraints-contention batch refuses every stale write with 412',
+      () => batchVerdict.allLosersStale && batchVerdict.noUnexpectedStatuses) && roundOk;
+  roundOk = invariant(responses, 'value-constraints-contention winner advances revision by one',
+      () => batchVerdict.winnerAdvancesOneRevision) && roundOk;
+  roundOk = invariant(responses, 'value-constraints-contention winner returns its submitted draft state',
+      () => batchVerdict.winnerMatchesSubmitted) && roundOk;
+  unexpectedResponses.add(!batchVerdict.noUnexpectedStatuses, { operation: 'value-constraints-contention draft PUT' });
+  if (!batchVerdict.winner) return;
+
+  const readback = cedar(data, ownerIndex, 'GET', draft.path, undefined,
+      'value-constraints-contention readback GET');
+  const readbackAccepted = accepted(readback, [200], 'value-constraints-contention readback GET succeeds');
+  let readbackBody = null;
+  try { readbackBody = readback.status === 200 ? readback.json() : null; } catch { readbackBody = null; }
+  const readbackVerdict = evaluateContentionReadback(
+      { status: readback.status, etag: etag(readback), body: readbackBody },
+      revision, batchVerdict.winner, draft, batchVerdict.losingMarkers);
+  roundOk = readbackAccepted && roundOk;
+  roundOk = invariant(readback, 'value-constraints-contention readback matches winner revision and advances once',
+      () => readbackVerdict.etagMatchesWinner && readbackVerdict.advancesOneRevision) && roundOk;
+  roundOk = invariant(readback, 'value-constraints-contention readback matches winning state without loser bleed',
+      () => readbackVerdict.matchesWinnerBody && readbackVerdict.noLoserState) && roundOk;
+
+  const deniedRead = cedar(data, outsiderIndex, 'GET', draft.path, undefined,
+      'value-constraints-contention denied GET', {}, resource, [403, 404]);
+  const deniedReadVerdict = evaluateDeniedIdentity(
+      { status: deniedRead.status, text: deniedRead.body }, draft, drafts, markers);
+  roundOk = invariant(deniedRead, 'value-constraints-contention second identity is still denied GET',
+      () => deniedReadVerdict.refused) && roundOk;
+  roundOk = invariant(deniedRead, 'value-constraints-contention denied GET discloses nothing',
+      () => deniedReadVerdict.noDisclosure) && roundOk;
+  if (deniedReadVerdict.ok) valueConstraintContentionDeniedReads.add(1);
+
+  const outsiderBody = mutableResponseBody(current);
+  const outsiderMarker = valueConstraintContentionMarker(manifest.prefix, scheduleSeed, round + 1, 'outsider');
+  outsiderBody['schema:description'] = outsiderMarker;
+  const deniedWrite = cedar(data, outsiderIndex, 'PUT', draft.path, outsiderBody,
+      'value-constraints-contention denied PUT',
+      { 'If-Match': batchVerdict.winner.etag || revision }, resource, [403, 404]);
+  const deniedWriteVerdict = evaluateDeniedIdentity(
+      { status: deniedWrite.status, text: deniedWrite.body }, draft, drafts, markers);
+  roundOk = invariant(deniedWrite, 'value-constraints-contention second identity is still denied PUT',
+      () => deniedWriteVerdict.refused) && roundOk;
+  roundOk = invariant(deniedWrite, 'value-constraints-contention denied PUT discloses nothing',
+      () => deniedWriteVerdict.noDisclosure) && roundOk;
+  if (deniedWriteVerdict.ok) valueConstraintContentionDeniedWrites.add(1);
+
+  if (roundOk && batchVerdict.ok && readbackVerdict.ok && deniedReadVerdict.ok && deniedWriteVerdict.ok) {
+    valueConstraintContentionRoundsCompleted.add(1);
+  }
 }
 
 export function handleSummary(data) {

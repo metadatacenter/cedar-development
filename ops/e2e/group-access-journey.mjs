@@ -69,18 +69,7 @@ export async function groupAccessJourney({page, reader, base, designer, owner, m
         : reader.getByRole("button", {name: "Reload metadata", exact: true});
       await reader.goto(designing ? designer + "/templates/edit/" + enc(templateId) : metadataUrl);
       await input.waitFor();
-      // Once the page has loaded, it has decided whether to offer a retained draft.
       await status(/^Unmodified$/).waitFor();
-      // This scenario starts from current content. A reader page that earlier work left holding a
-      // refused draft offers that draft here, and it is discarded.
-      const discard = designing ? reader.locator("#discard-draft")
-        : reader.getByRole("button", {name: "Discard recovery draft", exact: true});
-      if (await discard.isVisible()) {
-        await discard.click();
-        if (!designing) await reader.locator("dialog.confirmation-dialog")
-          .getByRole("button", {name: "Yes", exact: true}).click();
-        await discard.waitFor({state: "hidden"});
-      }
       const draft = host + " draft before group membership loss";
       await input.fill(draft);
       await status(/^Modified$/).waitFor();
@@ -113,12 +102,11 @@ export async function groupAccessJourney({page, reader, base, designer, owner, m
       assert.deepEqual((await call(owner.auth, "GET", path)).body, before.body);
       // Reload asks before discarding the draft, and the answer is settled once the question has closed.
       if (designing) {
-        reader.removeAllListeners("dialog");
-        const asked = reader.waitForEvent("dialog");
-        reader.once("dialog", dialog => dialog.dismiss());
         await reload.click();
-        assert.equal((await asked).type(), "confirm");
-        reader.on("dialog", dialog => dialog.accept());
+        const confirmation = reader.locator("#confirm-dialog");
+        await confirmation.waitFor({ state: "visible" });
+        await confirmation.locator('button[value="cancel"]').click();
+        await confirmation.waitFor({ state: "hidden" });
       } else {
         await reload.click();
         const confirmation = reader.locator("dialog.confirmation-dialog");

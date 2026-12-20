@@ -6,21 +6,25 @@ import { acquire, release, lockPath, holderOf, describeHolder } from '../../spli
 import { withAuthentication } from '../../auth-activity.mjs';
 import { Fixtures } from './fixtures.mjs';
 import { plan } from './matrix.mjs';
-import { journeyInventory as journeyScenarios } from './queries.mjs';
-import { awaitCorpus, recorder, runRest, restCheckIds, completion } from './suite.mjs';
+import { awaitCorpus, recorder, runRest, expectedChecks, completion } from './suite.mjs';
+import { runValueConstraints, requireLocalStack, localStackAddresses, VALUE_CONSTRAINT_KIND } from './value-constraints.mjs';
 import { checkpointWriter, timedPhase } from './execution.mjs';
 import { deletedFixturesStayUnsearchable } from './assertions.mjs';
 import { workerCount } from '../scheduler.mjs';
 import { runTransitions } from './transitions.mjs';
 import { observerIdentity } from './observer.mjs';
-import { runMaintenance, maintenanceChecks, requireEmptyDeployment, requireLocalMaintenance,
+import { runMaintenance, requireEmptyDeployment, requireLocalMaintenance,
   requireNativeDevelopment, requirePrivateStack } from './maintenance.mjs';
 
-export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4 }, privateStack) {
+export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4,
+  valueConstraints = false }, privateStack) {
   assert.ok(reportPath, 'A live run must retain its fixture ledger and results');
   workerCount(workers);
+  assert.ok(!valueConstraints || tier !== 'journey', 'Value-constraint search coverage runs in the REST tier');
   // Import is deliberately below the runner's explicit --live boundary.
   const api = await import('../lib.mjs');
+  // The opt-in phase refuses any stack that is not local before authenticating or writing anything.
+  if (valueConstraints) await requireLocalStack(localStackAddresses(api));
   const resourceDirect = `http://${process.env.CEDAR_RESOURCE_SERVER_HOST ?? 'localhost'}:${process.env.CEDAR_RESOURCE_HTTP_PORT ?? '9007'}`;
   // A programmatic, disposable stack owns its worker. Never stop the workstation worker for it.
   let control;
@@ -32,7 +36,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
   if (maintenance) assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(resourceDirect).hostname), 'Maintenance direct resource connection must be loopback');
   const runToken = 'SearchCorpus' + randomUUID().replaceAll('-', '');
   const scope = isolated ? '' : runToken;
-  const report = { ...plan({ isolated, maintenance, tier, workers }), status: 'RUNNING', runToken, startedAt: new Date().toISOString(),
+  const report = { ...plan({ isolated, maintenance, tier, workers, valueConstraints }), status: 'RUNNING', runToken, startedAt: new Date().toISOString(),
     fixtures: [], mutations: [], requests: [], readiness: [], checks: [], cleanupErrors: [],
     performance: { workers, phases: {}, requests: { count: 0, elapsedMs: 0, maxInFlight: 0 } },
     source: { developmentHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' }).trim() },
@@ -123,6 +127,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
     if (tier !== 'journey') {
       await runRest({ fixtures, request, report, scope, check, workers, interrupted: () => interrupted });
       await timedPhase(report, 'transitions', () => runTransitions({ fixtures, request, scope, check }));
+      if (valueConstraints) await timedPhase(report, 'value-constraints', () => runValueConstraints({ fixtures, request, check }));
       if (maintenance) await timedPhase(report, 'maintenance', () => runMaintenance({ fixtures, request, scope, check, report, checkpoint,
         control, interrupted: () => interrupted }));
     }
@@ -136,7 +141,8 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
     catch (error) { report.cleanupErrors.push({ message: error.message }); }
     // Only a complete cleanup can be held to leaving nothing searchable behind.
     if (fixtures && !report.cleanupErrors.length) {
-      try { report.cleanupErrors.push(...await timedPhase(report, 'residue', () => deletedFixturesStayUnsearchable(fixtures.request, runToken))); }
+      const residue = valueConstraints ? { types: `folder,template,element,field,instance,${VALUE_CONSTRAINT_KIND}` } : undefined;
+      try { report.cleanupErrors.push(...await timedPhase(report, 'residue', () => deletedFixturesStayUnsearchable(fixtures.request, runToken, residue))); }
       catch (error) { report.cleanupErrors.push({ message: `Residue check: ${error.message}` }); }
     }
     if (isolated && fixtures && !report.cleanupErrors.length) {
@@ -145,8 +151,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
     }
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
-    const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
-      ...(tier !== 'rest' ? journeyScenarios.map(item => `journey/${item.id}`) : [])];
+    const expected = expectedChecks({ tier, maintenance, valueConstraints });
     report.completion = completion(report, expected);
     report.status = interrupted ? 'INTERRUPTED' : report.fatal || report.cleanupErrors.length || !report.completion.complete || report.completion.failed.length
       ? 'FAIL' : report.exclusions.length || report.openContracts.length ? 'IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS' : 'PASS';

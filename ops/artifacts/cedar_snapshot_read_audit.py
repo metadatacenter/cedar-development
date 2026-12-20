@@ -2,8 +2,8 @@
 """Read every artifact in a snapshot with the Java and TypeScript libraries, and validate each one.
 
 A deployment's data outlives the code that wrote it, so a reader change can leave stored artifacts
-that nothing opens any more. This audit asks both libraries to read every template, element, field
-and instance in a snapshot made by ``ops/artifacts/cedar_snapshot.py``, and asks the validation library to
+that nothing opens any more. This audit asks both libraries to read every template, element, field,
+value constraint and instance in a snapshot made by ``ops/artifacts/cedar_snapshot.py``, and asks the validation library to
 judge each one, instances against the template they are based on. A refusal of an artifact the
 validator also rejects is the data's defect, already counted by the validation audits. A refusal of
 an artifact the validator accepts is a reader defect, and is what this audit exists to find.
@@ -21,8 +21,8 @@ server stores; the TypeScript library's InstanceValidator and ValidationPolicy d
 embeddable editor lets an owner save. The summary's ``validationParity`` counts the instances on
 which they disagree, in both directions, with their causes, and ``--fail-on-disagreement`` makes any
 disagreement fail the run, which is the gate over production data. The TypeScript library's
-SchemaArtifactValidator decides whether the embeddable designer lets an owner save a template, element
-or field, so ``schemaValidationParity`` holds it to the Java validator's verdict on every one of them in
+SchemaArtifactValidator decides whether the embeddable designer lets an owner save a template, element,
+field or value constraint, so ``schemaValidationParity`` holds it to the Java validator's verdict on every one of them in
 the same way, and the same option fails the run on any difference there.
 
 Every artifact the Java library reads is also rendered as the deployment serves it, as JSON and as
@@ -57,7 +57,7 @@ from typing import Any, Optional
 
 OPS = Path(__file__).resolve().parent
 sys.path.insert(0, str(OPS))
-from cedar_snapshot import Snapshot  # noqa: E402
+from cedar_snapshot import Snapshot, rest  # noqa: E402
 
 JAVA_BRIDGE = OPS / "bridges/cedar_snapshot_read_bridge.java"
 TS_BRIDGE = OPS / "bridges/cedar_snapshot_read_bridge.cjs"
@@ -178,7 +178,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     out = Path(arguments.out)
     out.mkdir(parents=True, exist_ok=True)
     snapshot = Snapshot(arguments.snapshot) if arguments.snapshot else Snapshot.latest()
-    manifest, _index = snapshot.header()
+    manifest, index = snapshot.header()
+    enumeration = manifest.get("enumeration", {})
+    definitions = enumeration.get("value-constraint")
+    definition_entries = [item for item in index if item["type"] == "value-constraint"]
+    indexed_definitions = len(definition_entries)
+    if definitions is None:
+        print("[read] legacy snapshot: standalone value constraints were not enumerated")
+    del index
     known = load_known(arguments.known)
 
     answers: queue.Queue = queue.Queue()
@@ -224,6 +231,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         ts_status = record["ts"]["status"]
         tally = counts[kind]
         tally["artifacts"] += 1
+        if record.get("bindings"):
+            tally["valueConstraintBindings"] += record["bindings"]
         if record.get("notUtf8"):
             tally["notUtf8"] += 1
         tally[f"validation:{validation}"] += 1
@@ -255,7 +264,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                                           "direction": direction, "cause": reason})
         else:
             judged = record["ts"].get("schemaValidation", {})
-            if "canSave" not in judged or validation not in ("valid", "invalid"):
+            if (kind == "value-constraint" and judged.get("status") == "threw"
+                    or "canSave" not in judged or validation not in ("valid", "invalid")):
                 schema_parity[kind]["unjudged"] += 1
             elif (validation == "valid") == judged["canSave"]:
                 schema_parity[kind]["agree"] += 1
@@ -292,6 +302,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                     lanes[f"{writer}Reads{writer.capitalize()}:{form}"] = {
                         "status": rendering[name], "message": rendering.get(name + "Message"),
                         "location": rendering.get(name + "Location")}
+        if kind == "value-constraint" and validation == "valid" and len(lanes) != 8:
+            problems.append(f"{record['id']}: incomplete value-constraint YAML coverage ({len(lanes)}/8)")
         refused_lanes = []
         for lane, verdict in sorted(lanes.items()):
             yaml_counts[kind][f"{lane}:{verdict.get('status')}"] += 1
@@ -356,7 +368,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             if context is None:
                 ended += 1
                 if answer.get("unanswered"):
-                    problems.append(f"{name} ended with {answer['unanswered']} request(s) unanswered")
+                    raise RuntimeError(f"{name} ended with {answer['unanswered']} request(s) unanswered")
+                if answer.get("bridgeEnded"):
+                    problems.append(f"{name} exited with status {answer['bridgeEnded']}")
                 if block:
                     return
                 continue
@@ -404,6 +418,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                 body.decode("utf-8")
             except UnicodeDecodeError:
                 record["notUtf8"] = True
+            if kind in ("template", "field", "element") and (b"_valueConstraintRef" in body or b"\\u" in body):
+                try:
+                    document = json.loads(body)
+                except (ValueError, RecursionError):
+                    pass  # The bridges report parse errors.
+                else:
+                    record["bindings"] = rest.binding_count(document)
             partial[key] = record
             bridge = java[position % len(java)]
             header: dict[str, Any] = {"op": "read", "kind": kind, "crossYaml": True}
@@ -446,10 +467,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     for bridge in java + ts:
         bridge.close()
 
+    by_type = manifest.get("counts", {}).get("byType", {})
+    if definitions is None and (indexed_definitions or "value-constraint" in by_type):
+        problems.append("Missing value-constraint enumeration in manifest")
+    if definitions is not None and arguments.limit is None:
+        if any("bodyId" in entry for entry in definition_entries):
+            problems.append("A value-constraint body does not match its indexed identifier")
+        if (definitions.get("enumerated") != indexed_definitions
+                or indexed_definitions != counts["value-constraint"]["artifacts"]):
+            problems.append("Not all enumerated value constraints were audited")
+    if schema_parity.get("value-constraint", {}).get("unjudged"):
+        problems.append("Missing value-constraint validation verdicts")
     elapsed = time.monotonic() - started
     summary = {
         "snapshot": {"path": str(snapshot.path), "deployment": manifest.get("deployment"),
-                     "fetchedAt": manifest.get("fetchedAt"), "counts": manifest.get("counts")},
+                     "fetchedAt": manifest.get("fetchedAt"), "counts": manifest.get("counts"),
+                     "valueConstraintsEnumerated": definitions is not None},
         "readers": {
             "java": {"classpath": arguments.java_classpath, "identity": arguments.java_identity,
                      "sha256": file_sha256(Path(arguments.java_classpath))
@@ -503,7 +536,7 @@ def main(argv: Optional[list[str]] = None) -> int:
           f"that a library's reader refuses")
     if problems:
         return 1
-    return 1 if arguments.fail_on_disagreement and (disagreeing or yaml_refused) else 0
+    return 1 if arguments.fail_on_disagreement and (disagreeing or yaml_refused or unexpected or unrendered) else 0
 
 
 if __name__ == "__main__":

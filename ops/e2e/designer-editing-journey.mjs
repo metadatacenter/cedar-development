@@ -161,7 +161,7 @@ export async function designerDefaultJourney(args) {
   const card = ced(page).locator("app-field-card").first();
   const configuration = await settings(card, "Configuration");
   await configuration.getByRole("combobox", { name: "Requirement", exact: true }).selectOption("required");
-  const constraints = await settings(card, "Constraints");
+  const constraints = await settings(card, "Constraint");
   await constraints.getByLabel("Minimum length", { exact: true }).fill("2");
   await constraints.getByLabel("Maximum length", { exact: true }).fill("4");
   await constraints.getByLabel("Regular expression", { exact: true }).fill("^[A-Z]+$");
@@ -173,7 +173,7 @@ export async function designerDefaultJourney(args) {
   assert.deepEqual(after.properties.Code._valueConstraints, { ...before.properties.Code._valueConstraints,
     requiredValue: true, minLength: 2, maxLength: 4, regex: "^[A-Z]+$", defaultValue: "AB" });
   await open(page, fixture);
-  assert.equal(await (await settings(card, "Constraints")).getByRole("textbox", { name: "Default value", exact: true }).inputValue(), "AB");
+  assert.equal(await (await settings(card, "Constraint")).getByRole("textbox", { name: "Default value", exact: true }).inputValue(), "AB");
   await page.goto(base + "/instances/create/" + enc(fixture.id) + "?folderId=" + enc(fixture.folderId));
   await editorStatus(page, /^Unmodified$/).waitFor();
   assert.equal(await input(page, "Code").inputValue(), "AB");
@@ -226,41 +226,41 @@ export async function designerNavigationJourney(args) {
   const before = await fixture.read();
   await openFromWorkspace(page, base, fixture.folderId, fixture.title);
   const description = page.getByPlaceholder("Add description...", { exact: true }).first();
-  const handlers = page.listeners("dialog");
-  for (const handler of handlers) page.off("dialog", handler);
-  try {
-    await description.fill("Keep after cancelling Back");
-    page.once("dialog", dialog => dialog.dismiss());
-    await page.locator("#back").click();
-    assert.equal(await description.inputValue(), "Keep after cancelling Back");
-    assert.deepEqual(await fixture.read(), before);
-    await editorSave(page, write, "PUT", "templates");
-    // Wait for Back's navigation before the fixture helper requests another listing.
-    // Firefox otherwise aborts that second navigation with NS_BINDING_ABORTED.
-    await Promise.all([
-      page.waitForURL(url => url.origin === new URL(base).origin && url.pathname === "/dashboard",
-        { waitUntil: "domcontentloaded" }),
-      page.locator("#back").click(),
-    ]);
-    // The initial document can still be connecting; let Workspace render before navigating again.
-    await workspaceReady(page);
-    await openFromWorkspace(page, base, fixture.folderId, fixture.title);
-    assert.equal(await description.inputValue(), "Keep after cancelling Back");
-    assert.equal(await page.locator("#restore-draft").isVisible(), false);
-    await description.fill("Discard on leaving");
-    page.once("dialog", dialog => dialog.accept());
-    // Wait for Back's navigation before the fixture helper requests another listing.
-    // Firefox otherwise aborts that second navigation with NS_BINDING_ABORTED.
-    await Promise.all([
-      page.waitForURL(url => url.origin === new URL(base).origin && url.pathname === "/dashboard",
-        { waitUntil: "domcontentloaded" }),
-      page.locator("#back").click(),
-    ]);
-    await workspaceReady(page);
-    await openFromWorkspace(page, base, fixture.folderId, fixture.title);
-    assert.equal(await description.inputValue(), "Keep after cancelling Back");
-    assert.equal(await page.locator("#restore-draft").isVisible(), false);
-    assertOnlyContentChanges(before, await fixture.read(), { "schema:description": "Keep after cancelling Back" });
-    pass("designer-cancel-save-discard", "Designer Back cancellation retains the draft, Save establishes the new baseline, and explicit discard leaves no recovery draft or unintended stored changes");
-  } finally { for (const handler of handlers) page.on("dialog", handler); }
+  const confirmDialog = page.locator("#confirm-dialog");
+  await description.fill("Keep after cancelling Back");
+  await page.locator("#back").click();
+  await confirmDialog.waitFor({ state: "visible" });
+  await confirmDialog.locator('button[value="cancel"]').click();
+  await confirmDialog.waitFor({ state: "hidden" });
+  assert.equal(await description.inputValue(), "Keep after cancelling Back");
+  assert.deepEqual(await fixture.read(), before);
+  await editorSave(page, write, "PUT", "templates");
+  // Wait for Back's navigation before the fixture helper requests another listing.
+  // Firefox otherwise aborts that second navigation with NS_BINDING_ABORTED.
+  await Promise.all([
+    page.waitForURL(url => url.origin === new URL(base).origin && url.pathname === "/dashboard",
+      { waitUntil: "domcontentloaded" }),
+    page.locator("#back").click(),
+  ]);
+  // The initial document can still be connecting; let Workspace render before navigating again.
+  await workspaceReady(page);
+  await openFromWorkspace(page, base, fixture.folderId, fixture.title);
+  assert.equal(await description.inputValue(), "Keep after cancelling Back");
+  assert.equal(await page.locator("#restore-draft").isVisible(), false);
+  await description.fill("Discard on leaving");
+  await page.locator("#back").click();
+  await confirmDialog.waitFor({ state: "visible" });
+  // Wait for Back's navigation before the fixture helper requests another listing.
+  // Firefox otherwise aborts that second navigation with NS_BINDING_ABORTED.
+  await Promise.all([
+    page.waitForURL(url => url.origin === new URL(base).origin && url.pathname === "/dashboard",
+      { waitUntil: "domcontentloaded" }),
+    confirmDialog.locator('button[value="confirm"]').click(),
+  ]);
+  await workspaceReady(page);
+  await openFromWorkspace(page, base, fixture.folderId, fixture.title);
+  assert.equal(await description.inputValue(), "Keep after cancelling Back");
+  assert.equal(await page.locator("#restore-draft").isVisible(), false);
+  assertOnlyContentChanges(before, await fixture.read(), { "schema:description": "Keep after cancelling Back" });
+  pass("designer-cancel-save-discard", "Designer Back cancellation retains the draft, Save establishes the new baseline, and explicit discard leaves no recovery draft or unintended stored changes");
 }

@@ -891,6 +891,15 @@ class RestIntegrationTests(unittest.TestCase):
         self.thread.join(timeout=2)
 
     def test_get_only_end_to_end_and_progress_checkpoint(self):
+        identifier = "https://repo.example/value-constraints/v1"
+        _FakeCedarHandler.artifacts[("field", "https://repo.example/template-fields/f1")].update({
+            "_valueConstraintRef": {"id": identifier, "version": "1.0.0"},
+            "schema:schemaVersion": "1.7.0",
+        })
+        _FakeCedarHandler.artifacts[("value-constraint", identifier)] = {
+            "@id": identifier, "@type": audit.VALUE_CONSTRAINT_TYPE,
+            "schema:schemaVersion": "1.7.0", "pav:version": "1.0.0",
+        }
         origin = f"http://127.0.0.1:{self.server.server_port}"
         with tempfile.TemporaryDirectory() as directory:
             findings = Path(directory) / "findings.jsonl"
@@ -918,10 +927,12 @@ class RestIntegrationTests(unittest.TestCase):
             self.assertEqual(result, 0)
             report = json.loads(summary.read_text())
             self.assertEqual(report["status"], "COMPLETE_FOR_KEY")
-            self.assertEqual(report["artifactsProcessed"], 4)
-            self.assertEqual(report["artifactsFetched"], 4)
-            self.assertEqual(report["completion"], {"percent": 100.0, "processed": 4, "target": 4})
-            self.assertEqual(report["scope"]["selectedArtifactTotal"], 4)
+            self.assertEqual(report["artifactsProcessed"], 5)
+            self.assertEqual(report["fetchedByType"]["value-constraint"], 1)
+            self.assertEqual(report["valueConstraintBindingsByType"], {"field": 1})
+            self.assertEqual(report["artifactsFetched"], 5)
+            self.assertEqual(report["completion"], {"percent": 100.0, "processed": 5, "target": 5})
+            self.assertEqual(report["scope"]["selectedArtifactTotal"], 5)
             self.assertEqual(report["scope"]["httpMethods"], ["GET"])
             self.assertEqual(report["auditRuleset"]["version"], audit.AUDIT_RULESET_VERSION)
             self.assertEqual(len(report["auditRuleset"]["scriptSha256"]), 64)
@@ -929,8 +940,8 @@ class RestIntegrationTests(unittest.TestCase):
             self.assertEqual(findings.read_text(), "")
             self.assertEqual(findings.stat().st_mode & 0o077, 0)
             self.assertEqual(summary.stat().st_mode & 0o077, 0)
-            self.assertIn("[checkpoint 3/4 75.0%]", stdout.getvalue())
-            self.assertIn("[final 4/4 100.0%]", stdout.getvalue())
+            self.assertIn("[checkpoint 3/5 60.0%]", stdout.getvalue())
+            self.assertIn("[final 5/5 100.0%]", stdout.getvalue())
             self.assertNotIn("test-secret", stdout.getvalue() + stderr.getvalue())
             self.assertTrue(_FakeCedarHandler.requests)
             self.assertTrue(all(method == "GET" for method, _, _ in _FakeCedarHandler.requests))

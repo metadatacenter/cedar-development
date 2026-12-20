@@ -22,6 +22,9 @@ export async function collectDesigner(session, record, options={}) {
       for (let parent = node.parentElement || node.getRootNode().host; parent; parent = parent.parentElement || parent.getRootNode().host) {
         const style = getComputedStyle(parent), box = parent.getBoundingClientRect();
         if (/(auto|scroll|hidden|clip)/.test(style.overflowY) && (r.top < box.top - 1 || r.bottom > box.bottom + 1)) return false;
+        // The fixed picker covers the viewport. The editor scrolling behind its backdrop
+        // does not clip the dialog. Keep checking the picker's own scroll containers above.
+        if (style.position === 'fixed' && parent.classList.contains('picker-backdrop')) break;
       }
       let hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       const seen = new Set();
@@ -110,8 +113,8 @@ export async function collectDesigner(session, record, options={}) {
     await record('single-preview-a', async () => {await preview(); await waitForPreview();});
     await record('single-preview-b', preview);
     await creationControls('single');
-    for (const tab of ['Configuration', 'Presentation', 'Constraints', 'Annotations', 'Metadata', 'Version'])
-      await record(tab.toLowerCase(), () => settings(tab));
+    for (const [state, tab] of [['configuration', 'Configuration'], ['presentation', 'Presentation'], ['constraints', 'Constraint'], ['annotations', 'Annotations'], ['metadata', 'Metadata'], ['version', 'Version']])
+      await record(state, () => settings(tab));
     await settings('Configuration');
     const multiple = on => setChecked(session, card().getByLabel('Allow multiple', {exact: true}), on);
     await record('collapsed', () => click(card().getByRole('button', {name: 'Collapse field settings', exact: true})));
@@ -214,32 +217,6 @@ export async function collectDesigner(session, record, options={}) {
       await click(page.locator('#check-save'));
       await waitForPage(page, () => document.getElementById('state')?.textContent === 'Modified');
     });
-    // An unsaved edit, then the draft the Designer retains for it through a reload.
-    await action('Edit the description without saving', async () => {
-      await page.getByPlaceholder('Add description...', {exact: true}).first().fill('Unsaved description');
-      await waitForPage(page, () => document.getElementById('state')?.textContent === 'Modified');
-    });
-    await record('draft-offered', async () => {
-      await waitForPage(page, () => Object.values(sessionStorage).some(raw => raw.includes('Unsaved description')));
-      await page.reload();
-      await page.getByRole('button', {name: 'Restore changes', exact: true}).waitFor();
-    }, 'Reloading with unsaved changes.');
-    await record('draft-offered-375', () => page.setViewportSize({width: 375, height: 667}));
-    await action('Return to desktop before restoring the retained draft', () => page.setViewportSize({width: 1440, height: 1000}));
-    await record('draft-restored', async () => {
-      // The draft offer can render before the freshly loaded designer is ready to restore it.
-      await waitForPage(page, () => document.getElementById('restore-draft')?.disabled === false);
-      await click(page.getByRole('button', {name: 'Restore changes', exact: true}));
-      // The host says so only once the Designer has adopted the draft.
-      await page.getByRole('status').filter({hasText: 'Your changes have been restored.'}).waitFor();
-      await card().waitFor();
-      // The restored values render on the Designer's next coalesced pass, after the host's message.
-      const description = page.getByRole('textbox', {name: 'Description', exact: true});
-      for (let frame = 0; (await description.inputValue()) !== 'Unsaved description'; frame++) {
-        assert.ok(frame < 120, 'The restored draft did not bring back its description.');
-        await page.evaluate(() => new Promise(requestAnimationFrame));
-      }
-    });
     // The states that follow start from an empty, saved template.
     await action('Remove the sample field and save the template', async () => {
       await click(card().getByTitle('Delete field', {exact: true}));
@@ -335,6 +312,7 @@ export async function collectDesigner(session, record, options={}) {
     // The controlled-term picker, from the controlled-terms card's constraints, at desktop and phone width.
     const terms = page.locator('app-field-card').nth(DESIGNER_TYPES.findIndex(([slug]) => slug === 'controlled-terms'));
     const picker = page.getByRole('dialog', {name: 'Controlled-term constraints', exact: true});
+    const termSearch = picker.getByRole('searchbox', {name: 'Find terms, branches, or ontologies', exact: true});
     const scrollResult = async (tab, width) => {
       const release = picker.locator('#cetp-results button.of').first();
       await record(`term-picker-${tab}-scrolled-${width}`, async () => {
@@ -381,7 +359,7 @@ export async function collectDesigner(session, record, options={}) {
         await expand.waitFor();
         await expand.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
         await click(expand);
-        const constraints = terms.getByRole('tab', {name: 'Constraints', exact: true});
+        const constraints = terms.getByRole('tab', {name: 'Constraint', exact: true});
         await constraints.waitFor();
         await click(constraints);
         await page.evaluate(() => {
@@ -401,9 +379,8 @@ export async function collectDesigner(session, record, options={}) {
           requestAnimationFrame(frame);
         });
         await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
-        const search = picker.getByRole('searchbox', {name: 'Find constraints', exact: true});
-        assert.equal(await search.inputValue(), '');
-        await search.fill('disease');
+        assert.equal(await termSearch.inputValue(), '');
+        await termSearch.fill('disease');
         await waitForPage(page, () => window.__cedarReviewSearchTiming?.feedback !== null && window.__cedarReviewSearchTiming?.feedback !== undefined);
         const timing = await page.evaluate(() => {
           const {visible, feedback, text} = window.__cedarReviewSearchTiming;
@@ -423,12 +400,12 @@ export async function collectDesigner(session, record, options={}) {
       await record(`term-picker-open-${width}`, async () => {
         const expand = terms.getByRole('button', {name: 'Expand field settings', exact: true});
         if (await expand.isVisible()) await click(expand);
-        await click(terms.getByRole('tab', {name: 'Constraints', exact: true}));
+        await click(terms.getByRole('tab', {name: 'Constraint', exact: true}));
         await click(terms.getByRole('button', {name: 'Select controlled-term constraints', exact: true}));
-        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).waitFor();
+        await termSearch.waitFor();
       }, 'The harness temporarily holds the initial search response so the opening and loading states can be inspected separately.');
       await record(`term-picker-loading-${width}`, async () => {
-        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).fill('disease');
+        await termSearch.fill('disease');
         await heldSearch.waitForSearch();
         await picker.locator('.working:not(.idle)').waitFor({state: 'visible'});
       },
@@ -443,7 +420,7 @@ export async function collectDesigner(session, record, options={}) {
         await picker.locator('.tail').filter({hasText: 'reading more'}).waitFor({state: 'hidden'});
       }, 'The original initial query has finished against the local terminology service. Inspect the settled results, empty message or error feedback before changing the query.');
       await record(`term-picker-results-${width}`, async () => {
-        await picker.getByRole('searchbox', {name: 'Find constraints', exact: true}).fill('melanoma');
+        await termSearch.fill('melanoma');
         await firstTerm.waitFor();
       }, 'Searching the local terminology store for melanoma.');
       await record(`term-picker-term-${width}`, async () => {
@@ -462,9 +439,8 @@ export async function collectDesigner(session, record, options={}) {
       });
       await scrollResult('ontologies', width);
       await record(`term-picker-search-restored-${width}`, async () => {
-        const search = picker.getByRole('searchbox', {name: 'Find constraints', exact: true});
-        await reveal(search);
-        assert.equal(await search.inputValue(), 'melanoma');
+        await reveal(termSearch);
+        assert.equal(await termSearch.inputValue(), 'melanoma');
       }, 'Returned to the existing search field by ordinary scrolling and verified that the full field and unchanged query are visible.');
       await record(`term-picker-done-${width}`, async () => {
         await click(picker.getByRole('button', {name: 'Done', exact: true}));
@@ -692,7 +668,6 @@ export async function collectDesigner(session, record, options={}) {
     relate(['type-controlled-terms-preview', 'type-attribute-value-preview', 'overview-selection-header-reached']);
     for (const width of [900, 768, 375]) relate([`width-${width}`, `both-panels-${width}`, `configuration-end-${width}`]);
     for (const slug of ['checkboxes', 'email', 'controlled-terms', 'pfas', 'doi', 'section-break', 'page-break']) relate([`type-${slug}`, `type-${slug}-configuration-end`]);
-    relate(['draft-offered', 'draft-offered-375', 'draft-restored']);
     for (const width of TERM_PICKER_WIDTHS)
       relate(['initial-feedback', 'open', 'loading', 'settled', 'results', 'term', 'branches', 'ontologies', 'term-scrolled', 'branches-scrolled', 'ontologies-scrolled', 'ontologies-release-first', 'ontologies-release-last', 'search-restored'].map(state => `term-picker-${state}-${width}`));
 }

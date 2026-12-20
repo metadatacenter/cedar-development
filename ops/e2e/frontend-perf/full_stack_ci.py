@@ -153,11 +153,12 @@ def snapshot_assets(home, output, candidate_state=None):
         revision=subprocess.check_output(['docker','exec','frontend-'+container,'cat','/usr/local/share/cedar-source-commit'],text=True).strip()
         if not re.fullmatch('[0-9a-f]{40}',revision): raise ValueError('Missing frontend source identity')
         manifest['applications'][name]={'directory':name,'files':files,'source':{'image':image['reference'],'digest':image['digest'],'revision':revision,'imageSourceRevision':image['sourceRevision']}}
-    wanted={'cee':'cedar-embeddable-editor','ced':'cedar-embeddable-designer','cetp':'cedar-embeddable-term-picker'}
-    for short,repo in wanted.items():
-        matches=[entry for entry in packages['packages'] if entry['repository']==repo]
-        if len(matches)!=1: raise ValueError('Missing immutable standalone package: '+repo)
+    wanted={'cee':('cedar-embeddable-editor',),'ced':('cedar-embeddable-designer',),'cetp':('cedar-embeddable-value-constraint-designer','cedar-embeddable-term-picker')}
+    for short,repos in wanted.items():
+        matches=[entry for entry in packages['packages'] if entry['repository'] in repos]
+        if len(matches)!=1: raise ValueError('Missing immutable standalone package: '+repos[0])
         entry=matches[0]
+        repo=entry['repository']
         url=entry['tarball']
         if not url.startswith('https://nexus.bmir.stanford.edu/repository/npm-cedar/'):
             raise ValueError('Unexpected package registry')

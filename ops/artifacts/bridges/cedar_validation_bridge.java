@@ -15,7 +15,7 @@
 //
 //     {"op": "hello"}
 //     {"op": "cache-template", "id": "<template @id>", "template": {...}}
-//     {"op": "validate", "kind": "template" | "element" | "field", "artifact": {...}}
+//     {"op": "validate", "kind": "template" | "element" | "field" | "value-constraint", "artifact": {...}}
 //     {"op": "validate", "kind": "instance", "templateId": "<template @id>", "artifact": {...}}
 //     {"op": "shutdown"}
 //
@@ -182,6 +182,7 @@ public class CedarValidationBridge {
     switch (kind) {
       case "template" -> report = validator.validateTemplate(artifact);
       case "element" -> report = validator.validateTemplateElement(artifact);
+      case "value-constraint" -> report = validator.validateValueConstraint(artifact);
       case "field" -> report = validator.validateTemplateField(artifact);
       case "instance" -> {
         String templateId = request.path("templateId").asText();
@@ -228,7 +229,9 @@ public class CedarValidationBridge {
     String method = switch (kind) {
       case "template" -> "readTemplateSchemaArtifact";
       case "element" -> "readElementSchemaArtifact";
-      default -> "readFieldSchemaArtifact";
+      case "field" -> "readFieldSchemaArtifact";
+      case "value-constraint" -> "readValueConstraintArtifact";
+      default -> throw new IllegalArgumentException("unknown kind: " + kind);
     };
     if (!(artifact instanceof ObjectNode node)) {
       verdict.put("status", "refused");
@@ -236,7 +239,11 @@ public class CedarValidationBridge {
       return verdict;
     }
     try {
-      reader.getClass().getMethod(method, ObjectNode.class).invoke(reader, node.deepCopy());
+      Object target = kind.equals("value-constraint")
+          ? Class.forName("org.metadatacenter.artifacts.model.reader.JsonValueConstraintReader")
+              .getDeclaredConstructor().newInstance()
+          : reader;
+      target.getClass().getMethod(method, ObjectNode.class).invoke(target, node.deepCopy());
       verdict.put("status", "read");
     } catch (java.lang.reflect.InvocationTargetException e) {
       Throwable cause = e.getCause();

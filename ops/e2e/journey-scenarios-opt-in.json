@@ -1,0 +1,54 @@
+{
+  "boolean": [
+    {
+      "id": "author-boolean",
+      "promise": "Designer creates the question and reopens its API binding before API template publication"
+    },
+    {
+      "id": "three-specimens",
+      "promise": "Yes, No and unanswered reopen from Workspace and survive a text edit and both YAML downloads"
+    },
+    {
+      "id": "required-no",
+      "promise": "A cleared required No stays blank on reopen and keyboard selection of No resolves the warning"
+    },
+    {
+      "id": "nested-no",
+      "promise": "Clearing the middle answer and correcting a required blank preserve the other specimen and both neighbors"
+    }
+  ],
+  "duration": [
+    {
+      "id": "author-duration",
+      "promise": "Designer creates a Duration field, reopens its API binding and the published template keeps its rules"
+    },
+    {
+      "id": "component-range",
+      "promise": "Component ranges limit the labelled inputs and keyboard order follows the units"
+    },
+    {
+      "id": "three-components",
+      "promise": "The day through minute range saves three components as one answer and reopens each box"
+    },
+    {
+      "id": "exact-amount",
+      "promise": "Compound, calendar, zero, blank and six-week amounts reopen exactly, with six weeks shown as 42 days"
+    },
+    {
+      "id": "fractional-entry",
+      "promise": "Fractional hours require correction and fractional seconds survive save and reopen"
+    },
+    {
+      "id": "minutes-only",
+      "promise": "Minutes preserve untouched equivalents and unrepresentable answers until the user corrects them"
+    },
+    {
+      "id": "signed-amount",
+      "promise": "Only the nonnegative field warns and a malformed replacement leaves both signed amounts intact"
+    },
+    {
+      "id": "repeated-duration",
+      "promise": "Clearing a compound answer leaves the other occurrence intact after save and reopen"
+    }
+  ]
+}

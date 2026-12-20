@@ -115,10 +115,11 @@ export async function pinnedBranchJourney(args) {
   const settings = card.locator("app-field-settings");
   const toggle = settings.locator(".settings-toggle");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  await settings.getByRole("tab", { name: "Constraints", exact: true }).click();
+  await settings.getByRole("tab", { name: "Constraint", exact: true }).click();
   await page.getByRole("button", { name: /Select controlled-term constraints/ }).click();
 
-  const picker = page.locator("cedar-embeddable-term-picker");
+  // The field's read-only constraint summary also uses cedar-embeddable-term-picker, so scope to the dialog.
+  const picker = page.getByRole("dialog", { name: "Controlled-term constraints" }).locator("cedar-embeddable-term-picker");
   await picker.locator("input[type=search]").fill(BRANCH.label);
   await picker.locator(".tab", { hasText: "Branches" }).click();
   // A `has` locator is resolved inside each candidate, so it starts from the page, not the picker.

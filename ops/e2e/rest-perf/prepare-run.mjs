@@ -12,6 +12,10 @@ import {
 import { categoryAcl, filesystemAcl } from './permission-model.js';
 import { authoringInstance, authoringOntology, authoringTemplate, authoringValues } from './authoring-model.js';
 import { sampleTerminology } from './terminology-sample.mjs';
+import {
+  boundFieldYaml, isBoundField, isDraftDefinition, isPublishedDefinition, refusalDiscloses,
+  valueConstraintVersion, valueConstraintYaml,
+} from './value-constraint-model.js';
 
 assertSafeTargets();
 
@@ -49,6 +53,12 @@ if (selected.length !== userCount) {
 }
 if (profile === 'soak' && selected.length < 2) {
   throw new Error('the soak profile needs at least two users for grant/revoke and membership transitions');
+}
+if (profile === 'value-constraints' && selected.length < 2) {
+  throw new Error('the value-constraints profile needs two users: the owner and an unrelated reader');
+}
+if (profile === 'value-constraints-contention' && selected.length < 2) {
+  throw new Error('the value-constraints-contention profile needs two users: the owner and an unrelated user');
 }
 if (profile === 'permissions' && selected.length < 5) {
   throw new Error('the permissions profile needs five users for owner, Viewer, Classifier, Editor and Manager coverage');
@@ -222,9 +232,10 @@ const actors = await parallelLimit(selected, concurrency, async (record, index) 
   };
   writeJson(output, manifest);
   const root = await createFolder(actor, cedarProfile.homeFolderId, `User ${record.sequence}`);
-  if (profile === 'terminology') {
-    // The terminology profile asks about terms and stores nothing. The root keeps the manifest
-    // and the cleanup audit the same shape as every other profile's.
+  if (profile === 'boolean' || profile === 'terminology' || profile === 'value-constraints' || profile === 'value-constraints-contention') {
+    // The terminology profile asks about terms and stores nothing. The value-constraints profiles
+    // seed their fixtures under the owner's root below. The root keeps the manifest and the cleanup
+    // audit the same shape as every other profile's.
     manifest.actors[index] = { ...manifest.actors[index], rootFolderId: root };
     writeJson(output, manifest);
     return { ...manifest.actors[index], token };
@@ -612,6 +623,200 @@ if (profile === 'contention') {
     }
   }
 }
+}
+
+if (profile === 'boolean') {
+  const { resources, pin } = await import('../duration-fixtures.mjs');
+  const { exactNoMatch } = await import('./boolean-model.js');
+  const { synthetic, literal, checkField, checkAnswers } = await import('../boolean-fixtures.mjs');
+  const kinds = { 'template-fields': 'field', 'value-constraints': 'value-constraint',
+    templates: 'template', 'template-instances': 'instance' };
+  for (const actor of actors) {
+    const name = `${PERF_PREFIX} Boolean ${actor.sequence} ${id}`;
+    const api = resources({ auth: actor.token, folderId: actor.rootFolderId, request,
+      register: (collection, id) => remember({ actor: actor.index, kind: kinds[collection], id,
+        path: '/' + collection + '/' + enc(id), name }) });
+    const definition = await api.create('value-constraints', synthetic('definitions/binary', name + ' definition'));
+    await definition.publish();
+    const field = await api.create('template-fields', synthetic('bound/frozen', name + ' question', definition.id));
+    const question = await field.json();
+    checkField(question, definition.id);
+    const instance = await api.record(name, { Frozen: { type: 'array', minItems: 3, maxItems: 3, items: question } },
+        { Frozen: [false, true, false].map(literal) });
+    const saved = await instance.json();
+    checkAnswers(saved, { Frozen: [false, true, false] }, 'json');
+    // Both outside values remain false for every iteration. Wait for the worker
+    // once before timing requests, then require exactly one distinct match.
+    const searchPath = '/search?is_based_on=' + enc(saved['schema:isBasedOn'])
+      + '&boolean_path=' + enc('/Frozen') + '&boolean_answer=false';
+    const deadline = Date.now() + 30000;
+    for (;;) {
+      const response = await request(actor.token, 'GET', searchPath);
+      if (response.status === 200 && exactNoMatch(response.body, instance.id)) break;
+      if (response.status !== 200 || response.body?.totalCount !== 0 || Date.now() >= deadline) {
+        throw new Error('Boolean fixture was not indexed exactly once for No');
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    manifest.actors[actor.index].boolean = {
+      searchPath,
+      id: instance.id, path: instance.path, template: saved['schema:isBasedOn'], pin: pin(definition.id),
+      createPath: '/template-fields?folder_id=' + enc(actor.rootFolderId),
+      fieldYaml: synthetic('bound/include-drafts', name + ' timed', definition.id),
+    };
+    writeJson(output, manifest);
+  }
+}
+
+if (profile === 'value-constraints') {
+  // One synthetic definition, published, and one text field bound to the published version, both
+  // in a folder of their own under the owner's stamped root. Nothing is shared: the second
+  // participant is an authenticated user with no relation to either artifact. Each creation is in
+  // the manifest before the next request, and cleanup deletes in reverse, so the field goes before
+  // the definition it pins. A response that does not match is fatal here, before any load starts.
+  const outsider = actors[1];
+  const YAML = 'application/yaml';
+  const description = `${PERF_PREFIX} fixture for ${id}`;
+  const folderId = await createFolder(owner, owner.rootFolderId, 'Value constraints');
+  const inFolder = `folder_id=${enc(folderId)}`;
+  const status = (label, response, expected) => {
+    // Status only. These fixtures are synthetic, but the profile reports no response bodies.
+    if (response.status !== expected) throw new Error(`${label}: expected ${expected}, received ${response.status}`);
+    return response;
+  };
+
+  const constraintName = `${PERF_PREFIX} Value constraint ${owner.sequence} ${id}`;
+  const draft = await request(owner.token, 'POST', `/value-constraints?${inFolder}`,
+      valueConstraintYaml(constraintName, description), { contentType: YAML });
+  const constraintId = draft.body?.['@id'];
+  if (draft.status === 201 && constraintId) {
+    remember({ kind: 'value-constraint', id: constraintId, path: `/value-constraints/${enc(constraintId)}`,
+      name: constraintName, actor: owner.index });
+  }
+  status('create value constraint', draft, 201);
+  if (!String(constraintId).includes('/value-constraints/')) {
+    throw new Error('create value constraint: the created identifier is not a value constraint');
+  }
+  const constraint = {
+    kind: 'value-constraint', id: constraintId, path: `/value-constraints/${enc(constraintId)}`,
+    name: constraintName, version: valueConstraintVersion,
+  };
+  const revision = draft.headers.get('etag');
+  if (!revision) throw new Error('create value constraint: the response carries no ETag');
+  status('publish value constraint', await request(owner.token, 'PATCH', `${constraint.path}/publication`,
+      { newVersion: valueConstraintVersion }, { headers: { 'If-Match': revision } }), 200);
+  const published = status('read published value constraint',
+      await request(owner.token, 'GET', constraint.path), 200);
+  if (!isPublishedDefinition(published.body, constraint)) {
+    throw new Error('read published value constraint: the definition is not the published fixture');
+  }
+
+  const fieldName = `${PERF_PREFIX} Value constraint field ${owner.sequence} ${id}`;
+  const bound = await request(owner.token, 'POST', `/template-fields?${inFolder}`,
+      boundFieldYaml(fieldName, description, constraintId), { contentType: YAML });
+  const fieldId = bound.body?.['@id'];
+  if (bound.status === 201 && fieldId) {
+    remember({ kind: 'field', id: fieldId, path: `/template-fields/${enc(fieldId)}`, name: fieldName,
+      actor: owner.index });
+  }
+  status('create bound field', bound, 201);
+  const field = { kind: 'field', id: fieldId, path: `/template-fields/${enc(fieldId)}`, name: fieldName };
+  if (!isBoundField(bound.body, field, constraint)) {
+    throw new Error('create bound field: the field does not pin the published version and carry its rules');
+  }
+
+  // Confirm the refusal the load will measure before measuring it, so a misconfigured stack
+  // fails setup rather than every iteration.
+  for (const fixture of [constraint, field]) {
+    const hidden = await request(outsider.token, 'GET', fixture.path);
+    if (![403, 404].includes(hidden.status)) {
+      throw new Error(`unrelated user reads ${fixture.kind}: expected 403 or 404, received ${hidden.status}`);
+    }
+  }
+
+  manifest.valueConstraints = {
+    ownerIndex: owner.index,
+    outsiderIndex: outsider.index,
+    folder: { kind: 'folder', id: folderId, path: `/folders/${enc(folderId)}` },
+    constraint,
+    field,
+  };
+  writeJson(output, manifest);
+  console.log('  prepared one published value constraint and one bound field');
+}
+
+if (profile === 'value-constraints-contention') {
+  // Bounded synthetic disposable drafts owned by the first participant inside a dedicated folder
+  // under its stamped root. Each draft is recorded in the manifest immediately upon creation so a
+  // setup failure or interrupted load still tears down every created draft and folder. Nothing is
+  // published or shared: the second participant stays an unrelated authenticated identity.
+  const outsider = actors[1];
+  const YAML = 'application/yaml';
+  const description = `${PERF_PREFIX} fixture for ${id}`;
+  const folderId = await createFolder(owner, owner.rootFolderId, 'Value constraints contention');
+  const inFolder = `folder_id=${enc(folderId)}`;
+  const status = (label, response, expected) => {
+    if (response.status !== expected) throw new Error(`${label}: expected ${expected}, received ${response.status}`);
+    return response;
+  };
+
+  const drafts = [];
+  for (let round = 0; round < matrixRounds; round++) {
+    const draftName = `${PERF_PREFIX} Value constraint draft ${owner.sequence}-${round + 1} ${id}`;
+    const created = await request(owner.token, 'POST', `/value-constraints?${inFolder}`,
+        valueConstraintYaml(draftName, description), { contentType: YAML });
+    const draftId = created.body?.['@id'];
+    if (created.status === 201 && draftId) {
+      remember({
+        kind: 'value-constraint',
+        id: draftId,
+        path: `/value-constraints/${enc(draftId)}`,
+        name: draftName,
+        actor: owner.index,
+      });
+    }
+    status(`create disposable value constraint draft ${round + 1}`, created, 201);
+    if (!String(draftId).includes('/value-constraints/')) {
+      throw new Error(`create disposable value constraint draft ${round + 1}: the created identifier is not a value constraint`);
+    }
+    if (!created.headers.get('etag')) {
+      throw new Error(`create disposable value constraint draft ${round + 1}: the response carries no ETag`);
+    }
+    const draft = {
+      kind: 'value-constraint',
+      id: draftId,
+      path: `/value-constraints/${enc(draftId)}`,
+      name: draftName,
+    };
+    const readback = status(`read disposable value constraint draft ${round + 1}`,
+        await request(owner.token, 'GET', draft.path), 200);
+    if (!readback.headers.get('etag')) {
+      throw new Error(`read disposable value constraint draft ${round + 1}: the response carries no ETag`);
+    }
+    if (!isDraftDefinition(readback.body, draft)) {
+      throw new Error(`read disposable value constraint draft ${round + 1}: the definition is not the synthetic draft fixture`);
+    }
+    drafts.push(draft);
+  }
+
+  for (const draft of drafts) {
+    const hidden = await request(outsider.token, 'GET', draft.path);
+    if (![403, 404].includes(hidden.status)) {
+      throw new Error(`unrelated user reads disposable draft: expected 403 or 404, received ${hidden.status}`);
+    }
+    if (refusalDiscloses(hidden.text, draft, drafts)) {
+      throw new Error('unrelated user refusal disclosed synthetic draft details during setup');
+    }
+  }
+
+  manifest.valueConstraintContention = {
+    ownerIndex: owner.index,
+    outsiderIndex: outsider.index,
+    folder: { kind: 'folder', id: folderId, path: `/folders/${enc(folderId)}` },
+    drafts,
+  };
+  writeJson(output, manifest);
+  console.log(`  prepared ${drafts.length} disposable value constraint draft(s) for contention`);
 }
 
 manifest.setupComplete = true;

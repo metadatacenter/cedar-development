@@ -11,13 +11,9 @@ import { validationRejectionJourney } from "./validation-rejection-journey.mjs";
 import { currentTemplateConstraintJourney } from "./current-template-constraint-journey.mjs";
 import { pinnedBranchJourney } from "./pinned-branch-journey.mjs";
 import { scalarRoundtripJourney } from "./scalar-roundtrip-journey.mjs";
-import { restoredValidationJourney } from "./restored-validation-journey.mjs";
 import { repeatedSchemaJourney } from "./repeated-schema-journey.mjs";
-import { configurationDraftJourney } from "./configuration-draft-journey.mjs";
-import { accountSwitchJourney } from "./account-switch-journey.mjs";
 import { combinedDeleteJourney } from "./combined-delete-journey.mjs";
-import { startupRecoveryJourney, tabIsolationJourney } from "./recovery-boundary-journey.mjs";
-import { openingPermissionJourney, signInPermissionJourney } from "./opening-permission-journey.mjs";
+import { openingPermissionJourney } from "./opening-permission-journey.mjs";
 import { numericConstraintJourney } from "./numeric-constraint-journey.mjs";
 import { partialMoveJourney, mixedMoveJourney } from "./partial-move-journey.mjs";
 import { workspaceDraftSharingJourney, designerDraftSharingJourney } from "./draft-sharing-journey.mjs";
@@ -28,8 +24,8 @@ import { olderKeyRenameJourney } from "./older-key-rename-journey.mjs";
 import { designerPendingSaveJourney } from "./designer-pending-save-journey.mjs";
 import { saveStatusJourney, confirmedSaveRecoveryJourney } from "./save-status-journey.mjs";
 import { recoveryElementEditsJourney } from "./recovery-element-edits-journey.mjs";
-import { restoredControlShapesJourney, restoredNewerEditsJourney, unresolvedVersionJourney } from "./recovery-validation-journey.mjs";
-import { draftRecoveryJourney, metadataConflictJourney } from "./draft-recovery-journey.mjs";
+import { unresolvedVersionJourney } from "./recovery-validation-journey.mjs";
+import { metadataConflictJourney } from "./metadata-conflict-journey.mjs";
 import { contentDeletionJourney } from "./content-deletion-journey.mjs";
 import { incompleteMetadataJourney } from "./incomplete-metadata-journey.mjs";
 import { uncertainMoveJourney } from "./uncertain-move-journey.mjs";
@@ -51,6 +47,11 @@ import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, wor
   workspaceListingPreferencesJourney, workspacePaginationJourney, workspaceSearchReturnJourney,
   workspaceRenamedBreadcrumbJourney } from "./workspace-navigation-journey.mjs";
 
+import { booleanJourney } from "./boolean-journey.mjs";
+import { durationJourney } from "./duration-journey.mjs";
+import { valueConstraintJourney } from "./value-constraint-journey.mjs";
+import { OPT_IN_VARIABLE as VALUE_CONSTRAINT_VARIABLE } from "./value-constraint-fixtures.mjs";
+
 // JOURNEYS lists every self-contained journey under the key the runners know it by. Each journey
 // makes its fixtures in a folder of its own under the folder it is given and reads nothing another
 // journey made, so any set of them can run in any process. modern-workspace-smoke.mjs runs all of
@@ -65,12 +66,13 @@ import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, wor
 // in the journey's folder, which every lane signs in as. No two journeys that share the same state run
 // at once, because one putting it back as it found it undoes what the other is checking.
 //
-// journey-registry.test.mjs fails when a journey file exports a journey that is neither listed here
-// nor named in BOUND.
+// journey-registry.test.mjs fails when a journey file exports a journey that is listed neither here
+// nor in OPT_IN, nor named in BOUND.
 /** The signed-in user's saved Workspace listing preferences, which `keepingListingPreferences` puts back. */
 export const LISTING_PREFERENCES = "the signed-in user's saved Workspace listing preferences";
 
-export const JOURNEYS = [
+/** The journeys every run executes. JOURNEYS adds the opt-in journeys the environment enables. */
+export const ORDINARY = [
   { key: "folder-ui", run: folderUiJourney },
   { key: "designer-authoring", run: designerAuthoringJourney },
   { key: "reusable-source-failure", run: reusableSourceFailureJourney },
@@ -89,20 +91,14 @@ export const JOURNEYS = [
   { key: "current-template-constraint", run: currentTemplateConstraintJourney },
   { key: "pinned-branch", run: pinnedBranchJourney },
   { key: "scalar-roundtrip", run: scalarRoundtripJourney },
-  { key: "restored-validation", run: restoredValidationJourney },
   { key: "repeated-schema", run: repeatedSchemaJourney },
-  { key: "configuration-draft", run: configurationDraftJourney },
-  { key: "account-switch", run: accountSwitchJourney, authentication: "logs out and switches accounts" },
   { key: "combined-delete", run: combinedDeleteJourney },
-  { key: "startup-recovery", run: startupRecoveryJourney },
-  { key: "tab-isolation", run: tabIsolationJourney, authentication: "signs in as another user" },
   { key: "opening-permissions", run: openingPermissionJourney, authentication: "signs in as another user" },
-  { key: "signin-permissions", run: signInPermissionJourney, authentication: "signs in as another user" },
   { key: "numeric-constraint", run: numericConstraintJourney },
   { key: "mixed-move", run: mixedMoveJourney },
   { key: "draft-sharing-workspace", run: workspaceDraftSharingJourney, authentication: "signs in as another user" },
   { key: "draft-sharing-designer", run: designerDraftSharingJourney, authentication: "signs in as another user" },
-  { key: "uncertain-create", run: uncertainCreateJourney, authentication: "reauthenticates the first user" },
+  { key: "uncertain-create", run: uncertainCreateJourney },
   { key: "uncertain-workspace-create", run: uncertainWorkspaceCreateJourney },
   { key: "uncertain-version", run: uncertainVersionJourney },
   { key: "partial-version-definition", run: partialVersionDefinitionJourney },
@@ -113,10 +109,7 @@ export const JOURNEYS = [
   { key: "save-status", run: saveStatusJourney },
   { key: "confirmed-save-recovery", run: confirmedSaveRecoveryJourney },
   { key: "recovery-element-edits", run: recoveryElementEditsJourney },
-  { key: "restored-control-shapes", run: restoredControlShapesJourney },
-  { key: "restored-newer-edits", run: restoredNewerEditsJourney },
   { key: "unresolved-version", run: unresolvedVersionJourney },
-  { key: "draft-recovery", run: draftRecoveryJourney, authentication: "reauthenticates the first user" },
   { key: "metadata-conflict", run: metadataConflictJourney },
   { key: "content-deletion", run: contentDeletionJourney },
   { key: "incomplete-metadata", run: incompleteMetadataJourney },
@@ -155,7 +148,43 @@ export const JOURNEYS = [
   { key: "workspace-pagination", run: workspacePaginationJourney },
   { key: "workspace-search-return", run: workspaceSearchReturnJourney },
   { key: "workspace-renamed-breadcrumb", run: workspaceRenamedBreadcrumbJourney },
+  { key: "value-constraint", run: valueConstraintJourney },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));
+
+// OPT_IN lists the journeys that need a stack configured beyond the ordinary one. Each runs only when
+// the variable its `enabledBy` names is "1". It then joins JOURNEYS, so the full smoke, the split
+// tier's plan and `--all` run it, and its scenario inventory is enforced like any other. Left unset,
+// or "0", the journey is absent from every run, and a runner asked for it by key refuses rather than
+// skips it. Any other value is refused, so a misspelled switch cannot pass a run that never ran it.
+export const OPT_IN = [
+  { key: "boolean", run: booleanJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
+  { key: "duration", run: durationJourney, enabledBy: VALUE_CONSTRAINT_VARIABLE },
+].map(entry => Object.freeze({ authentication: null, ...entry }));
+
+/** Every journey, enabled or not. The scenario inventory covers all of them. */
+export const CATALOG = Object.freeze([...ORDINARY, ...OPT_IN]);
+
+/** Whether an opt-in journey's switch is on in `environment`. A value other than unset, "", "0" or "1" is an error. */
+export function enabled(entry, environment = process.env) {
+  if (!entry.enabledBy) return true;
+  const value = environment[entry.enabledBy];
+  if (![undefined, "", "0", "1"].includes(value))
+    throw new Error(`${entry.enabledBy} must be 1 to run ${entry.key}, or unset or 0 to leave it out; received ${JSON.stringify(value)}`);
+  return value === "1";
+}
+
+/** The journeys a run in `environment` executes: every ordinary journey and each enabled opt-in one. */
+export const enabledJourneys = (environment = process.env) =>
+  Object.freeze([...ORDINARY, ...OPT_IN.filter(entry => enabled(entry, environment))]);
+
+export const JOURNEYS = enabledJourneys();
+
+/** Why a key names no runnable journey in `environment` although it is registered, or undefined. */
+export function optInRefusal(key, environment = process.env) {
+  const entry = OPT_IN.find(candidate => candidate.key === key);
+  return entry && !enabled(entry, environment)
+    ? `${key} is an opt-in journey; set ${entry.enabledBy}=1 to run it` : undefined;
+}
 
 // BOUND names the journeys that have no key, because they work on fixtures another runner hands them.
 // The inline chain of modern-workspace-smoke.mjs calls the shared-template journey on its own template and record,

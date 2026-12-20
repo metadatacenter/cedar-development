@@ -50,7 +50,7 @@ def smoke_sources(home, state, settings, maven_repository=None):
             raise ValueError('Invalid captured source: '+repository)
         if not (home/repository).exists():
             docker_train.checkout_one(repository, revision, home)
-    docker_train.run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=home/'cedar-embeddable-term-picker')
+    docker_train.run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=home/'cedar-embeddable-value-constraint-designer')
     for repository in MCP_REPOSITORIES:
         target = home/'mcp'/repository
         if not target.exists():

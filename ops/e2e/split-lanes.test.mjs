@@ -4,7 +4,7 @@ import {mkdtempSync, rmSync, utimesSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import { CROSS_BROWSER_JOURNEYS, execution, expandedJourneys } from "./journey-engines.mjs";
-import {JOURNEYS} from "./journey-registry.mjs";
+import {JOURNEYS, ORDINARY, enabledJourneys} from "./journey-registry.mjs";
 import {
   CHAIN, CORE, DEADLINE, DEFAULT_LANES, MAX_LANES, SCRIPTS, createQueue, deadlineSeconds, durationsFrom,
   latestReports, plan, simulate,
@@ -47,12 +47,12 @@ for (const lanes of [2, 3, MAX_LANES]) {
   });
 }
 
-test("same-user recovery is identity work and retains its reason in the execution plan", () => {
+test("authenticating journeys retain their reason in the execution plan", () => {
   const layout = plan({ lanes: 2 });
-  for (const name of ["draft-recovery", "uncertain-create"]) {
+  for (const name of ["opening-permissions", "access-recheck"]) {
     const unit = layout.units.find(unit => unit.name === name);
     assert.equal(unit.identity, true);
-    assert.equal(unit.authentication, "reauthenticates the first user");
+    assert.equal(unit.authentication, "signs in as another user");
   }
 });
 
@@ -245,9 +245,9 @@ test("browser variants retain shared-state and authentication contracts with sep
 });
 
 test("engine selection rejects misspellings before starting the stack and preserves canonical inventory keys", () => {
-  assert.equal(execution("account-switch", "webkit").name, "account-switch@webkit");
-  assert.equal(execution("account-switch@firefox").entry.key, "account-switch");
-  for (const name of ["missing", "account-switch@safari", "account-switch@webkit@other"])
+  assert.equal(execution("metadata-navigation", "webkit").name, "metadata-navigation@webkit");
+  assert.equal(execution("metadata-navigation@firefox").entry.key, "metadata-navigation");
+  for (const name of ["missing", "metadata-navigation@safari", "metadata-navigation@webkit@other"])
     assert.throws(() => execution(name));
 });
 
@@ -267,6 +267,37 @@ test("engine reuse avoids launches without stranding other work or bypassing sha
   assert.equal(seeded.next('firefox').name, 'long', 'a seeded independence run keeps its requested order');
 });
 
+
+test("the split plan always includes value-constraint and holds opt-in boolean/duration only when switched on", () => {
+  const off = enabledJourneys({});
+  const on = enabledJourneys({CEDAR_VALUE_CONSTRAINT_JOURNEY: "1"});
+  for (const lanes of [1, 2]) {
+    const without = plan({lanes, durations, journeys: off, stamp: 1});
+    const withIt = plan({lanes, durations, journeys: on, stamp: 1});
+    const names = layout => layout.sequential ? layout.lanes[0].keys : layout.units.map(unit => unit.name);
+    const optional = ["boolean", "duration"];
+    assert.ok(names(without).includes("value-constraint"), `${lanes} lanes: value-constraint always in ordinary plan`);
+    assert.ok(!names(without).some(name => optional.includes(name)), `${lanes} lanes: off`);
+    assert.deepEqual(names(withIt).filter(name => optional.includes(name)).sort(), [...optional].sort(), `${lanes} lanes: on`);
+    // Switching it on adds the opt-in journeys and leaves the ordinary plan as it was.
+    assert.deepEqual(names(withIt).filter(name => !optional.includes(name)).sort(), [...names(without)].sort());
+    if (!without.sequential) {
+      const unit = without.units.find(entry => entry.name === "value-constraint");
+      assert.deepEqual([unit.kind, unit.browser, unit.journeyKey, unit.identity, unit.shares],
+        ["journey", "chromium", "value-constraint", false, null]);
+      assert.deepEqual([...without.projection.lanes.flatMap(lane => lane.units)].sort(), without.units.map(entry => entry.name).sort(),
+        "the projection runs it as it runs every other unit");
+    }
+  }
+  assert.ok(!CROSS_BROWSER_JOURNEYS.includes("value-constraint"));
+});
+
+test("the default plan follows the journey switch of the current process", () => {
+  const expected = process.env.CEDAR_VALUE_CONSTRAINT_JOURNEY === "1";
+  assert.deepEqual(JOURNEYS.map(entry => entry.key), enabledJourneys(process.env).map(entry => entry.key));
+  assert.equal(plan({lanes: 2, durations}).units.some(unit => unit.journeyKey === "value-constraint"), true);
+  assert.equal(plan({lanes: 2, durations}).units.some(unit => unit.journeyKey === "boolean"), expected);
+});
 
 test("reusable draft recovery remains in every browser's regular smoke selection", () => {
   const units = plan({ lanes: 2, durations }).units.filter(unit => unit.journeyKey === "reusable-changed-draft");

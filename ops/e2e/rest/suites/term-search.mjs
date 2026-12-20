@@ -209,7 +209,7 @@ export async function run({ user1 }) {
   const envelope = (res, window) => (res.status === 200 ? envelopeProblems(res.body, window)
     : [`it answered ${res.status}: ${(res.text ?? '').slice(0, 120)}`]);
   const got = await call(null, 'GET', `${ENVELOPE_GET}&limit=2&offset=1`, undefined, { base: TERMINOLOGY });
-  const gotProblems = envelope(got, { limit: 2, offset: 1, links: true });
+  const gotProblems = envelope(got, { limit: 2, offset: 1, links: true, origin: new URL(TERMINOLOGY).origin });
   check(gotProblems.length === 0, getEnvelope, gotProblems.slice(0, 4).join('; '));
   const posted = await call(null, 'POST', '/search', ENVELOPE_POST, { base: TERMINOLOGY });
   const postedProblems = posted.status === 200

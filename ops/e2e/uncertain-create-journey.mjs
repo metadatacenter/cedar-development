@@ -1,9 +1,8 @@
-import { withBrowserAuthentication } from "./auth-activity.mjs";
 import assert from "node:assert/strict";
 import {artifactBody, call, enc, RESOURCE} from "./rest/lib.mjs";
 import {dashboardAddress, fixtureAt, journeyFolder, listView} from "./journey-fixtures.mjs";
 import {shown} from "./workspace-journey-fixtures.mjs";
-import {assertNoRecoveryFiles} from "./recovery-boundary-journey.mjs";
+import {assertNoRecoveryFiles} from "./recovery-helpers.mjs";
 
 // A client sends every create and new version under an identity it minted and journaled before
 // sending, so a lost reply is settled by reading that identity, never by repeating the write. These
@@ -31,10 +30,10 @@ export const versionCommand = url => url.origin === resource && url.pathname.sta
 export const draftIdSent = request => request.postDataJSON()?.draftId ?? null;
 
 // Designer controls that exist only while their condition does.
-const DESIGNER_EXCEPTIONS = ["#check-save", "#recheck-access", "#sign-in-again", "#reload", "#draft-offer", "#server-issues"];
+const DESIGNER_EXCEPTIONS = ["#check-save", "#recheck-access", "#sign-in-again", "#reload", "#server-issues"];
 // The metadata editor's controls of the same kind, by their accessible names. Its reload control
 // reads Retry after a failed load and Reload metadata otherwise.
-const EDITOR_EXCEPTIONS = ["Check save status", "Recheck access", "Sign in again", "Reload metadata", "Retry", "Restore draft"];
+const EDITOR_EXCEPTIONS = ["Check save status", "Recheck access", "Sign in again", "Reload metadata", "Retry"];
 
 /**
  * Asserts that Designer shows exactly the named exceptional controls and none of the others. Call it
@@ -69,21 +68,6 @@ export const editAddress = (url, route, id) => {
   const path = decodeURIComponent(url.pathname);
   return path.startsWith(`/${route}/edit/`) && path.endsWith("/" + uuid(id));
 };
-
-/** Completes a sign-in redirect. A live SSO cookie returns at once; an expired one shows the login form. */
-async function signedIn(page, landed, start) {
-  return withBrowserAuthentication("uncertain create sign-in", async () => {
-    await start();
-    const form = page.locator("#username");
-    await form.or(landed).first().waitFor();
-    if (await form.isVisible()) {
-      await form.fill(process.env.CEDAR_FRONTEND_local_USER1_LOGIN || "test1@test.com");
-      await page.locator("#password").fill(process.env.CEDAR_FRONTEND_local_USER1_PASSWORD || "test1");
-      await page.locator("#kc-login").click();
-    }
-    await landed.waitFor();
-  });
-}
 
 /** Records a fixture for cleanup once, however many attempts name it. */
 export function keep(created, collection, id) {
@@ -279,12 +263,6 @@ async function designerCreate(args, root, kind, outcome) {
     await read(user, path, outcome === "committed" ? 200 : 404);
     const check = page.locator("#check-save");
     if (outcome === "committed") {
-      await page.reload();
-      await page.locator("#draft-offer").waitFor();
-      await designerShows(page, "#draft-offer");
-      await page.locator("#restore-draft").click();
-      await authoredAs("Submitted committed");
-      await designerShows(page, "#check-save");
       await check.click();
       await page.locator("#message").filter({hasText: "Your last save was stored"}).waitFor();
       await page.waitForURL(url => editAddress(url, route, sent.id));
@@ -301,10 +279,6 @@ async function designerCreate(args, root, kind, outcome) {
       await page.locator("#message").filter({hasText: "Your session has expired"}).waitFor();
       assert.equal(await page.locator("#save").isDisabled(), true);
       await designerShows(page, "#check-save", "#sign-in-again");
-      await signedIn(page, page.locator("#restore-draft"), () => page.locator("#sign-in-again").click());
-      await designerShows(page, "#draft-offer");
-      await page.locator("#restore-draft").click();
-      await authoredAs("Submitted uncommitted");
       await check.click();
       await page.locator("#message").filter({hasText: "Not saved. Your changes remain in the designer."}).waitFor();
       await saveEnabled(page);
@@ -346,6 +320,8 @@ async function designerCreate(args, root, kind, outcome) {
       await designerShows(page, "#reload");
       // Reload confirms discarding the newer edit and opens what the late commit stored.
       await page.locator("#reload").click();
+      await page.locator("#confirm-dialog").waitFor({ state: "visible" });
+      await page.locator('#confirm-dialog button[value="confirm"]').click();
       await page.locator("#state").filter({hasText: /^Unmodified$/}).waitFor();
       await authoredAs("Submitted late");
       await designerShows(page);
@@ -384,7 +360,6 @@ async function editorCreate(args, root, templateId, outcome) {
   const save = page.locator("#button-save-metadata");
   const status = page.locator(".metadata-save-status");
   const check = page.getByRole("button", {name: "Check save status", exact: true});
-  const restore = page.getByRole("button", {name: "Restore draft", exact: true});
   const alert = text => page.getByRole("alert").filter({hasText: text});
   const attempts = [];
   const count = request => { if (createAttemptTo(request, collection)) attempts.push(fixtureAt(request.url()).id); };
@@ -408,12 +383,6 @@ async function editorCreate(args, root, templateId, outcome) {
     await save.dispatchEvent("click");
     await read(user, path, outcome === "committed" ? 200 : 404);
     if (outcome === "committed") {
-      await page.reload();
-      await restore.waitFor();
-      await editorShows(page, "Restore draft");
-      await restore.click();
-      await holds(notes, "Submitted committed");
-      await editorShows(page, "Check save status");
       await check.click();
       await page.waitForURL(url => editAddress(url, "instances", sent.id));
       await status.filter({hasText: /^Saved$/}).waitFor();
@@ -429,10 +398,6 @@ async function editorCreate(args, root, templateId, outcome) {
       });
       assert.equal(await save.isDisabled(), true);
       await editorShows(page, "Check save status", "Sign in again");
-      await signedIn(page, restore, () => signIn.click());
-      await editorShows(page, "Restore draft");
-      await restore.click();
-      await holds(notes, "Submitted uncommitted");
       await check.click();
       await alert("The record was not created.").waitFor();
       await saveEnabled(page, "#button-save-metadata");
@@ -806,12 +771,6 @@ export async function uncertainVersionJourney(args) {
         await read(user, draftPath, 404);
         assert.equal((await read(user, sourcePath)).headers.get("etag"), opened.headers.get("etag"));
       }
-      await page.reload();
-      await page.locator("#draft-offer").waitFor();
-      await designerShows(page, "#draft-offer");
-      await page.locator("#restore-draft").click();
-      await withoutNotes(page);
-      await designerShows(page, "#check-save");
       assert.notEqual(await page.locator("#state").textContent(), "Saved");
       await page.locator("#check-save").click();
       if (outcome === "committed") {

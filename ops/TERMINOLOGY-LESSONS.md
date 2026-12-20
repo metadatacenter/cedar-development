@@ -1,6 +1,6 @@
 # CEDAR terminology lessons
 
-Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research) for the studies, sample sizes, counterexamples and evidence behind these decisions.
+Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research) for the studies, sample sizes, counterexamples and evidence behind these decisions.
 
 ## What a field means
 
@@ -42,6 +42,78 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 | Parked | Avoid further hierarchy weighting, mapping expansion or confidence threshold tuning on the same samples. | Independent semantic evidence, reviewed identifier transitions or a new prospective cohort. |
 
 **Confidence is a hypothesis.** A high general relevance score can suppress a useful specialist source. Compare against the strongest simpler rule and remove individual signals to identify what contributed. A label such as “high confidence” needs calibration before it can communicate risk to a user.
+
+## Migrating legacy value sets
+
+**Established.** A legacy caDSR value-set identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on external value sets, report the comparison as unverifiable until the corresponding expansion is available.
+
+**Established for the direct importer.** A reusable temporal definition supplies the datatype. Each field supplies its own granularity on creation. Check year-only and month-only inputs explicitly. Treat unknown clock formats, durations and quantities as unresolved until the source semantics are clear. An offline import plan alone cannot verify the initial request. Publish a sample through the API, read the fields back and replay it with both the original and a fresh ledger.
+
+**Established for the audited caDSR exports.** Count repeated codes within a domain revision, then count affected fields separately. Only offer a shared code when it has one current meaning or all current rows agree on the display and the full ordered concept mapping. Preserve the underlying rows. Withhold a domain if any code remains ambiguous. Never use a shared label or a matching count as proof of the meaning of an earlier answer. Exercise a fresh import and both forms of replay against isolated stores.
+
+**Separate answers for new fields.** A repeated code can represent several choices when each current row supplies a distinct value meaning ID and version. Keep the full answer IRI through storage and export. A consumer that keeps only the submitted code loses the distinction. Use the [direct importer’s opt-in policy](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision) only after checking those consumers. Compare the proposed revision history as well as the rules. An earlier revision becoming eligible can shift later publication numbers in an empty destination.
+
+**Established for duration text.** A clock reading cannot express elapsed time such as
+`1 day, 2 hours`. The [duration text trial](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#experimental-duration-text)
+preserves written units. A pattern mismatch marks a value invalid while still allowing a save.
+Test both verdicts. Generic instance readers can preserve a typed `xsd:duration` literal, but that
+round trip alone establishes neither a field type nor an enforceable value constraint. Check which
+units survive conversion and whether a compound answer retains its meaning before migrating data.
+
+## Finding reusable constraints
+
+**Established for explicit lists.** A name or description can omit every answer someone searches for. Distinguish finding a definition by its metadata, finding one that lists several answers, and verifying that it permits exactly those answers. A list can contain additional choices or different codes with the same display label. For an exact set, compare distinct answer identities within a revision. Evaluating branches, exclusions or ranges also requires the effective rules and any applicable terminology release.
+
+**Promising for discovery.** The [offline search comparison](https://github.com/metadatacenter/cedar-microservice-libraries/tree/257d0324340c35839b7f942895cce8b0272c7efb#value-constraint-search-comparison) exercises the existing possible-value syntax with explicit labels and identifiers. Measure constraint hits separately from bound field hits. Keep each resource under its own permissions, including counts. Verify a grant and revocation, a large list's last identifier and the effect on ordinary searches before enabling a projection. A match on a readable field must never disclose a private source.
+
+## FHIR ValueSet coverage
+
+**Established for the [pinned corpus](TERMINOLOGY-RUNBOOK.md#fhir-coverage-experiment).** Check
+rule transport, membership on a specified release and full resource exchange separately.
+Whole-system rules need a matching CodeSystem and an explicit selection policy. Removing all
+retired, deprecated or non-selectable codes can remove members retained by the publisher.
+Compare the root in browse and validation results for every hierarchy rule. A single inclusive
+branch minus its own root can use strict descendants if no other operand can admit that root.
+
+## What a Release Pin Reproduces
+
+**Established for the tested code and a paired sample of four releases. Not yet deployed.** A
+content hash over the extracted model identifies what was extracted, not every input that decides
+an answer. Test each operation promised as reproducible on its own: checking a stored identifier,
+resolving a code, searching and browsing can each depend on different inputs. An unchanged identity
+cannot validate a refresh, so compare search, pinned lookup and a clean index rebuild after one.
+
+Give an excluded input that decides an answer an identity of its own, and return it with the answer.
+Code resolution now does this with a code mapping: replaying every code of the sample under the
+mapping it was first resolved with reproduced every verdict after a notation backfill that changed
+most of them. When a pinned input is not held, report the answer as unavailable rather than give it
+under another. Report a code that names several terms as ambiguous instead of choosing one.
+
+Treat the document's location, imports fetched at extraction time, the parser release and ties
+broken by document position as extraction inputs, and record them with each snapshot. Fix an input
+before extraction where possible: read a document under a published base rather than its local path,
+and archive every import an ingest fetches so that a replay reads the same bytes without the network.
+In a local measurement, most releases that request a remote import extracted differently without it. Before relying
+on a historical measurement, check which of its files still exist and whether the claim holds for
+the current corpus.
+
+Verify every candidate and reused destination before moving a live tag, and preflight every
+backfill target read-only before opening a writer so failures leave files, rows and markers
+byte-identical. Preserve original ingestion timestamps across format migrations so historical
+as-of-date selections and undated effective dates never shift with conversion order (`latest-first`
+versus `all-first`). Separate format-equivalent pin migrations from identifier migrations (such as
+workstation `file:` IRIs) so automated rewriters never touch unreviewed records, reconcile all
+adjacent and backup catalogs before treating unreferenced files as orphans, and rehearse joint
+store-plus-artifact rollback before touching staging or production.
+
+Treat a format conversion as one logical release across both identities. Exercise tied dates,
+competing publisher aliases, interrupted conversions and independently populated destinations.
+Validate both members together before changing a tag. Recheck eligibility after enrichment.
+An aggregate artifact count can hide an omitted collection or a skipped source. Reconcile both
+mapping scopes and verify the expected post-image, including its revision, on every replacement.
+Rehearse interrupted recovery on the actual database engine as well as an exported tree.
+A catalog restore alone cannot undo in-place enrichment. Restore the original files and compare
+the rebuilt index against the baseline.
 
 ## Keeping the record useful
 

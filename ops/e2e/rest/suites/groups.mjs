@@ -35,8 +35,14 @@ export async function run({ user1, user2 }) {
   const at = `/groups/${enc(id)}`;
   cleanup('group', at, groupName, user1.auth, GROUP_SERVER);
 
-  check(made.body['schema:name'] === groupName, 'it comes back under the name asked for',
-      `it was named ${made.body['schema:name']}`);
+  const location = made.headers.get('location') ?? '';
+  let locationOrigin = null;
+  try { locationOrigin = new URL(location).origin; } catch { /* checked below */ }
+  check(made.body['schema:name'] === groupName && locationOrigin === new URL(GROUP_SERVER).origin,
+      'it comes back under the name asked for',
+      made.body['schema:name'] !== groupName
+        ? `it was named ${made.body['schema:name']}`
+        : `Location origin was ${locationOrigin}, expected ${new URL(GROUP_SERVER).origin} (${location || 'none'})`);
   check(made.body.specialGroup === null, 'and carries no special marker',
       `specialGroup was ${JSON.stringify(made.body.specialGroup)}`);
 

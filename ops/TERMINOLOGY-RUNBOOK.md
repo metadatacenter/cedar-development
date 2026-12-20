@@ -27,6 +27,7 @@ Sibling runbooks:
 | Diagnose search results or latency | [Store routing](#which-store-answers), [ontology filters](#checking-ontology-filter-completeness), [slow lookups](#when-a-lookup-is-slow) |
 | Verify a term against constraints | [Exact membership](#exact-identifier-membership-verification) |
 | Review prior terminology research lessons | [Terminology lessons](TERMINOLOGY-LESSONS.md) |
+| Build or verify the offline FHIR ValueSet corpus | [FHIR ValueSet corpus](#fhir-valueset-corpus) |
 | Enrich older snapshots or migrate a catalog | [Versioned properties](#versioned-properties-in-ontology-snapshots), [catalog conversions](#one-time-catalog-conversions) |
 | Develop and distribute the term picker | [Run](#running-the-picker), [build and test](#building-and-testing-the-picker), [release](#releasing-the-picker) |
 
@@ -36,11 +37,68 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 Start with [terminology lessons](TERMINOLOGY-LESSONS.md) for prior decisions, evidence limits
 and the conditions for repeating a study, and the private
-[research notebook](https://github.com/metadatacenter/cedar-terminology/tree/develop/research)
+[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
 for the preserved December 2026 findings.
 
 Keep the public repositories limited to methods, source code and tests with synthetic examples.
 Keep raw captures, instance rows, credentials and machine registrations outside Git.
+
+### FHIR ValueSet corpus
+
+Use [the shared contract](https://github.com/metadatacenter/cedar-test-artifacts/tree/develop/contracts/fhir)
+and [fhir_corpus.py](terminology/fhir_corpus.py) with Python 3 and curl. From `$CEDAR_HOME` run
+
+```sh
+python3 cedar-development/ops/terminology/fhir_corpus.py fixtures
+python3 cedar-development/ops/terminology/fhir_corpus.py build
+python3 cedar-development/ops/terminology/fhir_corpus.py verify
+```
+
+`fixtures` checks the synthetic definitions offline. The release tooling CI suite exercises
+these and disposable test archives. Only `build` downloads missing packages. Use `build --offline`
+to reconstruct a snapshot from cached archives. `verify` reads the pinned archives locally,
+recreates the expected bytes and checks every file, selected case and inventory count.
+All commands accept `--contract DIR` and `--cache DIR` for isolated checkouts and runs.
+
+The default cache is `$CEDAR_HOME/.cedar/corpora/fhir`. Store archives under `packages/<sha256>.tgz`.
+Use the snapshot path printed by the tool. Each manifest gets a separate directory under
+`snapshots/`. Read `indexes/value-sets.jsonl` relative to that directory. Each row gives the
+canonical and business version, package key, original resource SHA-256 and relative `path`
+under `value-sets/`. Look up package metadata in `indexes/packages.json`. An optional
+`expansion_path` points to the embedded expansion copied under `expansions/`. These are
+publisher-supplied results. The tool never calls a terminology service.
+
+On a digest mismatch, keep the suspect archive for diagnosis and try an isolated cache.
+Review the source release before changing a pin. Update selected cases and expected counts
+together, run the three commands against a clean cache and repeat verification offline.
+Keep licensed and authenticated collections such as VSAC separate from the public download.
+
+### FHIR coverage experiment
+
+After verifying the corpus, use the built Java 17 artifact library with dependencies, validator
+classes, terminology application JAR and TypeScript CommonJS distribution. Run from
+`$CEDAR_HOME` with Python 3.10 or later and Node. Use a fresh output directory for each run.
+
+```sh
+out=$(mktemp -d "$CEDAR_HOME/.cedar/reports/fhir-coverage.XXXXXX")
+for release in 4 5; do
+  curl --fail --location --output "$out/r$release-expansions.tgz" \
+    "https://hl7.org/fhir/R$release/hl7.fhir.r$release.expansions.tgz" || exit 1
+done
+python3 cedar-development/ops/terminology/fhir_coverage.py "$out" &&
+python3 cedar-development/ops/terminology/fhir_members.py "$out" &&
+python3 cedar-development/ops/terminology/fhir_report.py "$out"
+```
+
+The first pass tests direct membership rules through both JSON-LD and YAML libraries. Test IRIs
+encode code identities reversibly. Never publish these artifacts. The second checks both expansion
+archive digests and uses the offline Java evaluator with isolated code systems and read-only local
+snapshots. The workstation must have HP, SO, NCIT, LOINC and DCM. Compare recorded pins in
+`membership.jsonl` before comparing runs. The final pass writes `verdicts.csv` and `summary.json`.
+Keep all output outside Git. A flat verdict describes a rule's structure. Only the HL7 column
+compares actual members to a published expansion. The local column uses the same ontology data
+for both computations. See the [research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
+for the cohort limits.
 
 ### Controlled terms in the designer and editor
 
@@ -189,7 +247,7 @@ index is derived and rebuilds in minutes, so a backup can leave it out.
 
 ### Snapshot identity and ingest history
 
-The catalog keeps one snapshot per `(acronym, content hash)`. Ordinary ingestion only inserts a
+The catalog keeps one snapshot per `(source system, acronym, content hash)`. Ordinary ingestion only inserts a
 snapshot: encountering the same hash preserves both its catalog metadata and its existing file,
 including link metadata outside the content hash. It returns the catalog's existing file path even
 when the new invocation requested another output directory. A missing catalogued file is an error
@@ -229,6 +287,347 @@ The existing constraint `effectiveDate` convention remains the source release da
 the snapshot's first-observed ingest day when no source release is known. That fallback is a CEDAR
 observation date, not an upstream publication claim, and repeated retrievals no longer move it.
 No additional version or presentation keywords are needed in constraint JSON/YAML.
+
+### Release Pins, Code Mappings and Backfills
+
+The behavior below is implemented and tested in the working tree of `cedar-terminology-server` and
+`cedar-resource-server`. It is not yet released, so no host runs it.
+
+**A pin resolves exactly.** A stored `version.id` names one release of one source. Search,
+retrieval, hierarchy, descriptions, properties, membership, expansion, code verification and
+code-system translation either serve that release or report it as not held. None falls back to a
+tag, a date, a declared version or `latest` that reads the same. A bare string typed into a lookup
+can still name a tag, a date or a declared version. A declared version seen only on an ingest event
+resolves to the snapshot that event registered.
+
+**A code carries its mapping.** Every code resolution and verification returns
+`resolution.codeMapping`: the release, the digest of its notation map, whether its notations were
+captured, the case setting, the policy revision and the derivation rule, under one identifier. To
+check a stored answer again, send the mapping back as `codeMapping`, either its identifier or the
+whole object, with the code. The answer is then given under that mapping or reported
+`unavailable`; it is never given under another. `notationsCaptured: false` means only the IRI the
+code system derives was checked, so a code not found is not an authoritative negative. A code that
+names several terms fails with `controlledTermCodeAmbiguous` and lists each candidate with its own
+verdict. Send the IRI of the term meant. The resource server forwards `codeMapping` unchanged.
+
+**Every raw-file backfill verifies its archive.** `--backfill-labels-from-raw`,
+`--backfill-definitions-from-raw`, `--backfill-notations-from-raw` and `PropertyBackfillJob` accept
+a retained download only when its bytes, or one archival gzip layer of them, give the snapshot's
+`file_hash`. A file with the expected name and other bytes is skipped in favor of one that matches,
+and with none the snapshot is counted as a rejected archive and left untouched. Rows and the
+completion marker commit together. The marker records `revision:file_hash`, so a revision bump
+reprocesses populated snapshots. Every source system is reached: select one source with
+`SYSTEM:ACRONYM` or every system's source of an acronym with the bare acronym. A snapshot whose
+identity covers every name never receives labels in place. A notation backfill archives the map it
+replaces, so an earlier `codeMapping` still replays. The summary separates sources, filled,
+reprocessed, already current, asserting none, no matching download and failures, with rejected
+archives among the failures. A fresh ingest records every marker as current, so a backfill skips it. A
+backfill re-extracts the download under the document base the snapshot recorded, with the imports
+its ingest archived. A snapshot from before import manifests whose document imports something it
+does not bundle is refused and counted under `unarchivedImports`, because its ingest fetched that
+import and the result could differ. `--legacy-live-imports` fetches such imports again; that gives
+an answer, not a reproduction, so use it only when re-ingesting is impossible.
+
+**Deep verification covers every release.** `IngestJob CATALOG SNAPSHOTS --verify --deep`
+recomputes the identity of every snapshot that holds concepts or properties, the same rule ingest
+applies, in the canonical form the snapshot names. It reports property-only releases separately and
+counts the snapshots identified in the length-prefixed form. It also reports any notation map whose
+rows no longer give its recorded digest.
+
+**A refresh of identical content keeps the served snapshot.** When a candidate's identity equals
+the served release, activation keeps the retained file and builds the index from it. A clean index
+rebuild then reproduces the activated index. The FHIR package ingester likewise never replaces a
+held file.
+
+**New snapshots are identified in the length-prefixed form.** Every ingest, refresh, FHIR
+extraction and property enrichment names `CEDAR-content-v2` in `meta['content_hash_format']` before
+computing the identity. A snapshot without that key keeps its original (v1) identity, which still
+verifies. The [pre-release cutover](#pre-release-content-form-cutover) gives every held release a v2
+identity as well.
+
+**No local path becomes a document base.** A document that writes a relative IRI takes its concepts'
+IRIs from the base it is read under. Ingest reads each download under its retrieval URL, under a
+distributor's published base where one is listed, or, with no URL, under
+`cedar-ingest:/<sourceSystem>/<acronym>/<fileHash>`. COGAT submission 8 is listed under
+`file:/srv/ncbo/repository/COGAT/8/cogat.owl`, the base its identifiers were published under.
+
+**Ingest archives the imports it fetches.** An import is read from the download's own archive when
+it bundles one. Otherwise ingest fetches it over `http` or `https` only, with timeouts, at most 10
+redirects and at most 4 GiB, and keeps it gzip-compressed as `snapshots/<ACRONYM>/raw/imports/<sha256>.gz`.
+A capture that fetched or missed an import also writes a manifest beside it,
+`<rawFileHash>-<sha256>.json`. A replay reads only the archive, checks each document's SHA-256 and
+keeps a recorded miss missing, so it needs no network. Back up `raw/imports/` with the originals. A
+refresh candidate carries its imports and activation publishes them before the catalog changes.
+
+**New snapshots record how they were extracted.** `meta['extraction_provenance']` names the
+extractor and its configuration, the label policy revision, the OWLAPI release, the document IRI
+with the rule that chose it (`basePolicy`), and how many concepts resolved under the `file` scheme.
+`meta['extraction_imports']` lists each import read, with its document, origin and SHA-256, the
+manifest a replay reads, and each import that could not be read, with the reason.
+`meta['root_policy']` records the browse-root rule, and `meta['content_v1_framing_hazards']` counts
+values holding a tab, line feed or NUL. Older snapshots carry none of these keys.
+
+**Identities can be frozen for every release.** `IngestJob CATALOG SNAPSHOTS
+--freeze-snapshot-identities [--apply]` records the current name, IRI and namespace of every release
+that has no `snapshot_identity` row and whose source has an IRI, in one transaction. It changes no
+answer, and a second run freezes nothing. A release whose source has no IRI yet keeps reading its
+source, because the first IRI set for a source fills in every release. Clearing an IRI now freezes
+the earlier releases first.
+
+**Raw identity in the report.** `ContentHashReport` reads raw identity from `file_hash` and the raw
+hashes of successful ingest events, and prints, per ontology, the number of releases, raw identities,
+stored identities, structure-only and full recomputations, merges and drift.
+
+### Pre-Release Content-Form Cutover
+
+Before versioned terms are released, the store moves to the length-prefixed canonical form
+(`CEDAR-content-v2`), so that every pin published from then on uses it. New snapshots are already
+identified in that form. The cutover gives each held release its v2 identity without rewriting any
+v1 file: it preflights the source, prepares and deeply verifies the candidate copy (both v1 and v2
+identities, non-empty content, notation-map digests, and concept/property counts) **before**
+entering the catalog transaction or moving `latest`, preserves original `ingested_at` so as-of-date
+ordering and undated `effectiveDate` display never shift with conversion order (`latest-first` and
+`all-first` agree completely), records the v1→v2 pairing in `snapshot_content_cutover` so v1 and v2
+count as one logical release in discovery without double-counting, and writes a deterministic
+`CEDAR-content-cutover-v1` mapping classifying each entry as `format_equivalent` or
+`review_required`. Every v1 identity remains resolvable. The commands are implemented and verified
+on isolated copies, not yet run against staging or production.
+
+Rehearse on a disposable copy of the entire store and a matching isolated Mongo restore.
+Build the release classpath as in [Ingesting](#ingesting). Stop services and freeze all writers.
+Checkpoint SQLite and check for pending WALs. Take a tested database backup and a full store
+backup including raw files, manifests, every snapshot and the index. Keep the originals offline.
+Supply the absolute paths and verified isolated Mongo target below. Keep credentials out of logs.
+Use Bash with a private backup root outside both stores.
+
+```bash
+set -euo pipefail
+umask 077
+: "${STORE:?isolated store}" "${BACKUP_ROOT:?external backups}" "${MONGO_URI:?isolated Mongo}" "${DB:?database}"
+STORE=$(cd "$STORE" && pwd -P)
+BACKUP_ROOT=$(cd "$BACKUP_ROOT" && pwd -P)
+case "$STORE/" in "$CEDAR_HOME/cedar-term/"*) exit 1 ;; esac
+case "$BACKUP_ROOT/" in "$STORE/"*|"$CEDAR_HOME/cedar-term/"*) exit 1 ;; esac
+RUN=$(mktemp -d "$BACKUP_ROOT/pin-cutover.XXXXXXXX")
+JOB=org.metadatacenter.terms.ingest.IngestJob
+CP="$CEDAR_HOME/cedar-terminology-server/cedar-terminology-server-ingest/target/classes:$(cat "$STORE/ingest-cp.txt")"
+TOOL="$CEDAR_HOME/cedar-development/ops/artifacts/cedar_version_pin_cutover.py"
+CAT="$STORE/catalog.sqlite"
+INGEST=(java -Xmx10g -cp "$CP" "$JOB" "$CAT" "$STORE/snapshots")
+PINS=(python3 "$TOOL" --mongo "$MONGO_URI" --db "$DB" --catalog "$CAT")
+cp -pR "$STORE" "$RUN/before"
+cmp "$CAT" "$RUN/before/catalog.sqlite"
+"${INGEST[@]}" --prune-orphans
+"${PINS[@]}" --inventory-only --json "$RUN/before.json"
+```
+
+Use the CLI with PyMongo, a local `mongod` for the disposable tests and Python 3.10 or newer.
+Reconcile `templates`, `template-elements`, `template-fields`, `template-instances` and
+`value-constraints` counts against the database backup, including published versions.
+Require five collection UUIDs and a nonempty inventory. Verify any zero count independently.
+Use `before.json` to identify every pinned source. Unmapped pins are expected before conversion.
+Investigate unscoped, ambiguous and conflicting identities and reconcile caches with definitions.
+Retain baseline tags, historical selectors and file checksums.
+
+Before running any cutover or cleanup, verify catalog reference accounting (`--prune-orphans`
+dry-run). Routine `catalog.sqlite.refresh/` directories are ignored without disabling protection
+for sibling and `backups/` catalogs; reconcile every reported file before considering deletion and
+never delete files merely to make verification pass.
+
+**1. Re-ingest COGAT and the sources whose extraction fetches imports.** These run first so that the
+release each source serves carries its document base and its archived imports. Run after the
+cutover, a re-ingest of unchanged content would find the cutover copy under the same identity and
+keep it, without the capture. A re-ingest of unchanged content run first has the identity the cutover
+computes, and the cutover pairs the old release with it instead of copying (flagging any reused
+destination whose `fileHash`, notation-map state, or frozen IRI differs as `review_required`). The
+re-ingests need network access and the BioPortal key.
+
+```bash
+BIOPORTAL_API_KEY=$CEDAR_BIOPORTAL_API_KEY java -Xmx10g -cp "$CP" $JOB \
+    "$STORE/catalog.sqlite" "$STORE/snapshots" COGAT
+```
+
+While BioPortal's current COGAT submission is 8, it is read under BioPortal's repository file and
+`latest` moves to it. If a newer submission is current, it is read under its retrieval URL. In that
+case also ingest submission 8 with `--submission 8`, which leaves `latest` where it is. No served
+COGAT concept should name a local directory, so this query prints `0`:
+
+```bash
+f=$(sqlite3 -readonly "$STORE/catalog.sqlite" "SELECT s.file_path FROM version_tag t JOIN snapshot s
+    USING (source_system, acronym, version_id) WHERE t.tag='latest' AND t.source_system='bioportal' AND t.acronym='COGAT'")
+test -n "$f"
+count=$(sqlite3 -readonly "$STORE/$f" "SELECT count(*) FROM concept
+    WHERE iri GLOB 'file:/*' AND iri NOT GLOB 'file:/srv/ncbo/repository/COGAT/*'")
+printf '%s\n' "$count"
+test "$count" = 0
+```
+
+The 2026-12-20 probe of the workstation's latest releases lists the 217 BioPortal sources whose
+documents request a remote import (`$CEDAR_HOME/.cedar/reports/owl-import-audit-20261220/probe-report.json`).
+Re-ingest each and stop promotion if the source list is missing or any required re-ingest fails:
+
+```bash
+: "${CENSUS:?verified import census for this store}" "${EXPECTED_IMPORTS:?reconciled count}"
+python3 - "$CENSUS" "$EXPECTED_IMPORTS" > "$RUN/import-sources.txt" <<'PY'
+import json, re, sys
+with open(sys.argv[1]) as stream:
+    names = sorted({x["acronym"] for x in json.load(stream)["rows"]})
+if not names or len(names) != int(sys.argv[2]) or any(not re.fullmatch(r"[A-Za-z0-9_.-]+", n) for n in names):
+    sys.exit("Missing, unexpected or invalid import sources")
+print(*names, sep="\n")
+PY
+while IFS= read -r acronym; do
+  BIOPORTAL_API_KEY=$CEDAR_BIOPORTAL_API_KEY "${INGEST[@]}" "$acronym" </dev/null
+  printf '%s\n' "$acronym" >> "$RUN/import-completed.txt"
+done < "$RUN/import-sources.txt"
+cmp "$RUN/import-sources.txt" "$RUN/import-completed.txt"
+```
+
+Check the census digest and exclusions against the inputs. The earlier count is host-specific.
+Check successful events, archived imports and tags against the approved submissions, including
+COGAT. Missing raw input, a failed event or an incomplete capture stops the run.
+
+Each re-ingest keeps the source's imports under `raw/imports/` and records them in the new snapshot.
+A changed import or a newer submission gives a new identity, so compare each new release with the
+one it replaced (concepts, edges, properties, labels, defaults, and exclusions) before patching
+artifacts. Concept and edge counts are the first check:
+
+```bash
+sqlite3 -readonly -header -column "$STORE/catalog.sqlite" "SELECT acronym, version_id, submission_id,
+    class_count, edge_count, ingested_at FROM snapshot WHERE source_system='bioportal'
+    AND acronym IN ($(sed "s/.*/'&'/" "$RUN/import-sources.txt" | paste -sd, -))
+    ORDER BY acronym, ingested_at DESC;"
+```
+
+**2. Convert the required sources.** Combine the historical pin inventory and the re-ingest
+list, including COGAT, in `$RUN/all-sources.txt`. Use one held `SYSTEM:ACRONYM` per line. Check
+that this list covers every historical pin. The second pass covers every latest. Earlier space
+estimates were 10.5 GB for latest and 54.9 GB for full history.
+
+```bash
+test -s "$RUN/all-sources.txt"
+ALL=()
+while IFS= read -r key || [[ -n "$key" ]]; do
+  [[ "$key" == ?*:?* && "$key" != -* ]] || exit 1
+  ALL+=("$key")
+done < "$RUN/all-sources.txt"
+(( ${#ALL[@]} > 0 )) || exit 1
+cutover_scope() {
+  local name=$1
+  shift
+  "${INGEST[@]}" --content-format-cutover "$@" --mapping "$RUN/$name-dry.json"
+  "${INGEST[@]}" --content-format-cutover "$@" --mapping "$RUN/$name.json" --apply
+  cmp "$RUN/$name-dry.json" "$RUN/$name.json"
+  "${INGEST[@]}" --content-format-cutover "$@" --mapping "$RUN/$name-repeat.json" --apply
+  cmp "$RUN/$name.json" "$RUN/$name-repeat.json"
+}
+cutover_scope all --all-releases "${ALL[@]}"
+cutover_scope latest
+```
+
+Stop on any failure. Earlier successful pairs may already be committed. A differing registered
+copy is held for review and cannot advance `latest`. Check every retained v1 tag. Compare both
+scopes with the inventory, including every historical release of a source whose latest moved
+during re-ingestion. Verify the v1 and v2 identities, auxiliary rows, map archives, source IRI
+and file provenance. Review every `review_required` pair separately. A workstation identifier
+requires an identifier migration.
+
+**3. Freeze every release's source identity.** Run it dry, then with `--apply`. On a copy of the
+workstation's catalog it froze 5,479 of 5,827 releases and left 348 whose source has no IRI yet.
+
+```bash
+java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities
+java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities --apply
+```
+
+**4. Backfill notations on the served releases.** Verify each intended v2 tag first. Raw backfills
+preflight every target read-only before opening a writer, refuse missing/damaged files and
+unarchived imports without mutating rows or markers, and exit non-zero on any failure. A copy keeps
+its original's completion markers, so a release already filled is skipped.
+
+```bash
+java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" \
+    --backfill-notations-from-raw --current-only
+```
+
+**5. Verify and rebuild the index.** Deep verification must be clean (`0` failures, `0`
+hash mismatches, `0` notation-map mismatches, `0` unresolvable `latest`, `0` unexpected orphans).
+The index lists each source's `latest`, which the cutover moved, so rebuild it whole before search
+offers the v2 identities.
+
+```bash
+java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --verify --deep
+java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
+    "$STORE/catalog.sqlite" "$STORE/search-index.sqlite" --force
+```
+
+**6. Revalidate conversion and inventory before artifact writes.** Source freezing or notation
+backfill can change a verification receipt. Regenerate both mappings on the final files, review
+differences against the earlier pass and verify the tags still match the rebuilt index. Rebuild
+again if any tag moved. Keep catalog and snapshots frozen from this point.
+
+```bash
+cutover_scope verified-all --all-releases "${ALL[@]}"
+cutover_scope verified-latest
+MAPS=(--mapping "$RUN/verified-all.json" --mapping "$RUN/verified-latest.json")
+"${PINS[@]}" "${MAPS[@]}" --strict --json "$RUN/inventory.json"
+```
+
+The tool joins on `(sourceSystem, acronym, oldVersionId)` and refuses conflicts, missing pairs
+and stale file receipts. Reconcile both mapping sets, collection counts and every category in
+`inventory.json`. Resolve `review_required`, `workstation_term_iri`, `malformed_pin`, `unmapped`,
+`unscoped_pin`, `ambiguous_source_iri` and `source_iri_conflict` before proceeding. A blocker
+quarantines the whole artifact and linked caches. Check every `blocked_dependency`. Strict mode
+aborts before replacing any document. A limited inventory cannot authorize an apply.
+
+```bash
+RECOVERY=(--catalog-backup "$RUN/before/catalog.sqlite")
+"${PINS[@]}" "${MAPS[@]}" --strict --apply "${RECOVERY[@]}" \
+    --backup-dir "$RUN/journal" --json "$RUN/apply.json"
+"${PINS[@]}" "${MAPS[@]}" --strict --apply "${RECOVERY[@]}" \
+    --backup-dir "$RUN/repeat" --json "$RUN/repeat.json"
+```
+
+Require verified documents to equal modified documents and repeat rewrites to be zero. Protect the
+journal as private data. It stores the plan, exact pre-images, expected post-images and progress.
+Recover any interrupted pass before retrying. A second journal cannot restore the first pass.
+Reopen staging to controlled validation only after reconciliation.
+
+**7. Deployed staging gate (required before production approval).** With authorization,
+deploy the tested services on staging, confirm binary versions and validate the migrated copy.
+1. Run `cedarcli test e2e` against the deployed stack.
+2. Verify that both a retained v1 pin and its rewritten `newVersionId` resolve to the same concepts,
+   labels, edges, and properties, and that an absent exact pin, `"latest"` object pin, unknown
+   `codeMapping`, and conflicting `sourceIri` fail closed across terminology and resource endpoints.
+3. Run targeted persisted replay: verify a submitted code via `POST /value-constraints/{id}/validate-term`,
+   record `resolution.codeMapping`, change the notation map on an isolated staging fixture and
+   show the saved mapping still reproduces the original verdict. Test both ID and complete object.
+   Require a negative control with a mapping the server does not hold.
+4. Repeat the rollout checks in the [roadmap's rollout item](TERMINOLOGY-ROADMAP.md#release-and-rollout).
+Keep production gated until all staging checks pass with zero unexplained discrepancies.
+
+**Joint recovery rehearsal.** Keep services stopped and freeze all writes. Verify the original
+backup checksums, all affected files, the database and the journal before starting. If multiple
+passes changed documents, reverse them in order from newest to oldest, restoring the original
+catalog with the first pass. In the procedure above the repeat must have made zero changes.
+
+```bash
+"${PINS[@]}" --rollback --backup-dir "$RUN/journal" "${RECOVERY[@]}"
+cmp "$CAT" "$RUN/before/catalog.sqlite"
+```
+
+The journal binds the observed Mongo hosts, database and collection UUIDs or the exact file-tree
+root, mapping inputs,
+catalog and backup. Stop on any changed or deleted document, target mismatch or invalid backup.
+Resolve drift and rerun the same recovery. The tool rejects `--force` to protect later edits. Reconcile the restored BSON
+bytes and revisions with the independent backup. The journal restores documents and catalog only.
+
+Restore the full pre-run snapshot tree, including in-place enrichments and retained raw inputs,
+from `$RUN/before`. Preserve the displaced files separately for investigation. Compare file
+checksums and historical selectors, run `--verify --deep` and `--prune-orphans` in report mode,
+then rebuild the search index with the command in step 5. Compare indexed source IDs, release
+IDs, counts and latest tags against the baseline. Recheck pins and saved answers before resuming
+traffic. Require a successful recovery rehearsal on staging before authorizing production.
 
 ### Terminology in Monitoring
 
@@ -1091,8 +1490,9 @@ finish. An interrupted job leaves the same file behind, and rerunning the job is
 `.sqlite.tmp-journal` belongs to an ingest's private working file, which is never copied.
 
 Confirm too that the index is current before copying it. An index built before 2026-08-25 lacks two
-columns that the server adds on startup. A serving host opens the index read-only and cannot add
-them, so corpus-wide search starts off there. A current index prints 2.
+columns (`term.definition`, `name.ont`), and an index built before `term.notation` was added lacks a
+third. A serving host opens the index read-only and cannot add them, so corpus-wide search starts off
+there. A current index prints 3.
 
 Then build the list of files to copy and a manifest of their checksums. Keep both beside the store,
 because `/tmp` is swept. `shasum` reports any snapshot the catalog records and the workstation
@@ -1104,6 +1504,7 @@ cd $CEDAR_HOME/cedar-term
 find . -name '*.sqlite-journal'
 sqlite3 -readonly search-index.sqlite \
   "SELECT (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'definition')
+        + (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'notation')
         + (SELECT count(*) FROM pragma_table_info('name') WHERE name = 'ont')"
 sqlite3 -readonly catalog.sqlite "SELECT file_path FROM snapshot" > serving-snapshots.txt
 { cat serving-snapshots.txt; echo catalog.sqlite; echo search-index.sqlite; } |
@@ -2454,7 +2855,7 @@ answers 404 while it reprocesses a CHEBI resubmission. `cedar_picker_compatibili
 production snapshot on both servers: 4,789 pass on both, 35 resolve only on staging and 2,328 fail on both. The last
 group is mostly ad hoc `cedar.metadatacenter/terms/…` classes and caDSR value sets BioPortal no
 longer serves. The 12 regressions are eight imported classes, DINTO's `owl:Thing` and three COGAT
-identifiers, described as reconciliation issues 13 and 14 in the versioning roadmap. The gate covers every class, branch,
+identifiers, tracked as the import-only targets and COGAT relative-IRI items in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md). The gate covers every class, branch,
 ontology and CEDARVS/NLMVS value set, plus a fixed sample of 1,500 of the 12,165 caDSR value sets.
 
 In the browser, the legacy Values picker found UBERON `heart` with an UBERON filter, showed its

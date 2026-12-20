@@ -257,19 +257,19 @@ class FrontendTrainTest(unittest.TestCase):
                     frontend_train.verified_output_paths(frontend, workspace)
             self.assertEqual('source', (root / 'keep').read_text())
 
-    def test_picker_publication_records_verified_identity_without_waiting_for_cee(self):
+    def test_cevcd_publication_records_verified_identity_without_waiting_for_cee(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
-            picker = dict(id='cetp', name='picker', version='1.0.0',
-                          repository='picker', revision='abc')
-            plan = dict(version=VERSION, registry='registry', components=[picker])
+            cevcd = dict(id='cevcd', name='cevcd', version='1.0.0',
+                         repository='cevcd', revision='abc')
+            plan = dict(version=VERSION, registry='registry', components=[cevcd])
             write(state / 'npm' / 'trains' / f'{VERSION}.json', plan)
             args = argparse.Namespace(version=VERSION, state=state)
             with patch.object(frontend_train, 'publish_component') as publish, \
                  patch.object(frontend_train, 'verify_record', return_value={'integrity': 'verified'}):
-                frontend_train.publish_picker(args)
-            publish.assert_called_once_with(args, plan, picker)
-            record = json.loads((state / 'npm' / 'picker' / 'completed' / f'{VERSION}.json').read_text())
+                frontend_train.publish_cevcd(args)
+            publish.assert_called_once_with(args, plan, cevcd)
+            record = json.loads((state / 'npm' / 'cevcd' / 'completed' / f'{VERSION}.json').read_text())
             self.assertEqual('abc', record['expected']['revision'])
             self.assertEqual('verified', record['package']['integrity'])
 
@@ -345,7 +345,7 @@ class FrontendTrainTest(unittest.TestCase):
         consumers = {c['repository']: c for c in tokens['consumers']}
         self.assertEqual(set(consumers), {
             'cedar-embeddable-editor', 'cedar-embeddable-designer',
-            'cedar-embeddable-term-picker', 'cedar-workspace', 'cedar-openview',
+            'cedar-embeddable-value-constraint-designer', 'cedar-workspace', 'cedar-openview',
             'cedar-monitoring', 'cedar-bridging', 'cedar-template-designer',
             'cedar-template-editor',
         })
@@ -1123,7 +1123,7 @@ class FrontendTrainTest(unittest.TestCase):
         self.assertIn("  publish-cee:", workflow)
         self.assertIn("  publish-frontends:", workflow)
         self.assertIn("needs: [capture-source, publish-model]", workflow)
-        self.assertIn("needs: [capture-source, publish-cee, publish-picker]", workflow)
+        self.assertIn("needs: [capture-source, publish-cee, publish-cevcd]", workflow)
         self.assertNotIn("  publish-npm:", workflow)
 
     def test_jobs_below_a_skippable_check_carry_explicit_status_conditions(self):

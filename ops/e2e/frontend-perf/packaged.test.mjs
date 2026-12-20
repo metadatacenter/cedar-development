@@ -19,7 +19,7 @@ test('published deployment inputs preserve bytes and standalone bundles, rejecti
         await mkdir(join(dir,'components'));
         const script='/* shared editors */',delivery={file:'cedar-editors.js',sha256:hash(script)};
         await writeFile(join(dir,'components/cedar-editors.js'),script);
-        await writeFile(join(dir,'components/manifest.json'),JSON.stringify(Object.fromEntries(['cedar-embeddable-editor','cedar-embeddable-term-picker','cedar-embeddable-designer'].map(repo=>[repo,{delivery}]))));
+        await writeFile(join(dir,'components/manifest.json'),JSON.stringify(Object.fromEntries(['cedar-embeddable-editor','cedar-embeddable-value-constraint-designer','cedar-embeddable-designer'].map(repo=>[repo,{delivery}]))));
       }
       manifest.applications[name]={directory:name,files:(await inventory(dir)).files,source:{revision:'a'.repeat(40)}};
     }

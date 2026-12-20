@@ -2,7 +2,7 @@
 """Read-only REST audit for artifacts affected by CEDAR's hardened minting rules.
 
 The auditor defaults to every template and element visible to one API key through ``/search-deep``;
-``--types all`` adds standalone fields and instances. It fetches each full artifact through its typed
+``--types all`` adds standalone fields, value constraints and instances. It fetches each full artifact through its typed
 resource endpoint and issues GET requests only.
 
 Enumeration follows the continuation each page carries rather than counting offsets, so a page costs
@@ -61,12 +61,15 @@ ARTIFACT_PATHS = {
     "element": "template-elements",
     "field": "template-fields",
     "instance": "template-instances",
+    "value-constraint": "value-constraints",
 }
-TYPE_ORDER = ("template", "element", "field", "instance")
+TYPE_ORDER = tuple(ARTIFACT_PATHS)
+VALUE_CONSTRAINT_TYPE = "https://schema.metadatacenter.org/core/ValueConstraint"
+BOUND_MODEL_VERSION = "1.7.0"
 
 # Stored in every summary so a long-running result says which behavior it actually audited. The
 # script hash distinguishes edits made without changing this human-readable ruleset version.
-AUDIT_RULESET_VERSION = "2026-09-26.1"
+AUDIT_RULESET_VERSION = "2026-12-16.1"
 # What /search-deep takes to begin a walk, in the parameter it hands positions back in.
 SEARCH_CONTINUATION_START = "start"
 BEHAVIORAL_BASELINES = {
@@ -232,6 +235,7 @@ class AuditState:
     processed: int = 0
     fetched: int = 0
     processed_by_type: collections.Counter = field(default_factory=collections.Counter)
+    bindings_by_type: collections.Counter = field(default_factory=collections.Counter)
     fetched_by_type: collections.Counter = field(default_factory=collections.Counter)
     findings_by_type: collections.Counter = field(default_factory=collections.Counter)
     affected_artifacts: set[tuple[str, str]] = field(default_factory=set)
@@ -848,6 +852,23 @@ def audit_artifact_version(ref: ArtifactRef, node: Any, path: str) -> Iterator[F
                       stated)
 
 
+def binding_count(node: Any) -> int:
+    """Count reference positions in a schema, never definitions or annotation payloads."""
+    if not isinstance(node, dict):
+        return 0
+    if node.get("type") == "array":
+        return binding_count(node.get("items"))
+    return int("_valueConstraintRef" in node) + sum(
+        binding_count(child) for _, child, _, _ in direct_schema_children(node))
+
+
+def model_version_for(node: dict) -> str:
+    """A binding raises the model version on its field and enclosing schemas only."""
+    if node.get("@type") == VALUE_CONSTRAINT_TYPE or binding_count(node):
+        return BOUND_MODEL_VERSION
+    return CURRENT_MODEL_VERSION
+
+
 def audit_model_version(ref: ArtifactRef, node: Any, path: str, at_type: Optional[str]) -> Iterator[Finding]:
     """The model version a node declares, at every position that carries one.
 
@@ -867,9 +888,9 @@ def audit_model_version(ref: ArtifactRef, node: Any, path: str, at_type: Optiona
             f"{path}/{SCHEMA_VERSION}",
             "a static field is not asked for a model version today, and is to be once the "
             "meta-schema declares it" if static else "the meta-schema requires a model version here")
-    elif declared != CURRENT_MODEL_VERSION:
+    elif declared != (expected := model_version_for(node)):
         yield finding(ref, "model-version-stale", "manual-review", f"{path}/{SCHEMA_VERSION}",
-                      f"written against a model other than {CURRENT_MODEL_VERSION}; an ordinary save "
+                      f"written against a model other than {expected}; an ordinary save "
                       "keeps whatever the client sends, so this does not correct itself", declared)
 
 
@@ -890,7 +911,7 @@ DECISION_DECLARED = {
                  "pav:lastUpdatedOn", "pav:previousVersion", "pav:version", "properties", "required",
                  "schema:description", "schema:identifier", "schema:name", "schema:schemaVersion", "title",
                  "type"},
-    "field": {"$schema", "@context", "@id", "@nest", "@type", "_ui", "_valueConstraints", "additionalProperties",
+    "field": {"$schema", "@context", "@id", "@nest", "@type", "_ui", "_valueConstraints", "_valueConstraintRef", "additionalProperties",
               "bibo:status", "description", "oslc:modifiedBy", "pav:createdBy", "pav:createdOn",
               "pav:lastUpdatedOn", "pav:version", "properties", "required", "schema:description",
               "schema:identifier", "schema:name", "schema:schemaVersion", "skos:altLabel", "skos:prefLabel",
@@ -1516,7 +1537,7 @@ class GetOnlyClient:
 def resource_path_id(identifier: str) -> str:
     """Shorten canonical CEDAR UUID addresses, preserving legacy/foreign identity hosts."""
     import re
-    return re.sub(r"^(?:https?://repo\.metadatacenter\.org[xy]?/)?(?:folders|templates|template-elements|template-fields|template-instances)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$", r"\1", identifier)
+    return re.sub(r"^(?:https?://repo\.metadatacenter\.org[xy]?/)?(?:folders|templates|template-elements|template-fields|template-instances|value-constraints)/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$", r"\1", identifier)
 
 
 def typed_artifact_path(ref: ArtifactRef) -> str:
@@ -1611,7 +1632,7 @@ def iter_artifact_refs(client: GetOnlyClient, artifact_type: str, page_size: int
         page_signatures.add(signature)
 
         for resource in resources:
-            if not isinstance(resource, dict):
+            if not isinstance(resource, dict) or resource.get("resourceType", artifact_type) != artifact_type:
                 state.listing_errors += 1
                 continue
             artifact_id = resource.get("@id")
@@ -1725,6 +1746,7 @@ def summary_document(state: AuditState, status: str, server: str, types: list[st
         "artifactsFetched": state.fetched,
         "processedByType": dict(state.processed_by_type),
         "fetchedByType": dict(state.fetched_by_type),
+        "valueConstraintBindingsByType": dict(state.bindings_by_type),
         "expectedByType": state.expected_by_type,
         "enumeratedByType": state.enumerated_by_type,
         "paginationByType": state.pagination_by_type,
@@ -1879,6 +1901,7 @@ def load_refs_manifest(path: Path, arguments: argparse.Namespace, parser: argpar
 
     refs: list[ArtifactRef] = []
     completed: dict[tuple[str, str], bool] = {}
+    bindings = collections.Counter()
     for record in records[1:]:
         if not isinstance(record, dict):
             parser.error(f"resume refs file contains a non-object record: {path}")
@@ -1889,6 +1912,8 @@ def load_refs_manifest(path: Path, arguments: argparse.Namespace, parser: argpar
                 str(record.get("artifactName", "")),
             ))
         elif record.get("record") == "artifact-complete":
+            if record.get("fetched") and record.get("bindings"):
+                bindings[record["artifactType"]] += record["bindings"]
             completed[(str(record.get("artifactType", "")), str(record.get("artifactId", "")))] = \
                 bool(record.get("fetched"))
         else:
@@ -1900,6 +1925,7 @@ def load_refs_manifest(path: Path, arguments: argparse.Namespace, parser: argpar
         parser.error(f"resume refs file contains duplicate artifact refs: {path}")
     if set(completed) - {artifact_key(ref) for ref in refs}:
         parser.error(f"resume refs file contains completions for unknown artifacts: {path}")
+    manifest["valueConstraintBindingsByType"] = dict(bindings)
     return manifest, refs, completed
 
 
@@ -1923,6 +1949,7 @@ def load_existing_findings(path: Path, parser: argparse.ArgumentParser) -> list[
 def restore_resume_state(arguments: argparse.Namespace, manifest: dict[str, Any],
                          findings: list[Finding], completed: dict[tuple[str, str], bool]) -> AuditState:
     state = AuditState(limit=arguments.limit, started_at=str(manifest["startedAt"]))
+    state.bindings_by_type.update(manifest.get("valueConstraintBindingsByType", {}))
     state.expected_by_type.update(manifest.get("expectedByType", {}))
     state.enumerated_by_type.update(manifest.get("enumeratedByType", {}))
     state.pagination_by_type.update(manifest.get("paginationByType", {}))
@@ -2093,6 +2120,12 @@ def run_audit(arguments: argparse.Namespace, client: GetOnlyClient,
 
                 findings = list(audit_common(ref, artifact))
                 diagnostics: list[Finding] = []
+                if artifact_type == "value-constraint" and isinstance(artifact, dict):
+                    if artifact.get("@type") != VALUE_CONSTRAINT_TYPE:
+                        findings.append(finding(ref, "definition-type-mismatch", "save-rejected", "/@type",
+                                                "expected a standalone ValueConstraint", artifact.get("@type")))
+                    findings.extend(audit_model_version(ref, artifact, "", VALUE_CONSTRAINT_TYPE))
+                    findings.extend(audit_artifact_version(ref, artifact, ""))
                 if artifact_type == "field":
                     # A standalone field declares a model version and a version of its own, and only
                     # audit_schema reaches those rules, which containers alone are walked through.
@@ -2154,11 +2187,14 @@ def run_audit(arguments: argparse.Namespace, client: GetOnlyClient,
                 if output:
                     findings_stream.write(output)
                 findings_stream.flush()
+                bindings = binding_count(artifact) if artifact_type in ("template", "element", "field") else 0
+                if bindings:
+                    state.bindings_by_type[artifact_type] += bindings
                 state.artifact_processed(artifact_type, fetched=True)
                 completed[artifact_key(ref)] = True
                 refs_stream.write(json.dumps({
                     "record": "artifact-complete", "artifactType": ref.artifact_type,
-                    "artifactId": ref.artifact_id, "fetched": True,
+                    "artifactId": ref.artifact_id, "fetched": True, "bindings": bindings,
                 }, ensure_ascii=False) + "\n")
                 refs_stream.flush()
                 if state.processed % arguments.progress_every == 0:

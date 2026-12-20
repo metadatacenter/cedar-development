@@ -75,6 +75,19 @@ def rules(artifact: dict, artifact_type: str = "template") -> dict:
 
 
 class CleanArtifactTest(unittest.TestCase):
+    def test_definition_is_not_a_field_and_bindings_only_raise_ancestor_versions(self):
+        definition = {"@id": "https://repo.example/value-constraints/x", "@type": AUDIT.VALUE_CONSTRAINT_TYPE,
+                      "schema:schemaVersion": "1.7.0", "schema:name": "Age", "_valueConstraints": {}}
+        self.assertEqual({}, rules(definition, "value-constraint"))
+        bound = field_definition("Age")
+        bound.update({"schema:schemaVersion": "1.7.0",
+                      "_valueConstraintRef": {"id": definition["@id"], "version": "1.0.0"}})
+        parent = template({"Age": {"type": "array", "items": bound}, "Name": field_definition("Name")})
+        parent["schema:schemaVersion"] = "1.7.0"
+        parent["_annotations"] = {"_valueConstraintRef": {}}
+        self.assertEqual(1, AUDIT.rest.binding_count(parent))
+        self.assertEqual([], list(AUDIT.check_model_version(list(AUDIT.iter_schema_nodes(parent)))))
+
 
     def test_a_canonical_template_reports_no_new_condition(self):
         found = rules(template({"Name": field_definition("Name")}))
@@ -317,6 +330,14 @@ class AggregateTest(unittest.TestCase):
         if artifact_type != "instance":
             record["schemaVersion"] = validation.get("schemaVersion", AUDIT.MODEL_VERSION)
         return record
+
+    def test_a_missing_definition_reader_is_a_bridge_incident(self):
+        aggregate = AUDIT.Aggregate()
+        aggregate.add(self.record("value-constraint", "valid", reader={"status": "read"}))
+        self.assertEqual(0, aggregate.bridge_incidents)
+        aggregate.add(self.record("value-constraint", "valid"))
+        aggregate.add(self.record("value-constraint", "valid", reader={"status": "error"}))
+        self.assertEqual(2, aggregate.bridge_incidents)
 
     def test_a_valid_artifact_the_reader_refuses_is_counted_as_unreadable(self):
         aggregate = AUDIT.Aggregate()

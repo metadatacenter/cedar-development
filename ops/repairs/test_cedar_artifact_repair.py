@@ -161,6 +161,11 @@ class InvariantTest(unittest.TestCase):
 
 
 class TargetSelectionTest(unittest.TestCase):
+    def test_definition_is_rejected_before_any_request(self):
+        ref = REPAIR.rest.ArtifactRef("value-constraint", "https://repo.example/value-constraints/1")
+        with self.assertRaisesRegex(ValueError, "inventory-only"):
+            REPAIR.repair_one(None, [], None, None, None, ref)
+
 
     def records(self, rows):
         handle = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8")
@@ -1649,6 +1654,17 @@ class ChainTest(unittest.TestCase):
         _after, changes = REPAIR.apply_repairs(
             [REPAIR.REPAIRS["mint-child-ids"], REPAIR.REPAIRS["empty-derived-from"]], clean)
         self.assertEqual(changes, [])
+
+    def test_a_repair_must_not_infer_missing_rules_from_the_ui_of_a_bound_field(self):
+        field = child(_valueConstraintRef={"id": "urn:constraint", "version": "1.2.2"},
+                      _valueConstraints={"requiredValue": False, "defaultValue": "2024-02-29"},
+                      _ui={"inputType": "temporal", "temporalGranularity": "day"})
+        doc = template({"Collection": {"type": "array", "items": field}})
+        with self.assertRaisesRegex(REPAIR.TransformRefused, "pinned rules"):
+            REPAIR.apply_repairs([REPAIR.REPAIRS["settle-temporal-type"]], doc)
+        stamped, _ = REPAIR.apply_repairs([REPAIR.REPAIRS["stamp-model-version"]], doc)
+        self.assertEqual(stamped["properties"]["Collection"]["items"]["_valueConstraints"],
+                         field["_valueConstraints"])
 
 
 AUDIT_MODEL_VERSION = REPAIR.audit.MODEL_VERSION
@@ -3597,6 +3613,33 @@ class StampModelVersionTest(unittest.TestCase):
         doc["schema:schemaVersion"] = AUDIT_MODEL_VERSION
         _after, changes = REPAIR.stamp_model_version(doc)
         self.assertEqual(changes, [])
+
+    def test_bindings_require_the_extended_model_only_on_their_own_path(self):
+        bound = child(_valueConstraintRef={"id": BASE + "value-constraints/1", "version": "1.2.2"},
+                      _valueConstraints={"minLength": 6, "defaultValue": "SP-A12"})
+        element = child(ELEMENT_TYPE, properties={"Specimen": {"type": "array", "items": bound}})
+        inline = child(_annotations={"_valueConstraintRef": {"@value": "unrelated"}})
+        doc = template({"Receipt": {"type": "array", "items": element}, "Name": inline})
+        audit = REPAIR.audit
+
+        def findings(body):
+            return [c.path for c in audit.check_model_version(list(audit.iter_schema_nodes(body)))]
+
+        stale = ["/schema:schemaVersion", "/properties/Receipt/items/schema:schemaVersion",
+                 "/properties/Receipt/items/properties/Specimen/items/schema:schemaVersion"]
+        self.assertEqual(findings(doc), stale)
+        after, changes = REPAIR.stamp_model_version(doc)
+        self.assertEqual([(c["path"], c["wrote"]) for c in changes], [(p, "1.7.0") for p in stale])
+        self.assertEqual(after["properties"]["Name"], inline)
+        self.assertEqual(findings(after), [])
+        self.assertIsNone(REPAIR.only_stamped_model_version(doc, after))
+        self.assertEqual(REPAIR.stamp_model_version(after), (after, []))
+        self.assertEqual(REPAIR.only_stamped_model_version(after, doc), "/schema:schemaVersion")
+
+    def test_standalone_constraint_keeps_the_extended_model(self):
+        doc = {"@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+               "schema:schemaVersion": "1.7.0", "_valueConstraints": {"minLength": 6}}
+        self.assertEqual(REPAIR.stamp_model_version(doc), (doc, []))
 
     def test_an_absent_or_malformed_version_is_refused_as_a_different_decision(self):
         for value in (None, "", "latest", 16):

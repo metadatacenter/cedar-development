@@ -106,6 +106,12 @@ class StandInBridge:
             identifier = body.decode()
             return {"yaml": {"status": "refused" if identifier in WORLD.java_refuses_ts_yaml else "read"}}
         identifier = json.loads(body)["@id"]
+        if header["kind"] == "value-constraint":
+            renderer = {"yamlRead": "read", "compactYamlRead": "read", "yamlText": identifier,
+                        "compactYamlText": identifier, "json": "rendered", "yaml": "rendered"}
+            if java:
+                return {"reader": {"status": "read"}, "validation": {"status": "valid"}, "renderer": renderer}
+            return {"reader": {"status": "read", "schemaValidation": WORLD.definition}, "renderer": renderer}
         if java:
             valid = WORLD.java_valid[identifier]
             return {"reader": {"status": "read"},
@@ -155,6 +161,29 @@ class DisagreementGateTest(unittest.TestCase):
         self.assertEqual(3, summary["artifacts"])
         self.assertEqual([], summary["problems"])
         return summary
+
+    def test_definition_verdict_and_yaml_are_gated_separately_from_parent_binding(self):
+        identifier = "https://repo.example/value-constraints/v1"
+        entries = [({"type": "value-constraint", "id": identifier}, {"@id": identifier}),
+                   ({"type": "field", "id": FIELD}, {"@id": FIELD, "_valueConstraintRef": {"id": identifier}})]
+        with mock.patch.dict(globals(), ENTRIES=entries), mock.patch.object(
+                StandInSnapshot, "header", return_value=({"enumeration": {"value-constraint": {"enumerated": 1}}}, [entries[0][0]])):
+            WORLD.definition = {"canSave": True}
+            code, summary = self.run_audit("--fail-on-disagreement")
+            self.assertEqual(0, code)
+            self.assertEqual(1, summary["byType"]["field"]["valueConstraintBindings"])
+            self.assertEqual(8, len(summary["yamlParity"]["byType"]["value-constraint"]))
+            WORLD.definition = {"canSave": False}
+            self.assertEqual(1, self.run_audit("--fail-on-disagreement")[0])
+            WORLD.definition = {}
+            self.assertEqual(1, self.run_audit()[0])
+
+    def test_unserved_definition_fails_even_when_other_kinds_agree(self):
+        manifest = {"enumeration": {"value-constraint": {"enumerated": 1}}}
+        with mock.patch.object(StandInSnapshot, "header", return_value=(manifest, [{"type": "value-constraint"}])):
+            code, summary = self.run_audit()
+            self.assertEqual(1, code)
+            self.assertIn("Not all enumerated value constraints were audited", summary["problems"])
 
     def test_agreement_passes(self):
         summary = self.assert_gate(expected_failure=False)

@@ -76,8 +76,8 @@ export async function collectFieldDesigner(session, record, options={}) {
       await show(name());
     });
     await session.action('Expand the standalone field settings', () => click(root.getByRole('button', {name: 'Expand field settings', exact: true})));
-    for (const label of ['Presentation', 'Constraints', 'Annotations', 'Metadata', 'Version'])
-      await r(label.toLowerCase(), () => tab(label));
+    for (const [state, label] of [['presentation', 'Presentation'], ['constraints', 'Constraint'], ['annotations', 'Annotations'], ['metadata', 'Metadata'], ['version', 'Version']])
+      await r(state, () => tab(label));
     await session.action('Return to the field presentation before saving', () => tab('Presentation'));
     await r('saved', async () => {
       await click(page.locator('#save'));
@@ -105,17 +105,6 @@ export async function collectFieldDesigner(session, record, options={}) {
       await waitForPage(page, () => document.getElementById('state')?.textContent === 'Modified');
       await show(name());
     });
-    await r('draft-offered', async () => {
-      await waitForPage(page, value => Object.values(sessionStorage).some(raw => raw.includes(value)), fieldName + ' revised');
-      await page.reload(); await show(page.locator('#restore-draft'));
-    });
-    await r('draft-restored', async () => {
-      await waitForPage(page, () => document.getElementById('restore-draft')?.disabled === false);
-      await click(page.locator('#restore-draft'));
-      await waitForPage(page, ({tag, value}) => document.querySelector(tag)?.currentArtifact?.['schema:name'] === value,
-        {tag: 'cedar-embeddable-field-designer', value: fieldName + ' revised'});
-      await show(name());
-    });
     await r('long-name', async () => {
       await name().fill('UI review pilot Participant preferred contact information and follow-up availability');
       await name().press('Tab'); await show(name());
@@ -129,10 +118,11 @@ export async function collectFieldDesigner(session, record, options={}) {
       await show(root.getByRole('tab', {name: 'Presentation', exact: true}));
       assert.equal(await root.getByRole('tab', {name: 'Configuration', exact: true}).count(), 0);
     }, `A standalone ${label} definition. It has no parent placement controls; empty required settings remain visible as validation feedback.`);
-    const valueTab = FIELD_DESIGNER_VALUE_TABS.find(([type]) => type === slug)?.[2];
-    if (valueTab) for (const width of PAIRED_WIDTHS) {
+    const valueTabEntry = FIELD_DESIGNER_VALUE_TABS.find(([type]) => type === slug);
+    if (valueTabEntry) for (const width of PAIRED_WIDTHS) {
+      const [, , valueTab, valueState] = valueTabEntry;
       await page.setViewportSize({width, height: width === 1440 ? 1000 : 667});
-      await record(`type-${slug}-${valueTab.toLowerCase()}-${width}`, async () => {
+      await record(`type-${slug}-${valueState}-${width}`, async () => {
         await tab(valueTab);
         await root.getByRole('tabpanel', {name: valueTab, exact: true}).waitFor({state: 'visible'});
       }, `The standalone ${label} field’s ${valueTab} panel, opened through its ordinary tab. Empty required content is retained.`);

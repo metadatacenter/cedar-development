@@ -24,3 +24,11 @@ test('principal pagination cannot forward credentials to another host', async t 
   t.mock.method(globalThis, 'fetch', async () => response({groups: [], paging: {next: 'https://elsewhere.invalid/groups'}}));
   await assert.rejects(principalCollection('offline', 'groups'), /untrusted/);
 });
+test('principal pagination rejects downgraded HTTP paging links even on a single-page directory', async t => {
+  const downgraded = GROUP_SERVER.replace(/^https:/, 'http:');
+  t.mock.method(globalThis, 'fetch', async () => response({
+    groups: [{id: 'a'}],
+    paging: {first: `${downgraded}/groups?offset=0&limit=100`, last: `${downgraded}/groups?offset=0&limit=100`},
+  }));
+  await assert.rejects(principalCollection('offline', 'groups'), /untrusted/);
+});

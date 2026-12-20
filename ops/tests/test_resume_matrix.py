@@ -52,6 +52,7 @@ TYPE_IRIS = {
     "template": "https://schema.metadatacenter.org/core/Template",
     "element": "https://schema.metadatacenter.org/core/TemplateElement",
     "field": "https://schema.metadatacenter.org/core/TemplateField",
+    "value-constraint": "https://schema.metadatacenter.org/core/ValueConstraint",
 }
 
 

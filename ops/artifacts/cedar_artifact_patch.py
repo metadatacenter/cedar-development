@@ -305,6 +305,9 @@ def detect_temporal_type(node: dict, source: str, path: str,
     constraints = node.get("_valueConstraints")
     if isinstance(constraints, dict) and constraints.get("temporalType"):
         return
+    if "_valueConstraintRef" in node:
+        yield Finding(25, source, path, "missing temporalType must be checked against the pinned definition")
+        return
 
     granularity = ui.get("temporalGranularity")
     derived = GRANULARITY_TO_TEMPORAL_TYPE.get(granularity)
@@ -370,6 +373,9 @@ def detect_constraint_iri(node: dict, source: str, path: str,
             if "sourceUri" in entry:
                 yield Finding(31, source, where, "carries sourceUri, which is no longer authored")
             if entry.get("iri"):
+                continue
+            if "_valueConstraintRef" in node:
+                yield Finding(31, source, where, "no optional ontology iri, pinned snapshot left unchanged")
                 continue
             acronym = entry.get("acronym") or acronym_from_source(entry.get("source"))
             if not acronym:
@@ -587,6 +593,9 @@ def inspect_document(document: JsonNode, source: str, items: set[int], catalog: 
             if 31 in items:
                 yield from detect_constraint_iri(node, source, path or "/", catalog)
             for key, value in node.items():
+                if "_valueConstraintRef" in node and key in ("_valueConstraintRef", "_valueConstraints"):
+                    # General metadata repairs cannot rewrite a binding or its frozen snapshot.
+                    continue
                 yield from walk(value, f"{path}/{key}", False)
         elif isinstance(node, list):
             for index, value in enumerate(node):

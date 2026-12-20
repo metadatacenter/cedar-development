@@ -1,4 +1,4 @@
-import {RECOVERY_STAGES,PERMISSION_STAGES,ACCOUNT_STAGES} from './recovery-definitions.mjs';
+import {PERMISSION_STAGES} from './recovery-definitions.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {APPS, PROFILES, REGIONS, profile, requiredStates, unmatchedRegions} from './catalog.mjs';
@@ -48,19 +48,9 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     recorded.push(id); capturedStates.push({id});
   };
   record.failure = () => {};
-  await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),recoveryJourney:async({checkpoint,page,kinds,failures,name})=>{
-    checkFixtureName('recovery', name);
-    for(const kind of kinds)for(const failure of failures)for(const stage of [...RECOVERY_STAGES,...(failure==='expired-sso'?['credentials']:[])])
-      await checkpoint(`recovery-${kind}-${failure.replaceAll(' ','-')}-${stage}`,page);
-  },openingJourney:async({checkpoint,page,kinds,name})=>{
+  await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),openingJourney:async({checkpoint,page,kinds,name})=>{
     checkFixtureName('opening', name);
-    for(const stage of PERMISSION_STAGES.slice(0,6))await checkpoint(`permission-${kinds[0]}-${stage}`,page);
-  },permissionJourney:async({checkpoint,page,kinds,name})=>{
-    checkFixtureName('permission', name);
-    for(const stage of PERMISSION_STAGES.slice(6))await checkpoint(`permission-${kinds[0]}-${stage}`,page);
-  },accountJourney:async({checkpoint,page,kinds,name})=>{
-    checkFixtureName('account', name);
-    for(const stage of ACCOUNT_STAGES)await checkpoint(`account-${kinds[0]}-${stage}`,page);
+    for(const stage of PERMISSION_STAGES)await checkpoint(`permission-${kinds[0]}-${stage}`,page);
   },publicationJourney:async({checkpoint,name})=>{
     checkFixtureName('publication', name);
     // This dry run checks the capture/catalog contract; the live shared journey proves behavior.
@@ -92,9 +82,6 @@ test('every collector records exactly its catalog states, once each', async t =>
   const rootElement = await dryRun('designer', 'chromium', [], 'root-element-saved-1440');
   assert(!rootElement.includes('root-element-reopened-1440'), 'a failed element save cannot establish reopen coverage');
   for (const id of ['root-element-empty-375', 'root-element-reopened-375', 'text-200-375']) assert(rootElement.includes(id), id);
-  const draft = await dryRun('metadata-editor', 'chromium', [], 'draft-offered-1440');
-  assert(!draft.includes('draft-restored-1440'), 'a draft that was not offered cannot establish restoration coverage');
-  for (const id of ['utc-offset-open-1440', 'draft-restored-375', 'save-conflict-375']) assert(draft.includes(id), id);
   const workspace = await dryRun('workspace', 'chromium', [], 'rename-conflict-1440');
   for (const id of ['description-editing-1440', 'profile-1440', 'privacy-375', 'text-200-375']) assert(workspace.includes(id), id);
   for (const failed of ['group-member-added-1440', 'draft-created-1440']) {
@@ -105,19 +92,9 @@ test('every collector records exactly its catalog states, once each', async t =>
   const refused = await dryRun('workspace','chromium',[],'publication-refused-1440');
   assert(!refused.includes('publication-recovered-1440'), 'a failed shared checkpoint stops its dependent journey');
   for(const id of ['publication-refused-375','draft-creation-recovered-375','text-200-375'])assert(refused.includes(id),id);
-  for(const app of ['designer','field-designer','metadata-editor']) {
-    const kind=app==='designer'?'template':app==='field-designer'?'field':'metadata';
-    const states=await dryRun(app,'chromium',[],`recovery-${kind}-outage-offered-1440`);
-    assert(!states.includes(`recovery-${kind}-outage-restored-1440`),'failed restoration setup cannot establish later coverage');
-    assert(states.includes(`recovery-${kind}-lost-reply-clean-reopen-1440`),'independent failures still run');
-    assert(states.includes(`recovery-${kind}-outage-clean-reopen-375`),'independent phone journey still runs');
-  }
-  const account=await dryRun('designer','chromium',[],'account-template-other-clean-1440');
-  assert(!account.includes('account-template-owner-restored-1440'));
-  assert(account.includes('account-template-other-reopened-375'));
   const permission=await dryRun('designer','chromium',[],'permission-template-read-only-1440');
   assert(!permission.includes('permission-template-granted-1440'));
-  assert(permission.includes('permission-template-draft-saved-1440'));
+  assert(permission.includes('permission-template-saved-375'));
   const metadata = await dryRun('metadata-editor', 'chromium', [], 'type-temporal-1440');
   for (const id of ['list-too-short-1440', 'readonly-link-1440', 'save-conflict-375', 'text-200-375']) assert(metadata.includes(id), id);
   const richStates=[];
@@ -156,7 +133,6 @@ test('Designer retains overlapping follow-ups and links scrolled Configuration e
   assert.ok(related('both-panels-900').includes('configuration-end-900'));
   assert.ok(related('multiple-1100-creation-keyboard-open').includes('multiple-1100-creation-page-break-reached'));
   assert.ok(related('type-controlled-terms-preview').includes('overview-selection-header-reached'));
-  assert.ok(related('draft-offered').includes('draft-offered-375'));
   assert.ok(related('term-picker-open-375').includes('term-picker-initial-feedback-375'));
   assert.ok(related('term-picker-ontologies-375').includes('term-picker-ontologies-release-last-375'));
   assert.ok(related('term-picker-ontologies-375').includes('term-picker-search-restored-375'));

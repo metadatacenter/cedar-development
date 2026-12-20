@@ -185,19 +185,6 @@ export async function collectMetadataEditor(session,record,options={}) {
     await collectRichMetadata(session,record,{folder:f.folder,open,save,attributeTemplate:f.corpus.attributeValue});
     for(const width of PAIRED_WIDTHS){
     await page.setViewportSize({width,height:width===1440?1000:667});
-    await captureJourney(session,record,`record-draft-${width}`,async()=>{
-      const subject=cee.getByRole('textbox',{name:'Subject',exact:true}),value='Recovered specimen '+width;
-      await open(f.failing['draft-'+width]);await subject.fill(value);await status('Modified').waitFor();
-      await waitForPage(page,value=>Object.values(sessionStorage).some(raw=>raw.includes(value)),value);
-      await record(`draft-offered-${width}`,async()=>{
-        await page.reload();await ready();await page.getByRole('button',{name:'Restore draft',exact:true}).waitFor();
-        assert.equal(await subject.inputValue(),'Specimen 42');
-      },'Reload after editing a temporary record; the stored value remains visible beside the retained-draft offer.');
-      await record(`draft-restored-${width}`,async()=>{
-        await tap(page.getByRole('button',{name:'Restore draft',exact:true}));await status('Modified').waitFor();
-        assert.equal(await subject.inputValue(),value);
-      },'Restore draft recovers the edited field value without saving it.');
-    });
     await captureJourney(session,record,`utc-offset-${width}`,async()=>{
       await open(f.corpus.temporal,'create');
       await record(`utc-offset-open-${width}`,async()=>{

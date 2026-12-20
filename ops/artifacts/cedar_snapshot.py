@@ -9,7 +9,7 @@ offline, and two snapshots taken weeks apart can be compared.
 
 Three commands make and check a snapshot:
 
-- ``download`` enumerates every template, element, field and instance through ``/search-deep``,
+- ``download`` enumerates every template, element, field, value constraint and instance through ``/search-deep``,
   reads each through its typed endpoint, and keeps the bodies in a staging database that survives
   an interruption. ``--resume`` continues an interrupted download. Once every artifact has been
   read, the snapshot is packed.
@@ -169,6 +169,16 @@ def is_final(status: Optional[int]) -> bool:
     return status is not None and status < 500
 
 
+def complete_listing(listing: Optional[dict[str, Any]]) -> bool:
+    """A completed sample may have fewer rows than the total returned by search."""
+    if not listing or listing.get("listingErrors") or listing.get("duplicates") or listing.get("totalCountChanges"):
+        return False
+    expected = listing.get("expected")
+    limit = listing.get("limit")
+    return isinstance(expected, int) and listing.get("enumerated") == (
+        expected if limit is None else min(expected, limit))
+
+
 def enumerate_type(client: Any, db: sqlite3.Connection, artifact_type: str, page_size: int,
                    limit: Optional[int] = None) -> None:
     state = rest.AuditState()
@@ -182,6 +192,10 @@ def enumerate_type(client: Any, db: sqlite3.Connection, artifact_type: str, page
         if len(rows) % 25000 == 0:
             print(f"[enumerate] {artifact_type}: {len(rows)}/{expected} "
                   f"({time.monotonic() - started:.0f}s)", flush=True)
+    target = min(expected, limit) if limit is not None else expected
+    if len(rows) != target or state.listing_errors or state.duplicates or state.total_count_changes:
+        raise rest.ResponseError(f"Incomplete or unstable {artifact_type} listing: "
+                                 f"{len(rows)} unique rows, {expected} expected")
     db.execute("DELETE FROM refs WHERE type = ?", (artifact_type,))
     db.executemany("INSERT INTO refs (type, id, position) VALUES (?, ?, ?)", rows)
     set_meta(db, f"enumerated:{artifact_type}", {
@@ -344,7 +358,7 @@ def command_download(arguments: argparse.Namespace, parser: argparse.ArgumentPar
         print(f"[download] staging in {staging}", flush=True)
 
     for artifact_type in TYPES:
-        if get_meta(db, f"enumerated:{artifact_type}") is None:
+        if not complete_listing(get_meta(db, f"enumerated:{artifact_type}")):
             enumerate_type(client, db, artifact_type, arguments.page_size, arguments.limit)
 
     fetch_pending(client, db, arguments.workers, "read")
@@ -425,6 +439,12 @@ def pack(staging: Path, level: int, window_log: int, keep_staging: bool) -> int:
     directory = staging.parent
     archive = directory / f"{stamp}{ARCHIVE_SUFFIX}"
     partial = directory / f".{stamp}{ARCHIVE_SUFFIX}.partial"
+    for kind in TYPES:
+        listing = get_meta(db, f"enumerated:{kind}")
+        if not complete_listing(listing):
+            print(f"[pack] missing or incomplete {kind} enumeration, resume download", file=sys.stderr)
+            db.close()
+            return 1
     entries = index_entries(db)
     manifest = {
         "formatVersion": FORMAT_VERSION,
@@ -576,15 +596,23 @@ def verify(archive: Path) -> dict[str, Any]:
     problems: list[str] = []
     seen: set[str] = set()
     expected: dict[str, dict[str, Any]] = {}
+    indexed = collections.Counter()
+    saw_index = False
     manifest: dict[str, Any] = {}
     for member, data in snapshot._members():
         if member.name == MANIFEST_MEMBER:
             manifest = json.loads(data)
             continue
         if member.name == INDEX_MEMBER:
+            saw_index = True
             for line in data.splitlines():
                 entry = json.loads(line)
+                indexed[entry["type"]] += 1
+                if (entry.get("status") == 200) != ("member" in entry):
+                    problems.append(f"inconsistent member for {entry['id']}")
                 if "member" in entry:
+                    if entry["member"] in expected:
+                        problems.append(f"duplicate index member {entry['member']}")
                     expected[entry["member"]] = entry
             continue
         entry = expected.get(member.name)
@@ -598,6 +626,13 @@ def verify(archive: Path) -> dict[str, Any]:
             problems.append(f"{member.name} differs from its index entry")
     missing = set(expected) - seen
     problems.extend(f"missing member {name}" for name in sorted(missing)[:20])
+    if not saw_index:
+        problems.append(f"no {INDEX_MEMBER}")
+    for kind in set(indexed) | set(manifest.get("enumeration", {})) | set(manifest.get("counts", {}).get("byType", {})):
+        listing = manifest.get("enumeration", {}).get(kind) or {}
+        counts = manifest.get("counts", {}).get("byType", {}).get(kind, {})
+        if indexed[kind] != listing.get("enumerated") or indexed[kind] != counts.get("enumerated", 0):
+            problems.append(f"{kind} index count disagrees with manifest")
     if not manifest:
         problems.append(f"no {MANIFEST_MEMBER}")
     return {"ok": not problems, "bodies": len(seen), "listed": len(expected),

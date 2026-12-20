@@ -146,7 +146,7 @@ class DistributedEvidenceTest(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         self.assertIn("lane: ['1', '2', '3', '4', visual]", workflow)
         self.assertIn(
-            'needs: [capture-source, publish-cee, publish-picker, publish-ced, prepare-workspace, check-workspace, prepare-consumers, prepare-host, check-host]',
+            'needs: [capture-source, publish-cee, publish-cevcd, publish-ced, prepare-workspace, check-workspace, prepare-consumers, prepare-host, check-host]',
             workflow,
         )
         self.assertIn('--verified-workspace "$RUNNER_TEMP/workspace-prepared"', workflow)
@@ -163,7 +163,7 @@ class DistributedEvidenceTest(unittest.TestCase):
         import re
         actual = re.search(r'repository: \[(.*?)\]', job).group(1).split(', ')
         self.assertEqual(expected, sorted(actual))
-        self.assertIn('needs: [capture-source, publish-cee, publish-picker]', job)
+        self.assertIn('needs: [capture-source, publish-cee, publish-cevcd]', job)
         self.assertNotIn('needs: publish-ced', job)
         self.assertIn('prepare-consumer --repository', job)
         self.assertIn("matrix.repository != 'cedar-content-distribution'", job)
@@ -342,12 +342,12 @@ class DistributedEvidenceTest(unittest.TestCase):
             shards.restore_host(self.args, self.plan)
             results.assert_called_once()
 
-    def test_prepare_ced_is_decoupled_from_cee_and_picker_publication(self):
+    def test_prepare_ced_is_decoupled_from_cee_and_cevcd_publication(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
         prep = workflow.split('  prepare-ced:', 1)[1].split('  check-ced:', 1)[0]
         self.assertIn('needs: [capture-source, publish-model]', prep)
         check = workflow.split('  check-ced:', 1)[1].split('  publish-ced:', 1)[0]
-        self.assertIn('needs: [capture-source, prepare-ced, publish-cee, publish-picker]', check)
+        self.assertIn('needs: [capture-source, prepare-ced, publish-cee, publish-cevcd]', check)
 
     def test_cee_requires_all_four_shards_including_declared_skips(self):
         receipt = self.candidate()
@@ -363,7 +363,7 @@ class DistributedEvidenceTest(unittest.TestCase):
 
     def test_cee_publication_waits_for_shards(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
-        publish = workflow.split('  publish-cee:', 1)[1].split('  publish-picker:', 1)[0]
+        publish = workflow.split('  publish-cee:', 1)[1].split('  publish-cevcd:', 1)[0]
         self.assertIn('needs: [capture-source, prepare-cee, check-cee]', publish)
         self.assertIn('pattern: cee-result-*', publish)
         self.assertIn('frontend_train_shards.py publish-cee', publish)

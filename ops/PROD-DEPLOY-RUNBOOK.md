@@ -135,6 +135,49 @@ administrator adds it to a user, so the deploy itself changes no one's access. G
 then run `cedarat userProfile-updateAll-updatePermissions`. Run that task only on a release that has
 the role, because an older admin tool doesn't recognize the role and leaves the user without the grant.
 
+### First deployment with standalone value constraints
+
+Existing users have permissions stored on their profiles. Updating the application alone
+leaves those profiles unchanged, even when both write switches remain off. Use the admin
+tool built from the same release as the services. Keep definition and binding writes off.
+
+1. Pause writers and verify backups of MongoDB and Neo4j. An incomplete artifact export
+   cannot serve as the backup. If the exporter rejects old grant labels, review the
+   [legacy relationship migration](#neo4j-legacy-role-relationship-migration) separately.
+2. Run `cedarat artifactServer-initDB` and check that all five artifact collections pass
+   the index checks. Resolve any duplicate identities or predecessor links before continuing.
+   For existing catalogs, also [populate the reference indexes](#backfill-value-constraint-references).
+3. Run `cedarat userProfile-upgradeValueConstraintPermissions` to count affected accounts.
+   Review the count before adding `--apply`. The upgrade gives existing template creators
+   the value constraint permissions corresponding to their field permissions. It preserves
+   roles and unrelated permissions. Repeat the count and require zero pending accounts.
+4. Restart the services to refresh cached permissions. Verify artifact store health and
+   check the [disabled-write behavior](TESTING-RUNBOOK.md#reusable-value-constraints) on
+   staging. Qualify write-enabled workflows on an isolated catalog before enabling them.
+5. On staging, check the failure paths the automated journeys do not reach: revoke a
+   permission and confirm the next write is refused, edit one value constraint from two
+   sessions and confirm the second save reports the conflict, retry a write whose response
+   was lost and confirm it creates nothing twice, and interrupt a publication and confirm it
+   recovers. Then restore the MongoDB and Neo4j backups to a scratch environment, rebuild the
+   search index, and confirm the value constraints, their bindings and their search results
+   match the source.
+
+### Backfill value constraint references
+
+After upgrading an existing store or importing older artifacts, use the admin tool from the
+same build as the artifact server. The MongoDB indexes alone cannot populate missing lists.
+An OpenSearch rebuild does not populate them either.
+
+1. Confirm the target database and backup. Run `cedarat artifactServer-backfillValueConstraintReferences`
+   for a read-only count of eligible and unreadable documents. This reads the full bodies of
+   unrecorded fields, elements, templates and value constraints. Schedule it outside peak hours.
+2. Run `cedarat artifactServer-backfillValueConstraintReferences --apply`. This creates missing
+   indexes and sets only the internal reference list on documents that still have the same MongoDB
+   identity, public identifier and storage revision. It never changes instance answers or ETags.
+3. Repeat the report and confirm both counts are zero. Retry after an interrupted run or concurrent
+   updates. Check server logs for unreadable references and repair the affected artifacts separately.
+   They remain on the full-document lookup path. Deletion continues to use the authoritative scan.
+
 ### Search fixes: trusted proxy and possible-value data prerequisites
 
 Before deploying the search corrections following 2.9.25, install the forwarding-header rules from
@@ -172,9 +215,14 @@ On staging and production the file is `/etc/neo4j/neo4j.conf`, from the Debian p
 carried the line since 2026-11-18 and production since 2026-12-07. Both hosts are provisioned by
 Puppet. If Puppet manages that file, the line belongs in the Puppet configuration, or the next run
 removes it. Neo4j reads the setting at start, so restart it while the microservices are stopped,
-during the deployment's outage. Then confirm, with the
-connection command from
-[Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand):
+during the deployment's outage. Then connect as `cedar`, whose profile supplies the credentials
+without the password appearing on a command line:
+
+```bash
+NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWORD" cypher-shell -a "bolt://$CEDAR_NEO4J_HOST:$CEDAR_NEO4J_BOLT_PORT"
+```
+
+Then confirm the setting:
 
 ```cypher
 SHOW SETTINGS YIELD name, value WHERE name = 'db.lock.acquisition.timeout' RETURN name, value
@@ -185,27 +233,21 @@ describes what a blocked write does once the limit is in force.
 
 ### OpenSearch Request Statistics
 
-OpenSearch 2.19.1 logs two stack traces for every point in time a deep search opens, because its
-request statistics have no phase for creating one. Nothing in CEDAR reads those statistics. The
-defect needs the statistics on, and whether they are depends on the version. Read the value in
-force:
+On each host compare the running server with the approved version. Check the setting before
+interpreting the log. A persistent override survives a patch upgrade.
 
 ```bash
-curl -s "http://localhost:9200/_cluster/settings?include_defaults=true&flat_settings=true" \
+curl -fsS 'http://localhost:9200/_nodes?filter_path=nodes.*.version'
+curl -fsS 'http://localhost:9200/_cluster/settings?include_defaults=true&flat_settings=true' \
   | tr ',' '\n' | grep request_stats_enabled
 ```
 
-Staging ran OpenSearch 2.15.0 on 2026-11-10, where the value is `false` by default, so nothing was
-changed there. On a host where it reads `true`, which is the default in 2.19.1, switch the
-statistics off. The setting is stored in the cluster state and needs no restart:
-
-```bash
-curl -s -XPUT "http://localhost:9200/_cluster/settings" -H 'Content-Type: application/json' \
-  -d '{"persistent":{"search.request_stats_enabled":false}}'
-```
-
-Then confirm that the OpenSearch log no longer gains lines naming `SearchPhaseName.CREATE_PIT`
-after a deep search. An upgrade of a host to 2.19 needs this step with it.
+With request statistics enabled, 2.19.1 can log `SearchPhaseName.CREATE_PIT` at both ends of
+a search phase. [Local verification](BACKEND-RUNBOOK.md#opensearch-pit-statistics)
+on 2.19.9 found no recurrence with either setting. Leave existing settings in place during
+the upgrade. Confirm a deep search succeeds and check for new warnings on that host. If
+an affected older build still logs the exception, a persistent `search.request_stats_enabled`
+value of `false` suppresses the listener without a restart. Recheck the log after the change.
 
 ### A · Connect
 See [SSH and the service account](DEPLOYMENT-RUNBOOK.md#connect-from-your-mac) for the macOS
@@ -769,8 +811,8 @@ accounts have been provisioned requires repair on 26 rather than returning to th
   older CDN objects; see [cache invalidation](#cache-invalidation-for-cutover-and-rollback).
 - **`cypher-shell` is on the `PATH`, not under `$CEDAR_NEO4J_HOME`.** The shared profile sets
   `CEDAR_NEO4J_HOME=/srv/cedar/neo4j/`, which does not exist on the production host, so
-  `$CEDAR_NEO4J_HOME/bin/cypher-shell` fails. The connection command, which takes its credentials
-  from the profile, is in [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand).
+  `$CEDAR_NEO4J_HOME/bin/cypher-shell` fails. Connect as `cedar`, taking the credentials from the
+  profile: `NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWORD" cypher-shell -a "bolt://$CEDAR_NEO4J_HOST:$CEDAR_NEO4J_BOLT_PORT"`.
 - **Finish the app-DB migration before starting microservices.** Build before the outage; monitor
   Redis capacity while the separate log consumer is unavailable.
 - **A host must reach its own public names.** Every server fetches the realm's signing keys from

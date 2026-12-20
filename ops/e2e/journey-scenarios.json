@@ -229,24 +229,6 @@
       "promise": "Exact numeric text, large integers, signed zero, leap dates and offset/fractional timestamps survive unrelated edits and numeric corrections without changing other content"
     }
   ],
-  "restored-validation": [
-    {
-      "id": "validation-template",
-      "promise": "template: server findings survive draft restoration, block an unchanged retry, locate the rejected control and clear on correction before an exact save/reopen"
-    },
-    {
-      "id": "validation-element",
-      "promise": "element: server findings survive draft restoration, block an unchanged retry, locate the rejected control and clear on correction before an exact save/reopen"
-    },
-    {
-      "id": "validation-field",
-      "promise": "field: server findings survive draft restoration, block an unchanged retry, locate the rejected control and clear on correction before an exact save/reopen"
-    },
-    {
-      "id": "validation-metadata",
-      "promise": "metadata: server findings survive draft restoration, block an unchanged retry, locate the rejected control and clear on correction before an exact save/reopen"
-    }
-  ],
   "repeated-schema": [
     {
       "id": "repeat-template",
@@ -255,34 +237,6 @@
     {
       "id": "repeat-element",
       "promise": "element: older field definitions survive repeat wrapping, bound changes and unwrapping without changing annotations, constraints, identities or siblings"
-    }
-  ],
-  "configuration-draft": [
-    {
-      "id": "restore-template-503",
-      "promise": "template: 503 configuration failure retains unfinished invalid input through retry, restoration, correction and explicit save/reopen"
-    },
-    {
-      "id": "restore-template-invalid-json",
-      "promise": "template: invalid-json configuration failure retains unfinished invalid input through retry, restoration, correction and explicit save/reopen"
-    },
-    {
-      "id": "restore-metadata-503",
-      "promise": "metadata: 503 configuration failure retains unfinished invalid input through retry, restoration, correction and explicit save/reopen"
-    },
-    {
-      "id": "restore-metadata-invalid-json",
-      "promise": "metadata: invalid-json configuration failure retains unfinished invalid input through retry, restoration, correction and explicit save/reopen"
-    }
-  ],
-  "account-switch": [
-    {
-      "id": "accounts-template",
-      "promise": "template: real same-tab logout keeps each account's draft separate, refreshes reduced permissions on return and saves only after a new access grant"
-    },
-    {
-      "id": "accounts-metadata",
-      "promise": "metadata: real same-tab logout keeps each account's draft separate, refreshes reduced permissions on return and saves only after a new access grant"
     }
   ],
   "combined-delete": [
@@ -303,50 +257,6 @@
       "promise": "Recursive bulk deletion survives disconnect listing/inventory outages after an uncertain committed delete; confirmed progress remains and recovery deletes only remaining resources with fresh revisions"
     }
   ],
-  "startup-recovery": [
-    {
-      "id": "startup-template-profile",
-      "promise": "template: profile startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-template-component",
-      "promise": "template: component startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-template-artifact",
-      "promise": "template: artifact startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-template-destination",
-      "promise": "template: destination startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-metadata-profile",
-      "promise": "metadata: profile startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-metadata-component",
-      "promise": "metadata: component startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-metadata-artifact",
-      "promise": "metadata: artifact startup failure retains the draft through Retry, restoration and explicit save"
-    },
-    {
-      "id": "startup-metadata-destination",
-      "promise": "metadata: destination startup failure retains the draft through Retry, restoration and explicit save"
-    }
-  ],
-  "tab-isolation": [
-    {
-      "id": "tab-account-isolation-template",
-      "promise": "template: independent tabs retain different drafts, and another account cannot discover or restore the first account's retained work"
-    },
-    {
-      "id": "tab-account-isolation-metadata",
-      "promise": "metadata: independent tabs retain different drafts, and another account cannot discover or restore the first account's retained work"
-    }
-  ],
   "opening-permissions": [
     {
       "id": "existing-template",
@@ -363,16 +273,6 @@
     {
       "id": "destination-metadata",
       "promise": "metadata: a denied create destination becomes usable after an explicit permission recheck and creates exactly once"
-    }
-  ],
-  "signin-permissions": [
-    {
-      "id": "signin-template",
-      "promise": "template: full sign-in restores the draft under reduced permissions, blocks writes, and resumes only after a fresh access grant and explicit save"
-    },
-    {
-      "id": "signin-metadata",
-      "promise": "metadata: full sign-in restores the draft under reduced permissions, blocks writes, and resumes only after a fresh access grant and explicit save"
     }
   ],
   "numeric-constraint": [
@@ -518,7 +418,7 @@
     },
     {
       "id": "refusal-retained",
-      "promise": "Designer Create new draft: the refusal survives a reload, a restored draft and an access recheck without a successor"
+      "promise": "Designer Create new draft: the refusal keeps the edit blocked across an access recheck without creating a successor"
     },
     {
       "id": "destination-restored",
@@ -641,43 +541,7 @@
       "promise": "Editor can remove submitted and add replacement during lost-save recovery; acknowledgement preserves the surviving identity and the replacement receives a distinct identity"
     }
   ],
-  "restored-control-shapes": [
-    {
-      "id": "template-text-length-range",
-      "promise": "Designer template: an inverted text-length range survives reload and restoration exactly, keeps saving blocked with its explanation, and saves and reopens once corrected"
-    },
-    {
-      "id": "element-incomplete-regex",
-      "promise": "Designer element: an incomplete regular expression survives reload and restoration exactly, keeps saving blocked with its explanation, and saves and reopens once corrected"
-    },
-    {
-      "id": "metadata-malformed-iri",
-      "promise": "Editor: a malformed IRI in a link field survives reload and restoration exactly, keeps saving blocked as structurally invalid, and saves and reopens once corrected"
-    }
-  ],
-  "restored-newer-edits": [
-    {
-      "id": "newer-edits-template",
-      "promise": "template: a restored draft whose lost save added a field settles through a status check despite the server's provenance stamps, keeps input typed during the check, and saves and reopens"
-    },
-    {
-      "id": "newer-edits-element",
-      "promise": "element: a restored draft whose lost save added a field settles through a status check despite the server's provenance stamps, keeps input typed during the check, and saves and reopens"
-    },
-    {
-      "id": "newer-edits-field",
-      "promise": "field: a restored draft's status check keeps input typed while it runs, and the next save stores and reopens it"
-    },
-    {
-      "id": "newer-edits-metadata",
-      "promise": "metadata: a restored draft's status check keeps input typed while it runs and the entry identities the lost save minted, and the next save stores and reopens it"
-    }
-  ],
   "unresolved-version": [
-    {
-      "id": "discard-refused",
-      "promise": "Designer Create new draft: a restored draft whose version reply was lost cannot be discarded until checked, and the check then settles one successor"
-    },
     {
       "id": "changed-draft",
       "promise": "Designer Create new draft: a check that finds the committed draft changed by another client keeps the edit and the save guard, adopts nothing and sends no version"
@@ -687,74 +551,16 @@
       "promise": "Designer Create new draft: a check that finds the uncommitted source published by another client keeps the edit and the save guard, adopts nothing and sends no version"
     }
   ],
-  "draft-recovery": [
-    {
-      "id": "restore-template-outage",
-      "promise": "template: outage survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-template-lost-reply",
-      "promise": "template: lost reply survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-template-sign-in",
-      "promise": "template: sign-in survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-template-expired-sso",
-      "promise": "template: expired SSO cookies require credential login, preserve the draft without replaying its write, and allow a conditional save and clean reopen"
-    },
-    {
-      "id": "restore-element-outage",
-      "promise": "element: outage survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-element-lost-reply",
-      "promise": "element: lost reply survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-element-sign-in",
-      "promise": "element: sign-in survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-field-outage",
-      "promise": "field: outage survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-field-lost-reply",
-      "promise": "field: lost reply survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-field-sign-in",
-      "promise": "field: sign-in survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-metadata-outage",
-      "promise": "metadata: outage survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-metadata-lost-reply",
-      "promise": "metadata: lost reply survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-metadata-sign-in",
-      "promise": "metadata: sign-in survives reload/sign-in, restores real component input, checks outcome and saves conditionally"
-    },
-    {
-      "id": "restore-metadata-expired-sso",
-      "promise": "metadata: expired SSO cookies require credential login, preserve the draft without replaying its write, and allow a conditional save and clean reopen"
-    }
-  ],
   "metadata-conflict": [
     {
       "id": "metadata-conflict",
-      "promise": "Metadata conflict: real 412 retains the draft through reload and restoration, blocks stale writes, and requires confirmed discard to open the latest version"
+      "promise": "Metadata conflict: real 412 keeps edits blocked in-session, blocks stale writes, and requires confirmed discard to open the latest version"
     }
   ],
   "content-deletion": [
     {
       "id": "designer-cancel",
-      "promise": "Designer cancels populated-element deletion and restores unsaved field/element deletions by reopening and explicitly discarding the recovery draft"
+      "promise": "Designer cancels populated-element deletion and restores unsaved field/element deletions by reloading"
     },
     {
       "id": "designer-save",
@@ -762,7 +568,7 @@
     },
     {
       "id": "editor-discard",
-      "promise": "Editor restores unsaved repeated-field and element deletions by explicitly discarding the recovery draft after reopening, including original values, order and element identities"
+      "promise": "Editor restores unsaved repeated-field and element deletions by reloading, including original values, order and element identities"
     },
     {
       "id": "editor-middle-occurrence",
@@ -1193,6 +999,72 @@
     {
       "id": "element-parent-edited-unsent",
       "promise": "element: a parent edited while Save as reusable draft is unsent keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
+    }
+  ],
+  "value-constraint": [
+    {
+      "id": "workspace-definition",
+      "promise": "Workspace lists a seeded value constraint beside its bound field with its Designer link, Create menu entry, full actions, and Details datatype/usage panel"
+    },
+    {
+      "id": "workspace-create-draft",
+      "promise": "Workspace creates a successor draft of a published value constraint from its action menu under the identity it sends as draftId, lists it beside its source and records both revisions in the version history"
+    },
+    {
+      "id": "designer-value-constraint",
+      "promise": "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version"
+    },
+    {
+      "id": "designer-create-value-constraint",
+      "promise": "Designer creates a new draft value constraint from /value-constraints/create, saves it, and reopens it editable with its rules"
+    },
+    {
+      "id": "designer-bound-field",
+      "promise": "Designer saves and reopens a description edit of a bound field, keeping its reference, its materialized rules and the rest of the stored field"
+    },
+    {
+      "id": "designer-bound-template",
+      "promise": "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template"
+    },
+    {
+      "id": "designer-bind-and-detach-field",
+      "promise": "Designer binds an unbound field to a published value constraint through the picker dialog, saves it, then detaches it and keeps the inline rules"
+    },
+    {
+      "id": "editor-bound-answer",
+      "promise": "The metadata editor reports an answer that breaks the bound rules, then saves and reopens a conforming answer without changing the rest of the record or the binding"
+    },
+    {
+      "id": "openview-value-constraint",
+      "promise": "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link"
+    },
+    {
+      "id": "composition-evaluation",
+      "promise": "A published definition that references another at its exact version, intersects two branches and excludes two terms expands to exactly the referenced terms and the intersection less the exclusions, and validate-term admits and refuses terms accordingly"
+    },
+    {
+      "id": "composition-bound-field",
+      "promise": "A controlled-term field bound to the composed definition carries the resolved reference and exclusions in its snapshot, and the terminology search and verification it drives offer only admitted terms"
+    },
+    {
+      "id": "composition-diff",
+      "promise": "The semantic diff of the composed definition against its base reports the intersection's terms as added and the excluded referenced term as removed, and the reverse diff swaps them"
+    },
+    {
+      "id": "composition-referenced-delete",
+      "promise": "Deleting a published definition another definition references is refused with 409 and leaves it readable"
+    },
+    {
+      "id": "composition-private-reference",
+      "promise": "A private definition referenced from one shared with everybody and opened in OpenView is evaluated for the second user and anonymously through OpenView, while neither can read, expand or verify against it directly, and it cannot be deleted while referenced"
+    },
+    {
+      "id": "designer-composed-value-constraint",
+      "promise": "Designer's standalone value-constraint editor shows the composed definition's reference, intersection and exclusions read-only and previews exactly its expansion, without a page or console error"
+    },
+    {
+      "id": "composition-reverse-delete",
+      "promise": "The composition's fixtures delete in reverse dependency order, the base staying protected until the definition referencing it is gone"
     }
   ]
 }

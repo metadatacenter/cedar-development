@@ -17,7 +17,7 @@ const linkLimit = link => {
  * What `block` lacks of the envelope for the page asked for with `limit` and `offset`, one line per
  * reason. `links` says whether the route is a GET and so must carry the `paging` links.
  */
-export function envelopeProblems(block, { limit, offset, links }) {
+export function envelopeProblems(block, { limit, offset, links, origin }) {
   if (!block || typeof block !== 'object' || Array.isArray(block)) return ['the answer is not an object'];
   const found = [];
   const request = block.request;
@@ -39,6 +39,16 @@ export function envelopeProblems(block, { limit, offset, links }) {
     const link = paging[rel];
     if (typeof link !== 'string' || linkLimit(link) !== limit) {
       found.push(`the ${rel} link was ${JSON.stringify(link)}, not one at the limit ${limit}`);
+    }
+  }
+  if (origin) {
+    for (const [rel, link] of Object.entries(paging)) {
+      if (typeof link !== 'string') continue;
+      let linkOrigin;
+      try { linkOrigin = new URL(link).origin; } catch { linkOrigin = null; }
+      if (linkOrigin !== origin) {
+        found.push(`the ${rel} link origin was ${JSON.stringify(linkOrigin)}, not ${JSON.stringify(origin)} (${link})`);
+      }
     }
   }
   if (block.countCapped === true && paging.last !== undefined && paging.last !== null) {

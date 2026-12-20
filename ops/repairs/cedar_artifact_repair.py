@@ -1969,10 +1969,11 @@ def stamp_model_version(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
         result = copy.deepcopy(definition)
         here = f"{path}/{rest.json_pointer_component(MODEL_VERSION_KEY)}"
         stored = definition.get(MODEL_VERSION_KEY)
-        if stored != audit.MODEL_VERSION:
+        required = audit.model_version_for(definition)
+        if stored != required:
             if isinstance(stored, str) and audit.VERSION_PATTERN.match(stored):
-                result[MODEL_VERSION_KEY] = audit.MODEL_VERSION
-                changes.append({"path": here, "replaced": stored, "wrote": audit.MODEL_VERSION})
+                result[MODEL_VERSION_KEY] = required
+                changes.append({"path": here, "replaced": stored, "wrote": required})
             else:
                 unsettled.append((here, stored))
         for name, child, multiple in container_children(definition):
@@ -2005,7 +2006,7 @@ def only_stamped_model_version(before: Any, after: Any) -> Optional[str]:
                 if name == MODEL_VERSION_KEY:
                     if new[name] == old[name]:
                         continue
-                    moved_to_current = new[name] == audit.MODEL_VERSION
+                    moved_to_current = new[name] == audit.model_version_for(old)
                     came_from_a_version = isinstance(old[name], str) \
                         and bool(audit.VERSION_PATTERN.match(old[name]))
                     if not (moved_to_current and came_from_a_version):
@@ -11602,6 +11603,20 @@ def validate(bridge: audit.ValidationBridge, resolver: audit.TemplateResolver,
     return False, f"{answer.get('exception') or 'bridge'}: {answer.get('message') or status}"
 
 
+def bound_rules(artifact: Any) -> dict[str, Any]:
+    """Project only pinned rules. Requiredness, defaults and presentation belong to the field."""
+    result = {}
+    for node in audit.iter_schema_nodes(artifact):
+        if "_valueConstraintRef" not in node.definition:
+            continue
+        rules = node.definition.get("_valueConstraints")
+        if isinstance(rules, dict):
+            rules = {key: value for key, value in rules.items()
+                     if key not in ("requiredValue", "recommendedValue", "multipleChoice", "defaultValue")}
+        result[node.path] = [node.definition["_valueConstraintRef"], rules]
+    return result
+
+
 def apply_repairs(repairs: list[Repair], stored: Any,
                   template: Any = None) -> tuple[Any, list[dict[str, Any]]]:
     """Run each repair over the output of the one before, verifying every stage as it goes.
@@ -11613,6 +11628,7 @@ def apply_repairs(repairs: list[Repair], stored: Any,
     """
     current = stored
     changes: list[dict[str, Any]] = []
+    bindings = copy.deepcopy(bound_rules(stored))
     for repair in repairs:
         if repair.needs_template:
             result, staged = repair.transform(current, template)
@@ -11622,6 +11638,8 @@ def apply_repairs(repairs: list[Repair], stored: Any,
             difference = repair.invariant(current, result)
         if difference is not None:
             raise InvariantFailed(f"{repair.name} made an unexpected difference at {difference}")
+        if not json_equal(bindings, bound_rules(result)):
+            raise TransformRefused(f"{repair.name} would change a binding or its pinned rules")
         for change in staged:
             changes.append({**change, "repair": repair.name})
         current = result
@@ -11667,6 +11685,8 @@ def repair_one(arguments: argparse.Namespace, repairs: list[Repair], client: Rep
     record: dict[str, Any] = {"artifactType": ref.artifact_type, "artifactId": ref.artifact_id,
                               "artifactName": ref.name,
                               "repair": ",".join(r.name for r in repairs), "at": audit.utc_now()}
+    if ref.artifact_type == "value-constraint":
+        raise ValueError("Standalone value constraints are inventory-only")
     path = rest.typed_artifact_path(ref)
     template: Any = None
     try:
@@ -12067,7 +12087,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     refs = targets_from_records(Path(arguments.from_records).expanduser(), conditions, patterns, parser)
     if arguments.types:
         wanted = {kind.strip() for kind in arguments.types.split(",") if kind.strip()}
-        unknown = wanted - set(rest.ARTIFACT_PATHS)
+        unknown = wanted - {"template", "element", "field", "instance"}
         if unknown:
             parser.error(f"unknown artifact types {sorted(unknown)}")
         refs = [ref for ref in refs if ref.artifact_type in wanted]
@@ -12088,6 +12108,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         before = len(refs)
         refs = [ref for ref in refs if ref.artifact_id not in excluded]
         print(f"Excluded {before - len(refs)} artifact(s) named by {arguments.exclude_ids}")
+    if any(ref.artifact_type == "value-constraint" for ref in refs):
+        parser.error("standalone value constraints are inventory-only, restrict --types to repairable artifacts")
     chain = ",".join(repair.name for repair in repairs)
     done = already_done(records_path, chain, parser) if arguments.resume else {}
     finished = [done[(ref.artifact_type, ref.artifact_id)] for ref in refs

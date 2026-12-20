@@ -19,7 +19,6 @@ export const DESIGNER_STATES = [
   'required-configuration-1100', 'required-configuration-768', 'required-configuration-375',
   'required-overview-1440', 'required-overview-768',
   'saved', 'reopened', 'save-unconfirmed', 'save-status-checked',
-  'draft-offered', 'draft-restored', 'draft-offered-375',
   'keyboard', 'field-type-picker',
   'missing-template', 'disabled-move-checked', 'nested-hover-checked', 'nested-activation-checked',
   'type-checkboxes-configuration-end', 'type-email-configuration-end', 'attribute-value-readonly-checked',
@@ -44,10 +43,13 @@ export const DESIGNER_TYPES = [
   ['page-break','Page Break'],
 ];
 // Attribute Value and the two break types have no value-settings tab. The remaining types expose
-// Constraints, or Content for authored media; both widths must show that distinct editing surface.
+// Constraint (state slug "constraints"), or Content for authored media; both widths must show that distinct editing surface.
 export const FIELD_DESIGNER_VALUE_TABS = DESIGNER_TYPES
   .filter(([slug]) => !['attribute-value', 'section-break', 'page-break'].includes(slug))
-  .map(([slug, label]) => [slug, label, ['image', 'rich-text', 'youtube'].includes(slug) ? 'Content' : 'Constraints']);
+  .map(([slug, label]) => {
+    const isContent = ['image', 'rich-text', 'youtube'].includes(slug);
+    return [slug, label, isContent ? 'Content' : 'Constraint', isContent ? 'content' : 'constraints'];
+  });
 export const PREVIEWLESS_TYPES = ['rich-text', 'page-break'];
 // The fields of the shared corpus template that holds one field per input type, by state slug and
 // field label, in form order.
@@ -69,7 +71,7 @@ export const ROOT_ELEMENT_STATES = ['empty', 'populated', 'presentation', 'annot
 export const FIELD_DESIGNER_STATES = [
   'chooser-open', 'chooser-dismissed', 'name-empty', 'name-invalid', 'validation-expanded',
   'name-corrected', 'collapsed', 'presentation', 'constraints', 'annotations', 'metadata', 'version',
-  'saved', 'reopened', 'save-unconfirmed', 'save-status-checked', 'draft-offered', 'draft-restored', 'long-name',
+  'saved', 'reopened', 'save-unconfirmed', 'save-status-checked', 'long-name',
 ];
 // Browser profiles a capture can run under. The default drives Chromium with a mouse; the touch
 // profile drives WebKit as a touch device, where nothing can hover and every activation is a tap.
@@ -109,7 +111,7 @@ const WORKSPACE_PAIRED = [
   ['groups-name-entered', 'account'], ['groups-delete', 'account'],
 ];
 const METADATA_PAIRED = [['loading', 'failures'], ['save-unreachable', 'failures'], ['save-conflict', 'failures'], ['leave-confirmation', 'editing'],
-  ['draft-offered', 'recovery'], ['draft-restored', 'recovery'], ['utc-offset-open', 'field-types']];
+  ['utc-offset-open', 'field-types']];
 // Dragging needs a pointer that can press and move: Playwright's touch screen can only tap.
 const workspaceDrag = profileName => profile(profileName).context.hasTouch ? [] : [{id: 'drag-preview-1440', scenario: 'drag-preview', category: 'pointer', width: 1440}];
 const workspace = [
@@ -158,8 +160,8 @@ function baseScenarios(app, profileName) {
     category: /saved|reopened|save-|draft-/.test(scenario) ? 'save-and-recovery'
       : /invalid|validation/.test(scenario) ? 'validation' : 'field-authoring', width,
   }))).concat(DESIGNER_TYPES.map(([slug]) => ({id: `type-${slug}-1440`, scenario: 'standalone-field-type', category: 'field-types', width: 1440})))
-    .concat(PAIRED_WIDTHS.flatMap(width => FIELD_DESIGNER_VALUE_TABS.map(([slug, , tab]) => ({
-      id: `type-${slug}-${tab.toLowerCase()}-${width}`, scenario: 'standalone-field-values', category: 'field-types', width,
+    .concat(PAIRED_WIDTHS.flatMap(width => FIELD_DESIGNER_VALUE_TABS.map(([slug, , , state]) => ({
+      id: `type-${slug}-${state}-${width}`, scenario: 'standalone-field-values', category: 'field-types', width,
     }))));
   if (app === 'designer') return DESIGNER_STATES.map(id=>({id,scenario:id,category:'authoring',width:Number(id.match(/(?:^|-)(1440|1100|1024|900|768|375)$/)?.[1])||null}))
     .concat(DESIGNER_TYPES.map(([slug])=>({id:'type-'+slug,scenario:'field-type-settings',category:'field-types',width:1440})))

@@ -12,8 +12,11 @@ import { contentMatrix, accessMatrix, pagingMatrix, protocolMatrix, plan, valida
 import { exactResults, assertNoDisclosure, assertSearchLinks, scopedQuery, searchPath, converge, walkSearch, resultMetadata, resultAuthority, deletedFixturesStayUnsearchable } from './assertions.mjs';
 import { parseOptions, main, defaultReportPath } from './runner.mjs';
 import { Fixtures } from './fixtures.mjs';
-import { awaitCorpus, completion, recorder, runRest } from './suite.mjs';
+import { awaitCorpus, completion, recorder, runRest, restCheckIds, expectedChecks } from './suite.mjs';
 import { checkpointWriter } from './execution.mjs';
+import { journeyInventory } from './queries.mjs';
+import { VALUE_CONSTRAINT_FLAG, valueConstraintChecks, valueConstraintsRequested, requireLocalStack, localStackAddresses,
+  runValueConstraints } from './value-constraints.mjs';
 
 const response = (ids, totalCount = ids.length) => ({ status: 200,
   body: { resources: ids.map(id => ({ '@id': id, 'schema:name': id })), totalCount } });
@@ -465,4 +468,218 @@ test('deleted fixtures must stay unsearchable on both reads, for owner and reade
   scope, { sleep: async () => {} });
   assert.equal(resurrected.length, 2);
   assert.match(resurrected[0].message, /read 2/);
+});
+
+test('the residue read keeps its default types and adds value constraints only when asked', async () => {
+  const types = [];
+  const record = async (_actor, _method, path) => {
+    types.push(new URLSearchParams(path.split('?')[1]).get('resource_types'));
+    return { status: 200, body: { totalCount: 0, resources: [] } };
+  };
+  await deletedFixturesStayUnsearchable(record, 'SearchCorpusabc123', { sleep: async () => {} });
+  assert.ok(types.every(value => value === 'folder,template,element,field,instance'));
+  types.length = 0;
+  await deletedFixturesStayUnsearchable(record, 'SearchCorpusabc123', { sleep: async () => {},
+    types: 'folder,template,element,field,instance,value-constraint' });
+  assert.ok(types.every(value => value.endsWith(',value-constraint')));
+});
+
+test('value-constraint coverage is opt-in and leaves the default plan and inventory exact', async () => {
+  for (const env of [{}, { [VALUE_CONSTRAINT_FLAG]: '' }, { [VALUE_CONSTRAINT_FLAG]: '0' }]) {
+    assert.equal(valueConstraintsRequested(env), false);
+    assert.equal('valueConstraints' in parseOptions(['--live', '--report=/unused', '--tier=all'], env), false);
+  }
+  // A misspelt opt-in must not run the default inventory as if the coverage had passed.
+  for (const value of ['true', 'yes', '2']) assert.throws(() => valueConstraintsRequested({ [VALUE_CONSTRAINT_FLAG]: value }), /must be 1/);
+  const enabled = { [VALUE_CONSTRAINT_FLAG]: '1' };
+  assert.equal(parseOptions(['--tier=all'], enabled).valueConstraints, true);
+  assert.throws(() => parseOptions(['--tier=journey'], enabled), /REST tier/);
+  assert.throws(() => plan({ tier: 'journey', valueConstraints: true }), /REST tier/);
+
+  const base = plan({ tier: 'all' });
+  assert.deepEqual(plan({ tier: 'all', valueConstraints: false }), base);
+  assert.equal('valueConstraints' in base, false);
+  assert.equal('valueConstraint' in base.matrixCells, false);
+  assert.equal('valueConstraint' in base.cells, false);
+  assert.equal('valueConstraintArtifacts' in base.plannedWrites, false);
+  assert.ok(!restCheckIds.some(id => id.startsWith('value-constraint/')));
+  for (const tier of ['rest', 'journey', 'all']) for (const maintenance of [false, true]) {
+    if (maintenance && tier === 'journey') continue;
+    const standard = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
+      ...(tier !== 'rest' ? journeyInventory.map(item => `journey/${item.id}`) : [])];
+    assert.deepEqual(expectedChecks({ tier, maintenance }), standard);
+    if (tier === 'journey') continue;
+    const opted = expectedChecks({ tier, maintenance, valueConstraints: true });
+    assert.deepEqual(opted.filter(id => !id.startsWith('value-constraint/')), standard);
+    assert.deepEqual(opted.filter(id => id.startsWith('value-constraint/')), valueConstraintChecks);
+  }
+  assert.equal(new Set(valueConstraintChecks).size, valueConstraintChecks.length);
+  const opted = plan({ tier: 'all', valueConstraints: true });
+  assert.deepEqual(opted.cells.valueConstraint, valueConstraintChecks);
+  assert.equal(opted.matrixCells.valueConstraint, valueConstraintChecks.length);
+
+  const seen = [];
+  const executeLive = async options => { seen.push(options.valueConstraints); return { status: 'PASS' }; };
+  assert.equal(await main(['--live', '--report=/unused'], { env: {}, executeLive }), 0);
+  assert.equal(await main(['--live', '--report=/unused'], { env: enabled, executeLive }), 0);
+  assert.deepEqual(seen, [undefined, true]);
+});
+
+test('the live runner refuses a non-local stack, runs the phase and expects its checks only when enabled', () => {
+  const source = readFileSync(new URL('./live.mjs', import.meta.url), 'utf8');
+  const guard = source.indexOf('if (valueConstraints) await requireLocalStack(localStackAddresses(api))');
+  assert.ok(guard > 0, 'The opt-in must require a local stack');
+  assert.ok(guard < source.indexOf('acquire(path, holder)') && guard < source.indexOf('api.actors()'),
+    'The local-stack check must precede the lock, authentication and every write');
+  assert.match(source, /if \(valueConstraints\) await timedPhase\(report, 'value-constraints', \(\) => runValueConstraints\(/);
+  assert.match(source, /expectedChecks\(\{ tier, maintenance, valueConstraints \}\)/);
+});
+
+test('value-constraint opt-in accepts only loopback or local .orgx addresses that resolve to loopback', async () => {
+  const looked = [];
+  const lookup = answers => async host => { looked.push(host); return answers[host] ?? []; };
+  const v4 = address => ({ family: 4, address });
+  await requireLocalStack({ 'resource server': 'https://resource.metadatacenter.orgx', Keycloak: 'http://127.0.0.1:8080',
+    'user server': 'http://[::1]:9005' }, { lookup: lookup({ 'resource.metadatacenter.orgx': [v4('127.0.0.1')],
+    '127.0.0.1': [v4('127.0.0.1')], '::1': [{ family: 6, address: '::1' }] }) });
+  looked.length = 0;
+  await assert.rejects(requireLocalStack({ 'resource server': 'https://resource.example.org' }, { lookup: lookup({}) }), /local stack/);
+  assert.deepEqual(looked, [], 'A remote name is refused before it is resolved');
+  for (const answer of [[v4('10.0.0.5')], [v4('127.0.0.1'), v4('10.0.0.5')], []])
+    await assert.rejects(requireLocalStack({ 'resource server': 'https://resource.metadatacenter.orgx' },
+      { lookup: lookup({ 'resource.metadatacenter.orgx': answer }) }), /resolve only to loopback/);
+  await assert.rejects(requireLocalStack({ 'group server': undefined }, { lookup: lookup({}) }), /requires the group server/);
+  const addresses = localStackAddresses({ RESOURCE: 'r', USER_SERVER: 'u', GROUP_SERVER: 'g' }, {});
+  assert.deepEqual(Object.keys(addresses), ['resource server', 'user server', 'group server', 'Keycloak']);
+  assert.equal(addresses.Keycloak, 'http://127.0.0.1:8080');
+});
+
+// A small model of the resource server for value constraints: ownership, one reader grant, publication,
+// a binding that refuses deletion, and search filtered by type, status, sharing, identity and access.
+// A fault breaks one promise so the phase can be shown to catch it.
+function fakeValueConstraintStack(fault) {
+  const items = new Map(), stale = [], calls = [];
+  let sequence = 0;
+  const kinds = { 'value-constraints': 'value-constraint', 'template-fields': 'field' };
+  const yamlValue = (text, key) => {
+    const line = text.split('\n').find(entry => entry.trimStart().startsWith(`${key}:`));
+    return line && JSON.parse(line.slice(line.indexOf(':') + 1).trim());
+  };
+  const view = item => ({ '@id': item.id, 'schema:name': item.name, 'bibo:status': item.status, 'pav:version': item.version,
+    ...(item.ref ? { _valueConstraintRef: item.ref, _valueConstraints: { maxLength: 16, regex: '^SP-[A-Z0-9]+$' } } : {}) });
+  const readerSees = item => item.reader || (fault === 'leaks-revoked' && item.everShared)
+    || (fault === 'leaks-field' && item.ref && items.get(item.ref.id)?.reader);
+  const search = (actor, url) => {
+    const params = url.searchParams, id = params.get('id');
+    const words = (params.get('q') ?? '').replace(/\bAND\b|[()]/g, ' ').split(/\s+/).filter(Boolean);
+    const types = params.get('resource_types')?.split(',');
+    const status = params.get('publication_status'), sharing = params.get('sharing');
+    const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word))))
+      .filter(item => id || fault === 'ignores-types' || types.includes(item.kind))
+      .filter(item => !status || status === 'all' || item.status === status)
+      .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
+      .map(item => ({ '@id': item.id, 'schema:name': item.name, resourceType: item.kind, activeUserCanRead: true,
+        ...(item.kind === 'value-constraint' && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
+        currentUserPermissions: actor === 'owner'
+          ? { role: 'owner', owner: true, capabilities: ['readResource', 'updateResource', 'manageGrants'] }
+          : { role: 'viewer', owner: false, capabilities: ['readResource'] } }));
+    if (id && items.has(id) && !resources.length) {
+      resources.push({ '@id': id, resourceType: items.get(id).kind, activeUserCanRead: false,
+        'schema:name': fault === 'leaks-metadata' ? items.get(id).name : null });
+    }
+    return { status: 200, body: { resources, totalCount: resources.length } };
+  };
+  const request = async (actor, method, path, body, options = {}) => {
+    calls.push({ actor, method, path, options });
+    const url = new URL(path, 'https://resource.test');
+    if (/^\/search(-deep)?$/.test(url.pathname)) return search(actor, url);
+    if (method === 'POST') {
+      const collection = url.pathname.slice(1), id = `https://repo.test/${collection}/${++sequence}`;
+      const item = { id, collection, kind: kinds[collection], name: yamlValue(body, 'name'), status: 'bibo:draft', version: null, reader: false };
+      if (item.kind === 'field') item.ref = { id: yamlValue(body, 'id'), version: yamlValue(body, 'version') };
+      items.set(id, item);
+      return { status: 201, body: view(item) };
+    }
+    const [, , encoded, suffix = ''] = url.pathname.match(/^\/([^/]+)\/([^/]+)(\/.*)?$/);
+    const item = items.get(decodeURIComponent(encoded));
+    if (!item) return { status: 404, text: 'Not found' };
+    const headers = new Headers({ etag: '"1"' });
+    if (method === 'GET' && suffix === '') return actor === 'owner' || (actor === 'reader' && item.reader)
+      ? { status: 200, body: view(item), text: JSON.stringify(view(item)), headers } : { status: 403, text: 'Forbidden' };
+    if (method === 'PUT' && suffix === '/permissions') {
+      item.reader = body.userPermissions.length > 0;
+      item.everShared ||= item.reader;
+      return { status: 200, body: {}, headers };
+    }
+    if (method === 'PATCH' && suffix === '/publication') {
+      assert.ok(options.current?.headers?.get('etag'), 'Publication must carry the definition revision');
+      Object.assign(item, { status: 'bibo:published', version: body.newVersion });
+      return { status: 200, body: view(item) };
+    }
+    if (method === 'DELETE' && suffix === '') {
+      if (fault !== 'unrefused-delete' && [...items.values()].some(other => other.ref?.id === item.id))
+        return { status: 409, text: 'The definition is referenced' };
+      items.delete(item.id);
+      if (fault === 'stale-delete') stale.push(item);
+      return { status: 204 };
+    }
+    assert.fail(`Unexpected fake request ${method} ${path}`);
+  };
+  return { request, items, calls };
+}
+
+async function runFakeValueConstraints(fault) {
+  const fake = fakeValueConstraintStack(fault), report = { checks: [] };
+  const fixtures = new Fixtures({ request: fake.request, owner: 'o', reader: 'r', scope: 'SearchCorpusabc123',
+    report: { fixtures: [], mutations: [] } });
+  fixtures.bodies.set('root', { '@id': 'https://repo.test/folders/root' });
+  let error;
+  try {
+    await runValueConstraints({ fixtures, request: fake.request, check: recorder(report), timing: { timeoutMs: 0 },
+      settleMs: 0, sleep: async () => {} });
+  } catch (caught) { error = caught; }
+  return { fake, fixtures, report, error, outcome: completion(report, valueConstraintChecks) };
+}
+
+test('the value-constraint phase records every planned check against a correct stack and leaves nothing behind', async () => {
+  const { fake, fixtures, report, error, outcome } = await runFakeValueConstraints();
+  assert.equal(error, undefined);
+  assert.deepEqual(outcome.failed, [], JSON.stringify(report.checks.filter(item => item.status === 'fail')));
+  assert.equal(outcome.complete, true);
+  const creates = fake.calls.filter(call => call.method === 'POST');
+  assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields']);
+  assert.ok(creates.every(call => call.options.contentType === 'application/yaml' && call.path.includes('folder_id=')));
+  // Every search stays inside the run token, also in isolated mode, so no other artifact can match.
+  assert.ok(fake.calls.filter(call => call.path.startsWith('/search') && call.path.includes('q='))
+    .every(call => new URL(call.path, 'https://x').searchParams.get('q').startsWith('SearchCorpusabc123 AND (')));
+  assert.equal(fake.items.size, 0, 'The phase deletes both fixtures itself');
+  assert.deepEqual(await fixtures.cleanup(), []);
+});
+
+for (const [fault, expected] of [
+  ['ignores-types', { rejects: /indexed as published/ }],
+  ['leaks-revoked', { failed: ['access/revoked/immediate/reader/search', 'access/revoked/settled/search-deep'] }],
+  ['leaks-metadata', { failed: ['access/private/reader/search', 'access/shared/observer/search-deep',
+    'access/revoked/immediate/reader/search'] }],
+  ['leaks-field', { failed: ['access/shared/field-private/search', 'access/shared/field-private/search-deep'] }],
+  ['stale-delete', { failed: ['deletion/definition-unsearchable/search', 'deletion/stays-unsearchable'] }],
+  ['unrefused-delete', { failed: ['deletion/bound-refused', 'deletion/bound-retained'], rejects: /delete vc-definition/ }],
+  ['omits-datatype', { failed: ['projection/datatype/search', 'projection/datatype/search-deep'] }],
+]) test(`the value-constraint phase cannot pass when the stack ${fault}`, async () => {
+  const { error, outcome } = await runFakeValueConstraints(fault);
+  if (expected.rejects) assert.match(error?.message ?? '', expected.rejects);
+  else assert.equal(error, undefined);
+  for (const id of expected.failed ?? []) assert.ok(outcome.failed.includes(`value-constraint/${id}`), `${fault} did not fail ${id}`);
+  assert.equal(outcome.complete && !outcome.failed.length, false);
+});
+
+test('an enabled phase that stops early leaves its checks missing rather than passed', async () => {
+  const report = { checks: [] };
+  const fixtures = new Fixtures({ request: async () => ({ status: 503, text: 'unavailable' }), owner: 'o', reader: 'r',
+    scope: 'SearchCorpusabc123', report: { fixtures: [], mutations: [] } });
+  fixtures.bodies.set('root', { '@id': 'root' });
+  await assert.rejects(runValueConstraints({ fixtures, request: fixtures.request, check: recorder(report) }), /create vc-definition/);
+  const outcome = completion(report, expectedChecks({ tier: 'rest', valueConstraints: true }));
+  assert.deepEqual(outcome.missing.filter(id => id.startsWith('value-constraint/')), valueConstraintChecks);
+  assert.equal(outcome.complete, false);
 });

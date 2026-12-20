@@ -430,7 +430,10 @@ resource server's JSON/YAML downloads. An artifact whose document is missing fro
 is exported with JSON null as its document, and the export names it and exits non-zero. The import
 reads every resource archive before it empties either store, and refuses such an export without
 changing anything. `cedar-cadsr-tools` still owns the standalone form translator
-and CDE/category updater. Existing caDSR-derived templates, fields and terminology remain usable.
+and category updater. The [direct importer](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md)
+publishes CDE fields with value constraint bindings. Remove any installed 02:00 caDSR
+job calling the retired combined updater before upgrading. Review the connected import
+plan separately. Existing caDSR-derived templates, fields and terminology remain usable.
 
 ## Port Map
 
@@ -904,11 +907,11 @@ include, the change belongs in the Puppet configuration, or the next run sets it
 
 The same check found HTTP `apiDocs` links on staging's terminology, user, repo and artifact roots,
 and HTTPS links on resource and monitor. Local loopback requests supplying `X-Forwarded-Proto:
-https` reproduce the split: only resource and monitor configure `useForwardedHeaders: true` on
-their application connector. `CedarMicroserviceIndexResource` uses the request's base URI, so this
-is a connector-trust difference, not evidence of different nginx forwarding rules. Before enabling
-it elsewhere, verify the trusted proxy overwrites forwarded headers and application ports remain
-private, as the deployment runbook requires. The investigation made no proxy or connector changes.
+https` reproduced the split: originally only resource, monitor and openview configured
+`useForwardedHeaders: true` on their application connector, so other paged services (including group
+listings past the first page) emitted HTTP links behind HTTPS nginx. All eleven microservices now
+enable `useForwardedHeaders: true` on their application connectors, matching the trusted nginx
+global include that clears `Forwarded` and overwrites `X-Forwarded-*` headers.
 
 ### Where the Durations Are Recorded
 
@@ -1462,6 +1465,36 @@ with `jcmd <resource-pid> JFR.stop name=search filename=/tmp/cedar-search.jfr`. 
 competing build, smoke or rebuild, and let `CEDAR-QUEUE-app-log` drain between runs. A growing log
 backlog consumes Redis memory and continues loading MySQL after the requests have stopped.
 
+### Searching recorded Boolean answers
+
+Use the same parameters on `GET /search` and `GET /search-deep`. Supply the template revision
+with `is_based_on`, a structural JSON Pointer in `boolean_path`, and one `boolean_answer` from
+`true`, `false`, `answered` or `unanswered`. For example, with a template whose repeated
+**Samples** element contains **Frozen**, pass `boolean_path=/Samples/Frozen&boolean_answer=false`
+alongside the URL-encoded template identifier. Escape a literal tilde as `~0` and a slash in a key
+as `~1` before URL encoding. Omit occurrence indexes. The ordinary `is_based_on` selector keeps its
+graph lookup when both Boolean parameters are absent. Keyword search is unchanged.
+
+Each readable instance contributes at most once per query. A record with both answers matches
+each value query and counts once as answered. A blank alongside a valid answer contributes no
+extra match. A declared field with no occurrences, including an empty repeated parent, is
+unanswered. A malformed literal alone, a path outside the template, and an unindexed document
+match none of the four states. A field default does not supply a recorded answer.
+
+Check the resource server's published API for both parameters before using this filter.
+Older servers can ignore unknown parameters and return the entire template cohort. Before
+indexing Boolean instances, verify the destination mapping has `booleanTemplate` as a keyword
+and `booleanAnswers` as a nested collection with keyword `path` and Boolean `values`. An ordinary
+object mapping cannot keep each answer associated with its path.
+
+Use the standard index rebuild above to regenerate historical records from artifacts and templates.
+Copying old index documents does not populate these fields. Before trusting totals, compare
+the count and identifiers of instances with matching `info.schema:isBasedOn` and `booleanTemplate`
+against the same revision's readable cohort. Check the per-path counts against recorded answers
+for that revision. Investigate missing or malformed rows before reporting a fraction. Reindex
+affected instances if a template's field declarations change in place. If coverage or the mapping
+is incomplete, withhold Boolean totals until rebuilt and verified. Never retry without the filter.
+
 ### A Rebuild That Answers 409, and Taking the Index Back
 
 Only one rebuild runs at a time over an index, because each one ends by deleting every index for its
@@ -1477,7 +1510,12 @@ about an index. Jobs are held in memory, so an identifier from before the last r
 twenty later jobs of its kind have pushed out, is no longer known and answers 404. The rebuild a
 restart interrupted is the exception, and answers as `INTERRUPTED`. The same exclusion covers the
 value sets ontology import, whose jobs are listed under `kind=value-sets-import` and carry the
-`importStatus` the caDSR ingestor reads. The monitor relays both routes at the same paths.
+`importStatus` of the historical catalog load. The monitor relays both routes at the same paths.
+
+The retired caDSR updater wrote a flat RDF/XML catalog of named value sets, their direct
+members and annotations. The search reader supports that format, including older OWLAPI
+exports. It skips imports and anonymous expressions. The reader uses Java XML streaming.
+Standalone value constraints from the direct importer bypass this catalog entirely.
 
 Possible-value indexing loads `CADSR-VS.owl` lazily in each process that indexes a CADSR-constrained
 field, including the resource server and projection worker. Both need the file at
@@ -1627,8 +1665,8 @@ rewrites it.
 No two documents in an artifact collection may share an `@id`, and every artifact operation
 addresses its document by that field: the DAO reads with `find(eq("@id", id))`, replaces with that
 filter plus a revision, and deletes the same way. Both properties rest on a unique index on `@id` in
-each of the four collections — `templates`, `template-elements`, `template-fields` and
-`template-instances`. The server does not create it, and until it exists the server has no way to
+each of the five collections — `templates`, `template-elements`, `template-fields`,
+`template-instances` and `value-constraints`. The server does not create it, and until it exists the server has no way to
 hold the invariant: a create is a read that finds the identifier absent followed by an insert, so two
 concurrent creates of one identifier both succeed, a read returns the first document, and a
 conditional delete removes one and leaves the other unreachable through the API. Lookups pay for it
@@ -1648,32 +1686,40 @@ Ask any store which it carries:
 cedarcli check stores
 ```
 
-It reads index metadata through whichever Mongo shell the host has, prints a row per collection, and
-exits non-zero when one lacks the index. It creates nothing. On a host without the CLI:
+It reads counts and index metadata through the installed Mongo shell. A dash in the count
+column means the collection is absent. An empty collection has a count of zero. A missing
+collection or unique index fails the check. The check creates nothing.
+
+If the store predates standalone constraints, follow the
+[first deployment procedure](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints).
+The unique identifier check alone does not verify the partial unique predecessor index
+required for successor revisions. Use the matching admin tool to provision both indexes.
+
+To check existing collections on a host without the CLI, run
 
 ```bash
-mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { const u = db[n].getIndexes().filter(i => i.key["@id"] && i.unique); print(n, u.length ? "unique index present" : "NO UNIQUE INDEX"); }'
+mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances","value-constraints"]) { const u = db[n].getIndexes().filter(i => i.key["@id"] && Object.keys(i.key).length === 1 && i.unique && !i.partialFilterExpression); print(n, u.length ? "unique index present" : "NO UNIQUE INDEX"); }'
 ```
 
 **Provisioning a store that has none is two steps, in order.** Count repeated identifiers first,
 because a unique build over a collection that already holds one fails:
 
 ```bash
-mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { const r = db[n].aggregate([{$group:{_id:"$@id",c:{$sum:1}}},{$match:{c:{$gt:1}}},{$group:{_id:null,ids:{$sum:1},docs:{$sum:"$c"}}}],{allowDiskUse:true}).toArray(); print(n, r.length ? r[0].ids + " duplicated ids across " + r[0].docs + " documents" : "no duplicates"); }'
+mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances","value-constraints"]) { const r = db[n].aggregate([{$group:{_id:"$@id",c:{$sum:1}}},{$match:{c:{$gt:1}}},{$group:{_id:null,ids:{$sum:1},docs:{$sum:"$c"}}}],{allowDiskUse:true}).toArray(); print(n, r.length ? r[0].ids + " duplicated ids across " + r[0].docs + " documents" : "no duplicates"); }'
 ```
 
 Two documents sharing an identifier are two different artifacts sharing an address, so which one
 survives is the owner's decision rather than a repair. With a clean count, build the index:
 
 ```bash
-mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances"]) { print(n, db[n].createIndex({"@id":1},{unique:true})); }'
+mongosh "mongodb://$CEDAR_MONGO_APP_USER_NAME:$CEDAR_MONGO_APP_USER_PASSWORD@$CEDAR_MONGO_HOST:$CEDAR_MONGO_PORT/cedar" --quiet --eval 'for (const n of ["templates","template-elements","template-fields","template-instances","value-constraints"]) { print(n, db[n].createIndex({"@id":1},{unique:true})); }'
 ```
 
 On the pinned MongoDB 8.0 the build runs online, taking an exclusive lock only briefly at each end, and
 a collection of 150,000 small documents takes seconds. `createIndex` returns the index name on
 success and raises on a duplicate-key violation, so its output is the proof.
 
-**What the server says about it.** The artifact server reads the four collections' indexes once at
+**What the server says about it.** The artifact server reads the five collections' indexes once at
 startup and logs the result — `INFO` when every collection carries one, `ERROR` naming the
 collections when not — and publishes the same reading as the `artifactIdIndex` health check. The
 probe is bounded off the startup thread, so a slow or unreachable store leaves the server starting
@@ -1889,17 +1935,14 @@ with `ops/artifacts/cedar_artifact_rest_audit.py`, repair, and only then tighten
 
 `cedar-artifact-library` (Java) and `cedar-model-typescript-library` (TypeScript) implement the same
 model. JSON and both full and compact YAML match over all 87 corpus artifacts.
-Both YAML writers name a BioPortal ontology by its acronym and leave its service address out, and
-both readers derive `https://data.bioontology.org/ontologies/{ACRONYM}` for an entry that states
-none. A stored BioPortal address may take another form, over `http://` or at
-`bioportal.bioontology.org`. It comes back through YAML as the derived address, and the comparison
-of JSON written directly and through YAML counts that as its `ontologyAddress` family. The CEE
-suite's templates 021, 042, 043, 045 and 071 show it. An address outside BioPortal, such as an
-OBO PURL under `purl.obolibrary.org`, is written as `sourceUri` and read back unchanged, and so is
-a BioPortal address that names another acronym. Two production templates store an OBO PURL.
-Template 029 stores the derived MESH address, so its YAML carries no `sourceUri`. JSON carries the
-stored address unchanged. YAML keeps `sourceIri`, the ontology's canonical identity, as a separate
-key.
+An ontology entry's service address (`uri` in JSON, `sourceUri` in YAML) is optional, and an entry
+written now states none. A lookup finds an ontology by its source system and acronym, and `iri`
+(`sourceIri` in YAML) carries its canonical identity. Both JSON writers state `uri` only for an
+entry that has one. Both YAML writers state any address an entry has, verbatim, as `sourceUri`, and
+neither reader derives an address for an entry that states none. A stored address therefore
+survives a trip through YAML in any form: a BioPortal address over `http://` or at
+`bioportal.bioontology.org`, or an OBO PURL under `purl.obolibrary.org`. Two production templates
+address an ontology by an OBO PURL, which no acronym yields.
 The parity gate permits no current differences and also verifies that the committed
 TypeScript fixtures match freshly generated output.
 
@@ -2611,7 +2654,7 @@ TypeScript, while both emit the same bytes for it.
   output pipe: that would keep the command waiting for EOF after the launcher exits and let CLI
   cancellation kill the otherwise healthy service.
 
-- **OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew upgraded its `openjdk` to
+- **Legacy core OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew upgraded its `openjdk` to
   25, which OpenSearch 2.19 cannot run on (`JvmErgonomics` parse failure, `jdk.incubator.vector`
   warning). Fix — point OpenSearch at JDK 17 in the launchd environment `brew services` inherits:
 
@@ -3354,50 +3397,20 @@ run `cedarcli test e2e`.
 
 ### Renumbering a Draft by Hand
 
-No command changes a draft's version once the draft exists; the
-[backend roadmap](BACKEND-ROADMAP.md) tracks adding one. The version is held twice, as the
-document's `pav:version` and as the graph node's `pav_version`, and neither ordinary route reaches
-both. An ordinary update refuses the change. A verbatim write replaces the document but updates
-only the node's name, description and identifier. Until the command exists, an administrator can
-renumber a draft with two writes, graph first. The verbatim write queues the version projection,
-which reads the graph, so writing the document first would reindex search from the old version.
+No route renumbers a draft today, and the [backend roadmap](BACKEND-ROADMAP.md) tracks adding a
+lifecycle command that does. The version is held twice, as the document's `pav:version` and as the
+graph node's `pav_version`. An ordinary update refuses to change it. Since commit 4ac50041
+(2026-10-24), the resource server also refuses a verbatim write that changes `pav:version`,
+`bibo:status` or `pav:previousVersion` with `VERBATIM_WRITE_REFUSED`, unless the write only
+re-spells the stored value, as `1` is `1.0.0`. The refusal exists because a verbatim write projects
+none of the three into the graph, so the document and the graph could disagree.
 
-1. **Set the node's version under the lifecycle lock.** On production, `cypher-shell` is on the
-   `PATH`; the shared profile's `$CEDAR_NEO4J_HOME` names a directory that does not exist there. As
-   `cedar`, the profile supplies the connection without the password appearing on a command line:
-
-   ```bash
-   NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWORD" cypher-shell -a "bolt://$CEDAR_NEO4J_HOST:$CEDAR_NEO4J_BOLT_PORT"
-   ```
-
-   Open a transaction with `:begin` and run the statement, substituting the artifact's `@id` and
-   both versions. The new version must exceed the published predecessor's, as a draft's always
-   does. Finish with `:commit` only if it returns one row carrying the new version, and with
-   `:rollback` otherwise:
-
-   ```cypher
-   MATCH (lock:CedarVersionLock {id: 'lifecycle'})
-   SET lock.revision = coalesce(lock.revision, 0) + 1
-   WITH lock
-   MATCH (a:Artifact {_id: '<artifact @id>'})
-   WHERE a.pav_version = '<old version>' AND a.bibo_status = 'bibo:draft'
-     AND NOT EXISTS { MATCH (:Artifact {pav_previousVersion: a._id}) }
-   SET a.pav_version = '<new version>'
-   RETURN a.pav_version, a.bibo_status;
-   ```
-
-2. **Write the document with `PUT ?verbatim=true`,** changing only `pav:version`. Make the write
-   conditional on the stored body's ETag, save that body first, and read the artifact back to
-   confirm nothing else changed. `RepairClient` in `ops/repairs/cedar_artifact_repair.py`
-   performs exactly this write. The key needs `WRITE_ARTIFACT_VERBATIM`, which the
-   `artifactPrivilegedAdministrator` role carries.
-
-3. **Verify both stores.** Read the document back, run `cedarcli check artifact-versioning` on the
-   deployment without `--apply`, and check the Workspace listing and the version history.
-
-To undo, write the saved body back verbatim and run the statement with the two versions swapped.
-On 2026-10-11 this procedure took template `6f7c88e4-3dc6-43e8-bedb-146bff534bef` from 1.0.1 to 2.0.0
-in production.
+The earlier manual procedure set the graph node's version under the lifecycle lock and then wrote
+the document verbatim. Its second write is now refused, so do not start it: the first write alone
+leaves the graph ahead of the document. Until the command exists, an author who needs a different
+version waits for publication, where the Workspace asks for the version again, or deletes the draft
+and starts a new one. The procedure last ran on 2026-10-11, taking template
+`6f7c88e4-3dc6-43e8-bedb-146bff534bef` from 1.0.1 to 2.0.0 in production.
 
 ## Artifact Write and Diagnostic Contracts
 
@@ -3924,7 +3937,7 @@ raw table or index is dropped. Live aggregation and pruning retain their disable
 change is not authorization to enable them or to rewrite production history.
 
 The ordinary suites run in `cedarcli build java`. The OpenSearch case belongs to the existing
-`opensearch-it` profile and requires OpenSearch 2.19.1. It creates a UUID-named `cedar-search-it-*`
+`opensearch-it` profile and requires OpenSearch 2.19.9. It creates a UUID-named `cedar-search-it-*`
 index, removes only that index, and uses embedded Neo4j plus real resource HTTP. The suite covers
 both a refreshed index with an older continuation and a deliberately delayed stale
 index write after revocation. Ordinary, offset-based deep, and continuation searches recheck the live
@@ -4144,7 +4157,7 @@ because only Failsafe runs `*IT` classes. `cedarcli check test-tags` names every
 one of these without the tag, and `cedarcli build java` refuses to run the tests while one exists.
 
 Search is the deliberate exception in CI. `cedar-microservice-libraries` and
-`cedar-resource-server` run `verify -Popensearch-it` against a disposable OpenSearch 2.19.1 service.
+`cedar-resource-server` run `verify -Popensearch-it` against a disposable OpenSearch 2.19.9 service.
 The library integration test, `ElasticsearchPermissionEnabledContentSearchingWorkerIT`, executes the
 user/everybody permission filter against the engine. It does not run the graph's materialization:
 it indexes hand-written `users` keys, re-indexes a document with a grant added or removed, and
@@ -5617,17 +5630,27 @@ The app-log consumer drained 186 messages a second before it was batched and abo
 At 402,295 requests the soak enqueued about 120,000 a minute, 3.6 million over the run. The
 rate was not measured again at 708,425.
 
-**OpenSearch logged two stack traces for every point in time.** A deep search opens a point in
-time, and OpenSearch 2.19.1 keeps request statistics by search phase with no phase for creating
-one. Its statistics listener therefore fails at the start and at the end of each, with
-`No enum constant org.opensearch.action.search.SearchPhaseName.CREATE_PIT`, and logs the trace at
-WARN. The finding profile took the workstation's OpenSearch log to 2.9 GB overnight. The statistics
-are on by default, and nothing in CEDAR reads them. `search.request_stats_enabled=false` stops the
-failure, and one point in time then logs nothing. The workstation carries it as a persistent
-cluster setting, and the Docker stack sets it in the OpenSearch service's environment. Staging
-runs OpenSearch 2.15.0, where the statistics are off by default, so the defect does not occur
-there. The [production runbook](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics) says how to
-read the value on a native host and what to do when it is on.
+<a id="opensearch-pit-statistics"></a>
+
+**OpenSearch request statistics and deep search (2026-12-17).** The earlier soak grew the
+2.19.1 log to 2.9 GB. We tested whether 2.19.9 still needs the statistics workaround. With
+`search.request_stats_enabled=true`, five cycles against the same single-shard native search
+index produced 20 new `SearchPhaseName.CREATE_PIT` exceptions on 2.19.1 and zero on 2.19.9.
+All ten searches returned 127 hits. Count log entries separately from requests. The errors
+came from the phase-start and phase-end listeners, and the search itself succeeded.
+A second native host with statistics disabled logged zero on both versions. A disposable
+2.19.9 Docker node with one document logged zero in five cycles per setting. This small
+regression check establishes the fix on those builds, without measuring sustained load.
+
+To repeat, record the server version, effective setting and log offset. Five times, POST
+`/<index>/_search/point_in_time?keep_alive=1m`, POST `/_search` with `size: 0`,
+`track_total_hits: true` and the returned ID under `pit.id`, then DELETE
+`/_search/point_in_time` with that ID in the `pit_id` array. Check hits, shard failures and
+closure each time. Count only new exception lines. In the installed JARs, `javap -c` on
+`org.opensearch.action.search.SearchRequestStats` shows 2.19.1 calls `getSearchPhaseName`
+directly. Build `6cc7c553` (2.19.9) uses `getSearchPhaseNameOptional` and `ifPresent`, so
+unrecognized phases no longer break the listener. Recheck if the warnings return or the
+engine changes. See the [deployment check](PROD-DEPLOY-RUNBOOK.md#opensearch-request-statistics).
 
 **The contention profile's medians are not comparable between runs.** It stages a race for one
 winner in 35 seconds and about 1,500 requests, so where a route's median falls depends on the
@@ -5954,7 +5977,7 @@ measure those costs. Run them against it before a release that changes graph que
 lifecycle commands or permissions, when proving a performance fix before and after, and after taking
 a new snapshot.
 
-The store lives in three containers, Mongo 5.0.31, Neo4j 5.26.0 and OpenSearch 2.19.1, with the
+The store lives in three containers, Mongo 5.0.31, Neo4j 5.26.0 and OpenSearch 2.19.9, with the
 versions and settings the native stores had when it was built. The native stack has since moved to
 MongoDB 8.0.38 and Neo4j 5.26.32. The large store keeps the older engines because its volumes hold
 data they wrote. A 5.0 data directory does not open under 8.0, so moving it means loading it
@@ -6403,23 +6426,28 @@ No workflow runs a service container. Search-library and resource-server CI inte
 OpenSearch to verify permission-filter semantics rather than merely the shape of a mocked request.
 `cedar-monitor-server`'s suites boot the embedded MariaDB and Neo4j that its other suites share,
 with the graph and OpenSearch on dead ports where a test needs neither, so a new dependence on a
-running store fails rather than reading the developer's. One other exception comes from a real
-dependency rather than from CEDAR code. The embedded MongoDB that `cedar-artifact-server` and
-`cedar-admin-tool` boot was the 5.0 line, whose only Linux build links against OpenSSL 1.1, while
-Ubuntu 24.04 and later ship OpenSSL 3. Those jobs, and the jobs of `cedar-project`,
-`cedar-openview-server` and `cedar-repo-server`, therefore install `libssl1.1` on the runner first.
-Without it `mongod` cannot start and every resource test errors out. The suites now boot MongoDB
-8.0, the line production runs, which also has Linux builds linked against OpenSSL 3. Whether the
-step is still needed depends on which build flapdoodle chooses for the runner's Ubuntu release, so
-remove it only after a CI run without it passes.
+running store fails rather than reading the developer's.
 
-The runners also need flapdoodle to recognize their Ubuntu release, because it chooses the MongoDB
-build by release. The `de.flapdoodle.os` 1.10.0 that flapdoodle 4.22.0 brings predates Ubuntu
-26.04, which the `ubuntu-latest` runners now provide. With 1.10.0, every suite that starts the
-embedded store fails there with `could not resolve package for V5_0`. `cedar-parent` therefore
-holds `de.flapdoodle.os` at 1.11.1, which recognizes 26.04 and leads 4.22.0 to the Ubuntu 20.04
-build. A runner release newer than the one `de.flapdoodle.os` knows brings the same failure back,
-and the remedy is a newer `de.flapdoodle.os`.
+The Java suites use the Ubuntu runner's OpenSSL 3 for embedded MongoDB. Flapdoodle 5.0.0
+resolved `Version.Main.V8_0` to `mongodb-linux-x86_64-ubuntu2404-8.0.23.tgz` on the
+Ubuntu 26.04.1 x86-64 runner. The downloaded `mongod` lists `libssl.so.3` and
+`libcrypto.so.3` as required libraries. The old OpenSSL 1.1 installer served MongoDB 5.0.
+
+On 2026-12-17, six manual CI runs passed without the installer on fresh hosted runners.
+The [admin tool](https://github.com/metadatacenter/cedar-admin-tool/actions/runs/50203408133),
+[artifact server](https://github.com/metadatacenter/cedar-artifact-server/actions/runs/50203406278),
+[microservice libraries](https://github.com/metadatacenter/cedar-microservice-libraries/actions/runs/50203410165)
+and [backend reactor](https://github.com/metadatacenter/cedar-project/actions/runs/50203405733)
+exercise embedded MongoDB. The [repo server](https://github.com/metadatacenter/cedar-repo-server/actions/runs/50203406305)
+and [OpenView server](https://github.com/metadatacenter/cedar-openview-server/actions/runs/50203406023)
+also passed with the installer removed. Their proxy tests use an unreachable MongoDB port.
+
+Repeat the check when the runner image, Flapdoodle package or selector changes. Dispatch
+`ci.yml` on a temporary branch with an empty `~/.embedmongo`. Check `ldconfig -p` before
+and after Maven for the absence of `libssl.so.1.1` and `libcrypto.so.1.1`. Confirm the
+archive in the Maven download log and inspect `readelf -d` on the extracted `mongod` in
+`~/.embedmongo/fileSets`. A package resolution error calls for checking whether Flapdoodle
+recognizes the runner release. These results cover the tested Linux build and architecture.
 
 ### Local CI
 
@@ -6456,6 +6484,24 @@ steps it substitutes, such as an OpenSearch container moved off the native stack
 records extra environment, what a job requires (Docker), which jobs exclude one another, and a
 cleanup that an ephemeral runner would not need. A repository or job the file does not name is one
 GitHub still answers for.
+
+`cedarcli ci run cedar-project` runs Maven verification and the estate-wide
+`error-prone.yml:analyze` job in separate workspaces. The analysis job uses every workflow
+step, including the NullAway compile, Error Prone compile and blocking warning check.
+The second compile cleans the first pass's classes so Maven runs both sets of checks
+even when the source files have not changed.
+Look for `error-prone-reactor-log/error-prone.log` under the run's artifacts. A sibling
+checkout comes from its committed `develop` revision, so local edits are outside this run.
+The [cross-repository freshness check](BUILD-RUNBOOK.md#create-a-train) still requires a
+GitHub run that covers the current sibling commits.
+
+On 2026-12-17, local runs of `cedar-project` at `f3d1c2f4` and `96534fe7` with the same
+Java checkouts compared incremental and clean Error Prone compilation after NullAway.
+Maven reused 11 of 44 Java modules in the incremental run, which reported 117 warnings.
+The clean run compiled all 44 and reported 189 warnings. Both reported zero blocking
+findings. To check coverage after a compiler or profile change, compare the modules with
+`Compiling` and `Nothing to compile` in the retained Error Prone logs. Exclude aggregator
+projects without sources. The warning count alone cannot establish coverage.
 
 A leg that GitHub runs on Linux can run in a Linux container here. A job that names a `container:`
 runs in that image, as on GitHub. Any other leg on an Ubuntu runner runs in local CI's runner image,
@@ -6763,10 +6809,76 @@ Two moved again on 2026-11-23, to the versions production runs: Mongo to 8.0.38 
 MongoDB image needs Docker Desktop 4.93.0 or later, and an existing Docker volume needs migrating,
 as the [Docker runbook](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80) describes.
 
+**OpenSearch 2.19.9 on Apple Silicon.** The service uses
+[`cedar-opensearch.rb`](runtime/cedar-opensearch.rb) from a local Homebrew tap. The formula
+takes the shell launchers and portable Java libraries from the checksum-pinned minimal
+archive, omits systemd and the Linux JVM, and uses the Mac's Java 17. Keep the existing
+`etc/opensearch` configuration and `var/lib/opensearch` data under the Homebrew prefix.
+For a new installation with Java 17 available, run the following from `cedar-development`.
+
+```bash
+tap="$(brew --repository)/Library/Taps/cedar-local/homebrew-locked/Formula"
+mkdir -p "$tap"
+cp ops/runtime/cedar-opensearch.rb "$tap/"
+brew install cedar-local/locked/cedar-opensearch
+brew pin cedar-opensearch
+cedarcli check toolchain
+```
+
+For an upgrade from Homebrew core, stage the install with `--skip-link`. Record the cluster
+UUID, index UUIDs and document counts. Stop the old service and check for a directly launched
+fallback before copying the stopped data and configuration. Keep both copies and the old keg
+until verification. Run `brew unlink opensearch`, `brew link cedar-opensearch` and
+`brew services start cedar-opensearch`. Compare the live version, UUIDs, counts and active primary
+shards, then run `cedarcli test search --live --tier all`. A rollback needs the old offline
+data copy. Never open upgraded files with an older engine.
+
+The Docker server pin was set to 2.19.1 in `cedar-docker-build` at `26349a3c`. The CLI
+manifest at `07317c6` recorded the same patch. The client moved independently to 2.19.9
+in `cedar-parent` at `d1abee3`. Docker CI checks major/minor compatibility. For a server
+change, update the CLI server lock and image digest, Docker build variable, native formula,
+both Java workflows, local CI profile and large-store Compose. Run `cedarcli check toolchain`
+with those repositories checked out. It checks local declarations and the native node.
+The [release source check](RELEASE-RUNBOOK.md#what-plan-checks) compares the captured
+commits offline. Checking a deployed node is a separate operational task.
+
+### Infrastructure version checks
+
+Run `cedarcli check infrastructure` with the train repositories checked out. This reads
+source files, including local edits. Release preflight reads the same inputs at the captured
+commits, including the lock at `cedar-cli/org/metadatacenter/release_support/toolchain.json`.
+Neither check starts a service or contacts a deployment. Use `cedarcli check toolchain` to
+check installed binaries separately.
+
+| Server | Checked source declarations beyond Docker build pins, Dockerfiles and Compose |
+| --- | --- |
+| MongoDB | Homebrew series, Flapdoodle package and Java selectors, large-store image |
+| MySQL | Homebrew series, exact Docker patch within that series, MariaDB4j wrapper and database packages |
+| Redis | Homebrew service, embedded-redis package |
+| OpenSearch | Homebrew formula and archive URL, Dashboards build, both Java workflows, local CI and large-store image with digest |
+| Neo4j | Native home, Java harness, large-store community image |
+| Keycloak | Native home, listener SPI dependencies, separate Docker archive version and SHA-256 |
+
+The source check searches train repositories for new direct image pins, formula selectors,
+server version assignments, MongoDB starts and managed Maven overrides. Add a rule and a
+regression test when introducing a new way to select a server. The check does not resolve
+transitive dependencies, execute shell scripts or inspect downloaded binaries.
+
+The Docker Keycloak exception is recorded in `dockerImages.differences`. The retained
+large-store MongoDB and Neo4j volumes and the embedded MongoDB, SQL and Redis test
+providers are scoped separately in `testDifferences`. Each exception records a reason
+and the native baseline that must be reviewed on the next upgrade. Test package numbers
+need separate interpretation. Flapdoodle 5.0.0 maps `Version.Main.V8_0` to MongoDB 8.0.23.
+To verify a package change, inspect the `V8_0` initializer with `javap -c -p` on
+`de.flapdoodle.embed.mongo.distribution.Version$Main` in the locked JAR. Inspect the
+`redis-server` entries with `unzip -Z1` on the embedded-redis JAR for each platform.
+MariaDB4j's database artifacts carry the MariaDB version separately from the wrapper.
+Client versions follow their own compatibility checks.
+
 The native workstation stack holds the lock only where Homebrew is told to. MongoDB comes from the
 versioned `mongodb-community@8.0` formula, with its data in `/opt/homebrew/var/mongodb-8.0`. MySQL
 comes from the versioned `mysql@8.4` formula, the 8.4 LTS line the images pin and the newest line
-Keycloak supports. `mongodb-community@8.0`, `redis`, `opensearch` and `mysql@8.4` are also pinned
+Keycloak supports. `mongodb-community@8.0`, `redis`, `cedar-opensearch` and `mysql@8.4` are also pinned
 with `brew pin`. Check `brew list --pinned` before upgrading Homebrew on a workstation.
 
 A workstation that still runs the unversioned `mysql` formula has whatever Innovation release
@@ -7071,7 +7183,9 @@ the new Hibernate line.
 default, intentionally short safety pass enumerates every template and element visible to an API key
 through `/search-deep`, fetches the full artifacts through their typed resource-server GET endpoints,
 and checks the stored documents against the hardened minting and compatibility rules. `--types all`
-adds standalone fields and instances for the longer whole-corpus inventory. Its HTTP client implements
+adds standalone fields, value constraints and instances. Use `--types value-constraint` to
+inventory definitions alone. The summary counts field bindings separately under
+`valueConstraintBindingsByType`. A binding never schedules a second GET for its definition. Its HTTP client implements
 GET only. It never calls validation by POST, never saves a sampled artifact, and never writes to CEDAR.
 
 Keep the key out of shell history and the process list:
@@ -7172,7 +7286,7 @@ the walk.
 
 Each audit in this runbook reads production over the network, and each used to keep a cache of its
 own shape. `ops/artifacts/cedar_snapshot.py` keeps one complete copy that any test can read offline: every
-template, element, field and instance the key can enumerate, each body exactly as the resource server
+template, element, field, value constraint and instance the key can enumerate, each body exactly as the resource server
 served it. A re-encoded copy would lose duplicated keys and the spelling of numbers, which are among
 the defects these audits look for.
 
@@ -7215,6 +7329,11 @@ from cedar_snapshot import Snapshot
 for entry, body in Snapshot.latest("production").artifacts(types={"instance"}):
     ...
 ```
+
+Older four-type archives still stream and verify. The read audit reports
+`snapshot.valueConstraintsEnumerated: false` for them. Only a capture that enumerated
+`value-constraint` can establish that the key saw zero definitions. A new pack requires all five
+enumerations. Resume a four-type staging directory with `download --resume` to add the fifth.
 
 ### Reading Every Artifact with Both Libraries
 

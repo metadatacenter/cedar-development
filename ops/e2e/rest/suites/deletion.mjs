@@ -3,6 +3,7 @@
 // This suite proves it against the artifact server, which really rewrites a successor's link to a
 // deleted version and so moves the successor's revision on.
 import { suite, check, checkStatus, call, cleanup, artifactBody, enc, RUN } from '../lib.mjs';
+import { valueConstraintCases } from '../value-constraints.mjs';
 
 export const name = 'deletion';
 
@@ -18,11 +19,13 @@ const SHAPES = [
   { title: 'the newest version outside the folder', versions: [['1.0.0', 'root'], ['1.0.1', 'home']] },
 ];
 
-export async function run({ user1, homeFolderId }) {
+export async function run({ user1, user2, homeFolderId, folderId }) {
   const auth = user1.auth;
   for (const kind of ['template', 'element', 'field'])
     for (const shape of SHAPES) await deleteChain(auth, homeFolderId, kind, shape);
   await deleteTemplateWithInstances(auth, homeFolderId);
+  // Deletion of standalone value constraints, which a default deployment refuses.
+  await valueConstraintCases(name, { user1, user2, homeFolderId, folderId });
   return {};
 }
 

@@ -118,9 +118,10 @@ by name in commits.
   text through `withHeader` and `withFooter`. Both survive a round trip; neither is settable.
 
 - **8. Expose the per-term actions a controlled-term constraint carries.** A constraint may carry
-  `ControlledTermValueConstraintsAction` entries, the keep, delete and move tweaks the CEDAR editor
-  applies on top of a class, ontology, branch or value-set binding — pulling one class out of an
-  otherwise-included branch, for instance. The library models and round-trips them.
+  `ControlledTermValueConstraintsAction` entries, the tweaks the CEDAR editor applies on top of a
+  class, ontology, branch or value-set binding — pulling one class out of an otherwise-included
+  branch, for instance. The library models and round-trips them. Expose exclusion only: moves are
+  leaving the authoring model, and stored ones are carried unchanged.
   `set_*_constraint` and `remove_constraint` work at the whole-constraint level and leave actions
   alone, which is deliberate: this is a finer-grained surface, and it belongs beside those tools
   rather than inside them.
@@ -151,27 +152,34 @@ by name in commits.
   supplied. Move them onto the overloads. The editing tools inflate so that the slot they write
   exists, not in order to render, and they stay as they are.
 
+- **11. Author, validate and bind standalone value constraints.** The server pins
+  `cedar-artifact-library` 3.0.9, which predates standalone value constraints. Once 3.0.10 is
+  released, move to it on `main`, drop the 3.0.9-required `uri` slot from `SetOntologyConstraintTool`
+  (canonical `iri` writing and `RemoveConstraintTool` `iri` matching are already in place), and add
+  tools to author and validate a value constraint and to bind a field to a published one.
+  `cedar-artifact-rest-mcp` already stores, publishes and lists references for them.
+
 ## cedar-artifact-rest-mcp
 
-- **11. Place a created artifact in a chosen folder.** `create_*` puts an artifact in the caller's
+- **12. Place a created artifact in a chosen folder.** `create_*` puts an artifact in the caller's
   home folder. Pass the optional `folder_id` query parameter — `POST /templates?folder_id=<IRI>`
   and its counterparts — so the caller chooses instead.
 
-- **12. Read an artifact's details, report and version history.** `GET /{type}/{id}/details`,
+- **13. Read an artifact's details, report and version history.** `GET /{type}/{id}/details`,
   `/report` and `/versions` are read-only metadata the server already serves and no tool reaches.
 
-- **13. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
+- **14. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
   `/command/publish-artifact` and an artifact's `PATCH` with `{"isOpen": …}` carry that
   workflow. They mutate, and publishing is partly irreversible, so take them deliberately rather
   than as part of a CRUD sweep.
 
 ## cedar-cee-mcp
 
-- **14. Serve successive calls from one persistent browser tab.** A single tab receiving show and
+- **15. Serve successive calls from one persistent browser tab.** A single tab receiving show and
   fill calls over SSE or polling, in place of a tab per session, would suit repeated
   demonstrations. Tab-per-call is adequate meanwhile, so this waits on the ergonomics mattering.
 
-- **15. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
+- **16. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
   resources would put the editor in the conversation. Revisit when client support is broad and the
   sandbox and CSP story accommodates a 2 MB component bundle that needs network access to the
   terminology service. The localhost-tab approach works in every client today, terminal ones
@@ -179,7 +187,7 @@ by name in commits.
 
 ## bioportal-term-mcp
 
-- **16. Polish the BioPortal client.** Four independent changes, none urgent:
+- **17. Polish the BioPortal client.** Four independent changes, none urgent:
 
   - Cache results. Every tool calls BioPortal on every invocation, so one ontology looked up five
     times in a session costs five HTTP calls. A TTL cache in `_bioportal_get` fixes that
@@ -190,7 +198,7 @@ by name in commits.
     caller needs the second.
   - Go async, but only once latency becomes a real concern. It has not.
 
-- **17. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
+- **18. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
   string relevance and `find_ontology` by acronym and name overlap. Both surface candidates and
   neither judges which term fits a field, so several related terms searched one at a time can each
   land in whichever ontology matched lexically rather than in one coherent set. Choosing well —
