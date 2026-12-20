@@ -106,6 +106,15 @@ workstation `file:` IRIs) so automated rewriters never touch unreviewed records,
 adjacent and backup catalogs before treating unreferenced files as orphans, and rehearse joint
 store-plus-artifact rollback before touching staging or production.
 
+Treat a format conversion as one logical release across both identities. Exercise tied dates,
+competing publisher aliases, interrupted conversions and independently populated destinations.
+Validate both members together before changing a tag. Recheck eligibility after enrichment.
+An aggregate artifact count can hide an omitted collection or a skipped source. Reconcile both
+mapping scopes and verify the expected post-image, including its revision, on every replacement.
+Rehearse interrupted recovery on the actual database engine as well as an exported tree.
+A catalog restore alone cannot undo in-place enrichment. Restore the original files and compare
+the rebuilt index against the baseline.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

@@ -7,9 +7,11 @@ import json
 import pathlib
 import shutil
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 MODULE_PATH = pathlib.Path(__file__).with_name("cedar_version_pin_cutover.py")
@@ -84,8 +86,8 @@ UNMAPPED_ID = "f" * 64
 def write_mapping(path: pathlib.Path) -> None:
     payload = {
         "format": "CEDAR-content-cutover-v1",
-        "fromFormat": "CEDAR-ontology-content-v1",
-        "toFormat": "CEDAR-ontology-content-v2",
+        "fromFormat": "CEDAR-content-v1",
+        "toFormat": "CEDAR-content-v2",
         "entries": [
             {
                 "sourceSystem": "bioportal",
@@ -174,8 +176,108 @@ class VersionPinCutoverTest(unittest.TestCase):
         build_test_catalog(self.catalog_path)
         self.mapping_path = self.tmp / "mapping.json"
         write_mapping(self.mapping_path)
+        self.register_verified_pairs()
         self.tree = self.tmp / "artifacts"
         self.tree.mkdir()
+
+    def register_verified_pairs(self):
+        with closing(sqlite3.connect(self.catalog_path)) as db, db:
+            db.executescript("""
+                CREATE TABLE snapshot(source_system,acronym,version_id,file_path,file_hash,declared_version);
+                CREATE TABLE snapshot_content_cutover(source_system,acronym,old_version,new_version);
+                CREATE TABLE snapshot_cutover_verification(source_system,acronym,old_version,new_version,
+                    policy,original_sha256,destination_sha256,source_iri);
+            """)
+            for e in json.loads(self.mapping_path.read_text())["entries"]:
+                sys, acr = e["sourceSystem"], e["acronym"]
+                old, new = e["oldVersionId"], e["newVersionId"]
+                key = (sys, acr, old, new)
+                db.execute("INSERT INTO snapshot_content_cutover VALUES(?,?,?,?)", key)
+                iri = db.execute("SELECT coalesce(i.iri,o.iri) FROM ontology_source o LEFT JOIN snapshot_identity i "
+                                 "ON i.source_system=o.source_system AND i.acronym=o.acronym AND i.version_id=? "
+                                 "WHERE o.source_system=? AND o.acronym=?", (old, sys, acr)).fetchone()[0]
+                db.execute("INSERT INTO snapshot_identity VALUES(?,?,?,NULL,?,NULL)", (sys, acr, new, iri))
+                files = []
+                for version in (old, new):
+                    file = self.tmp / f"{sys}-{acr}-{version}.sqlite"
+                    file.write_bytes(version.encode())
+                    files.append(sha256_file(file))
+                    db.execute("INSERT INTO snapshot VALUES(?,?,?,?,?,?)",
+                               (sys, acr, version, file.name, e["fileHash"], e["declaredVersion"]))
+                db.execute("INSERT INTO snapshot_cutover_verification VALUES(?,?,?,?,?,?,?,?)",
+                           (*key, e["rewritePolicy"], *files, iri))
+
+    def test_rejects_missing_policy_and_missing_catalog(self):
+        for key in ["rewritePolicy", "sourceSystem", "fileHash", "newVersionId"]:
+            with self.subTest(key=key):
+                raw = json.loads(self.mapping_path.read_text())
+                del raw["entries"][0][key]
+                bad = self.tmp / "bad.json"
+                bad.write_text(json.dumps(raw))
+                with self.assertRaises(ValueError):
+                    self.cutover.load_mapping(bad, self.catalog_path)
+        with self.assertRaises(ValueError):
+            self.cutover.load_mapping(self.mapping_path, self.tmp / "absent")
+
+    def test_unregistered_destination_and_stale_proof_never_apply(self):
+        pin = {"acronym": "BFO", "version": {"id": V1_BFO}}
+        file = self.write_artifact("t.json", pin)
+        before = file.read_bytes()
+        mapping = self.cutover.load_mapping(self.mapping_path, self.catalog_path)
+        with closing(sqlite3.connect(self.catalog_path)) as db, db:
+            db.execute("DELETE FROM snapshot WHERE version_id=?", (V2_BFO,))
+        result = self.cutover.run_tree(self.tree, mapping, apply=True, backup_dir=self.tmp / "bad")
+        self.assertTrue(result.errors)
+        self.assertEqual(before, file.read_bytes())
+
+    def test_conflicting_or_malformed_source_cannot_inherit_a_default_authority(self):
+        mapping = self.cutover.load_mapping(self.mapping_path, self.catalog_path)
+        for extra in ({"sourceSystem": 1}, {"sourceSystem": ""}, {"sourceIri": []},
+                      {"sourceAcronym": "CL"}, {"sourceSystem": " bioportal "}):
+            doc = {"acronym": "BFO", "version": {"id": V1_BFO}, **extra}
+            hits = list(self.cutover.inspect_document(doc, "fixture", mapping))
+            self.assertEqual(["malformed_pin"], [h.category for h in hits])
+
+    def test_quarantines_bound_caches_in_other_documents_before_apply(self):
+        identifier = "https://repo.example/value-constraints/vc-1"
+        pin = {"acronym": "BFO", "version": {"id": V1_BFO}}
+        cache = self.write_artifact("templates/cache.json", {
+            "_valueConstraintRef": {"id": identifier, "version": "1.0.0"},
+            "_valueConstraints": {"classes": [pin]}})
+        self.write_artifact("value-constraints/blocked.json", {
+            "@id": identifier, "defaultValue": {"termIri": "file:///tmp/unsafe#term"}})
+        independent = self.write_artifact("template-fields/other.json", pin)
+        original = cache.read_bytes()
+        mapping = self.cutover.load_mapping(self.mapping_path, self.catalog_path)
+        report = self.cutover.run_tree(self.tree, mapping, apply=True, backup_dir=self.tmp / "journal")
+        self.assertFalse(report.errors)
+        self.assertEqual(original, cache.read_bytes())
+        self.assertEqual(1, report.modified_documents)
+        self.assertEqual(V2_BFO, json.loads(independent.read_bytes())["version"]["id"])
+
+    def test_literal_keys_and_recovery_after_second_write_interruption(self):
+        pin = {"acronym": "BFO", "version": {"id": V1_BFO}}
+        files = [self.write_artifact(f"{k}.json", {"A/B": {"dose[0]": pin}, "version": {"@value":"1"}})
+                 for k in ["a", "b"]]
+        before = [f.read_bytes() for f in files]
+        mapping = self.cutover.load_mapping(self.mapping_path, self.catalog_path)
+        self.assertFalse(any(x.category == "malformed_pin" for x in
+                         self.cutover.inspect_document(json.loads(before[0]), "a", mapping)))
+        backup = self.tmp / "recovery"
+        real_write = self.cutover.atomic_write_bytes
+        def fault(path, data):
+            if path == files[1].resolve():
+                raise InterruptedError("injected fault")
+            real_write(path, data)
+        with patch.object(self.cutover, "atomic_write_bytes", fault):
+            result = self.cutover.run_tree(self.tree, mapping, apply=True, backup_dir=backup)
+        self.assertTrue(result.errors)
+        self.assertNotEqual(before[0], files[0].read_bytes())
+        self.assertTrue((backup / "manifest.json").exists())
+        self.assertTrue(self.cutover.rollback_tree(self.tmp, backup).errors)
+        self.assertFalse(self.cutover.rollback_tree(self.tree, backup).errors)
+        self.assertEqual(before, [f.read_bytes() for f in files])
+        self.assertFalse(self.cutover.rollback_tree(self.tree, backup).errors)
 
     def write_artifact(self, rel: str, doc: dict) -> pathlib.Path:
         path = self.tree / rel
@@ -405,7 +507,13 @@ class VersionPinCutoverTest(unittest.TestCase):
 
         # Apply with backup & read-back verification.
         backup_dir = self.tmp / "backup-1"
-        apply_report = self.cutover.run_tree(self.tree, mapping, apply=True, backup_dir=backup_dir)
+        catalog_backup = self.tmp / "catalog-preimage.sqlite"
+        shutil.copy2(self.catalog_path, catalog_backup)
+        with closing(sqlite3.connect(catalog_backup)) as db, db:
+            db.execute("DELETE FROM snapshot_content_cutover")
+        orig_catalog_hash = sha256_file(catalog_backup)
+        apply_report = self.cutover.run_tree(self.tree, mapping, apply=True, backup_dir=backup_dir,
+                                            catalog_backup=catalog_backup)
         self.assertEqual(apply_report.counts["rewritten"], 10)
         self.assertEqual(apply_report.verified_documents, 3)
         self.assertEqual(apply_report.errors, [])
@@ -450,15 +558,11 @@ class VersionPinCutoverTest(unittest.TestCase):
             {p.relative_to(self.tree).as_posix(): sha256_file(p) for p in sorted(self.tree.rglob("*.json"))},
         )
 
-        # Joint rollback: simulate catalog mutation alongside artifact apply, then roll both back!
-        catalog_backup = backup_dir / "catalog-preimage.sqlite"
-        shutil.copy2(self.catalog_path, catalog_backup)
-        orig_catalog_hash = sha256_file(self.catalog_path)
-        con = sqlite3.connect(str(self.catalog_path))
-        con.execute("DELETE FROM ontology_source WHERE acronym = 'BFO'")
-        con.commit()
-        con.close()
-        self.assertNotEqual(orig_catalog_hash, sha256_file(self.catalog_path))
+        # A different backup must be rejected before any artifact is restored.
+        wrong = self.cutover.rollback_tree(self.tree, backup_dir, catalog_path=self.catalog_path,
+                                           catalog_backup=self.catalog_path)
+        self.assertTrue(wrong.errors)
+        self.assertEqual(after_apply_hashes["templates/template-1.json"], sha256_file(template_path))
 
         rb_report = self.cutover.rollback_tree(
             self.tree,
@@ -533,6 +637,14 @@ class VersionPinCutoverTest(unittest.TestCase):
         self.assertEqual(parsed["counts"]["rewritable"], 1)
         self.assertEqual(parsed["counts"]["review_required"], 1)
 
+        # Block the entire mixed document, and refuse a strict plan before writing a clean sibling.
+        clean = self.write_artifact("templates/clean.json", {"acronym":"BFO", "version":{"id":V1_BFO}})
+        clean_sha = sha256_file(clean)
+        strict = self.cutover.main(["--tree", str(self.tree), "--mapping", str(self.mapping_path),
+                                    "--catalog", str(self.catalog_path), "--strict", "--apply",
+                                    "--backup-dir", str(self.tmp / "strict")])
+        self.assertEqual(strict, 2)
+        self.assertEqual(clean_sha, sha256_file(clean))
         backup_dir = self.tmp / "cli-backup"
         rc_apply = self.cutover.main(
             [
@@ -544,6 +656,8 @@ class VersionPinCutoverTest(unittest.TestCase):
             ]
         )
         self.assertEqual(rc_apply, 0)
+        self.assertEqual(before_sha, sha256_file(doc_path))
+        doc_path, before_sha = clean, clean_sha
         self.assertNotEqual(before_sha, sha256_file(doc_path))
 
         # Mutate the file after cutover -> rollback without --force MUST refuse (exit 2) and keep the file!
@@ -557,12 +671,12 @@ class VersionPinCutoverTest(unittest.TestCase):
         self.assertEqual(rc_rb_refused, 2)
         self.assertEqual(drifted_sha, sha256_file(doc_path))
 
-        # Rollback with --force restores exact pre-image.
+        # An older operator script passing --force cannot silently destroy later edits.
         rc_rb_force = self.cutover.main(
             ["--tree", str(self.tree), "--rollback", "--backup-dir", str(backup_dir), "--force"]
         )
-        self.assertEqual(rc_rb_force, 0)
-        self.assertEqual(before_sha, sha256_file(doc_path))
+        self.assertEqual(rc_rb_force, 2)
+        self.assertEqual(drifted_sha, sha256_file(doc_path))
 
 
 if __name__ == "__main__":

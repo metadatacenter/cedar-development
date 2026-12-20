@@ -57,7 +57,7 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    without `--apply` and require zero eligible and zero unreadable documents before proceeding.
 
    Ship the release-pin, code-mapping and backfill corrections and the pre-release cutover with this
-   rollout. They are implemented and tested on `develop`, not yet deployed. Run the
+   rollout. Reconcile all five artifact collections, rehearse recovery and run the
    [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover) on the prepared
    store before moving it, so that every host serves v2 identities before versioned terms are
    released. It carries out items 12 to 15. Without the corrections, a notation backfill on a host

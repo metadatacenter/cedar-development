@@ -23,13 +23,13 @@ from __future__ import annotations
 
 import argparse
 import collections
-import copy
+import contextlib
+import fcntl
 import datetime as dt
 import hashlib
 import json
 import os
 import re
-import shutil
 import sqlite3
 import sys
 import tempfile
@@ -84,11 +84,7 @@ def is_workstation_file_iri(value: Any) -> bool:
 def is_malformed_version_id(value: Any) -> bool:
     if not isinstance(value, str):
         return True
-    if not value or value.strip() != value:
-        return True
-    if value.lower() == "latest":
-        return True
-    return False
+    return not re.fullmatch("[0-9a-f]{64}", value)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -96,7 +92,11 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def sha256_file(path: Path) -> str:
-    return sha256_bytes(path.read_bytes())
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -108,7 +108,14 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
+        if path.is_file():
+            os.chmod(tmp_path, path.stat().st_mode & 0o777)
         os.replace(tmp_path, path)
+        parent_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
     except BaseException:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
@@ -150,56 +157,106 @@ class CutoverMapping:
     # (source_system, acronym, version_id) -> frozen IRI when known
     frozen_iri_by_version: dict[tuple[str, str, str], str] = field(default_factory=dict)
     catalog_loaded: bool = False
+    catalog_path: Optional[Path] = None
+    catalog_digest: Optional[str] = None
+    inputs: dict[str, str] = field(default_factory=dict)
+
+    def verify(self, *, apply: bool) -> None:
+        """Independently check the source-scoped receipts written by ContentFormatCutover."""
+        if not self.catalog_path or not self.inputs:
+            if apply:
+                raise ValueError("Apply requires a verified catalog and an applied cutover mapping")
+            return
+        cat = self.catalog_path
+        if sha256_file(cat) != self.catalog_digest:
+            raise ValueError("Catalog changed since mapping load")
+        for name, digest in self.inputs.items():
+            if sha256_file(Path(name)) != digest:
+                raise ValueError(f"Mapping changed since inventory: {name}")
+        with contextlib.closing(_read_catalog(cat)) as db:
+            for (system, acr, old), entry in self.by_key.items():
+                new = entry.new_version_id
+                pair = db.execute("""
+                    SELECT a.file_path, b.file_path, a.file_hash, a.declared_version, b.file_hash,
+                           v.policy, v.original_sha256, v.destination_sha256, v.source_iri,
+                           coalesce(i.iri,o.iri), coalesce(j.iri,o.iri)
+                    FROM snapshot_content_cutover c
+                    JOIN snapshot_cutover_verification v USING(source_system,acronym,old_version,new_version)
+                    JOIN ontology_source o USING(source_system,acronym)
+                    JOIN snapshot a ON (a.source_system,a.acronym,a.version_id)=(c.source_system,c.acronym,c.old_version)
+                    JOIN snapshot b ON (b.source_system,b.acronym,b.version_id)=(c.source_system,c.acronym,c.new_version)
+                    LEFT JOIN snapshot_identity i ON (i.source_system,i.acronym,i.version_id)=(a.source_system,a.acronym,a.version_id)
+                    LEFT JOIN snapshot_identity j ON (j.source_system,j.acronym,j.version_id)=(b.source_system,b.acronym,b.version_id)
+                    WHERE c.source_system=? AND c.acronym=? AND c.old_version=? AND c.new_version=?
+                    """, (system, acr, old, new)).fetchone()
+                if not pair or pair[2:4] != (entry.file_hash, entry.declared_version) or pair[5] != entry.rewrite_policy:
+                    raise ValueError(f"Missing or inconsistent cutover receipt for {system}:{acr}@{old}")
+                if entry.rewrite_policy == POLICY_FORMAT_EQUIVALENT and (
+                        pair[2] != pair[4] or pair[8] != pair[9] or pair[9] != pair[10]):
+                    raise ValueError(f"Source identity or provenance changed for {system}:{acr}@{old}")
+                for filename, expected in zip(pair[:2], pair[6:8]):
+                    if not filename or sha256_file(cat.parent / filename) != expected:
+                        raise ValueError(f"Unverified snapshot for {system}:{acr}@{old}. Re-run cutover verification")
 
 
-def load_mapping(mapping_path: Path, catalog_path: Optional[Path] = None) -> CutoverMapping:
-    raw = json.loads(Path(mapping_path).read_text(encoding="utf-8"))
-    if not isinstance(raw, dict) or raw.get("format") != MAPPING_FORMAT:
-        raise ValueError(f"Expected mapping format {MAPPING_FORMAT!r}, got {raw.get('format') if isinstance(raw, dict) else type(raw).__name__}")
-    entries_raw = raw.get("entries")
-    if not isinstance(entries_raw, list):
-        raise ValueError("Mapping file must contain an 'entries' list")
+def _read_catalog(path: Path):
+    if not path.is_file() or any(Path(str(path) + ext).exists() for ext in ("-wal", "-journal")):
+        raise ValueError(f"Missing or non-quiescent catalog {path}")
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
-    mapping = CutoverMapping()
-    for idx, item in enumerate(entries_raw):
+
+def _read_entries(path: Path, mapping: CutoverMapping) -> None:
+    data = path.read_bytes()
+    raw = json.loads(data)
+    if (not isinstance(raw, dict) or raw.get("format") != MAPPING_FORMAT
+            or raw.get("fromFormat") != "CEDAR-content-v1" or raw.get("toFormat") != "CEDAR-content-v2"
+            or not isinstance(raw.get("entries"), list)):
+        raise ValueError(f"Invalid {MAPPING_FORMAT} envelope in {path}")
+    mapping.inputs[str(path.resolve())] = sha256_bytes(data)
+    for index, item in enumerate(raw["entries"]):
         if not isinstance(item, dict):
-            raise ValueError(f"Mapping entry {idx} is not an object")
-        source_system = normalize_system(item.get("sourceSystem"))
-        acronym = item.get("acronym")
-        old_id = item.get("oldVersionId")
-        new_id = item.get("newVersionId")
-        policy = item.get("rewritePolicy") or POLICY_FORMAT_EQUIVALENT
-        if not isinstance(acronym, str) or not acronym:
-            raise ValueError(f"Mapping entry {idx} missing acronym")
-        if not isinstance(old_id, str) or not old_id or not isinstance(new_id, str) or not new_id:
-            raise ValueError(f"Mapping entry {idx} missing oldVersionId/newVersionId")
-        if policy not in (POLICY_FORMAT_EQUIVALENT, POLICY_REVIEW_REQUIRED):
-            raise ValueError(f"Mapping entry {idx} has unsupported rewritePolicy {policy!r}")
+            raise ValueError(f"Invalid mapping entry {index}")
+        required = {"sourceSystem", "acronym", "oldVersionId", "newVersionId", "fileHash", "declaredVersion",
+                    "rewritePolicy", "reviewReason", "workstationFileIris", "reingestedVersionId"}
+        if not required.issubset(item):
+            raise ValueError(f"Incomplete mapping entry {index}: {sorted(required.difference(item))}")
+        system, acr = item["sourceSystem"], item["acronym"]
+        old, new = item["oldVersionId"], item["newVersionId"]
+        policy, count = item["rewritePolicy"], item["workstationFileIris"]
+        if (not all(isinstance(v, str) and v and v == v.strip() for v in (system, acr))
+                or system != normalize_system(system) or old == new
+                or not all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v)
+                           for v in (old, new, item["fileHash"]))
+                or type(count) is not int or count < 0
+                or (item["declaredVersion"] is not None and not isinstance(item["declaredVersion"], str))
+                or (item["reingestedVersionId"] is not None and
+                    (not isinstance(item["reingestedVersionId"], str)
+                     or not re.fullmatch("[0-9a-f]{64}", item["reingestedVersionId"])))
+                or policy not in (POLICY_FORMAT_EQUIVALENT, POLICY_REVIEW_REQUIRED)
+                or (policy == POLICY_FORMAT_EQUIVALENT and
+                    (count or item["reviewReason"] is not None or item["reingestedVersionId"] is not None))
+                or (policy == POLICY_REVIEW_REQUIRED and
+                    (not isinstance(item["reviewReason"], str) or not item["reviewReason"].strip()))):
+            raise ValueError(f"Invalid or contradictory mapping entry {index}")
+        entry = MappingEntry(system, acr, old, new, item["fileHash"], item["declaredVersion"], policy,
+                             item["reviewReason"], count, item["reingestedVersionId"])
+        if mapping.by_key.setdefault((system, acr, old), entry) != entry:
+            raise ValueError(f"Conflicting mappings for {system}:{acr}@{old}")
+        mapping.new_ids_by_source[(system, acr)].add(new)
 
-        entry = MappingEntry(
-            source_system=source_system,
-            acronym=acronym,
-            old_version_id=old_id,
-            new_version_id=new_id,
-            file_hash=item.get("fileHash"),
-            declared_version=item.get("declaredVersion"),
-            rewrite_policy=policy,
-            review_reason=item.get("reviewReason"),
-            workstation_file_iris=int(item.get("workstationFileIris") or 0),
-            reingested_version_id=item.get("reingestedVersionId"),
-        )
-        key = (source_system, acronym, old_id)
-        existing = mapping.by_key.get(key)
-        if existing is not None:
-            if existing.new_version_id != entry.new_version_id or existing.rewrite_policy != entry.rewrite_policy:
-                raise ValueError(f"Conflicting duplicate mapping entries for {key}")
-            continue
-        mapping.by_key[key] = entry
-        mapping.new_ids_by_source[(source_system, acronym)].add(new_id)
 
-    if catalog_path is not None and Path(catalog_path).exists():
-        con = sqlite3.connect(f"file:{Path(catalog_path)}?mode=ro", uri=True)
-        try:
+def load_mapping(mapping_path: Path | list[Path], catalog_path: Optional[Path] = None) -> CutoverMapping:
+    mapping = CutoverMapping()
+    paths = mapping_path if isinstance(mapping_path, list) else [mapping_path]
+    for path in paths:
+        _read_entries(Path(path), mapping)
+    for system, acr, old in mapping.by_key:
+        if old in mapping.new_ids_by_source[(system, acr)]:
+            raise ValueError(f"Chained mappings for {system}:{acr}")
+    if catalog_path is not None:
+        mapping.catalog_path = Path(catalog_path).resolve()
+        with contextlib.closing(_read_catalog(mapping.catalog_path)) as con:
+            mapping.catalog_digest = sha256_file(mapping.catalog_path)
             tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if "ontology_source" in tables:
                 for sys_val, acr, iri in con.execute(
@@ -217,8 +274,6 @@ def load_mapping(mapping_path: Path, catalog_path: Optional[Path] = None) -> Cut
                     mapping.iris_by_source[(norm, acr)].add(iri)
                     mapping.frozen_iri_by_version[(norm, acr, ver_id)] = iri
             mapping.catalog_loaded = True
-        finally:
-            con.close()
 
     return mapping
 
@@ -234,6 +289,7 @@ class Finding:
     old_version_id: Optional[str] = None
     new_version_id: Optional[str] = None
     bound_cache: bool = False
+    reference_id: Optional[str] = None
     _target_version_obj: Optional[dict] = field(default=None, repr=False)
 
     @property
@@ -250,6 +306,7 @@ class Finding:
 @dataclass
 class CutoverReport:
     documents: int = 0
+    collections: collections.Counter = field(default_factory=collections.Counter)
     modified_documents: int = 0
     verified_documents: int = 0
     findings: list[Finding] = field(default_factory=list)
@@ -280,7 +337,10 @@ def _node_has_workstation_iri(node: Any) -> Optional[str]:
 
 def _is_terminology_pin_node(node: dict, path: str) -> bool:
     """True when `node['version']` is a terminology version-triple dict (not a string pav:version or ref)."""
-    return isinstance(node.get("version"), dict)
+    version = node.get("version")
+    return isinstance(version, dict) and ("id" in version or any(
+        key in node for key in ("sourceAcronym", "sourceSystem", "sourceIri", "acronym", "vsCollection", "termIri")
+    ))
 
 
 def _source_iri_conflicts(
@@ -294,14 +354,8 @@ def _source_iri_conflicts(
         return False
     frozen = mapping.frozen_iri_by_version.get((source_system, acronym, version_id))
     if frozen is not None:
-        if stated_iri == frozen:
-            return False
-        # Also accept current IRI only if frozen isn't contradicted? No: frozen identity IS authoritative for that pin!
-        return True
-    known = mapping.iris_by_source.get((source_system, acronym))
-    if known and stated_iri not in known:
-        return True
-    return False
+        return stated_iri != frozen
+    return stated_iri not in mapping.iris_by_source.get((source_system, acronym), set())
 
 
 def inspect_document(document: JsonNode, artifact: str, mapping: CutoverMapping) -> Iterator[Finding]:
@@ -317,6 +371,7 @@ def inspect_document(document: JsonNode, artifact: str, mapping: CutoverMapping)
                     path=f"{path}/_valueConstraintRef",
                     note=f"bound reference to {ref.get('id')}@{ref.get('version')}",
                     bound_cache=True,
+                    reference_id=ref.get("id"),
                 )
 
             # Scan for workstation file: IRIs anywhere on term-bearing nodes (even unpinned answers/defaults).
@@ -340,10 +395,11 @@ def inspect_document(document: JsonNode, artifact: str, mapping: CutoverMapping)
                 child_constraints = in_constraints or (key == "_valueConstraints") or (
                     path == "" and key in ("values", "exclude", "ontologies", "branches", "valueSets", "classes")
                 )
-                yield from walk(value, f"{path}/{key}", child_bound, child_constraints)
+                segment = key.replace("~", "~0").replace("/", "~1")
+                yield from walk(value, f"{path}/{segment}", child_bound, child_constraints)
         elif isinstance(node, list):
             for idx, item in enumerate(node):
-                yield from walk(item, f"{path}[{idx}]", in_bound_cache, in_constraints)
+                yield from walk(item, f"{path}/{idx}", in_bound_cache, in_constraints)
 
     def inspect_pin_node(node: dict, path: str, in_bound_cache: bool, in_constraints: bool) -> Iterator[Finding]:
         version = node["version"]
@@ -359,6 +415,14 @@ def inspect_document(document: JsonNode, artifact: str, mapping: CutoverMapping)
             )
             return
 
+        fields = ("sourceSystem", "sourceAcronym", "acronym", "vsCollection", "sourceIri")
+        if (any(not isinstance(node[k], str) or not node[k] or node[k] != node[k].strip()
+                for k in fields if k in node and node[k] is not None)
+                or (node.get("acronym") and node.get("sourceAcronym")
+                    and node["acronym"] != node["sourceAcronym"])):
+            yield Finding("malformed_pin", artifact, pin_path, "Invalid or conflicting source identity",
+                          old_version_id=ver_id, bound_cache=in_bound_cache)
+            return
         stated_system = node.get("sourceSystem")
         acronym = (
             node.get("sourceAcronym")
@@ -502,395 +566,384 @@ def inspect_document(document: JsonNode, artifact: str, mapping: CutoverMapping)
     yield from walk(document, "", False, False)
 
 
-def _lookup_json_path(doc: JsonNode, path: str) -> Any:
-    """Resolve paths emitted by inspect_document (e.g. '/properties/a/_valueConstraints/ontologies[0]/version/id')."""
-    cur = doc
-    parts = [p for p in path.split("/") if p]
-    for part in parts:
-        match = re.match(r"^([^\[\]]+)((?:\[\d+\])+)$", part)
-        if match:
-            key, brackets = match.group(1), match.group(2)
-            cur = cur[key]
-            for idx_str in re.findall(r"\[(\d+)\]", brackets):
-                cur = cur[int(idx_str)]
-        elif part.startswith("[") and part.endswith("]"):
-            cur = cur[int(part[1:-1])]
-        else:
-            cur = cur[part]
-    return cur
+class Tree:
+    """A frozen artifact tree. Paths in the journal are relative to this exact root."""
+
+    def __init__(self, root: Path, include_originals: bool = False):
+        self.root = Path(root).resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError(f"No artifact directory {root}")
+        self.include_originals = include_originals
+        stat = self.root.stat()
+        self.identity = {"mode": "tree", "root": str(self.root), "device": stat.st_dev, "inode": stat.st_ino}
+
+    def documents(self):
+        def fail(exc):
+            raise exc
+        for directory, children, names in os.walk(self.root, onerror=fail):
+            children.sort()
+            for name in children + names:
+                if (Path(directory) / name).is_symlink():
+                    raise ValueError(f"Refusing symlink in artifact tree: {name}")
+            for name in sorted(names):
+                if name.endswith(".json") and (self.include_originals or not name.endswith("-original.json")):
+                    path = Path(directory) / name
+                    raw = path.read_bytes()
+                    yield path.relative_to(self.root).as_posix(), raw, json.loads(raw)
+
+    def encode(self, document):
+        return render_json_bytes(document)
+
+    def path(self, rec):
+        path = self.root / rec["source"]
+        if path.is_symlink() or not path.resolve().is_relative_to(self.root) or not path.is_file():
+            raise ValueError(f"Missing or invalid artifact {path}")
+        return path
+
+    def read(self, rec, pre):
+        return self.path(rec).read_bytes()
+
+    def replace(self, rec, before, after):
+        # All migration writers use the advisory lock. Check the live bytes again under lock.
+        path = self.path(rec)
+        with path.open("rb") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            if not os.path.samestat(os.fstat(stream.fileno()), path.stat()) or stream.read() != before:
+                return False
+            atomic_write_bytes(path, after)
+            return True
 
 
-def run_tree(
-    root: Path,
-    mapping: CutoverMapping,
-    *,
-    apply: bool = False,
-    backup_dir: Optional[Path] = None,
-    include_originals: bool = False,
-) -> CutoverReport:
-    root = Path(root)
-    report = CutoverReport()
-    manifest_records: list[dict[str, Any]] = []
+class Mongo:
+    """Use BSON for lossless backups, including field order, numeric widths and ObjectIds."""
 
+    def __init__(self, client, database: str, limit=None):
+        from bson import BSON
+        self.bson = BSON
+        self.store = client[database]
+        self.limit = limit
+        # UUIDs identify the collections across server restarts and detect a recreated database.
+        info = {c["name"]: c for c in self.store.list_collections() if c["name"] in COLLECTIONS}
+        missing = set(COLLECTIONS) - info.keys()
+        if missing:
+            raise ValueError(f"Missing collections in {database}: {sorted(missing)}")
+        identities = {name: bytes(info[name]["info"]["uuid"]).hex() for name in COLLECTIONS}
+        # A restored clone can preserve UUIDs. Also bind the observed deployment, without its URI or credentials.
+        hello = client.admin.command("hello")
+        hosts = hello.get("hosts") or [f"{host}:{port}" for host, port in client.nodes]
+        if not hosts:
+            raise ValueError("Could not identify the Mongo deployment")
+        self.identity = {"mode": "mongo", "database": database, "collections": identities,
+                         "hosts": sorted(hosts), "replicaSet": hello.get("setName")}
+
+    def documents(self):
+        for name in COLLECTIONS:
+            with self.store[name].find({}).limit(self.limit or 0) as cursor:
+                for doc in cursor:
+                    raw = bytes(self.bson.encode(doc))
+                    yield f"{name}/{doc.get('@id') or doc['_id']}", raw, doc
+
+    def encode(self, document):
+        from bson import Int64
+        rev = document.get("_cedarRevision", 0)
+        if isinstance(rev, bool) or not isinstance(rev, int) or rev < 0:
+            raise ValueError("Invalid _cedarRevision")
+        document["_cedarRevision"] = Int64(rev + 1)
+        return bytes(self.bson.encode(document))
+
+    def collection(self, rec):
+        name = rec["source"].split("/", 1)[0]
+        if name not in COLLECTIONS:
+            raise ValueError("Unexpected artifact collection")
+        return self.store[name]
+
+    def read(self, rec, pre):
+        key = self.bson(pre).decode()["_id"]
+        current = self.collection(rec).find_one({"_id": key})
+        if current is None:
+            raise ValueError(f"Deleted artifact {rec['source']}")
+        return bytes(self.bson.encode(current))
+
+    def replace(self, rec, before, after):
+        expected = self.bson(before).decode()
+        # A document-as-filter misses added fields. Compare the complete root in the write itself.
+        condition = {"_id": expected["_id"], "$expr": {"$eq": ["$$ROOT", {"$literal": expected}]}}
+        result = self.collection(rec).replace_one(condition, self.bson(after).decode(), upsert=False)
+        return result.matched_count == 1
+
+
+JOURNAL_FORMAT = "CEDAR-pin-journal-v2"
+
+
+def _catalog_binding(mapping, catalog_backup):
+    if not mapping.catalog_path:
+        raise ValueError("Apply requires --catalog")
+    cat = mapping.catalog_path
+    binding = {"path": str(cat), "post": mapping.catalog_digest}
+    if catalog_backup is not None:
+        backup = Path(catalog_backup).resolve()
+        if backup == cat:
+            raise ValueError("Use a separate catalog backup")
+        with contextlib.closing(_read_catalog(backup)) as db:
+            if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise ValueError("Damaged catalog backup")
+            for key, entry in mapping.by_key.items():
+                if entry.rewrite_policy == POLICY_FORMAT_EQUIVALENT and not db.execute(
+                        "SELECT 1 FROM snapshot WHERE source_system=? AND acronym=? AND version_id=? AND file_hash=?",
+                        (*key, entry.file_hash)).fetchone():
+                    raise ValueError(f"Catalog backup missing original {key}")
+        binding.update(backup=str(backup), pre=sha256_file(backup))
+    return binding
+
+
+def _check_catalog(binding, catalog_path=None, catalog_backup=None):
+    cat = Path(binding["path"])
+    if catalog_path is not None and cat != Path(catalog_path).resolve():
+        raise ValueError("Wrong catalog for this journal")
+    if binding.get("backup"):
+        if catalog_path is None or not catalog_backup or Path(catalog_backup).resolve() != Path(binding["backup"]):
+            raise ValueError("Joint rollback requires the catalog and backup bound at apply")
+        with contextlib.closing(_read_catalog(Path(catalog_backup))):
+            if sha256_file(Path(catalog_backup)) != binding["pre"]:
+                raise ValueError("Catalog backup changed")
+    elif catalog_backup:
+        raise ValueError("Catalog backup was not bound at apply")
+    with contextlib.closing(_read_catalog(cat)):
+        digest = sha256_file(cat)
+        if digest not in (binding["post"], binding.get("pre")):
+            raise ValueError("Catalog changed after cutover")
+    return digest
+
+
+def _save_plan(directory, plan):
+    # The immutable plan includes every pre-image and intended post-image before the first CAS.
+    data = render_json_bytes(plan)
+    atomic_write_bytes(directory / "manifest.json", data)
+    atomic_write_bytes(directory / "manifest.sha256", sha256_bytes(data).encode("ascii"))
+    if _plan(directory) != plan:
+        raise ValueError("Journal read-back mismatch")
+
+
+def _plan(directory):
+    data = (directory / "manifest.json").read_bytes()
+    if (directory / "manifest.sha256").read_text() != sha256_bytes(data):
+        raise ValueError("Damaged journal")
+    plan = json.loads(data)
+    if plan.get("format") != JOURNAL_FORMAT:
+        raise ValueError("Unknown rollback journal format")
+    return plan
+
+
+def _images(directory, n, rec):
+    data = []
+    for side in ("pre", "post"):
+        raw = (directory / f"{n}.{side}").read_bytes()
+        if sha256_bytes(raw) != rec[side]:
+            raise ValueError(f"{rec['source']}: damaged {side}-image")
+        data.append(raw)
+    return data
+
+
+def _state(directory, n, phase):
+    atomic_write_bytes(directory / f"{n}.state", phase.encode("ascii"))
+
+
+def _check_current(target, directory, records):
+    for n, rec in enumerate(records):
+        pre, _ = _images(directory, n, rec)
+        if target.read(rec, pre) != pre:
+            raise ValueError(f"{rec['source']}: concurrent modification before write")
+
+
+def _apply(target, directory, records, report):
+    _check_current(target, directory, records)
+    for n, rec in enumerate(records):
+        if rec.get("quarantined"):
+            continue
+        pre, post = _images(directory, n, rec)
+        _state(directory, n, "intent")
+        if not target.replace(rec, pre, post):
+            _state(directory, n, "untouched")
+            raise ValueError(f"{rec['source']}: conditional replace failed (concurrent modification)")
+        report.modified_documents += 1
+        if target.read(rec, pre) != post:
+            raise ValueError(f"{rec['source']}: unexpected post-image")
+        _state(directory, n, "applied")
+        report.verified_documents += 1
+        report.counts["rewritten"] += rec["pins"]
+
+
+def _run(target, mapping, report, apply, backup_dir, strict, catalog_backup):
+    mapping.verify(apply=apply)
+    directory = Path(backup_dir).resolve() if backup_dir else None
     if apply:
-        if backup_dir is None:
-            raise ValueError("--apply requires --backup-dir")
-        backup_dir = Path(backup_dir)
-        backup_dir.mkdir(parents=True, exist_ok=False)
-        report.backup_directory = str(backup_dir)
-
-    for directory, _, files in os.walk(root):
-        for name in sorted(files):
-            if not name.endswith(".json"):
-                continue
-            if not include_originals and name.endswith("-original.json"):
-                continue
-            path = Path(directory) / name
-            rel = path.relative_to(root).as_posix()
-            try:
-                raw_bytes = path.read_bytes()
-                document = json.loads(raw_bytes.decode("utf-8"))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-                report.errors.append(f"{rel}: unreadable ({exc})")
-                continue
-            report.documents += 1
-            found = list(inspect_document(document, rel, mapping))
-            for f in found:
-                report.add(f)
-
-            rewritable = [f for f in found if f.rewritable]
-            if not (apply and rewritable):
-                continue
-
-            assert backup_dir is not None
-            pre_sha = sha256_bytes(raw_bytes)
-            pre_backup = backup_dir / "files" / rel
-            atomic_write_bytes(pre_backup, raw_bytes)
-            if sha256_file(pre_backup) != pre_sha:
-                report.errors.append(f"{rel}: pre-image backup hash verification failed")
-                return report
-
-            for f in rewritable:
-                f.apply_rewrite()
-                report.counts["rewritten"] += 1
-
-            post_bytes = render_json_bytes(document)
-            atomic_write_bytes(path, post_bytes)
-            post_sha = sha256_file(path)
-            report.modified_documents += 1
-
-            # Immediate read-back verification.
-            reloaded = json.loads(path.read_text(encoding="utf-8"))
-            for f in rewritable:
-                actual = _lookup_json_path(reloaded, f.path)
-                if actual != f.new_version_id:
-                    report.errors.append(
-                        f"{rel}:{f.path}: read-back expected {f.new_version_id}, found {actual!r}"
-                    )
-                    return report
-            remaining = [r for r in inspect_document(reloaded, rel, mapping) if r.rewritable]
-            if remaining:
-                report.errors.append(f"{rel}: {len(remaining)} rewritable pin(s) remained after write")
-                return report
-            report.verified_documents += 1
-
-            manifest_records.append(
-                {
-                    "relativePath": rel,
-                    "backupPath": pre_backup.relative_to(backup_dir).as_posix(),
-                    "preImageSha256": pre_sha,
-                    "postImageSha256": post_sha,
-                    "rewrites": [
-                        {
-                            "path": f.path,
-                            "sourceSystem": f.source_system,
-                            "acronym": f.acronym,
-                            "oldVersionId": f.old_version_id,
-                            "newVersionId": f.new_version_id,
-                            "boundCache": f.bound_cache,
-                        }
-                        for f in rewritable
-                    ],
-                }
-            )
-
-    if apply and backup_dir is not None:
-        manifest = {
-            "mode": "tree",
-            "root": str(root.resolve()),
-            "createdAt": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "documents": manifest_records,
-        }
-        atomic_write_bytes(backup_dir / "manifest.json", render_json_bytes(manifest))
-
-    return report
-
-
-def rollback_tree(
-    root: Path,
-    backup_dir: Path,
-    *,
-    catalog_path: Optional[Path] = None,
-    catalog_backup: Optional[Path] = None,
-    force: bool = False,
-) -> RollbackReport:
-    root = Path(root)
-    backup_dir = Path(backup_dir)
-    report = RollbackReport()
-
-    manifest_path = backup_dir / "manifest.json"
-    if not manifest_path.is_file():
-        report.errors.append(f"missing backup manifest: {manifest_path}")
-        return report
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    records = manifest.get("documents", [])
-
-    # Preflight every backup pre-image and current post-image before restoring anything.
-    for rec in records:
-        rel = rec["relativePath"]
-        pre_path = backup_dir / rec["backupPath"]
-        target_path = root / rel
-        if not pre_path.is_file():
-            report.errors.append(f"{rel}: missing backup pre-image {pre_path}")
+        if not directory or (isinstance(target, Tree) and directory.is_relative_to(target.root)):
+            raise ValueError("Use a fresh backup directory outside the artifact tree")
+        if getattr(target, "limit", None):
+            raise ValueError("A limited inventory cannot be applied")
+        catalog = _catalog_binding(mapping, catalog_backup)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+        report.backup_directory = str(directory)
+    records = []
+    blocked, candidates = set(), set()
+    dependents = collections.defaultdict(set)
+    identities = collections.defaultdict(set)
+    for source, pre, document in target.documents():
+        report.documents += 1
+        report.collections[source.split("/", 1)[0]] += 1
+        findings = list(inspect_document(document, source, mapping))
+        # A definition and every embedded cache referencing it must move together. Use
+        # the full artifact IRI across collections, independent of the scan order.
+        own_id = document.get("@id") if isinstance(document, dict) else None
+        if isinstance(own_id, str) and own_id:
+            identities[source].add(own_id)
+            dependents[own_id].add(source)
+        for finding in findings:
+            report.add(finding)
+            if finding.category in BLOCKING_CATEGORIES:
+                blocked.add(source)
+            if isinstance(finding.reference_id, str) and finding.reference_id:
+                identities[source].add(finding.reference_id)
+                dependents[finding.reference_id].add(source)
+        pins = [f for f in findings if f.rewritable]
+        if not pins:
             continue
-        if sha256_file(pre_path) != rec["preImageSha256"]:
-            report.errors.append(f"{rel}: backup pre-image digest mismatch")
+        candidates.add(source)
+        if source in blocked:
             continue
-        if not force and target_path.is_file():
-            cur_sha = sha256_file(target_path)
-            if cur_sha != rec["postImageSha256"] and cur_sha != rec["preImageSha256"]:
-                report.errors.append(
-                    f"{rel}: current file changed since cutover (expected {rec['postImageSha256']}, found {cur_sha})"
-                )
-
-    if catalog_path is not None or catalog_backup is not None:
-        if catalog_path is None or catalog_backup is None:
-            report.errors.append("joint rollback requires both catalog_path and catalog_backup")
-        elif not Path(catalog_backup).is_file():
-            report.errors.append(f"missing catalog backup: {catalog_backup}")
-
-    if report.errors:
-        return report
-
+        if not apply:
+            continue
+        for pin in pins:
+            pin.apply_rewrite()
+        post = target.encode(document)
+        n = len(records)
+        rec = {"source": source, "pre": sha256_bytes(pre), "post": sha256_bytes(post), "pins": len(pins)}
+        atomic_write_bytes(directory / f"{n}.pre", pre)
+        atomic_write_bytes(directory / f"{n}.post", post)
+        _state(directory, n, "prepared")
+        records.append(rec)
+    pending = list(blocked)
+    while pending:
+        source = pending.pop()
+        for identity in identities.get(source, ()):
+            for sibling in dependents.pop(identity, ()):
+                if sibling not in blocked:
+                    blocked.add(sibling)
+                    pending.append(sibling)
+                    report.add(Finding("blocked_dependency", sibling, "",
+                                       f"Linked to quarantined artifact through {identity}"))
+    if candidates & blocked:
+        report.counts["quarantined_documents"] = len(candidates & blocked)
     for rec in records:
-        rel = rec["relativePath"]
-        pre_bytes = (backup_dir / rec["backupPath"]).read_bytes()
-        target_path = root / rel
-        atomic_write_bytes(target_path, pre_bytes)
-        if sha256_file(target_path) != rec["preImageSha256"]:
-            report.errors.append(f"{rel}: restored file digest mismatch")
-            return report
+        if rec["source"] in blocked:
+            rec["quarantined"] = True  # Remains prepared, so rollback will never write it.
+    if not report.documents:
+        raise ValueError("Empty inventory. Check the intended database or directory")
+    if not apply:
+        return
+    if strict and any(report.counts[k] for k in BLOCKING_CATEGORIES):
+        raise ValueError("Strict inventory contains blocked artifacts. Nothing applied")
+    # A long inventory can outlive the evidence it started from.
+    mapping.verify(apply=True)
+    _check_catalog(catalog, mapping.catalog_path, catalog_backup)
+    plan = {"format": JOURNAL_FORMAT, "target": target.identity, "catalog": catalog,
+            "mapping": mapping.inputs, "createdAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "counts": dict(report.collections), "documents": records}
+    _save_plan(directory, plan)
+    _apply(target, directory, records, report)
+
+
+def _rollback(target, backup_dir, report, catalog_path, catalog_backup, force):
+    if force:
+        raise ValueError("Forced rollback is disabled. Reconcile changed documents and rerun recovery")
+    directory = Path(backup_dir).resolve(strict=True)
+    plan = _plan(directory)
+    if target.identity != plan["target"]:
+        raise ValueError("Journal belongs to a different deployment, database or root")
+    binding = plan["catalog"]
+    _check_catalog(binding, catalog_path, catalog_backup)
+    restore = []
+    for n, rec in enumerate(plan["documents"]):
+        pre, post = _images(directory, n, rec)
+        phase = (directory / f"{n}.state").read_text()
+        if phase in ("prepared", "untouched"):
+            continue  # The process never issued a write, or its conditional replacement matched nothing.
+        if phase not in ("intent", "applied"):
+            raise ValueError("Corrupt journal progress")
+        current = target.read(rec, pre)
+        if current == pre:
+            continue
+        if current != post:
+            raise ValueError(f"{rec['source']}: changed after cutover, refusing rollback")
+        restore.append((n, rec, sha256_bytes(current)))
+
+    # Recheck the preflight state at each replacement.
+    for n, rec, digest in restore:
+        pre, _ = _images(directory, n, rec)
+        current = target.read(rec, pre)
+        if sha256_bytes(current) != digest or not target.replace(rec, current, pre):
+            raise ValueError(f"{rec['source']}: changed during rollback")
+        if target.read(rec, pre) != pre:
+            raise ValueError(f"{rec['source']}: restored bytes differ")
         report.restored_documents += 1
 
-    if catalog_path is not None and catalog_backup is not None:
-        cat_bytes = Path(catalog_backup).read_bytes()
-        cat_sha = sha256_bytes(cat_bytes)
-        atomic_write_bytes(Path(catalog_path), cat_bytes)
-        if sha256_file(Path(catalog_path)) != cat_sha:
-            report.errors.append(f"restored catalog digest mismatch: {catalog_path}")
-            return report
-        report.catalog_restored = True
-
-    return report
-
-
-def _mongo_json(document: JsonNode, json_util: Any, *, indent: Optional[int] = None) -> str:
-    args: dict[str, Any] = {"ensure_ascii": False, "sort_keys": True}
-    if indent is None:
-        args["separators"] = (",", ":")
-    else:
-        args["indent"] = indent
-    canonical = getattr(json_util, "CANONICAL_JSON_OPTIONS", None)
-    if canonical is not None:
-        args["json_options"] = canonical
-    return json_util.dumps(document, **args)
+    if binding.get("backup"):
+        cat = Path(binding["path"])
+        with cat.open("rb") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            digest = _check_catalog(binding, catalog_path, catalog_backup)
+            if digest != binding["pre"]:
+                data = Path(catalog_backup).read_bytes()
+                if sha256_bytes(data) != binding["pre"] or not os.path.samestat(os.fstat(stream.fileno()), cat.stat()):
+                    raise ValueError("Catalog or backup changed during rollback")
+                atomic_write_bytes(cat, data)
+            if sha256_file(cat) != binding["pre"]:
+                raise ValueError("Restored catalog digest mismatch")
+            report.catalog_restored = True
 
 
-def _mongo_hash(document: JsonNode, json_util: Any) -> str:
-    return hashlib.sha256(_mongo_json(document, json_util).encode("utf-8")).hexdigest()
-
-
-def run_mongo(
-    uri: str,
-    database: str,
-    mapping: CutoverMapping,
-    *,
-    apply: bool = False,
-    backup_dir: Optional[Path] = None,
-    limit: Optional[int] = None,
-) -> CutoverReport:
-    try:
-        from pymongo import MongoClient
-        from bson import json_util
-    except ImportError:
-        raise RuntimeError("pymongo is required for --mongo operations")
-
+def run_tree(root: Path, mapping: CutoverMapping, *, apply=False, backup_dir=None, include_originals=False,
+             strict=False, catalog_backup=None) -> CutoverReport:
     report = CutoverReport()
-    manifest_records: list[dict[str, Any]] = []
-    if apply:
-        if backup_dir is None:
-            raise ValueError("--apply requires --backup-dir")
-        backup_dir = Path(backup_dir)
-        backup_dir.mkdir(parents=True, exist_ok=False)
-        report.backup_directory = str(backup_dir)
-
-    client = MongoClient(uri, serverSelectionTimeoutMS=5000)
-    store = client[database]
     try:
-        existing_collections = set(store.list_collection_names())
-        for collection in COLLECTIONS:
-            if collection not in existing_collections:
-                continue
-            cursor = store[collection].find({})
-            if limit:
-                cursor = cursor.limit(limit)
-            for fetched in cursor:
-                preimage = copy.deepcopy(fetched)
-                mongo_id = preimage.get("_id")
-                working = copy.deepcopy(fetched)
-                working.pop("_id", None)
-                source = f"{collection}/{working.get('@id') or mongo_id}"
-                report.documents += 1
-                found = list(inspect_document(working, source, mapping))
-                for f in found:
-                    report.add(f)
-
-                rewritable = [f for f in found if f.rewritable]
-                if not (apply and rewritable):
-                    continue
-
-                expected_hash = _mongo_hash(preimage, json_util)
-                current = store[collection].find_one({"_id": mongo_id})
-                current_hash = _mongo_hash(current, json_util) if current is not None else "missing"
-                if current_hash != expected_hash:
-                    report.errors.append(f"{source}: concurrent modification before write")
-                    return report
-
-                assert backup_dir is not None
-                safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(mongo_id))[:80] or "missing-id"
-                backup_rel = f"{collection}/{safe_id}-{expected_hash[:16]}.json"
-                backup_path = backup_dir / backup_rel
-                payload = {
-                    "collection": collection,
-                    "source": source,
-                    "preImageSha256": expected_hash,
-                    "document": preimage,
-                }
-                atomic_write_bytes(backup_path, (_mongo_json(payload, json_util, indent=2) + "\n").encode("utf-8"))
-
-                for f in rewritable:
-                    f.apply_rewrite()
-                    report.counts["rewritten"] += 1
-
-                revision = preimage.get("_cedarRevision", 0)
-                if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
-                    report.errors.append(f"{source}: invalid _cedarRevision {revision!r}")
-                    return report
-                working["_id"] = mongo_id
-                working["_cedarRevision"] = revision + 1
-                result = store[collection].replace_one(preimage, working)
-                if result.matched_count != 1:
-                    report.errors.append(f"{source}: conditional replace failed (concurrent modification)")
-                    return report
-                report.modified_documents += 1
-
-                # Immediate read-back verification.
-                reread = store[collection].find_one({"_id": mongo_id})
-                if reread is None:
-                    report.errors.append(f"{source}: document vanished after write")
-                    return report
-                post_hash = _mongo_hash(reread, json_util)
-                check_doc = copy.deepcopy(reread)
-                check_doc.pop("_id", None)
-                remaining = [r for r in inspect_document(check_doc, source, mapping) if r.rewritable]
-                if remaining:
-                    report.errors.append(f"{source}: {len(remaining)} rewritable pin(s) remained after write")
-                    return report
-                report.verified_documents += 1
-                manifest_records.append(
-                    {
-                        "collection": collection,
-                        "source": source,
-                        "backupPath": backup_rel,
-                        "preImageSha256": expected_hash,
-                        "postImageSha256": post_hash,
-                    }
-                )
-    finally:
-        client.close()
-
-    if apply and backup_dir is not None:
-        manifest = {
-            "mode": "mongo",
-            "database": database,
-            "createdAt": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "documents": manifest_records,
-        }
-        atomic_write_bytes(backup_dir / "manifest.json", render_json_bytes(manifest))
-
+        _run(Tree(root, include_originals), mapping, report, apply, backup_dir, strict, catalog_backup)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        report.errors.append(str(exc))
     return report
 
 
-def rollback_mongo(
-    uri: str,
-    database: str,
-    backup_dir: Path,
-    *,
-    catalog_path: Optional[Path] = None,
-    catalog_backup: Optional[Path] = None,
-    force: bool = False,
-) -> RollbackReport:
-    try:
-        from pymongo import MongoClient
-        from bson import json_util
-    except ImportError:
-        raise RuntimeError("pymongo is required for --mongo rollback")
-
-    backup_dir = Path(backup_dir)
+def rollback_tree(root: Path, backup_dir: Path, *, catalog_path=None, catalog_backup=None, force=False) -> RollbackReport:
     report = RollbackReport()
-    manifest_path = backup_dir / "manifest.json"
-    if not manifest_path.is_file():
-        report.errors.append(f"missing backup manifest: {manifest_path}")
-        return report
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    records = manifest.get("documents", [])
-
-    client = MongoClient(uri, serverSelectionTimeoutMS=5000)
-    store = client[database]
     try:
-        for rec in records:
-            backup_path = backup_dir / rec["backupPath"]
-            payload = json_util.loads(backup_path.read_text(encoding="utf-8"))
-            preimage = payload["document"]
-            if _mongo_hash(preimage, json_util) != rec["preImageSha256"]:
-                report.errors.append(f"{rec['source']}: backup pre-image digest mismatch")
-                return report
-            collection = rec["collection"]
-            mongo_id = preimage["_id"]
-            current = store[collection].find_one({"_id": mongo_id})
-            if not force and current is not None:
-                cur_hash = _mongo_hash(current, json_util)
-                if cur_hash != rec["postImageSha256"] and cur_hash != rec["preImageSha256"]:
-                    report.errors.append(f"{rec['source']}: changed after cutover; refusing rollback without --force")
-                    return report
-            store[collection].replace_one({"_id": mongo_id}, preimage, upsert=True)
-            restored = store[collection].find_one({"_id": mongo_id})
-            if restored is None or _mongo_hash(restored, json_util) != rec["preImageSha256"]:
-                report.errors.append(f"{rec['source']}: restored document digest mismatch")
-                return report
-            report.restored_documents += 1
-    finally:
-        client.close()
+        _rollback(Tree(root), backup_dir, report, catalog_path, catalog_backup, force)
+    except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+        report.errors.append(str(exc))
+    return report
 
-    if catalog_path is not None and catalog_backup is not None:
-        cat_bytes = Path(catalog_backup).read_bytes()
-        cat_sha = sha256_bytes(cat_bytes)
-        atomic_write_bytes(Path(catalog_path), cat_bytes)
-        if sha256_file(Path(catalog_path)) != cat_sha:
-            report.errors.append(f"restored catalog digest mismatch: {catalog_path}")
-            return report
-        report.catalog_restored = True
 
+def run_mongo(uri: str, database: str, mapping: CutoverMapping, *, apply=False, backup_dir=None,
+              limit=None, strict=False, catalog_backup=None) -> CutoverReport:
+    from pymongo import MongoClient
+    from pymongo.errors import PyMongoError
+    report = CutoverReport()
+    try:
+        with MongoClient(uri, serverSelectionTimeoutMS=5000) as client:
+            _run(Mongo(client, database, limit), mapping, report, apply, backup_dir, strict, catalog_backup)
+    except (OSError, ValueError, KeyError, sqlite3.Error, PyMongoError) as exc:
+        report.errors.append(str(exc))
+    return report
+
+
+def rollback_mongo(uri: str, database: str, backup_dir: Path, *, catalog_path=None, catalog_backup=None,
+                   force=False) -> RollbackReport:
+    from pymongo import MongoClient
+    from pymongo.errors import PyMongoError
+    report = RollbackReport()
+    try:
+        with MongoClient(uri, serverSelectionTimeoutMS=5000) as client:
+            _rollback(Mongo(client, database), backup_dir, report, catalog_path, catalog_backup, force)
+    except (OSError, ValueError, KeyError, sqlite3.Error, PyMongoError) as exc:
+        report.errors.append(str(exc))
     return report
 
 
@@ -924,19 +977,30 @@ def main(argv: Optional[list[str]] = None) -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--tree", help="directory of artifact JSON files")
     source.add_argument("--mongo", help="Mongo URI of artifact store")
-    parser.add_argument("--db", default="cedar", help="Mongo database name (default: cedar)")
-    parser.add_argument("--mapping", help="CEDAR-content-cutover-v1 mapping JSON file")
+    parser.add_argument("--db", help="required Mongo database name")
+    parser.add_argument("--inventory-only", action="store_true", help="count and scope pins before conversion")
+    parser.add_argument("--mapping", action="append", type=Path, help="CEDAR-content-cutover-v1 mapping JSON file")
     parser.add_argument("--catalog", help="terminology catalog.sqlite for sourceIri validation and lookup")
     parser.add_argument("--apply", action="store_true", help="apply format_equivalent pin rewrites")
     parser.add_argument("--rollback", action="store_true", help="restore artifacts (and optional catalog) from backup")
     parser.add_argument("--backup-dir", help="new directory for --apply, or existing backup directory for --rollback")
     parser.add_argument("--catalog-backup", help="catalog backup file for joint rollback")
-    parser.add_argument("--force", action="store_true", help="allow rollback even if files changed after cutover")
+    parser.add_argument("--force", action="store_true", help="obsolete, forced rollback is refused")
     parser.add_argument("--strict", action="store_true", help="exit 2 if any review_required/unmapped/conflict findings exist")
     parser.add_argument("--limit", type=int, help="limit documents per Mongo collection")
     parser.add_argument("--json", help="write machine-readable JSON report to this path")
     args = parser.parse_args(argv)
 
+    if args.mongo and (not args.db or not args.db.strip()):
+        parser.error("--mongo requires an explicit --db")
+    if args.json:
+        output = Path(args.json).resolve()
+        inputs = [Path(x).resolve() for x in [args.catalog, args.catalog_backup, *(args.mapping or [])] if x]
+        if output in inputs or any(root and output.is_relative_to(Path(root).resolve())
+                                   for root in [args.tree, args.backup_dir]):
+            parser.error("Use a separate report path outside the tree and recovery journal")
+    if (args.rollback and args.apply) or (args.inventory_only and (args.mapping or args.apply or args.rollback)):
+        parser.error("Choose exactly one operation")
     if args.rollback:
         if not args.backup_dir:
             parser.error("--rollback requires --backup-dir")
@@ -962,14 +1026,20 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"ERROR: {err}", file=sys.stderr)
         return 2 if rb.errors else 0
 
-    if not args.mapping:
-        parser.error("--mapping is required unless --rollback is used")
-    mapping = load_mapping(Path(args.mapping), Path(args.catalog) if args.catalog else None)
+    if not args.mapping and not args.inventory_only:
+        parser.error("Supply --mapping or use --inventory-only")
+    try:
+        mapping = load_mapping(args.mapping or [], Path(args.catalog) if args.catalog else None)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if args.tree:
         report = run_tree(
             Path(args.tree),
             mapping,
             apply=args.apply,
+            strict=args.strict,
+            catalog_backup=Path(args.catalog_backup) if args.catalog_backup else None,
             backup_dir=Path(args.backup_dir) if args.backup_dir else None,
         )
     else:
@@ -978,6 +1048,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.db,
             mapping,
             apply=args.apply,
+            strict=args.strict,
+            catalog_backup=Path(args.catalog_backup) if args.catalog_backup else None,
             backup_dir=Path(args.backup_dir) if args.backup_dir else None,
             limit=args.limit,
         )
@@ -985,6 +1057,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.json:
         out = {
             "documents": report.documents,
+            "collections": dict(report.collections),
             "modifiedDocuments": report.modified_documents,
             "verifiedDocuments": report.verified_documents,
             "counts": dict(sorted(report.counts.items())),
