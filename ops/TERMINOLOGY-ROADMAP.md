@@ -49,6 +49,13 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    `POST /code-systems/resolve` and index health. On production, also confirm that existing pinned
    `version_id` constraints still resolve.
 
+   **Backfill value constraint references on staging, then production.** On each deployment,
+   after `cedarat artifactServer-initDB` and before enabling definition and binding writes,
+   follow the [MongoDB reference backfill procedure](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-references).
+   Run `cedarat artifactServer-backfillValueConstraintReferences` in report mode, review the
+   counts, then rerun with `--apply` to populate missing reference lists. Repeat the report
+   without `--apply` and require zero eligible and zero unreadable documents before proceeding.
+
    Three follow-ups remain once the rollout is verified:
    1. Add NCIT's local code property (`NHC0`) to `NotationProperties`, bump `NOTATION_REVISION`
       and re-backfill NCIT, which has no notations under `skos:notation` or `oboInOwl:id`.
