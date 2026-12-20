@@ -380,20 +380,24 @@ stored identities, structure-only and full recomputations, merges and drift.
 
 ### Pre-Release Content-Form Cutover
 
-Before versioned terms are released, the store moves to the length-prefixed canonical form, so
-that every pin published from then on uses it. New snapshots are already identified in that form.
-The cutover gives each held release its v2 identity without rewriting anything. It registers a
-verified copy beside the v1 release, moves `latest` to the copy, and writes a mapping from each old
-identity to its new one, from which the stored templates are patched once. Every v1 identity keeps
-resolving, so a pin the patch misses still answers. Versioned terms in filled instances have not
-been released, so the templates are the only artifacts to patch. The commands are implemented and
-tested locally but not yet released, so no host runs them yet.
+Before versioned terms are released, the store moves to the length-prefixed canonical form
+(`CEDAR-content-v2`), so that every pin published from then on uses it. New snapshots are already
+identified in that form. The cutover gives each held release its v2 identity without rewriting any
+v1 file: it preflights the source, prepares and deeply verifies the candidate copy (both v1 and v2
+identities, non-empty content, notation-map digests, and concept/property counts) **before**
+entering the catalog transaction or moving `latest`, preserves original `ingested_at` so as-of-date
+ordering and undated `effectiveDate` display never shift with conversion order (`latest-first` and
+`all-first` agree completely), records the v1→v2 pairing in `snapshot_content_cutover` so v1 and v2
+count as one logical release in discovery without double-counting, and writes a deterministic
+`CEDAR-content-cutover-v1` mapping classifying each entry as `format_equivalent` or
+`review_required`. Every v1 identity remains resolvable. The commands are implemented and verified
+on isolated copies, not yet run against staging or production.
 
-Run the procedure on the store a host will serve: the laptop's prepared store before
+Run the procedure on the store a host will serve: the workstation's prepared store before
 [Moving the Store to Another Host](#moving-the-store-to-another-host), and any host that keeps a
-catalog of its own. Run nothing else against that store meanwhile, no ingest, refresh, backfill or
-index build. Build the classpath for the release first, as [Ingesting](#ingesting) describes, and
-back up the catalog:
+catalog of its own. **Freeze all writers** (no ingest, refresh, backfill, index build, or artifact
+writes) before capturing backups. Build the classpath for the release first, as
+[Ingesting](#ingesting) describes, and back up the catalog (and Mongo artifact store before step 6):
 
 ```bash
 STORE=$CEDAR_HOME/cedar-term
@@ -403,12 +407,18 @@ mkdir -p "$STORE/backups" "$STORE/cutover"
 cp "$STORE/catalog.sqlite" "$STORE/backups/catalog-before-content-cutover-$(date +%Y%m%d).sqlite"
 ```
 
+Before running any cutover or cleanup, verify catalog reference accounting (`--prune-orphans`
+dry-run). Routine `catalog.sqlite.refresh/` directories are ignored without disabling protection
+for sibling and `backups/` catalogs; reconcile every reported file before considering deletion and
+never delete files merely to make verification pass.
+
 **1. Re-ingest COGAT and the sources whose extraction fetches imports.** These run first so that the
 release each source serves carries its document base and its archived imports. Run after the
 cutover, a re-ingest of unchanged content would find the cutover copy under the same identity and
 keep it, without the capture. A re-ingest of unchanged content run first has the identity the cutover
-computes, and the cutover pairs the old release with it instead of copying. The re-ingests need
-network access and the BioPortal key.
+computes, and the cutover pairs the old release with it instead of copying (flagging any reused
+destination whose `fileHash`, notation-map state, or frozen IRI differs as `review_required`). The
+re-ingests need network access and the BioPortal key.
 
 ```bash
 BIOPORTAL_API_KEY=$CEDAR_BIOPORTAL_API_KEY java -Xmx10g -cp "$CP" $JOB \
@@ -427,8 +437,9 @@ sqlite3 -readonly "$STORE/$f" "SELECT count(*) FROM concept
     WHERE iri GLOB 'file:/*' AND iri NOT GLOB 'file:/srv/ncbo/repository/COGAT/*'"
 ```
 
-The 2026-12-20 probe of the laptop's latest releases lists the 217 BioPortal sources whose documents
-request a remote import. Re-ingest each:
+The 2026-12-20 probe of the workstation's latest releases lists the 217 BioPortal sources whose
+documents request a remote import (`$CEDAR_HOME/.cedar/reports/owl-import-audit-20261220/probe-report.json`).
+Re-ingest each and stop promotion if the source list is missing or any required re-ingest fails:
 
 ```bash
 python3 -c 'import json, sys; print("\n".join(sorted({r["acronym"] for r in json.load(open(sys.argv[1]))["rows"]})))' \
@@ -442,7 +453,8 @@ done < "$STORE/cutover/import-sources.txt"
 
 Each re-ingest keeps the source's imports under `raw/imports/` and records them in the new snapshot.
 A changed import or a newer submission gives a new identity, so compare each new release with the
-one it replaced before patching templates. Concept and edge counts are the first check:
+one it replaced (concepts, edges, properties, labels, defaults, and exclusions) before patching
+artifacts. Concept and edge counts are the first check:
 
 ```bash
 sqlite3 -readonly -header -column "$STORE/catalog.sqlite" "SELECT acronym, version_id, submission_id,
@@ -452,10 +464,10 @@ sqlite3 -readonly -header -column "$STORE/catalog.sqlite" "SELECT acronym, versi
 ```
 
 **2. Run the cutover, dry first.** By default it covers the release `latest` names. A source whose
-`latest` moved in step 1, and a source whose earlier releases stored templates pin, needs
-`--all-releases`, which covers every release. On the laptop, copies of the latest releases take
+`latest` moved in step 1, and any source whose earlier releases stored artifacts pin, needs
+`--all-releases`, which covers every release. On the workstation, copies of the latest releases take
 10.5 GB and copies of every release 54.9 GB. Run the first command over the sources that need every
-release, adding any source the templates pin, and the second over every source:
+release, adding any source stored artifacts pin, and the second over every source:
 
 ```bash
 ALL="COGAT $(paste -sd' ' "$STORE/cutover/import-sources.txt")"
@@ -466,31 +478,31 @@ java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" \
 ```
 
 A dry run writes the mapping and nothing else. The mapping, `CEDAR-content-cutover-v1`, holds one
-entry per release, sorted, with `sourceSystem`, `acronym`, `oldVersionId`, `newVersionId`,
-`fileHash` and `declaredVersion`, and no time. The summary counts the selected snapshot rows, those
-already in the current form, those to convert, those already paired with the other form, the
-`latest` tags moved and the failures. A failure leaves its release untouched and makes the command
-exit `1`. The usual cause is a snapshot that no longer hashes to its identity, which the deep
-verification in step 5 also reports.
+entry per release, sorted by `(sourceSystem, acronym, oldVersionId)`, with `sourceSystem`,
+`acronym`, `oldVersionId`, `newVersionId`, `fileHash`, `declaredVersion`, `rewritePolicy`
+(`format_equivalent` or `review_required`), `reviewReason`, `workstationFileIris`, and
+`reingestedVersionId`, and no timestamp. Releases containing workstation `file:` IRIs (such as
+pre-reingest `COGAT`), freshly re-ingested v2 releases for the same `fileHash`, or reused
+destinations whose provenance/capture/identity differs are marked `review_required` so automated
+pin rewriters never rewrite them blindly. A failure leaves the original release and `latest` tag
+untouched, writes no mapping entry for that release, and makes the command exit `1`.
 
 Then run both commands again with `--apply`, writing `all-releases.json` and `latest.json`. Each
 must be byte-identical to its dry run (`cmp`). A second applying run changes nothing and writes the
-same bytes. On the laptop's subset rehearsal, the applying run over latest releases printed this,
-with the mapping's path shortened:
-
-```text
-content-format-cutover APPLIED: 10 snapshots considered, 0 already current, 10 converted, 0 earlier cutovers kept, 10 latest moved, 0 failed; mapping latest.json (10 entries)
-```
+same bytes. Both conversion orders (`latest-first` and `all-first`) and partial resumes produce the
+same mapping and preserve all historical as-of-date selections and undated effective dates.
 
 **3. Freeze every release's source identity.** Run it dry, then with `--apply`. On a copy of the
-laptop's catalog it froze 5,479 of 5,827 releases and left 348 whose source has no IRI yet.
+workstation's catalog it froze 5,479 of 5,827 releases and left 348 whose source has no IRI yet.
 
 ```bash
 java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities
 java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities --apply
 ```
 
-**4. Backfill notations on the served releases.** `latest` now names the v2 releases. A copy keeps
+**4. Backfill notations on the served releases.** `latest` now names the v2 releases. Raw backfills
+preflight every target read-only before opening a writer, refuse missing/damaged files and
+unarchived imports without mutating rows or markers, and exit non-zero on any failure. A copy keeps
 its original's completion markers, so a release already filled is skipped.
 
 ```bash
@@ -498,9 +510,10 @@ java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" \
     --backfill-notations-from-raw --current-only
 ```
 
-**5. Verify, rebuild the index and restart.** Deep verification must be clean, and it counts every
-copy in the current form. The index lists each source's `latest`, which the cutover moved, so
-rebuild it whole before search offers the v2 identities.
+**5. Verify, rebuild the index and restart.** Deep verification must be clean (`0` failures, `0`
+hash mismatches, `0` notation-map mismatches, `0` unresolvable `latest`, `0` unexpected orphans).
+The index lists each source's `latest`, which the cutover moved, so rebuild it whole before search
+offers the v2 identities.
 
 ```bash
 java -Xmx10g -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --verify --deep
@@ -509,19 +522,69 @@ java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
 cedarcli native restart microservice terminology
 ```
 
-**6. Patch the stored templates once.** Rewrite every stored `version.id` that a mapping names to its
-`newVersionId`, through the production-data route, so that each artifact is validated and read back.
-No tool carries out this patch yet; the [roadmap](TERMINOLOGY-ROADMAP.md#store-ingest-and-identity)
-tracks it. List the pins no mapping names before patching. They still resolve to their v1 release,
-and each source they name needs `--all-releases`.
+**6. Inventory and patch stored artifact pins once (`ops/artifacts/cedar_version_pin_cutover.py`).**
+First run a read-only inventory across all five collections (`templates`, `template-elements`,
+`template-fields`, `template-instances`, `value-constraints`) to verify actual production adoption,
+check every `unmapped` or `review_required` pin (including `COGAT` workstation IRIs, defaults,
+exclusions, bound references, and stored answers), and confirm zero unexpected conflicts:
 
-**7. Smoke the stack.** Run `cedarcli test e2e`. Then check on the host that a v1 pin and its
-`newVersionId` both resolve, to the same concepts, and repeat the rollout checks in the
-[roadmap's rollout item](TERMINOLOGY-ROADMAP.md#release-and-rollout).
+```bash
+# Dry-run inventory (writes nothing; --strict exits 2 if any review_required/unmapped/conflict findings exist)
+python3 "$CEDAR_HOME/cedar-development/ops/artifacts/cedar_version_pin_cutover.py" \
+    --mongo mongodb://localhost:27017 --db cedar \
+    --mapping "$STORE/cutover/all-releases.json" \
+    --catalog "$STORE/catalog.sqlite" \
+    --json "$STORE/cutover/artifact-inventory.json"
+```
 
-To undo the cutover before templates are patched, restore the backed-up catalog and rebuild the
-index. The copies the restored catalog no longer lists are orphan files, which `--prune-orphans`
-reports.
+Review every `review_required`, `workstation_term_iri`, `ambiguous_source_iri`, `source_iri_conflict`,
+`malformed_pin`, and `unmapped` finding before applying. Any unmapped pin whose source is still in v1
+needs `--all-releases` in step 2; `review_required` releases (such as `COGAT` workstation IRIs) must
+stay untouched pending a separate reviewed term-level migration. Then apply with writers frozen and
+a fresh backup directory (which writes canonical Extended JSON pre-images and performs immediate
+read-back verification):
+
+```bash
+python3 "$CEDAR_HOME/cedar-development/ops/artifacts/cedar_version_pin_cutover.py" \
+    --mongo mongodb://localhost:27017 --db cedar \
+    --mapping "$STORE/cutover/all-releases.json" \
+    --catalog "$STORE/catalog.sqlite" \
+    --apply --backup-dir "$STORE/backups/artifact-cutover-$(date +%Y%m%d)" \
+    --json "$STORE/cutover/artifact-apply.json"
+```
+
+A repeated `--apply` must report `0` rewritten and confirm idempotence.
+
+**7. Deployed staging gate (required before production approval).** On staging after steps 1–6:
+1. Run `cedarcli test e2e` against the deployed stack.
+2. Verify that both a retained v1 pin and its rewritten `newVersionId` resolve to the same concepts,
+   labels, edges, and properties, and that an absent exact pin, `"latest"` object pin, unknown
+   `codeMapping`, and conflicting `sourceIri` fail closed across terminology and resource endpoints.
+3. Run targeted persisted replay: verify a submitted code via `POST /value-constraints/{id}/validate-term`,
+   record `resolution.codeMapping`, run a notation update or query an archived observation, and prove
+   replaying the saved `codeMapping` reproduces the original verdict.
+4. Repeat the rollout checks in the [roadmap's rollout item](TERMINOLOGY-ROADMAP.md#release-and-rollout).
+Keep production gated until all staging checks pass with zero unexplained discrepancies.
+
+**Joint rollback (store + artifacts together).** Retaining v1 files does not undo artifact rewrites or
+in-place enrichments. With writers frozen, restore **both** the backed-up catalog and every modified
+artifact from the cutover backup directory in one coordinated step, verify digests, rebuild the
+search index, and restart the terminology service:
+
+```bash
+python3 "$CEDAR_HOME/cedar-development/ops/artifacts/cedar_version_pin_cutover.py" \
+    --mongo mongodb://localhost:27017 --db cedar \
+    --rollback --backup-dir "$STORE/backups/artifact-cutover-YYYYMMDD" \
+    --catalog "$STORE/catalog.sqlite" \
+    --catalog-backup "$STORE/backups/catalog-before-content-cutover-YYYYMMDD.sqlite"
+java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
+    "$STORE/catalog.sqlite" "$STORE/search-index.sqlite" --force
+cedarcli native restart microservice terminology
+```
+
+If rollback is needed before step 6 ran, restore the backed-up catalog and rebuild the search index.
+Any unreferenced v2 copy files after rollback are reported by `--prune-orphans` (never delete until
+all backup catalogs are accounted for).
 
 ### Terminology in Monitoring
 

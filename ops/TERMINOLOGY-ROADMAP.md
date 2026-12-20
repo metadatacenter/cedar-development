@@ -289,18 +289,20 @@ are also outside value-constraint management.
     distributor published identifiers under a base other than its retrieval URL. CARRE's and
     ALLERGYDETECTOR's `file:` IRIs were written by their publishers and stay.
 
-13. **Run the content-form cutover and patch stored templates before versioned terms are released.**
-    Identifying new snapshots in the length-prefixed form, `CEDAR-content-v2`, and the cutover
-    command are implemented on `develop`, not yet deployed. `IngestJob --content-format-cutover`
-    registers a verified v2 copy of each held release beside the v1 one and writes a deterministic
-    mapping from old to new identities. Run it on the store each host will serve, as the
-    [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover) describes. Cover
-    every release a stored template pins, not only the one `latest` names. On the laptop, copies of
-    the latest releases take 10.5 GB and copies of every release 54.9 GB. No tool patches the
-    templates yet. Add a rule to `cedar_artifact_patch.py` that rewrites every `version.id` a
-    mapping names and lists every pin no mapping names, rehearse it on the 2026-11-16 production
-    snapshot, and apply it once through the production-data route on
-    [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
+13. **Run the content-form cutover and patch stored artifacts before versioned terms are released.**
+    Identifying new snapshots in the length-prefixed form, `CEDAR-content-v2`, the pre-validated
+    cutover command (`IngestJob --content-format-cutover`), and the source-scoped artifact rewriter
+    and joint rollback tool (`ops/artifacts/cedar_version_pin_cutover.py`) are implemented and
+    rehearsed on isolated copies on `develop`, not yet run against staging or production. The
+    cutover verifies source, candidate, and reused snapshots before publishing, preserves original
+    `ingested_at` across both conversion orders (`latest-first` and `all-first`), avoids
+    double-counting v1/v2 equivalents, and classifies every entry as `format_equivalent` or
+    `review_required` (e.g., `COGAT` workstation IRIs, re-ingested releases, or reused destinations
+    with differing provenance or capture state). Run the full procedure and deployed staging gate in
+    the [pre-release cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover), inventory
+    real production adoption before patching, leave `review_required` records untouched pending
+    term-level review, and apply once through the production-data route on
+    [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md) only after staging smoke and persisted replay pass.
 
 14. **Re-ingest the sources that fetch imports, so that each has an archived capture.** Archiving
     fetched imports and replaying them offline is implemented on `develop`, not yet deployed. Of the

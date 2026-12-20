@@ -97,6 +97,15 @@ In a local measurement, most releases that request a remote import extracted dif
 on a historical measurement, check which of its files still exist and whether the claim holds for
 the current corpus.
 
+Verify every candidate and reused destination before moving a live tag, and preflight every
+backfill target read-only before opening a writer so failures leave files, rows and markers
+byte-identical. Preserve original ingestion timestamps across format migrations so historical
+as-of-date selections and undated effective dates never shift with conversion order (`latest-first`
+versus `all-first`). Separate format-equivalent pin migrations from identifier migrations (such as
+workstation `file:` IRIs) so automated rewriters never touch unreviewed records, reconcile all
+adjacent and backup catalogs before treating unreferenced files as orphans, and rehearse joint
+store-plus-artifact rollback before touching staging or production.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
