@@ -15,7 +15,7 @@ is finished and removed. After the items, three reference sections describe what
 term picker's](#the-term-picker) agreed design. The investigations that shaped the model, including
 the BioPortal reconciliation log, the ingestion tracker and the survey of other repositories, are
 kept as a [research
-finding](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/021-bioportal-reconciliation-and-ingest-sources.md)
+finding](https://github.com/metadatacenter/cedar-research/blob/main/findings/021-bioportal-reconciliation-and-ingest-sources.md)
 in the private research notebook.
 
 ## Goal
@@ -167,9 +167,9 @@ FHIR JSON at the file boundary, without aiming for full FHIR conformance. CEDAR 
 `ValueSet` in content-addressed release pins, numeric branch depth, access control and
 reference-safe deletion, and in non-coded domains. Against the five-package HL7 corpus, the flat
 rules CEDAR could already express covered 1,880 of 2,188 ValueSets (85.9%); the [coverage
-study](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/020-fhir-coverage.md)
+study](https://github.com/metadatacenter/cedar-research/blob/main/findings/020-fhir-coverage.md)
 and [capability
-matrix](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/018-fhir-cedar-value-constraint-matrix.md)
+matrix](https://github.com/metadatacenter/cedar-research/blob/main/findings/018-fhir-cedar-value-constraint-matrix.md)
 give the method and limits. Prefer one rule across inline and standalone constraints to special
 cases kept for compatibility.
 
@@ -198,7 +198,7 @@ cases kept for compatibility.
 
 7. **Find value constraints by the values inside them.** Promote the explicit-answer `[pv]`
     OpenSearch projection, validated offline in
-    [finding 017](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/017-constraint-search.md),
+    [finding 017](https://github.com/metadatacenter/cedar-research/blob/main/findings/017-constraint-search.md),
     into live, permission-scoped search.
 
 8. **Import and export FHIR R4 and R5 `ValueSet` JSON.** Convert between FHIR `ValueSet` (`compose`
@@ -570,7 +570,7 @@ are the plan; this is what they rest on.
 
 A source-explicit, content-addressed version model for value constraints, grounded in a survey of
 the 1,214 ingested BioPortal ontologies (2026-07-29). The divergences that motivated it are in
-the [BioPortal reconciliation log](https://github.com/metadatacenter/cedar-research/blob/develop/research/findings/021-bioportal-reconciliation-and-ingest-sources.md).
+the [BioPortal reconciliation log](https://github.com/metadatacenter/cedar-research/blob/main/findings/021-bioportal-reconciliation-and-ingest-sources.md).
 
 Its numbered sections are cited from older code comments as `VERSIONING-ROADMAP "The Model" §N` (now
 `TERMINOLOGY-ROADMAP "The Model" §N`), so section numbers here are preserved as stable handles.
@@ -717,7 +717,7 @@ relations and property data. It does not select a code's meaning: a code resolve
 map outside the identity, so code resolution carries a separate code mapping identity, and replaying
 a code needs both. The complete specification, including the extraction guarantees, the FHIR
 coverage table and the length-prefixed form, is the [ontology hash
-decision](https://github.com/metadatacenter/cedar-research/blob/develop/decisions/OntologyHash.MD)
+decision](https://github.com/metadatacenter/cedar-research/blob/main/decisions/OntologyHash.MD)
 in the private research notebook. Operating it is described in [Release Pins, Code Mappings and
 Backfills](TERMINOLOGY-RUNBOOK.md#release-pins-code-mappings-and-backfills).
 

@@ -193,8 +193,8 @@ change and the surface it affects.
 Before a substantive investigation, read the area's lessons and prior findings. Check what evidence
 would justify reopening a parked question. For terminology, start with
 [TERMINOLOGY-LESSONS.md](ops/TERMINOLOGY-LESSONS.md) and, with authorized access, the
-[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
-in the private `metadatacenter/cedar-research` repository (locally `$CEDAR_HOME/cedar-research/research`).
+[research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md)
+in the private `metadatacenter/cedar-research` repository (locally `$CEDAR_HOME/cedar-research/NOTEBOOK.md`).
 Use the existing area documentation for other projects that have no notebook.
 
 When completing a substantive experiment or investigation, record the question, hypothesis,

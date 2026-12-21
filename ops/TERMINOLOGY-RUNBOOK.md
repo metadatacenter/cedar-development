@@ -37,7 +37,7 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 Start with [terminology lessons](TERMINOLOGY-LESSONS.md) for prior decisions, evidence limits
 and the conditions for repeating a study, and the private
-[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
+[research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md)
 for the preserved December 2026 findings.
 
 Keep the public repositories limited to methods, source code and tests with synthetic examples.
@@ -107,7 +107,7 @@ snapshots. The workstation must have HP, SO, NCIT, LOINC and DCM. Compare record
 `membership.jsonl` before comparing runs. The final pass writes `verdicts.csv` and `summary.json`.
 Keep all output outside Git. A flat verdict describes a rule's structure. Only the HL7 column
 compares actual members to a published expansion. The local column uses the same ontology data
-for both computations. See the [research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
+for both computations. See the [research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md)
 for the cohort limits.
 
 ### Controlled terms in the designer and editor
