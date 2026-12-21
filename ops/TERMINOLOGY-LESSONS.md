@@ -111,6 +111,17 @@ In a local measurement, most releases that request a remote import extracted dif
 on a historical measurement, check which of its files still exist and whether the claim holds for
 the current corpus.
 
+**Compare parser upgrades at two boundaries.** Recompute historical IDs from their archived
+rows and separately re-extract the same source bytes under each parser. Even a changed property
+label can change the identifier while every class and edge stays the same. Check projections
+for generated named identifiers, reverse the order of OBO terms sharing names with qualifiers,
+and test identifiers that become indistinguishable after conversion. A parser warning can occur
+without a placeholder reaching a stored row. Check the rows before drawing that conclusion.
+Check that insertion callbacks preserve source order before using them for label ties.
+The Manchester reader can deliver the same labels in a different order from the file.
+Review the complete set of competing source declarations again. For changed projections,
+resolve both explicit versions on either side of a latest-tag switch and after rollback.
+
 Verify every candidate and reused destination before moving a live tag, and preflight every
 backfill target read-only before opening a writer so failures leave files, rows and markers
 byte-identical. Preserve original ingestion timestamps across format migrations so historical

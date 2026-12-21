@@ -885,18 +885,6 @@ provenance:
   **The upgrades that need code or test changes.** Each of these is a change to make rather than a
   version to raise, which is why none of them rode along with a sweep.
 
-  - **OWLAPI 4.5.16 to 5.5.1.** Ontology semantics, where a behavioural difference does not show up
-    in a compile. The terminology ingest is the only remaining user. The caDSR tools and the search
-    operations library dropped OWLAPI when the CDE import moved to the caDSR XML export and the
-    legacy `CADSR-VS` catalog reader moved to XML streaming. Even 4.5.29, the newest release on the
-    current line, is more than a patch. It replaces the Sesame 2.7.16, Semargl and
-    `jsonld-java-sesame` parsers with RDF4J 3.7.7, and the ingest's `SourceOrder` installs its own
-    copies of OWLAPI's RDF/XML, Turtle and OBO parsers and of Sesame's Turtle parser. It needs the
-    same testing against ingested ontologies as the major. Renovate has a pull request open for
-    4.5.29, and it stays unmerged until that testing is done. OWLAPI is also the only dependency
-    that still brings jsonld-java into CEDAR, to the terminology ingest alone. The parent's
-    jsonld-java entry and its HttpClient 4 caching pin stay until the move shows whether OWLAPI's
-    new parsers still need them.
   - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
     server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
     `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,

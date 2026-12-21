@@ -330,10 +330,10 @@ are also outside value-constraint management.
     reference, before promoting it. Gate each promotion with the missing-class probes and paired
     membership checks in `cedar_picker_matrix.py`, following the
     [promotion procedure](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
-    Treat BioPortal's differences as evidence. Investigate unstable RDF/XML extraction where
-    a property loses an explicitly asserted label before storage. Require identical parsed
-    assertions and independent content IDs across repeated reads before admitting affected
-    releases. Check other releases from the same parser for this failure mode.
+    Treat BioPortal's differences as evidence. Before freezing the OWLAPI 5 baseline,
+    retain evidence of competing claims when a reader fails. Recheck all peers before
+    selecting sources. Require independent offline reproduction, review changed projections
+    and verify both generations of exact pins through a staged index switch and rollback.
 
 17. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
     local candidate into staging's catalog, keep its historical snapshots and the RO and TRANS

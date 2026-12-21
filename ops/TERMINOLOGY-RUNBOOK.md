@@ -370,12 +370,20 @@ keeps a recorded miss missing, so it needs no network. Back up `raw/imports/` wi
 refresh candidate carries its imports and activation publishes them before the catalog changes.
 
 **New snapshots record how they were extracted.** `meta['extraction_provenance']` names the
-extractor and its configuration, the label policy revision, the OWLAPI release, the document IRI
+extractor and its configuration, the label policy revision, the OWLAPI and RDF4J releases, the document IRI
 with the rule that chose it (`basePolicy`), and how many concepts resolved under the `file` scheme.
 `meta['extraction_imports']` lists each import read, with its document, origin and SHA-256, the
 manifest a replay reads, and each import that could not be read, with the reason.
 `meta['root_policy']` records the browse-root rule, and `meta['content_v1_framing_hazards']` counts
 values holding a tab, line feed or NUL. Older snapshots carry none of these keys.
+
+The development ingest uses OWLAPI 5.5.1 and RDF4J 5.0.2. Build the matching
+`cedar-parent` before the terminology server. Label policy `label-choice-2` uses
+Unicode code-point order for tied labels in Manchester Syntax because the parser
+delivers axioms in an unordered batch. Document order still applies where recorded.
+To reproduce an older extraction, keep the matching toolchain, source bytes,
+document base and import archive. A changed projection gets its own content ID.
+Retain the original snapshot for existing pins.
 
 **Review ownership before freezing a fresh capture.** Follow the [source review procedure](#reviewing-source-identifiers)
 on all retained submissions before filtering the catalog. A freeze copies the binding in the
@@ -3176,8 +3184,8 @@ asserted superproperty. Property hierarchy queries preserve multiple parents and
 Extraction reads the retained source itself; imports are not fetched from the network.
 Turtle/NTriples inputs use two streaming passes to retain the property subgraph before OWLAPI
 interprets it. This avoids loading all class annotations (MEDGEN expands to about 2.9 GB).
-RDF/XML retains OWLAPI's native reader because the older Sesame RDF/XML reader trims literal
-whitespace; OBO and OWL/XML also use their native parsers. Those formats can still need a large
+RDF/XML uses OWLAPI's native reader to preserve annotation whitespace. OBO and OWL/XML
+also use their native parsers. Those formats can still need a large
 heap. The corpus run uses `-Xmx24g` on a 64 GB workstation; smaller runs can use `-Xmx12g`.
 OWLAPI's automatic illegal-punning repair is disabled, retaining asserted property kinds and
 avoiding the expensive whole-signature repair encountered with DDSS.
@@ -3290,6 +3298,9 @@ the procedure. Keep capture, candidate and served stores separate. Never serve t
    The command reads the catalog and verifies and expands the retained archives in temporary
    storage. It fails for missing evidence and multiple releases. Optional source keys filter
    the output only. Check command success and complete JSON before using any row.
+   Functional and Manchester Syntax use native OWLAPI readers with imports disabled.
+   Compare the full list against the previous review. Keep any previously observed
+   competing claim open if the new reader cannot parse its root.
 2. Match each claim's authority, acronym, version and file hash to the intended release.
    Check its declaration, proposed IRI, reason and competing sources. Review any name that
    looks local, provisional or unrelated to the publisher. A null IRI excludes the release.
