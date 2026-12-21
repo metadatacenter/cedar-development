@@ -216,7 +216,9 @@ function enabledStack(faults = {}) {
       const refusal = referenceRefusal(body);
       if (refusal) return refusal;
       const id = `https://repo.test/value-constraints/${++next}`;
-      const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), 'schema:description': yamlScalar(body, 'description'),
+      const doc = { '@id': id, '@type': 'https://schema.metadatacenter.org/core/ValueConstraint',
+        _valueConstraints: { datatype: 'xsd:string', minLength: 6, maxLength: 16, regex: '^SP-[A-Z0-9]+$' },
+        'schema:name': yamlScalar(body, 'name'), 'schema:description': yamlScalar(body, 'description'),
         'bibo:status': 'bibo:draft', 'pav:version': '0.0.1' };
       definitions.set(id, { doc, revision: 1, folder, viewers: new Set(), aclRevision: 1, isOpen: false });
       return reply(201, doc, { ETag: tag(1) });
@@ -327,10 +329,15 @@ function enabledStack(faults = {}) {
       const ref = { id: nested(body, 'id'), version: nested(body, 'version') };
       const d = definitions.get(ref.id);
       if (!d || d.doc['bibo:status'] !== 'bibo:published' || d.doc['pav:version'] !== ref.version) {
-        return reply(400, { errorKey: 'invalidData' });
+        const draft = d?.doc['bibo:status'] === 'bibo:draft';
+        if (faults.writesOnRefusal) fields.set('unexpected', { doc: { '@id': 'unexpected' }, folder: searchParams.get('folder_id') });
+        return reply(faults.wrongStatus ? 409 : 400, { errorKey: 'invalidData',
+          errorReasonKey: faults.wrongReason ? 'unrelated' : draft ? 'not-published' : 'version-mismatch',
+          parameters: { path: draft ? '/constraint/id' : '/constraint/version' } });
       }
       const id = `https://repo.test/template-fields/${++next}`;
-      const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), _valueConstraintRef: ref, _valueConstraints: { maxLength: 16 } };
+      const { datatype, ...rules } = d.doc._valueConstraints;
+      const doc = { '@id': id, 'schema:name': yamlScalar(body, 'name'), _valueConstraintRef: ref, _valueConstraints: rules };
       fields.set(id, { doc, folder: searchParams.get('folder_id'), ref: ref.id, revision: 1 });
       return reply(201, doc, { ETag: tag(1) });
     }
@@ -344,6 +351,10 @@ function enabledStack(faults = {}) {
         const nextDoc = JSON.parse(body);
         const detach = searchParams.get('detach_bindings') === 'true';
         if (!nextDoc._valueConstraintRef && f.ref && !detach) return reply(409, {});
+        if (faults.staleProjection && nextDoc._valueConstraintRef?.id !== f.ref) nextDoc._valueConstraints = f.doc._valueConstraints;
+        if (faults.movesBoth && nextDoc._valueConstraintRef) {
+          for (const other of fields.values()) if (other !== f && other.ref === f.ref) other.ref = nextDoc._valueConstraintRef.id;
+        }
         f.doc = nextDoc;
         f.ref = nextDoc._valueConstraintRef?.id;
         f.revision++;
@@ -437,6 +448,11 @@ test('a viewer who may write fails the denied-write case', async t => {
 
 // Each defect the value-constraint audit found, restored in the stand-in, fails the case written for it.
 for (const [fault, suiteName, failing] of [
+  ['staleProjection', 'versioning', ['value constraint: the bound field rebinds to the successor revision']],
+  ['movesBoth', 'versioning', ['value constraint: the bound field rebinds to the successor revision']],
+  ['wrongStatus', 'versioning', ['value constraint: a field bound to a draft is refused']],
+  ['wrongReason', 'versioning', ['value constraint: a field bound to a version nobody published is refused']],
+  ['writesOnRefusal', 'versioning', ['value constraint: a field bound to a version nobody published is refused']],
   ['ignoresExactVersion', 'versioning', ['value constraint: an exact read of an unpublished revision answers 404',
     'value constraint: an exact read of any other selector answers 404 without disclosing the definition']],
   ['exactIgnoresFormat', 'versioning', ['value constraint: a conditional exact read of the unchanged revision answers 304']],

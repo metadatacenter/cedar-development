@@ -2,16 +2,12 @@ import assert from 'node:assert/strict';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata, resultAuthority } from './assertions.mjs';
 
-// Opt-in search coverage for reusable value constraints. The standard runner adds this phase only when
-// CEDAR_VALUE_CONSTRAINT_JOURNEY=1 and only against a loopback or local `.orgx` stack. Without the flag
-// the plan, the fixtures and the expected check inventory stay exactly as they were.
-//
+// The REST and all tiers always exercise value constraints on the guarded local stack.
 // The phase seeds one synthetic definition and one field bound to its published version in the run
 // root. It checks type filtering, exact identities, the datatype a definition's result carries,
 // private, shared and revoked access, refused deletion while bound, and that deleted fixtures leave no
 // stale search result. Importing this module makes no request and reads no credential.
 
-export const VALUE_CONSTRAINT_FLAG = 'CEDAR_VALUE_CONSTRAINT_JOURNEY';
 export const VALUE_CONSTRAINT_KIND = 'value-constraint';
 const YAML = 'application/yaml';
 const VERSION = '1.0.0';
@@ -46,14 +42,6 @@ export const valueConstraintChecks = [
   'deletion/definition-read-404', ...endpoints.map(endpoint => `deletion/definition-unsearchable/${endpoint}`),
   'deletion/stays-unsearchable',
 ].map(id => `value-constraint/${id}`);
-
-/** Whether the run asked for value-constraint coverage. A value other than 1, 0 or empty is refused. */
-export function valueConstraintsRequested(env = process.env) {
-  const value = env[VALUE_CONSTRAINT_FLAG];
-  if (value === undefined || value === '' || value === '0') return false;
-  assert.equal(value, '1', `${VALUE_CONSTRAINT_FLAG} must be 1 to enable value-constraint search coverage, or unset`);
-  return true;
-}
 
 export function localStackAddresses(api, env = process.env) {
   return {

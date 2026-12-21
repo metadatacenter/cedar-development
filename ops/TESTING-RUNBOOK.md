@@ -271,9 +271,9 @@ npm run test:rest-harness
 npm run test:search-harness
 npm run test:rest-perf
 CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:rest:value-constraints
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:search
+npm run smoke:search
 CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- value-constraint
+npm run smoke:journey -- value-constraint value-constraint@firefox value-constraint@webkit
 CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- duration
 npm run perf:rest:value-constraints -- --duration=60s --vus=2
 npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writers=4
@@ -297,14 +297,26 @@ sends `Cache-Control: no-store`, and through OpenView. The artifact checks in th
 also require a 304 for a conditional read of each template, element, field and instance. The
 [search cases](e2e/rest/search/value-constraints.mjs) check result identities, the datatype a
 definition's result carries, type filters and visibility before and after permission and deletion
-changes.
+changes. All 46 checks are required in the ordinary REST and full search tiers, including the
+denied known-ID response and immediate revocation. The journey-only selection excludes them.
 
 The [registered journey](e2e/value-constraint-journey.mjs) checks Workspace, edits the bound field
 and template in Designer, then enters an invalid and a valid answer in the metadata editor. It
 saves and reopens the record and checks the stored reference, effective rules and untouched data.
 In Workspace it also creates a successor draft of a second published definition from the action
 menu. The successor must take the identity Workspace sent as `draftId`, appear in the folder, and
-follow its source in the version history.
+follow its source in the version history. The field journey starts unbound, selects the published
+revision, reloads the stored binding, switches to a successor with different rules and detaches.
+Each step checks the effective rules and reverse uses. OpenView must download both formats and
+keep the entire Download focus outline visible after Escape at 375 and 1500 pixels. The UI
+review catalog records draft, invalid, published and expansion states, picker and binding
+dialogs, reverse usage and the keyboard menu at the paired widths.
+
+Run the [connected test](../../cedar-test-artifacts/contracts/value-constraints/coverage/connected/README.md)
+from the CEDAR workspace with
+`python3 cedar-test-artifacts/contracts/value-constraints/coverage/connected/check.py "$CEDAR_HOME" --seed 20261220`.
+Its isolated services check refusal after revocation and generate bounded publication, binding,
+expansion and membership sequences. No generated writes target the shared stack.
 
 The journey then composes coded definitions over the ISSVA release the local terminology store
 serves. It publishes a base definition and a second definition that references the base at its
@@ -461,7 +473,9 @@ Two standalone fuzzing harnesses extend coverage beyond fixed corpora without ad
 dependencies to product builds: [cedar_openapi_fuzz.py](testing/cedar_openapi_fuzz.py) drives
 Schemathesis OpenAPI contract fuzzing against local service specs/endpoints, and
 [cedar_java_fuzz.py](testing/cedar_java_fuzz.py) runs coverage-guided Jazzer fuzzing against the
-Java YAML/JSON readers and validators in a disposable scratch harness. Turn any reproducible crash
+Java YAML/JSON readers and validators in a disposable scratch harness. The corpus includes a
+standalone definition and a deliberately invalid datatype. A leading byte selects the target
+before the rest of each document is decoded as UTF-8. Turn any reproducible crash
 or contract failure into a deterministic unit or integration regression.
 
 The artifact server answers its business routes only to an internal caller, which proves itself

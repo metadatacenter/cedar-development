@@ -7,7 +7,22 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CEDAR_ROOT = process.env.CEDAR_HOME ?? fileURLToPath(new URL('../../../../', import.meta.url));
+// The default GET must return the JSON-LD variant. Only an explicit format=json can omit identity.
+const constraint = '/value-constraints/{id}';
 const CONTRACTS = {
+  definition: { server: 'resource', path: constraint, response: { required: ['@id', '@type'] } },
+  createDefinition: { server: 'resource', path: '/value-constraints', method: 'post', status: 201 },
+  publishDefinition: { server: 'resource', path: constraint + '/publication', method: 'patch' },
+  definitionReferences: { server: 'resource', path: constraint + '/references' },
+  definitionHistory: { server: 'resource', path: constraint + '/versions' },
+  definitionDiff: { server: 'resource', path: constraint + '/diff' },
+  definitionExpansion: { server: 'resource', path: constraint + '/expand' },
+  definitionVerdict: { server: 'resource', path: constraint + '/validate-term', method: 'post' },
+  publicExpansion: { server: 'openview', path: constraint + '/expand' },
+  draftExpansion: { server: 'terminology', path: '/value-constraints/expand', method: 'post' },
+  termSearch: { server: 'terminology', path: '/search', method: 'post' },
+  propertySearch: { server: 'terminology', path: '/properties/search', method: 'post' },
+  termHierarchy: { server: 'terminology', path: '/search/hierarchy' },
   users: { server: 'resource', path: '/users' },
   profile: { server: 'user', path: '/users/{id}' },
   logBoards: { server: 'monitor', path: '/logs/boards' },
@@ -42,12 +57,12 @@ function validator(name) {
   if (validators.has(name)) return validators.get(name);
   const contract = CONTRACTS[name];
   if (!contract) throw new Error(`Unknown response contract: ${name}`);
-  const { server, path } = contract;
+  const { server, path, method = 'get', status = 200, response } = contract;
   const spec = document(server);
-  const schema = spec.paths?.[path]?.get?.responses?.['200']?.content?.['application/json']?.schema;
-  if (!schema) throw new Error(`${server} GET ${path}: no documented 200 JSON schema`);
+  const schema = spec.paths?.[path]?.[method]?.responses?.[status]?.content?.['application/json']?.schema;
+  if (!schema) throw new Error(`${server} ${method.toUpperCase()} ${path}: no documented ${status} JSON schema`);
   // Keep the reference graph intact, including allOf and nested component references.
-  const validate = ajv.compile({ ...schema, components: spec.components });
+  const validate = ajv.compile({ allOf: response ? [schema, response] : [schema], components: spec.components });
   validators.set(name, validate);
   return validate;
 }
@@ -56,7 +71,8 @@ function validator(name) {
 export function responseContractProblem(name, response) {
   try {
     const validate = validator(name);
-    if (response.status !== 200) return `expected HTTP 200, got ${response.status}`;
+    const expected = CONTRACTS[name].status ?? 200;
+    if (response.status !== expected) return `expected HTTP ${expected}, got ${response.status}`;
     const type = response.headers?.get('content-type') ?? '';
     if (type.split(';')[0].trim().toLowerCase() !== 'application/json') return `expected JSON, got ${type || 'no content type'}`;
     if (validate(response.body)) return null;

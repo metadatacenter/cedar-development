@@ -149,9 +149,17 @@ const metadata = [
   ['new-record','empty'], ['save-warning','validation'], ['warning-expanded','validation'], ['warning-jump','validation'],
   ['empty-name-saved','save'], ['empty-template','empty'],
 ];
+const constraints = {
+  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion'],
+  'field-designer': ['vc-picker','vc-bound','vc-version','vc-detach'],
+  workspace: ['vc-usage'],
+  openview: ['vc-download','vc-keyboard'],
+};
 export function scenarios(app, profileName = 'chromium') {
   if (!APPS.includes(app)) throw new Error('Unknown UI review application: '+app);
-  return baseScenarios(app, profileName).concat(paired(recoveryConditions(app).map(id=>[id,'authentication-and-recovery']))).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
+  return baseScenarios(app, profileName)
+    .concat(paired((constraints[app] ?? []).map(id=>[id,'value-constraints'])))
+    .concat(paired(recoveryConditions(app).map(id=>[id,'authentication-and-recovery']))).concat(profile(profileName).defaultFontSize ? textSizeStates() : [])
     .map(scenario => ({...describeScenario(app, scenario), ...scenario}));
 }
 function baseScenarios(app, profileName) {
@@ -196,15 +204,16 @@ export const requiredStates = (app, profileName = 'chromium') => scenarios(app, 
 const CEE_REGIONS = ['.field-type-icon', '.aligned-up', 'app-cedar-multi-pager', 'mat-expansion-panel-header'];
 export const REGIONS = {
   'field-designer': ['cedar-embeddable-field-designer', '.field-editor', 'app-field-card',
-    '.field-header', 'app-field-settings', 'app-field-type-picker', '.validation-summary', '#save'],
+    '.field-header', 'app-field-settings', 'app-field-type-picker', '.validation-summary', '#save',
+    '.vc-bind-picker-dialog', '.vc-version-picker-dialog'],
   designer: ['.overview-panel', '.preview-panel', '.field-header', '.field-heading', '.field-header-details',
     '.field-type-icon', '.field-type-label', '.occurrence-range', '.required-mark',
     '.field-actions', '.container-type-label', '.template-field-label', '.version-group', 'app-field-card',
-    'app-field-summary'],
-  workspace: ['.explorer-toolbar', '.table-toolbar', '.breadcrumbs', '.paging', '#workspace-information', ...CEE_REGIONS],
+    'app-field-summary', '.vc-rule-grid', '.vc-term-table'],
+  workspace: ['.explorer-toolbar', '.table-toolbar', '.breadcrumbs', '.paging', '#workspace-information', '.vc-references', ...CEE_REGIONS],
   'metadata-editor': ['.metadata-toolbar', '.pager-container', ...CEE_REGIONS],
   openview: ['.main__header', '.main__footer', '.instance__container', 'section.folder', 'app-artifact-error',
-    '.field-type-icon', 'app-cedar-multi-pager'],
+    '.field-type-icon', 'app-cedar-multi-pager', '.vc-download-trigger'],
 };
 export function regions(app) {
   if (!REGIONS[app]) throw new Error('Unknown UI review application: '+app);

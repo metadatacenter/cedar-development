@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { artifactBody, call, mutate, enc, RESOURCE } from "./rest/lib.mjs";
+import { fulfillJourneyOutage } from "./journey-browser.mjs";
 import { journeyFolder, listedIn, listingIdle } from "./journey-fixtures.mjs";
 
 // The journey acts as the runner's first test user only and never signs in as another account. Its
@@ -87,10 +88,7 @@ export async function combinedDeleteJourney(args) {
           );
           const unavailable = () =>
             fault === "503"
-              ? route.fulfill({
-                  status: 503,
-                  json: { message: "Temporary recovery outage" },
-                })
+              ? fulfillJourneyOutage(route, "Temporary recovery outage")
               : route.abort("connectionclosed");
           if (req.method() === "GET") {
             if (listingDown && pathname.includes("/contents")) {

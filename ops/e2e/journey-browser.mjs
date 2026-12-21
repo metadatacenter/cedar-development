@@ -1,6 +1,15 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+// Record only the exact Playwright request a journey answers itself. The same URL and
+// status from the real server, even on the same page, must still fail the journey.
+const simulatedOutages = new WeakSet();
+
+export function fulfillJourneyOutage(route, message) {
+  simulatedOutages.add(route.request());
+  return route.fulfill({ status: 503, json: { message } });
+}
+
 const address = value => { try { const url = new URL(value); return url.origin + url.pathname; } catch { return value; } };
 
 /**
@@ -124,7 +133,20 @@ export function journeyBrowser(browser, { directory, capture = async () => {} } 
       // Chromium and Firefox cancel a fetch without an uncaught error, so only WebKit needs the wait.
       if (webkit) settleBeforeNavigation(page, note);
       page.on("requestfailed", request => note({ type: "requestfailed", method: request.method(), url: address(request.url()), error: request.failure()?.errorText }));
-      page.on("response", response => { if (response.status() >= 400) note({ type: "http", status: response.status(), url: address(response.url()) }); });
+      page.on("response", response => {
+        const status = response.status();
+        if (status < 400) return;
+        const url = address(response.url());
+        const simulated = status === 503 && simulatedOutages.has(response.request());
+        note({ type: "http", status, url, ...(simulated ? { simulated } : {}) });
+        if (simulated) return;
+        // Dashboard refreshes can overlap another lane removing its own fixtures. Losing access
+        // or finding a deleted resource is expected. A server error must fail the journey even
+        // when the page handles the failed read and renders everything else.
+        if (status >= 500 && response.request().method() === "GET" &&
+            /\/(?:templates|template-fields|template-elements|template-instances|value-constraints)\/[^/]+\/report$/.test(url))
+          errors.push(`GET artifact report returned ${status}`);
+      });
     });
     // Install cleanup before initialization: capture/tracing can fail after the context exists.
     await capture(context);

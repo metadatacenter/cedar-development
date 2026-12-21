@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { env } from "node:process";
-import { actors, artifactBody, call, enc, everybodyGroup, mutate, OPENVIEW, permissions, RESOURCE, TERMINOLOGY }
+import { actors, artifactBody, call, enc, everybodyGroup, mutate, OPENVIEW, permissions, poll, RESOURCE, TERMINOLOGY }
   from "./rest/lib.mjs";
 import { journeyFolder, waitForState } from "./journey-fixtures.mjs";
 import { comparable, editorStatus, templateWith } from "./metadata-journey-fixtures.mjs";
 import { assertOnlyContentChanges, listing } from "./workspace-journey-fixtures.mjs";
-import { assertLocal, bindingYaml, checkWorkspaceDefinition, createDraftInWorkspace, isBound, seedBoundField,
-  seedPublishedDefinition, YAML } from "./value-constraint-fixtures.mjs";
+import { assertLocal, awaitPickerCandidate, awaitShownRules, bindInPicker, changeBoundVersion, checkJsonDownload,
+  checkYamlDownload, detachBinding, downloaded, publishSuccessor, RULES, shownBinding, shownUnbound,
+  SUCCESSOR_RULES, SUCCESSOR_VERSION, usesOf, VERSION, checkWorkspaceDefinition, createDraftInWorkspace, isBound, seedBoundField,
+  seedPublishedDefinition } from "./value-constraint-fixtures.mjs";
+import { scalar } from "./duration-fixtures.mjs";
 import { checkComposedInDesigner, compositionChecks } from "./value-constraint-composition.mjs";
 
 // The record and validation paths use this property key. CEE labels the input with the field name.
@@ -115,7 +118,7 @@ export async function valueConstraintJourney({ page, base, designer, user, other
   const draftSourceId = await seedPublishedDefinition({ call, enc, auth: user.auth, folderId, name: names.draftSource,
     create, expect, ok });
   await listing(page, base, folderId);
-  await createDraftInWorkspace(page, { call, enc, auth: user.auth, constraintId: draftSourceId, name: names.draftSource,
+  const successorId = await createDraftInWorkspace(page, { call, enc, auth: user.auth, constraintId: draftSourceId, name: names.draftSource,
     record: fixture => { if (!created.some(item => item.id === fixture.id)) created.push(fixture); }, expect, ok });
   pass("workspace-create-draft", "Workspace creates a successor draft of a published value constraint from its action menu under the identity it sends as draftId, lists it beside its source and records both revisions in the version history");
 
@@ -123,6 +126,9 @@ export async function valueConstraintJourney({ page, base, designer, user, other
   await page.goto(designer + "/value-constraints/edit/" + enc(constraintId));
   await page.locator("cedar-embeddable-value-constraint-designer").waitFor();
   await page.locator("#create-version").waitFor();
+  await page.locator(".vc-title").filter({ hasText: names.constraint }).waitFor();
+  assert.equal(await page.locator('textarea[name="vcName"]').count(), 0, "a published definition has no editable name");
+  assert.equal(await page.locator(".vc-rule-grid input:enabled").count(), 0, "published rules are read-only");
   pass("designer-value-constraint", "Designer opens a published value constraint read-only in its standalone editor and offers Create New Version");
 
   // ── Designer create value constraint ───────────────────────────────────────
@@ -151,6 +157,7 @@ export async function valueConstraintJourney({ page, base, designer, user, other
     "authored draft value constraint reopened with its name");
   assert.equal(await vcEditor.locator('textarea[name="vcName"]').isDisabled(), false,
     "authored draft value constraint reopened editable");
+  assert.deepEqual([await minInput.inputValue(), await maxInput.inputValue()], ["3", "24"]);
   pass("designer-create-value-constraint", "Designer creates a new draft value constraint from /value-constraints/create, saves it, and reopens it editable with its rules");
 
   // ── Designer ───────────────────────────────────────────────────────────────
@@ -190,28 +197,59 @@ export async function valueConstraintJourney({ page, base, designer, user, other
   assert.deepEqual(await read(constraintPath), definition, "editing a consumer must not change the definition");
   pass("designer-bound-template", "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template");
 
-  // ── Designer detach bound field ────────────────────────────────────────────
+  // The Workspace draft still shares its source's name. Only the published revision may be picked.
+  const fixture = { call, enc, auth: user.auth, expect, ok };
   const bindFieldId = (await create("template-fields", "/template-fields?folder_id=" + enc(folderId),
-    bindingYaml(names.bindField, constraintId), YAML)).body["@id"];
+    artifactBody("field", names.bindField))).body["@id"];
   const bindFieldPath = "/template-fields/" + enc(bindFieldId);
-  ok(isBound(await read(bindFieldPath), constraintId), "seeded bound field carries the reference and rules");
+  const uses = constraintId => usesOf({ ...fixture, constraintId });
+  const showConstraints = async () => {
+    await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
+    const expand = page.getByRole("button", { name: "Expand field settings", exact: true });
+    if (await expand.isVisible()) await expand.click();
+    await page.getByRole("tab", { name: "Constraint", exact: true }).click();
+  };
+  const saveAndReopen = async (id, version, rules) => {
+    await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
+    await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
+    await page.reload();
+    await showConstraints();
+    const stored = await read(bindFieldPath);
+    if (id) {
+      ok(isBound(stored, id, version, rules), "the saved binding has the chosen revision and all its rules");
+      await shownBinding(page, { name: names.draftSource, version });
+    } else {
+      assert.equal(stored._valueConstraintRef, undefined);
+      await shownUnbound(page);
+    }
+    await awaitShownRules(page, { rules, editable: !id, poll, ok, what: "reopened field" });
+    return stored._valueConstraints;
+  };
+  assert.equal((await read(bindFieldPath))._valueConstraintRef, undefined);
+  await awaitPickerCandidate({ ...fixture, poll, name: names.draftSource, constraintId: draftSourceId });
   await page.goto(designer + "/fields/edit/" + enc(bindFieldId));
-  await page.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
-  const expandBind = page.getByRole("button", { name: "Expand field settings", exact: true });
-  if (await expandBind.isVisible().catch(() => false)) await expandBind.click();
-  await page.getByRole("tab", { name: "Constraint", exact: true }).click();
-  // The card that identifies the bound definition, by the setting it represents.
-  const bindingCard = page.locator('[data-setting="valueConstraintBinding"]');
-  await bindingCard.waitFor();
-  await bindingCard.getByRole("button", { name: "Detach", exact: true }).click();
-  await page.getByRole("button", { name: "Detach binding", exact: true }).click();
-  await bindingCard.waitFor({ state: "detached" });
-  await write(page, "PUT", "/template-fields/", () => page.locator("#save").click(), 200, true);
-  await page.locator("#state").filter({ hasText: /^Saved$/ }).waitFor();
-  const detachedField = await read(bindFieldPath);
-  assert.equal(detachedField._valueConstraintRef, undefined, "detaching removed _valueConstraintRef");
-  assert.equal(detachedField._valueConstraints?.maxLength, 16, "detaching kept materialized inline rules");
-  pass("designer-bind-and-detach-field", "Designer opens a bound field, detaches its value constraint binding, saves it, and keeps the materialized inline rules");
+  await showConstraints();
+  await shownUnbound(page);
+  await bindInPicker(page, { name: names.draftSource, ok });
+  await saveAndReopen(draftSourceId, VERSION, RULES);
+  assert.deepEqual(await uses(draftSourceId), [bindFieldId]);
+  pass("designer-bind-field", "Designer binds an unbound field through the picker and reopens the exact published revision, locked rules and reverse use");
+
+  await publishSuccessor({ ...fixture, successorId, sourceId: draftSourceId });
+  await page.reload();
+  await showConstraints();
+  await shownBinding(page, { name: names.draftSource, version: VERSION });
+  await changeBoundVersion(page, { name: names.draftSource, ok });
+  const switched = await saveAndReopen(successorId, SUCCESSOR_VERSION, SUCCESSOR_RULES);
+  assert.deepEqual(await uses(draftSourceId), []);
+  assert.deepEqual(await uses(successorId), [bindFieldId]);
+  pass("designer-change-bound-version", "Changing version replaces the stored rules and moves the field's reverse use to the successor");
+
+  await detachBinding(page);
+  const inline = await saveAndReopen(null, null, SUCCESSOR_RULES);
+  assert.deepEqual(inline, switched, "detaching keeps the complete inline rules");
+  assert.deepEqual(await uses(successorId), []);
+  pass("designer-detach-field", "Detaching keeps the successor's rules editable on reload and removes its last reverse use");
 
   // ── metadata editor ────────────────────────────────────────────────────────
   const before = await read(instancePath);
@@ -263,14 +301,30 @@ export async function valueConstraintJourney({ page, base, designer, user, other
       "OpenView displays the value constraint datatype badge");
     ok((await page.locator(".vc-page").textContent())?.includes("^SP-[A-Z0-9]+$"),
       "OpenView displays the value constraint rules");
-    await page.locator(".vc-download-trigger").click();
-    await page.getByRole("menuitem", { name: "Download JSON", exact: true }).waitFor();
-    ok(await page.getByRole("menuitem", { name: "Download JSON", exact: true }).isVisible(),
-      "OpenView offers Download JSON");
-    ok(await page.getByRole("menuitem", { name: "Download YAML", exact: true }).isVisible(),
-      "OpenView offers Download YAML");
-    await page.keyboard.press("Escape");
-    pass("openview-value-constraint", "OpenView renders an open value constraint with its heading, datatype badge, rules, and JSON/YAML download menu");
+    const trigger = page.locator(".vc-download-trigger");
+    const viewport = page.viewportSize();
+    for (const width of [375, 1500]) {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 1000 });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const menu = page.getByRole("menuitem", { name: "Download JSON", exact: true });
+      await menu.waitFor();
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.matches(".vc-download-trigger:focus-visible"));
+      const outline = await trigger.evaluate(focusExtent);
+      assert.ok(outline.visible, "Download has a visible keyboard focus indicator");
+      assert.deepEqual(outline.clipped, [], "The Download focus ring fits at " + width + "px");
+    }
+    if (viewport) await page.setViewportSize(viewport);
+    for (const format of ["YAML", "JSON"]) {
+      await trigger.click();
+      const item = page.getByRole("menuitem", { name: "Download " + format, exact: true });
+      const file = await downloaded(page, () => item.click());
+      if (format === "YAML") checkYamlDownload(file, definition, { scalar, ok });
+      else checkJsonDownload(file, definition, { ok });
+    }
+    pass("openview-value-constraint", "OpenView renders the definition, restores unclipped Download focus at 375 and 1500 px and downloads the exact rules as JSON and YAML");
   } finally {
     const closeDetails = await call(user.auth, "GET", constraintPath + "/details");
     const closeEtag = closeDetails.headers?.get("etag");
@@ -304,4 +358,27 @@ export async function valueConstraintJourney({ page, base, designer, user, other
 
   await composition.removeInReverse({ ...snapshot, fieldId: composedFieldId, composedId: composed.composedId, baseId: composed.baseId });
   pass("composition-reverse-delete", "The composition's fixtures delete in reverse dependency order, the base staying protected until the definition referencing it is gone");
+}
+
+// Runs in the page after Escape. Compare the outside of the outline with each ancestor's
+// clipping box, including the viewport. A focused button alone can still lose half its ring.
+function focusExtent(button) {
+  const style = getComputedStyle(button);
+  const size = parseFloat(style.outlineWidth);
+  const extent = size + parseFloat(style.outlineOffset);
+  const rect = button.getBoundingClientRect();
+  const clipped = [];
+  const check = (where, x, y, width, height, clipX, clipY) => {
+    const gap = Math.max(clipX ? x - rect.left : -Infinity, clipX ? rect.right - x - width : -Infinity,
+      clipY ? y - rect.top : -Infinity, clipY ? rect.bottom - y - height : -Infinity);
+    if (gap + extent > 0.5) clipped.push({ where, pixels: gap + extent });
+  };
+  check("viewport", 0, 0, innerWidth, innerHeight, true, true);
+  for (let node = button.parentElement; node; node = node.parentElement) {
+    const bounds = node.getBoundingClientRect();
+    const css = getComputedStyle(node);
+    check(node.className || node.tagName, bounds.left + node.clientLeft, bounds.top + node.clientTop,
+      node.clientWidth, node.clientHeight, css.overflowX !== "visible", css.overflowY !== "visible");
+  }
+  return { visible: style.outlineStyle !== "none" && size > 0 && extent > 0, clipped };
 }

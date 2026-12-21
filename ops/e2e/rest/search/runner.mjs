@@ -5,7 +5,6 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { plan } from './matrix.mjs';
 import { workerCount } from '../scheduler.mjs';
-import { valueConstraintsRequested } from './value-constraints.mjs';
 
 // A live run with no --report keeps its ledger where `cedarcli test search --live` keeps one, so
 // `npm run smoke:search` needs no arguments and the smoke gate's own --report still takes precedence.
@@ -13,7 +12,7 @@ export function defaultReportPath(home = process.env.CEDAR_HOME ?? fileURLToPath
   return resolve(home, '.cedar/reports/search', `${randomUUID()}.json`);
 }
 
-export function parseOptions(args, env = process.env) {
+export function parseOptions(args) {
   const options = { live: false, check: false, validate: false, isolated: false, maintenance: false, tier: 'rest', workers: 4 };
   for (const arg of args) {
     if (arg === '--live') options.live = true;
@@ -31,17 +30,12 @@ export function parseOptions(args, env = process.env) {
   assert.ok(!options.maintenance || (!options.check && !options.validate && options.tier !== 'journey'), 'Maintenance requires a REST/all live run or plan');
   assert.ok([options.live, options.explicitPlan, options.check, options.validate].filter(Boolean).length <= 1, 'Choose exactly one execution mode');
   assert.ok(!(options.live && (options.explicitPlan || options.check || options.validate)), 'Offline and live modes cannot be combined');
-  // Opt-in value-constraint coverage. Without the flag the options, and so the plan, keep their default shape.
-  if (valueConstraintsRequested(env)) {
-    assert.ok(options.tier !== 'journey', 'Value-constraint search coverage runs in the REST tier; use --tier=rest or --tier=all');
-    options.valueConstraints = true;
-  }
   if (options.live && !options.reportPath) options.reportPath = defaultReportPath();
   return options;
 }
 
-export async function main(args, { executeLive, env = process.env } = {}) {
-  const options = parseOptions(args, env);
+export async function main(args, { executeLive } = {}) {
+  const options = parseOptions(args);
   if (options.live) {
     const run = executeLive ?? (await import('./live.mjs')).runLive;
     const report = await run(options);

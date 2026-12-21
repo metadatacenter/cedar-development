@@ -33,6 +33,18 @@ const designer = {
   nested: ['Nested element in the template', 'An element with child content is present; inspect its relationship to the root template.'],
 };
 const added = {
+  'vc-empty': 'A new standalone value constraint before a name or rules have been entered.',
+  'vc-draft': 'An unsaved text constraint with minimum and maximum lengths.',
+  'vc-invalid': 'The maximum length is smaller than the minimum. Check the error beside the fields.',
+  'vc-published': 'Published text rules are read-only. Check the version and the action to create a new version.',
+  'vc-expansion': 'Preview lists the terms admitted by a published ISSVA branch.',
+  'vc-picker': 'Search results for a published constraint show its datatype and exact version before binding.',
+  'vc-bound': 'The field uses a published constraint. Check the binding controls and inherited rules.',
+  'vc-version': 'The version chooser distinguishes the current version from its published successor.',
+  'vc-detach': 'The confirmation explains what will happen to the field rules on detach.',
+  'vc-usage': 'Details identifies the field that uses the selected published constraint.',
+  'vc-download': 'The keyboard-opened Download menu offers JSON and YAML.',
+  'vc-keyboard': 'Escape returned focus to Download. Check all four outer edges of its focus indicator.',
   "group-selected": "A temporary group is selected with the current account as its sole administrator.",
   "group-description-saved": "The group description has been saved and verified by backend readback.",
   "group-member-search": "The member picker displays the second test account as a search result.",

@@ -41,24 +41,45 @@ class FuzzTargetSpec:
     source_template: str
 
 
+# The artifact model rejects invalid configuration in its record constructors and invariant
+# helpers with IllegalStateException. Do not exempt failures originating in the readers.
+MODEL_REFUSAL = """
+  private static boolean modelRefusal(IllegalStateException failure) {
+    var trace = failure.getStackTrace();
+    if (trace.length == 0) return false;
+    String core = "org.metadatacenter.artifacts.model.core.";
+    String origin = trace[0].getClassName();
+    if (!origin.startsWith(core)) return false;
+    String name = origin.substring(core.length());
+    return name.endsWith("Record") && trace[0].getMethodName().equals("<init>")
+        || java.util.Set.of("ValidationHelper", "ReservedNames", "InstanceArtifactInvariants", "ParentSchemaArtifactInvariants",
+            "SchemaArtifactInvariants", "FieldSchemaArtifactInvariants", "fields.constraints.ConstraintConsistency")
+            .contains(name);
+  }
+"""
+
 YAML_READER_SOURCE = """package org.metadatacenter.fuzz;
 
-import com.code_intelligence.jazzer.api.FuzzedDataProvider;
+import java.nio.charset.StandardCharsets;
 import com.code_intelligence.jazzer.junit.FuzzTest;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import org.metadatacenter.artifacts.model.reader.ArtifactParseException;
 import org.metadatacenter.artifacts.model.reader.ArtifactSourceParser;
 import org.metadatacenter.artifacts.model.reader.YamlArtifactReader;
+import org.metadatacenter.artifacts.model.reader.YamlValueConstraintReader;
+import org.metadatacenter.artifacts.model.valueconstraint.ValueConstraintException;
 
 class YamlArtifactReaderFuzzTest {
+""" + MODEL_REFUSAL + """
 
   private static final YamlArtifactReader READER = new YamlArtifactReader();
 
   @FuzzTest(maxDuration = "__DURATION__")
-  void fuzzYamlArtifactReader(FuzzedDataProvider data) {
-    int kind = data.consumeInt(0, 3);
-    String yaml = data.consumeRemainingAsString();
+  void fuzzYamlArtifactReader(byte[] data) {
+    if (data.length == 0) return;
+    int kind = Byte.toUnsignedInt(data[0]) % 5;
+    String yaml = new String(data, 1, data.length - 1, StandardCharsets.UTF_8);
     LinkedHashMap<String, Object> parsed;
     try {
       parsed = ArtifactSourceParser.yaml(yaml);
@@ -70,9 +91,12 @@ class YamlArtifactReaderFuzzTest {
         case 0 -> READER.readTemplateSchemaArtifact(parsed);
         case 1 -> READER.readElementSchemaArtifact(parsed);
         case 2 -> READER.readFieldSchemaArtifact(parsed);
-        default -> READER.readTemplateInstanceArtifact(parsed);
+        case 3 -> READER.readTemplateInstanceArtifact(parsed);
+        default -> new YamlValueConstraintReader().readValueConstraintArtifact(parsed);
       }
-    } catch (ArtifactParseException | IllegalArgumentException | UnsupportedOperationException expected) {
+    } catch (IllegalStateException invalid) {
+      if (kind == 4 || !modelRefusal(invalid)) throw invalid;
+    } catch (ValueConstraintException | ArtifactParseException | IllegalArgumentException | UnsupportedOperationException expected) {
       // Expected refusal on malformed YAML artifact input.
     }
   }
@@ -81,22 +105,26 @@ class YamlArtifactReaderFuzzTest {
 
 JSON_READER_SOURCE = """package org.metadatacenter.fuzz;
 
-import com.code_intelligence.jazzer.api.FuzzedDataProvider;
+import java.nio.charset.StandardCharsets;
 import com.code_intelligence.jazzer.junit.FuzzTest;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import org.metadatacenter.artifacts.model.reader.ArtifactParseException;
 import org.metadatacenter.artifacts.model.reader.ArtifactSourceParser;
 import org.metadatacenter.artifacts.model.reader.JsonArtifactReader;
+import org.metadatacenter.artifacts.model.reader.JsonValueConstraintReader;
+import org.metadatacenter.artifacts.model.valueconstraint.ValueConstraintException;
 
 class JsonArtifactReaderFuzzTest {
+""" + MODEL_REFUSAL + """
 
   private static final JsonArtifactReader READER = new JsonArtifactReader();
 
   @FuzzTest(maxDuration = "__DURATION__")
-  void fuzzJsonArtifactReader(FuzzedDataProvider data) {
-    int kind = data.consumeInt(0, 3);
-    String json = data.consumeRemainingAsString();
+  void fuzzJsonArtifactReader(byte[] data) {
+    if (data.length == 0) return;
+    int kind = Byte.toUnsignedInt(data[0]) % 5;
+    String json = new String(data, 1, data.length - 1, StandardCharsets.UTF_8);
     ObjectNode parsed;
     try {
       parsed = ArtifactSourceParser.json(json);
@@ -108,9 +136,12 @@ class JsonArtifactReaderFuzzTest {
         case 0 -> READER.readTemplateSchemaArtifact(parsed);
         case 1 -> READER.readElementSchemaArtifact(parsed);
         case 2 -> READER.readFieldSchemaArtifact(parsed);
-        default -> READER.readTemplateInstanceArtifact(parsed);
+        case 3 -> READER.readTemplateInstanceArtifact(parsed);
+        default -> new JsonValueConstraintReader().readValueConstraintArtifact(parsed);
       }
-    } catch (ArtifactParseException | IllegalArgumentException | UnsupportedOperationException expected) {
+    } catch (IllegalStateException invalid) {
+      if (kind == 4 || !modelRefusal(invalid)) throw invalid;
+    } catch (ValueConstraintException | ArtifactParseException | IllegalArgumentException | UnsupportedOperationException expected) {
       // Expected refusal on malformed JSON artifact input.
     }
   }
@@ -119,7 +150,7 @@ class JsonArtifactReaderFuzzTest {
 
 VALIDATOR_SOURCE = """package org.metadatacenter.fuzz;
 
-import com.code_intelligence.jazzer.api.FuzzedDataProvider;
+import java.nio.charset.StandardCharsets;
 import com.code_intelligence.jazzer.junit.FuzzTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -132,9 +163,10 @@ class CedarValidatorFuzzTest {
   private static final CedarValidator VALIDATOR = new CedarValidator();
 
   @FuzzTest(maxDuration = "__DURATION__")
-  void fuzzCedarValidator(FuzzedDataProvider data) {
-    int kind = data.consumeInt(0, 2);
-    String json = data.consumeRemainingAsString();
+  void fuzzCedarValidator(byte[] data) {
+    if (data.length == 0) return;
+    int kind = Byte.toUnsignedInt(data[0]) % 4;
+    String json = new String(data, 1, data.length - 1, StandardCharsets.UTF_8);
     JsonNode node;
     try {
       node = MAPPER.readTree(json);
@@ -148,7 +180,8 @@ class CedarValidatorFuzzTest {
       switch (kind) {
         case 0 -> VALIDATOR.validateTemplate(node);
         case 1 -> VALIDATOR.validateTemplateElement(node);
-        default -> VALIDATOR.validateTemplateField(node);
+        case 2 -> VALIDATOR.validateTemplateField(node);
+        default -> VALIDATOR.validateValueConstraint(node);
       }
     } catch (IOException | IllegalArgumentException expected) {
       // Expected refusal on malformed schema input.
@@ -160,7 +193,7 @@ class CedarValidatorFuzzTest {
 TARGETS: dict[str, FuzzTargetSpec] = {
     "yaml-reader": FuzzTargetSpec(
         name="yaml-reader",
-        description="Fuzz ArtifactSourceParser.yaml + YamlArtifactReader across all four artifact kinds.",
+        description="Fuzz ArtifactSourceParser.yaml + YamlArtifactReader and standalone value constraints.",
         repo="cedar-artifact-library",
         group_id="org.metadatacenter",
         artifact_id="cedar-artifact-library",
@@ -169,7 +202,7 @@ TARGETS: dict[str, FuzzTargetSpec] = {
     ),
     "json-reader": FuzzTargetSpec(
         name="json-reader",
-        description="Fuzz ArtifactSourceParser.json + JsonArtifactReader across all four artifact kinds.",
+        description="Fuzz ArtifactSourceParser.json + JsonArtifactReader and standalone value constraints.",
         repo="cedar-artifact-library",
         group_id="org.metadatacenter",
         artifact_id="cedar-artifact-library",
@@ -178,7 +211,7 @@ TARGETS: dict[str, FuzzTargetSpec] = {
     ),
     "validator": FuzzTargetSpec(
         name="validator",
-        description="Fuzz CedarValidator template, element, and field validation entry points.",
+        description="Fuzz CedarValidator template, element, field and value constraint validation entry points.",
         repo="cedar-model-validation-library",
         group_id="org.metadatacenter",
         artifact_id="cedar-model-validation-library",
@@ -273,22 +306,47 @@ def write_scratch_project(scratch: Path, target: FuzzTargetSpec, version: str, d
 
 
 def seed_corpus(cedar_home: Path, target: FuzzTargetSpec, corpus_dir: Path, max_seeds: int = 20) -> int:
-    """Seed the corpus directory with a handful of real shared-corpus artifacts when present."""
+    """Prefix each UTF-8 document with its target selector, consumed separately from its text."""
     corpus_dir.mkdir(parents=True, exist_ok=True)
-    artifacts_root = cedar_home / "cedar-test-artifacts" / "artifacts"
-    if not artifacts_root.is_dir():
-        return 0
+    shared = cedar_home / "cedar-test-artifacts"
     suffix = ".yaml" if target.name == "yaml-reader" else ".json"
+    definitions = shared / "contracts/value-constraints/definitions"
+    selector = 3 if target.name == "validator" else 4
     copied = 0
-    for candidate in sorted(artifacts_root.rglob(f"*{suffix}")):
-        if copied >= max_seeds:
-            break
-        if candidate.stat().st_size > 65536:
-            continue
-        dest = corpus_dir / f"seed-{copied:02d}-{candidate.name}"
-        if not dest.exists():
-            shutil.copy2(candidate, dest)
+
+    def seed(kind: int, name: str, data: bytes) -> None:
+        nonlocal copied
+        (corpus_dir / f"seed-{copied:02d}-{name}").write_bytes(bytes([kind]) + data)
         copied += 1
+
+    definition = definitions / ("text" + suffix)
+    if definition.is_file() and copied < max_seeds:
+        valid = definition.read_bytes()
+        seed(selector, "definition" + suffix, valid)
+        if suffix == ".yaml":
+            invalid = valid.replace(b"datatype: xsd:string", b"datatype: unknown")
+        else:
+            body = json.loads(valid)
+            body["_valueConstraints"]["datatype"] = "unknown"
+            invalid = json.dumps(body).encode()
+        if invalid == valid:
+            raise ValueError("Expected a text datatype in the standalone seed")
+        if copied < max_seeds:
+            seed(selector, "invalid-definition" + suffix, invalid)
+
+    # Round robin keeps a large collection of templates from crowding out the other readers.
+    roots = ["templates", "elements", "fields", "instances"][:selector]
+    candidates = [iter(sorted((shared / "artifacts" / root).rglob(f"*{suffix}"))) for root in roots]
+    while copied < max_seeds:
+        previous = copied
+        for kind, paths in enumerate(candidates):
+            candidate = next((p for p in paths if p.is_file() and p.stat().st_size <= 65536), None)
+            if candidate is not None:
+                seed(kind, candidate.name, candidate.read_bytes())
+                if copied >= max_seeds:
+                    break
+        if copied == previous:
+            break
     return copied
 
 
@@ -342,6 +400,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     log_path = report_dir / "jazzer.log"
     try:
         write_scratch_project(scratch, target, version, args.duration)
+        # Jazzer JUnit discovers seeds under <FuzzTestClass>Inputs/<method> on the classpath.
+        method = "fuzz" + target.test_class_name.removesuffix("FuzzTest")
+        inputs = scratch / "src/test/resources/org/metadatacenter/fuzz" / (target.test_class_name + "Inputs") / method
+        shutil.copytree(corpus_dir, inputs)
         if mvnw.is_file():
             shutil.copy2(mvnw, scratch / "mvnw")
             if (repo_dir / ".mvn").is_dir():
@@ -367,10 +429,10 @@ def main(argv: Optional[list[str]] = None) -> int:
 
         for crash in sorted(scratch.glob("Crash_*.java")):
             shutil.copy2(crash, report_dir / crash.name)
-        for repro in sorted(scratch.glob("crash-*")):
+        for repro in sorted(scratch.rglob("crash-*")):
             shutil.copy2(repro, report_dir / repro.name)
 
-        crashes = sorted(p.name for p in report_dir.glob("Crash_*.java"))
+        crashes = sorted(p.name for pattern in ("Crash_*.java", "crash-*") for p in report_dir.glob(pattern))
         print(f"Jazzer finished: exit={proc.returncode}, crashes={len(crashes)} (log: {log_path})")
         if crashes:
             print(f"Crash reproducers saved in {report_dir}: {', '.join(crashes)}")

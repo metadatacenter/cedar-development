@@ -54,6 +54,14 @@ async function validate(directory,app,reviewPath) {
   return result.verdict==='INCOMPLETE'?2:result.verdict==='REVIEWED'?0:1;
 }
 export async function collectorFor(app) {
+  const collect = await applicationCollector(app);
+  const {collectValueConstraints} = await import('./value-constraints.mjs');
+  return async (session, record, options) => {
+    await collect(session, record, options);
+    await collectValueConstraints(app, session, record, options?.constraintFixtures);
+  };
+}
+async function applicationCollector(app) {
   if(app==='designer')return (await import('./designer.mjs')).collectDesigner;
   if(app==='field-designer')return (await import('./field-designer.mjs')).collectFieldDesigner;
   if(app==='workspace')return (await import('./workspace.mjs')).collectWorkspace;

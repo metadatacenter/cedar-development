@@ -3444,8 +3444,10 @@ that way. Change detection runs on signals, so a view updates on a microtask aft
 rather than synchronously: a test or a console probe that reads the DOM in the same tick as the
 change sees the old value. `await fixture.whenStable()` is the fix in a spec.
 
-**`ng test` is the Angular CLI's own Vitest builder**, not a hand-written `vitest.config`. CEE
-predates it and carries its own; nothing here needs to.
+**`ng test` uses the Angular CLI's Vitest builder** for the full component suite. CEVCD's
+`vitest.config.mts` selects the portable draft, reference identity and expansion suites for
+direct Vitest and targeted Stryker runs. Keep the Angular and browser checks for rendered
+component behavior. See the [CEVCD test commands](../../cedar-embeddable-value-constraint-designer/docs/development.md).
 
 **The production bundles are unhashed**, because host pages load them by name. `npm run bundle`
 produces the default script and `cedar-embeddable-term-picker.host-fonts.js`, each with its own

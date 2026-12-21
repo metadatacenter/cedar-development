@@ -9,7 +9,7 @@ export class FixtureLedger {
     this.pendingCreates = new Set(); this.closing = false;
   }
   async register(collection, id) {
-    if (!['folders','templates','template-elements','template-fields','template-instances'].includes(collection)) throw new Error('Unsupported fixture collection');
+    if (!['folders','value-constraints','templates','template-elements','template-fields','template-instances'].includes(collection)) throw new Error('Unsupported fixture collection');
     if (this.fixtures.some(f=>f.id===id)) return;
     const existing = await this.request('GET', `/${collection}/${encodeURIComponent(id)}`);
     if (existing.status !== 404) throw new Error('Refusing to own an existing or unreadable artifact');
