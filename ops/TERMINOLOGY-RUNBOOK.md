@@ -385,6 +385,17 @@ To reproduce an older extraction, keep the matching toolchain, source bytes,
 document base and import archive. A changed projection gets its own content ID.
 Retain the original snapshot for existing pins.
 
+New RDF and OBO extractions record `propertyPolicy` as `owl-properties-2` in
+`extraction_provenance`. OWLAPI includes `owl:sameAs` and `owl:differentFrom` in
+the signature of SWRL identity tests. Those tests alone do not make either IRI a
+selectable object property. A declaration, property atom or ordinary property axiom
+still counts. Earlier snapshots lack this policy field. Preserve their stored rows.
+
+When changing parser dependencies, test JSON-LD discovery on the packaged ingest
+classpath. RDF4J 5.0.2 names the GlassFish provider in its service descriptor.
+Removing that provider can break format detection even on non-JSON input. Check
+for duplicate classes and run the archived replay after adjusting exclusions.
+
 **Review ownership before freezing a fresh capture.** Follow the [source review procedure](#reviewing-source-identifiers)
 on all retained submissions before filtering the catalog. A freeze copies the binding in the
 catalog, including any error in it.

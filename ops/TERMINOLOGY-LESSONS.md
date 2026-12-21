@@ -117,6 +117,11 @@ label can change the identifier while every class and edge stays the same. Check
 for generated named identifiers, reverse the order of OBO terms sharing names with qualifiers,
 and test identifiers that become indistinguishable after conversion. A parser warning can occur
 without a placeholder reaching a stored row. Check the rows before drawing that conclusion.
+Compare the full import closure and the root-only property pass separately. Check ontology
+annotations as well as axioms. A parser can move a statement between the two and preserve
+the projected rows even though its logical interpretation changes. Inspect the referencing
+axioms before treating a new signature entry as a selectable property. A SWRL equality
+test alone can introduce such an entry.
 Check that insertion callbacks preserve source order before using them for label ties.
 The Manchester reader can deliver the same labels in a different order from the file.
 Review the complete set of competing source declarations again. For changed projections,
