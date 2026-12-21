@@ -45,6 +45,16 @@ Keep raw captures, instance rows, credentials and machine registrations outside 
 
 ### FHIR ValueSet corpus
 
+For the terminology store, ingest the five pinned packages into a fresh candidate in order
+(`hl7.fhir.r4.core@4.0.1`, `hl7.fhir.r5.core@5.0.0`, `hl7.fhir.us.core@7.0.0`,
+`hl7.fhir.uv.genomics-reporting@3.0.0`, `hl7.fhir.uv.ips@2.0.0`). Check the package digests
+with `FhirPinnedCorpusVerificationTest`. This set yields 1,299 nonempty canonical sources
+and 1,351 distinct snapshots. R4 and R5 `message-events` and R4 `v3-policyHolderRole`
+declare complete content without publishing any concepts. The 3.0.10 ingester can register
+two empty snapshots from these entries. Use the corrected ingester and run `--verify --deep`
+before activation. Replaying into a populated catalog alone cannot remove a previously
+registered empty snapshot. Inventory any references before reconciling historical entries.
+
 Use [the shared contract](https://github.com/metadatacenter/cedar-test-artifacts/tree/develop/contracts/fhir)
 and [fhir_corpus.py](terminology/fhir_corpus.py) with Python 3 and curl. From `$CEDAR_HOME` run
 
@@ -530,7 +540,9 @@ copy is held for review and cannot advance `latest`. Check every retained v1 tag
 scopes with the inventory, including every historical release of a source whose latest moved
 during re-ingestion. Verify the v1 and v2 identities, auxiliary rows, map archives, source IRI
 and file provenance. Review every `review_required` pair separately. A workstation identifier
-requires an identifier migration.
+requires an identifier migration. Compare the before and after `version_tag` tables explicitly.
+A workstation IRI warning can appear even when the conversion advanced a tag on the copy.
+Keep the copy isolated until the identifier changes have been reviewed.
 
 **3. Freeze every release's source identity.** Run it dry, then with `--apply`. On a copy of the
 workstation's catalog it froze 5,479 of 5,827 releases and left 348 whose source has no IRI yet.
@@ -540,7 +552,13 @@ java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot
 java -cp "$CP" $JOB "$STORE/catalog.sqlite" "$STORE/snapshots" --freeze-snapshot-identities --apply
 ```
 
-**4. Backfill notations on the served releases.** Verify each intended v2 tag first. Raw backfills
+**4. Backfill notations on the served releases.** Verify each intended v2 tag first. After
+reassigning a legacy source, retain the verified raw input in its source-qualified directory
+on the ingest machine. For example, a legacy `snapshots/EPA-PFAS/raw` download belongs under
+`snapshots/epa/EPA-PFAS/raw` for replay. Check the uncompressed digest against `file_hash`
+for gzip-wrapped legacy inputs. Keep the original. Both search and roots allowlists must
+include `epa:EPA-PFAS` for the qualified key. Test a saved member and an absent pin through
+the running server, since a catalog lookup alone does not exercise the allowlists. Raw backfills
 preflight every target read-only before opening a writer, refuse missing/damaged files and
 unarchived imports without mutating rows or markers, and exit non-zero on any failure. A copy keeps
 its original's completion markers, so a release already filled is skipped.
@@ -1857,7 +1875,9 @@ python3 ops/terminology/cedar_picker_compatibility.py \
   --output "$CEDAR_HOME/.cedar/reports/terminology-fixes-20261204/staging-acceptance.json"
 ```
 
-It checks exact identifier and synonym ranking, definitions, stable pagination, old NCIT pins,
+An omitted branch operator defaults to `is-a`, which includes the root. A known leaf therefore
+returns itself. Use `descendant-of` to test an empty page and distinguish it from a missing root.
+The script also checks exact identifier and synonym ranking, definitions, stable pagination, old NCIT pins,
 missing-versus-empty branches, unpinned BioPortal retrieval and legacy NCBITAXON lookup/membership. Whole-result equality with
 BioPortal is deliberately not an assertion. Run it only after the candidate code, NCIT snapshot/index
 and routing exclusions are deployed together; the original staging release is expected to fail it.

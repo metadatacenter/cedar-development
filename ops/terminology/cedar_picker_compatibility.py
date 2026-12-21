@@ -59,8 +59,11 @@ def run(base, key, output):
             source['version'] = version
         return constraints(ontologies=[source])
 
-    def branch(iri):
-        return constraints(branches=[{'acronym': 'UBERON', 'source': 'UBERON', 'uri': iri, 'name': 'probe', 'maxDepth': 0}])
+    def branch(iri, operator=None):
+        root = {'acronym': 'UBERON', 'source': 'UBERON', 'uri': iri, 'name': 'probe', 'maxDepth': 0}
+        if operator is not None:
+            root['operator'] = operator
+        return constraints(branches=[root])
 
     for query in ['UBERON:0000948', 'UBERON_0000948', HEART, 'cardium']:
         hits = search('UBERON', query)['collection']
@@ -79,19 +82,23 @@ def run(base, key, output):
     whole = search('UBERON', 'heart', 0, 10)
     assert a['totalCount'] == b['totalCount'] == whole['totalCount']
     assert [x['@id'] for x in a['collection'] + b['collection']] == [x['@id'] for x in whole['collection']], 'Unstable pagination'
+    for operator in [None, 'is-a']:
+        data = integrated(branch(HEART, operator))
+        assert data['totalCount'] == 1 and [term['@id'] for term in data['collection']] == [HEART], \
+            'Inclusive branches must retain the root of a known leaf'
     for iri, expected in [(HEART, 200), ('http://purl.obolibrary.org/obo/UBERON_CEDAR_MISSING', 404)]:
-        data = integrated(branch(iri), status=expected)
+        data = integrated(branch(iri, 'descendant-of'), status=expected)
         if expected == 200:
             assert data['totalCount'] == 0 and data['collection'] == [], 'Known leaf must remain empty'
         # Unpinned integrated-retrieve deliberately uses BioPortal. A pin selects the local path.
-        pinned = branch(iri)
+        pinned = branch(iri, 'descendant-of')
         pinned['branches'][0]['version'] = UBERON_VERSION
         data = request('retrieve pinned branch ' + iri, '/bioportal/integrated-retrieve',
                        {'valueConstraints': pinned, 'limit': 10, 'offset': 0}, status=expected)
         if expected == 200:
             assert data['totalCount'] == 0 and data['collection'] == []
     remote_leaf = request('retrieve unpinned known leaf', '/bioportal/integrated-retrieve',
-                          {'valueConstraints': branch(HEART), 'limit': 10, 'offset': 0})
+                          {'valueConstraints': branch(HEART, 'descendant-of'), 'limit': 10, 'offset': 0})
     assert remote_leaf['totalCount'] == 0 and remote_leaf['collection'] == [], 'BioPortal empty descendants must remain a valid empty page'
     old = integrated(ontology('NCIT', OLD_NCIT), 'cancer')
     assert CANCER not in [x['@id'] for x in old['collection']], 'Old NCIT pin unexpectedly gained enriched names'

@@ -298,6 +298,24 @@ against each intended commit, sign in, and open and save a disposable instance w
 test account. Complete the [release checks](PROD-DEPLOY-RUNBOOK.md#verify) before signing off.
 On failure, keep the session open for diagnosis and follow the release's rollback plan.
 
+For static staging, run the following unsigned checks from a workstation with the e2e
+dependencies installed. Set `accepted_map` to the JSON repository-to-commit map from the
+accepted deployment and `evidence` to a private directory outside Git. Use a staging key.
+
+```bash
+cd "$CEDAR_HOME/cedar-development/ops/e2e"
+CEDAR_HOST=staging.metadatacenter.org CEDAR_ACCEPTED_COMMITS="$(cat "$accepted_map")" \
+  node frontend-cache-smoke.mjs --skip-instance
+python3 ../terminology/cedar_picker_compatibility.py --key-file "$staging_key_file" \
+  --output "$evidence/picker.json"
+```
+
+The [Ubuntu staging frontend sites](../os-mirror/staging-ubuntu/etc/nginx/sites-enabled)
+serve the Content Distribution entry directly and reject missing hashed bundles. Check
+both Content entry URLs after nginx has finished reloading. A successful syntax check
+alone does not establish which site answered. Run the account-based checks separately.
+These static checks do not create evidence for the native `cedarcli test e2e` train gate.
+
 ```bash
 exit                           # leave tmux
 exit                           # leave cedar

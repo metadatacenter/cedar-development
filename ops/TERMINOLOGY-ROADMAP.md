@@ -29,14 +29,12 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
 ## Release and Rollout
 
 1. **Roll out the `3.0.10` store with notations, source systems, `CEDAR-content-v2` and FHIR
-   CodeSystems, then move legacy `valueSets` onto value constraints.** The store now carries `skos:notation` and `oboInOwl:id` codes, the `source_system`
-   key, and FHIR CodeSystem snapshots. The laptop's catalog and index were refreshed on 2026-12-19
-   (including the 7-ontology SKOS `rdfs:label` re-ingest and all five pinned HL7 FHIR packages:
-   `hl7.fhir.r4.core@4.0.1`, `hl7.fhir.r5.core@5.0.0`, `hl7.fhir.us.core@7.0.0`,
-   `hl7.fhir.uv.genomics-reporting@3.0.0` and `hl7.fhir.uv.ips@2.0.0` — 1,301 FHIR sources / 1,353
-   snapshots, 2,568 total sources / 6,788 snapshots / 15,356,152 indexed terms;
-   `serving-snapshots.txt` and `serving-manifest.sha256` regenerated; no AgroPortal or EcoPortal
-   snapshots under `bioportal`). Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host
+   CodeSystems, then move legacy `valueSets` onto value constraints.** Rebuild the five pinned
+   packages with the [nonempty FHIR checks](TERMINOLOGY-RUNBOOK.md#fhir-valueset-corpus).
+   Review prior empty releases before moving any tag. Reconcile retained downloads, imports,
+   archive entry points and workstation IRIs, verify the seven SKOS re-ingests, then regenerate
+   the serving manifest and index. Check that AgroPortal and EcoPortal keep their own source
+   systems. Do not copy `catalog.sqlite` or `search-index.sqlite` onto a host
    running pre-3.0.10 code, because both schemas changed. Individual snapshot files are additive
    and can be synced ahead of the cutover to shorten the restart.
 
@@ -49,7 +47,7 @@ and exchange with FHIR without CEDAR becoming a FHIR server.
    `POST /code-systems/resolve` and index health. On production, also confirm that existing pinned
    `version_id` constraints still resolve.
 
-   **Backfill value constraint references on staging, then production.** On each deployment,
+   **Backfill value constraint references on production after staging acceptance.** During the maintenance window,
    after `cedarat artifactServer-initDB` and before enabling definition and binding writes,
    follow the [MongoDB reference backfill procedure](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-references).
    Run `cedarat artifactServer-backfillValueConstraintReferences` in report mode, review the
