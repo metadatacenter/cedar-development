@@ -377,6 +377,10 @@ manifest a replay reads, and each import that could not be read, with the reason
 `meta['root_policy']` records the browse-root rule, and `meta['content_v1_framing_hazards']` counts
 values holding a tab, line feed or NUL. Older snapshots carry none of these keys.
 
+**Review ownership before freezing a fresh capture.** Follow the [source review procedure](#reviewing-source-identifiers)
+on all retained submissions before filtering the catalog. A freeze copies the binding in the
+catalog, including any error in it.
+
 **Identities can be frozen for every release.** `IngestJob CATALOG SNAPSHOTS
 --freeze-snapshot-identities [--apply]` records the current name, IRI and namespace of every release
 that has no `snapshot_identity` row and whose source has an IRI, in one transaction. It changes no
@@ -3268,16 +3272,52 @@ java -cp "$CP" org.metadatacenter.terms.ingest.ContentHashCutover $CEDAR_HOME/ce
 java -cp "$CP" org.metadatacenter.terms.ingest.ContentHashCutover $CEDAR_HOME/cedar-term/catalog.sqlite --apply
 ```
 
-`DeriveOntologyIriBackfill` records each ontology's canonical IRI, its identity across sources, for a
-catalog built before ontologies had one. It takes the dominant namespace of the ontology's own
-concepts in its `latest` snapshot, settles IRIs that several ontologies would share, and falls back to
-the IRI the ontology file declares for any ontology still without one. Ingest applies the same rules
-to each ontology it ingests. The job writes as it runs and has no dry run. With acronyms it handles
-only those ontologies, and without them every ontology in the catalog.
+#### Reviewing source identifiers
 
-```bash
-java -cp "$CP" org.metadatacenter.terms.ingest.DeriveOntologyIriBackfill $CEDAR_HOME/cedar-term/catalog.sqlite OBI RO
-```
+These commands describe the development build after 3.0.10. The 3.0.10
+`DeriveOntologyIriBackfill` **writes to its input**. Confirm the jar revision before running
+the procedure. Keep capture, candidate and served stores separate. Never serve the capture.
+
+1. Review the **complete fresh capture** with one current release per source, retained
+   originals and the matching snapshot files. Run with the ingest classpath and the
+   matching store jar, which supplies the same registry the code-system service reads.
+
+   ```bash
+   java -cp "$CP" org.metadatacenter.terms.ingest.DeriveOntologyIriBackfill \
+     "$CAPTURE/catalog.sqlite" > "$REPORT/source-ownership.json"
+   ```
+
+   The command reads the catalog and verifies and expands the retained archives in temporary
+   storage. It fails for missing evidence and multiple releases. Optional source keys filter
+   the output only. Check command success and complete JSON before using any row.
+2. Match each claim's authority, acronym, version and file hash to the intended release.
+   Check its declaration, proposed IRI, reason and competing sources. Review any name that
+   looks local, provisional or unrelated to the publisher. A null IRI excludes the release.
+   A non-null IRI answers only the ownership question. Verify publisher and distribution,
+   complete archived imports and independent offline reproduction separately. Retain all
+   failures, including contradictory retries.
+3. Assemble a separate candidate with **only** the reviewed releases. Check that each selected
+   identity matches the review. Freeze once, confirm every selected release has the expected
+   frozen row and check a second pass proposes no changes. Compare current and exact lookups
+   with a valid term and a deliberately wrong source IRI. Exercise both directions of the
+   code-system registry, including aliases. Run deep verification and rebuild the index from
+   the selection. Compare all source keys, release IDs and term counts before staging.
+4. For a catalog with history, use `IriDeconfliction CATALOG` to report shared current or
+   frozen identifiers per authority. It refuses `--apply`. Preserve established bindings and
+   use a reviewed history repair for a real change of identity. Do not copy a fresh decision
+   over a previously published pin.
+
+Ingest reads the root declaration independently of the dominant term namespace. A fresh
+single-release claim stays provisional until reviewed and frozen. A competing unregistered
+claim withdraws the matching unfrozen provisional assignments. This leaves the evidence in
+the capture. A previously frozen identity survives a new claimant. The refresh path checks
+the proposed IRI, current source and prior release, including peer aliases, again at activation.
+The remaining admission checks still apply to equal-content refreshes.
+
+`IngestJob CATALOG SNAPSHOTS --backfill-header-iri` can fill an absent current binding in a
+single-release capture. It reads the retained submissions, inspects all peers before filtering
+targets and leaves the snapshot files alone. It writes the catalog. Use the read-only review
+above first. Do not use this command to change an established binding.
 
 `PropertyConceptRepairJob` removes from a relation-extracted vocabulary the concepts its source
 declares as properties. Ingest made a concept of every subject with a `skos:prefLabel` until

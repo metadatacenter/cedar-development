@@ -134,18 +134,23 @@ Following the `3.0.10` release, the ontology identity backfill and key decision 
    production snapshot: excluding legacy `valueSets`, 26,552 of 31,287 entries (84.9%) across 281
    acronyms are patchable, with 75 unmapped acronyms (28 in catalog with no `iri`, 47 absent from
    catalog) and 21 no-acronym `classes` entries (19 `"FBbi"` case mismatches and 2 `"Unknown
-   Ontology"`). Both OBO PURL templates (`a8329cd0…` and `de1fc77b…`, both drafts) already carry
-   `acronym: "GAZ"` and map cleanly to `http://purl.obolibrary.org/obo/gaz` with no special repair.
+   Ontology"`). Recompute these figures against the reviewed catalog. Check both OBO PURL
+   templates (`a8329cd0…` and `de1fc77b…`, both drafts) explicitly. Their GAZ acronym alone
+   cannot establish ownership of a source IRI.
 
-   Three blockers found by the report must be fixed before running `--apply` through the
+   Resolve these blockers before running `--apply` through the
    production-data route on [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md):
-   1. Guard Rule 31 and catalog IRI derivation so it never writes non-HTTP IRIs (18 entries,
-      including 14 `file:` COGAT paths and 3 `urn:` IRIs) or ambiguous IRIs shared by
-      content-distinct ontologies (34 entries across 6 shared IRIs / 15 acronyms), and align
-      file-like `.owl` IRIs (2,010 entries) with §6.4.
+   1. Guard Rule 31 against non-HTTP identifiers, unresolved claims and missing or disputed
+      bindings. Check each candidate against the release selected by the constraint. Keep
+      declared `.owl` IRIs where §6.4 requires them. Never manufacture a replacement from a term.
    2. Verify production's `terminologyStore.localOntologies` covers every acronym being patched,
       since adding `iri` disables BioPortal fallback and requires exact catalog equality.
    3. Scope Rule 31's catalog lookup by `source_system` so multi-source catalogs cannot collide.
+   4. Rehearse the proposed catalog and index together on staging. Inventory existing
+      constraints and pins against that exact selection, preserve their published bindings,
+      verify both selectors and registry lookup through deployed services and prove rollback
+      before any production backfill. Review withheld distributions against publisher
+      evidence before extending the selection.
 
    Separately, decide when canonical `iri`, rather than `(sourceSystem, acronym)`, becomes an
    ontology's cross-source lookup key (currently every lookup uses `(sourceSystem, acronym)`;
@@ -307,8 +312,9 @@ are also outside value-constraint management.
     before `clearOntologyIri` shipped in `3.0.10`, not yet run on staging or production. On a copy of the laptop's
     catalog, `IngestJob --freeze-snapshot-identities --apply` froze 5,479 of 5,827 releases, left
     348 whose source has no IRI yet, and changed no resolved identity. Run it during the cutover on
-    the store each host will serve, before any IRI changes. The 348 read their source until it
-    receives a first IRI, which by design fills in every release.
+    the store each host will serve, after reviewing each previously unfrozen assignment and
+    before any IRI changes. Separate unresolved sources from the admitted selection. Preserve
+    historical pins and check for prior current and frozen disagreements before promotion.
 
 15. **Keep a history of tag moves.** A date selects the newest release published by that date, but
     nothing records which release `latest` named on a given day, so a held candidate or a deliberate
@@ -324,7 +330,10 @@ are also outside value-constraint management.
     reference, before promoting it. Gate each promotion with the missing-class probes and paired
     membership checks in `cedar_picker_matrix.py`, following the
     [promotion procedure](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
-    Treat BioPortal's differences as evidence, not as behavior to reproduce.
+    Treat BioPortal's differences as evidence. Investigate unstable RDF/XML extraction where
+    a property loses an explicitly asserted label before storage. Require identical parsed
+    assertions and independent content IDs across repeated reads before admitting affected
+    releases. Check other releases from the same parser for this failure mode.
 
 17. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
     local candidate into staging's catalog, keep its historical snapshots and the RO and TRANS
@@ -576,9 +585,9 @@ Renumbering one means fixing what cites it.
 | Stored pin = the triple `{id, effectiveDate, declaredVersion}`, `id` authoritative | **settled** |
 | Open authorities (ORCID/DOI/RRID) are not versioned; value captured in the instance | **settled** |
 | Constraint shape is source-explicit and additive; `sourceSystem`, not `source` | **settled** |
-| `ontology.iri` = identity (mandatory, precedence-derived), `acronym` = presentation label | **settled** |
+| A held release is addressed by `(sourceSystem, acronym, version.id)`. Verify any supplied source IRI against that release. | **settled** |
 | Published templates freeze `latest` → the triple | **settled** |
-| Canonical `iri` form — normalized namespace (OBO → `obo/doid`; others → namespace, trailing separator stripped) | **settled** (§6.4) |
+| New source identities require a reviewed declaration and ownership check | **settled** (§6.4) |
 | Hash over raw bytes vs normalized extracted model | **settled** — normalized, single English-first `pref_label` + `replaced_by`, aux `label`/`definition`/`notation` excluded (§4.3); shipped in `3.0.10` |
 | A stored `version.id` resolves exactly within its source or not at all | **settled** — shipped in `3.0.10`, awaiting store rollout |
 | A code resolves under a code mapping with its own identity, returned with every answer and accepted back as `codeMapping` | **settled** — shipped in `3.0.10`, awaiting store rollout |
@@ -744,8 +753,8 @@ Naming the source explicitly unifies every case; the source discriminates what a
 
 | Field kind | `sourceSystem` | `ontology.iri` | `version` |
 |---|---|---|---|
-| BioPortal ontology | BioPortal | `obo/doid` | triple |
-| Same ontology, other backend | OLS / OBO-PURL | `obo/doid` (same) | triple (own hash) |
+| BioPortal ontology | `bioportal` | `http://purl.obolibrary.org/obo/doid.owl` | triple |
+| Another distribution | addressing authority | reviewed source IRI | triple for that release |
 | Enumerable dataset | e.g. EPA PFAS method panels | collection IRI | triple (CEDAR snapshot) |
 | **Open authority / live resolver** | ORCID, DOI, RRID | the authority | **absent** |
 
@@ -757,14 +766,14 @@ and identify each snapshot by normalized content hash, with retrieval time recor
 
 Every row has a base `iri`, including the open authorities: ORCID → `https://orcid.org/`. An EPA
 method collection has its own collection IRI; its chemical members keep CompTox DTXSID page IRIs.
-For ontology sources these are derived (§6.4); for open
-authorities the backend adapter declares them as a constant.
+Ontology sources require an ownership check (§6.4). The adapter supplies a constant for
+an open authority. The retrieval backend can differ from the addressing authority.
 
 ### 6. The Value-Constraint Shape
 
 Purely additive: the outer `_valueConstraints` object is unchanged; each entry gains optional fields.
-An entry answers three questions — *which* value space (`iri` identity, `acronym`/`name` labels),
-*where* it lives (`sourceSystem`), *which* state (`version`).
+The source key combines `sourceSystem` and `acronym`. The `name` is a display label.
+A supplied `iri` must agree with the binding of the selected `version`.
 
 **Current (verbatim):**
 ```json
@@ -781,7 +790,7 @@ An entry answers three questions — *which* value space (`iri` identity, `acron
 ```jsonc
 "ontologies": [
   { "uri": "https://data.bioontology.org/ontologies/DOID",  // kept — legacy routing url
-    "acronym": "DOID",                                      // kept — PRESENTATION label
+    "acronym": "DOID",                                      // part of the source key
     "name": "Human Disease Ontology", "numTerms": 18055,    // kept
     "iri": "http://purl.obolibrary.org/obo/doid.owl",       // NEW — canonical IDENTITY
     "sourceSystem": "BioPortal",                            // NEW — absent ⇒ BioPortal
@@ -810,46 +819,27 @@ treat the two differently. The term picker's host contract is narrower. Its `Con
 states an unpinned constraint by leaving `version` out, and `validateConstraints` refuses the string
 `"latest"`. A host holding a stored constraint that says `"latest"` reads it through a model library
 first, which drops the key.
-Branch/class entries evolve identically, and
-there `iri` is derivable for free from the target `uri` (`DOID_4` → `obo/DOID_`).
+Branch and class entries also require a source lookup. The term's `uri` cannot establish
+the identity of the supplying ontology.
 
 **Naming landmine:** `branches`/`classes` already carry a `source` field — a free-text display string
 (`"Human Disease Ontology (DOID)"`, `"undefined (ADO)"`), not a backend. Do **not** reuse `source`;
 the backend field is `sourceSystem`.
 
-#### 6.4 Deriving `ontology.iri` — Mandatory, Always Populatable
+#### 6.4 Establishing `ontology.iri`
 
-`iri` is not optional. Survey of the corpus: a declared `owl:Ontology` IRI is extractable for only
-~57–64% of ontologies, but a base IRI is **derivable for 100%** (1,213 of 1,214; the sole exception
-is the empty LC-CARRIERS). So `iri` is a mandatory identity field, filled by precedence:
+Require a verified source IRI for every newly admitted release. Legacy constraints may omit
+it. Preserve existing pins and verify a supplied IRI against the release's frozen binding.
+A term namespace may be shared, imported or a temporary base. It cannot establish ownership.
 
-1. **Declared `owl:Ontology` IRI** from the header, where present and clean (~57–64%).
-2. **Acronym-keyed own-namespace** — reuse `SnapshotStore.ownIdspaces` (the roots-prune logic).
-   This is the 100% workhorse. The naive "dominant concept namespace" is **wrong** for import-heavy
-   ontologies (OBI and DOID both resolve to `obo/CHEBI_`, CL to `ensembl/`); the acronym-keyed
-   own-namespace correctly yields `obo/OBI_`, `obo/DOID_`, `obo/CL_`, `nif/nifstd/`, etc.
-3. **Adapter-declared de facto base** for open authorities with no concepts to sample: ORCID →
-   `https://orcid.org/`, EPA CompTox → the DTXSID namespace. A constant the backend supplies.
-
-**Canonical form.** The derived value is a term-ID namespace (`http://purl.obolibrary.org/obo/DOID_`,
-trailing `_`), not a polished ontology IRI. Normalize `iri` to a clean namespace base, uniformly:
-
-- **OBO** term-prefix → drop the trailing `_` and lowercase the id:
-  `http://purl.obolibrary.org/obo/DOID_` → `http://purl.obolibrary.org/obo/doid` (the OBO Foundry
-  ontology IRI).
-- **Other** namespace → strip the trailing separator (`/` or `#`), preserve case:
-  `http://purl.bioontology.org/ontology/MESH/` → `…/MESH`; `http://www.ebi.ac.uk/efo/` → `…/efo`.
-
-The declared `owl:Ontology` IRI (where present) and the raw term-namespace are kept as recorded
-provenance — useful, but not the identity.
-
-| acronym | canonical `iri` | provenance (declared) |
-|---|---|---|
-| DOID | `http://purl.obolibrary.org/obo/doid` | `…/obo/doid.owl` |
-| OBI | `http://purl.obolibrary.org/obo/obi` | `…/obo/obi.owl` |
-| MESH | `http://purl.bioontology.org/ontology/MESH` | (same) |
-| EFO | `http://www.ebi.ac.uk/efo` | `…/efo/efo.owl` |
-| NIFDYS | `http://uri.neuinfo.org/nif/nifstd` | `…/NIF-Dysfunction.ttl` (file URL) |
+Review the root declaration and curated registry together, including aliases. Check competing
+distributions across the complete capture before selecting releases. Withhold ambiguous,
+missing and invalid identifiers until the publisher or a reviewed source adapter supplies
+adequate evidence. Preserve the declared spelling unless the registry specifies a canonical
+mapping. For example, OBI uses `http://purl.obolibrary.org/obo/obi.owl` and EFO uses
+`http://www.ebi.ac.uk/efo/efo.owl`. A term prefix alone supplies neither binding.
+Follow the [source review procedure](TERMINOLOGY-RUNBOOK.md#reviewing-source-identifiers)
+before freezing a fresh catalog.
 
 ### 7. Lifecycle — Latest and freeze-on-publish
 

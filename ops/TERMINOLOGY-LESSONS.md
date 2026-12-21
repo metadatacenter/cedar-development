@@ -77,6 +77,20 @@ branch minus its own root can use strict descendants if no other operand can adm
 
 ## What a Release Pin Reproduces
 
+**Compare the parsed assertions as well as the stored rows.** A stable concept count and
+two matching replays can still conceal intermittent loss of a property label. Repeat the
+same input in a different batch order. When a replay disagrees, preserve the failure, compare
+assertions before storage and test the reader with order tracking disabled.
+
+**Resolve source ownership before freezing a new release.** A vocabulary can reuse another
+vocabulary's term namespace. Read the publisher's root declaration and check it against peer
+distributions and registry aliases. A declaration can be a scheme in a vocabulary file.
+A parser limitation, a missing declaration and a shared declaration require different follow-up. In an offline rehearsal, reversing the
+order of the same inputs changed current source identities while preserving the content IDs.
+Test both orders and an unchanged retry. On a fresh single-release catalog, verify the same
+term with the current and frozen IRIs under both latest and exact selection. Test both
+directions of system lookup separately. Preserve historical pins when a source genuinely changes.
+
 **Established for the tested code and a paired sample of four releases. Not yet deployed.** A
 content hash over the extracted model identifies what was extracted, not every input that decides
 an answer. Test each operation promised as reproducible on its own: checking a stored identifier,
