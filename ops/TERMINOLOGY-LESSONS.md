@@ -111,6 +111,23 @@ In a local measurement, most releases that request a remote import extracted dif
 on a historical measurement, check which of its files still exist and whether the claim holds for
 the current corpus.
 
+**Prove what happened to each import.** An OWL reader can merge an anonymous
+document into its parent. A missing entry in the final list of named documents
+then needs investigation. Verify the archived digest, observe the parser consuming
+that document and compare its axioms with a separate offline parse under the same
+document IRI. Check that the parent retained every axiom and account for annotations
+and further imports. Reject damaged copies in a negative test. Keep the release
+on hold when this evidence is missing. Equal counts can conceal changed subjects
+or a change from a property assertion to an ontology annotation.
+
+**Review a branch as a set of permitted terms.** A namespace move may preserve
+the entire named hierarchy under a branch. Test its root, descendants, edges
+and filled values at the field's actual depth. Another publisher may retain the
+familiar label on two unrelated classes. Compare the publisher's migration data
+and old children against each candidate. Count newly allowed choices as well as
+losses. For a narrower rule, verify both the permitted and excluded terms against
+an exact version. Keep such changes separate from admitting the source.
+
 **Compare parser upgrades at two boundaries.** Recompute historical IDs from their archived
 rows and separately re-extract the same source bytes under each parser. Even a changed property
 label can change the identifier while every class and edge stays the same. Check projections

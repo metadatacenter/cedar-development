@@ -639,6 +639,32 @@ date when available. Explicit provider choices, `--all` and specific submission 
 their provider semantics. Keep MONDO Simple pins resolvable in their original store. Review the
 new identity and changed hierarchy before switching any existing installation.
 
+**Choosing a publisher for a fresh catalog.** An unqualified latest request for
+`MARC-LANGUAGES` uses [Library of Congress SKOS](https://id.loc.gov/vocabulary/languages.rdf)
+with backend `loc`. Require its single declared language scheme
+`http://id.loc.gov/vocabulary/languages`. For `VIVO` the same route uses
+[tagged Core 1.8.0](https://github.com/vivo-ontologies/vivo-ontology/releases/tag/vivo-ontology-1.8.0)
+with backend `vivo-core`. This is the reviewed tag. Check the Core declaration and
+the file digest pinned in `IngestJob`. Review any replacement tag, digest, declaration
+and branch changes together. An unqualified publisher-only batch such as
+`IngestJob CATALOG SNAPSHOTS MARC-LANGUAGES VIVO` needs no BioPortal credentials.
+These choices apply to the BioPortal source keys. Explicit providers, historical
+submissions and other authorities keep their own routes. Direct submission numbers
+are local to the provider. Preserve older observations and pins.
+
+**Checking OWL import receipts.** Work on an isolated capture. Compare
+`extraction_imports.requests` to `loaded` by requested document IRI, origin,
+member where applicable and SHA-256. Investigate any mismatch. OWLAPI can merge
+a direct anonymous leaf into the root and remove its import declaration. Accept
+a merged row only with `verification=anonymous-leaf-v1`, the expected `mergedInto`
+document IRI and matching evidence on a fresh offline extraction. The reader
+requires verified bytes, a nonempty anonymous parse with no ontology annotations
+or further imports, equal axiom sets on an independent parse and every axiom
+present in the root. An unconfirmed document is reported in `missing`. Keep an
+incomplete release out even if the best-effort capture succeeded. Verify the
+originals, manifest, complete dependency closure, ownership and stored identity
+separately before selecting it.
+
 Ingest is idempotent on the content hash and refuses to overwrite a good snapshot with an empty
 extraction, so a re-run costs only a download. A new version does not make older snapshots
 disposable: pinned constraints can still reference them. Never delete snapshot rows or files merely
