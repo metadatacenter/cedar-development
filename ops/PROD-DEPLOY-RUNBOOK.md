@@ -19,7 +19,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Review active release-specific prerequisites | [Release-specific prerequisites](#the-sequence) |
 | Deploy standalone value constraints and backfill references | [Standalone value constraints](#first-deployment-with-standalone-value-constraints), [reference backfill](#backfill-value-constraint-references) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
-| Run App MySQL or Log DB migrations | [Database migrations](#7--database-migrations) |
+| Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
 | Upgrade Keycloak from 22 to 26.8.2 | [Keycloak 22 to 26.8.2](#keycloak-22-to-2682) |
 | Switch or roll back split-frontend routing | [Split frontend cutover and rollback](#split-frontend-cutover-and-rollback-migration-only) |
@@ -202,6 +202,43 @@ aggregation, backfill and pruning disabled until their separate rollout checks p
   3.0.3 no longer read the legacy types. Older self-hosted installations must upgrade through 3.0.3,
   migrate the four relationship types once with no pre-3.0.3 writers running, and rebuild the search
   index before advancing past 3.0.3.
+
+### Log Aggregation, Backfill and Pruning Rollout
+
+Log aggregation, backfill and pruning run asynchronously inside `cedar-worker-server` against the
+separate log database and ship disabled (`CEDAR_LOG_LIVE_AGG_ENABLED`,
+`CEDAR_LOG_BACKFILL_ENABLED`, `CEDAR_LOG_PRUNE_ENABLED`; tuning defaults live in
+`bin/templates/set-env-internal.sh`). Re-source the profile and restart `worker` after any change.
+
+- **Pre-checks:** Verify log-DB disk headroom (`information_schema.tables` total GB vs `df -h`)
+  and confirm retention, replication and PITR obligations before enabling pruning. Keep the
+  existing JDBC timezone (`America/Los_Angeles`); do **not** force `hibernate.jdbc.time_zone=UTC`
+  on an existing log database or historical queries shift by 7–8 hours. On databases created before
+  the `TEXT` column fix, confirm `agg_cypher_query_catalog.runnableSample` and
+  `interpolatedSample` are `TEXT` rather than `TINYTEXT` (`ALTER TABLE agg_cypher_query_catalog
+  MODIFY runnableSample TEXT, MODIFY interpolatedSample TEXT;`), or queries over 255 characters
+  fail aggregation batches.
+- **Phase 1 — Live aggregation (`CEDAR_LOG_LIVE_AGG_ENABLED=true`):** Catches up settled
+  post-rename days into `agg_*_hourly`, `agg_request_user_hourly`, `agg_cypher_query_catalog` and
+  daily top-50 slow/error outlier tables. Live aggregation is a hard prerequisite for pruning,
+  because `LogPruneJob` only deletes rows with `aggregatedAt IS NOT NULL`.
+- **Phase 2 — Historical backfill (`CEDAR_LOG_BACKFILL_ENABLED=true`):** Use conservative
+  production settings (`CEDAR_LOG_BACKFILL_BATCH=1000`, `CEDAR_LOG_BACKFILL_PAUSE_MS=2000`, and an
+  off-peak `CEDAR_LOG_BACKFILL_WINDOW_UTC`). The job drains `log_request_pre284` first and
+  `log_cypher_pre284` second (never index `*_pre284`), capturing one-time top-500 outliers. After
+  each table logs `READY_TO_DROP`, parity-check `rowsIn`, `DROP TABLE` to reclaim OS disk space,
+  and turn `CEDAR_LOG_BACKFILL_ENABLED` back off once both finish.
+- **Phase 3 — Pruning (`CEDAR_LOG_PRUNE_ENABLED=true`):** Enable only after rollups are verified
+  and pre-upgrade parity is settled (conservative settings: `CEDAR_LOG_PRUNE_RETENTION_DAYS=30`,
+  `CEDAR_LOG_PRUNE_BATCH=1000`, `CEDAR_LOG_PRUNE_PAUSE_MS=2000`). Check eligible rows first:
+  ```sql
+  SELECT COUNT(*) AS prunable FROM log_request
+  WHERE aggregatedAt IS NOT NULL AND requestTime < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY);
+  -- log_cypher uses logTime instead of requestTime
+  ```
+- **InnoDB disk caveat:** Batched `DELETE` returns freed pages to the InnoDB tablespace, **not**
+  to the filesystem (`df` does not shrink). Pruning caps future growth; reclaiming OS disk space
+  requires `DROP TABLE` (such as `*_pre284`), `OPTIMIZE TABLE`, or future daily-partition drops.
 
 ## Verify
 

@@ -4,7 +4,6 @@
 or holding at its ceiling. The ceiling keeps the backlog from exhausting Redis, which search
 permissions and caching share, at the cost of the log messages it sheds.
 
-Historical capacity measurements are in [LOG-PIPELINE-CAPACITY.md](LOG-PIPELINE-CAPACITY.md).
 The current queue protocol and replay guarantees are in the
 [backend runbook](BACKEND-RUNBOOK.md#the-redis-queues-and-where-failed-permission-events-go).
 
@@ -319,8 +318,11 @@ after changing any of these variables:
 ## 6 · Check Host Capacity and Access
 
 Recheck Redis's memory limit and eviction policy, persistence status and host disk space. Measure
-MySQL memory, buffer-pool size, disk headroom and connection latency on the actual log host before
-changing tuning. Do not copy the incident's 2 GB buffer-pool setting onto a different host.
+database memory, buffer-pool size, disk headroom and statement latency on the actual log host
+before changing tuning (do not copy another host's buffer-pool setting). Note that production's
+log host runs MariaDB (no `ANY_VALUE`, `performance_schema` off — inspect long DDL/query progress
+via `information_schema.PROCESSLIST.PROGRESS`, and check `wsrep_on` before changing durability
+settings).
 
 Confirm the approved SSH route and database grants with the operator. Schema-scoped log credentials
 do not authorize server-level configuration changes. Persist approved runtime tuning in the host's
