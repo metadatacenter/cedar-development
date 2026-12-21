@@ -988,8 +988,7 @@ provenance:
 
   **Versions whose newest release is not a final.** These have no final to move to: SLF4J
   2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta activation, JSON and
-  XML binding milestones. The old javax jaxb-api's only newer version is a 2018 build that was never
-  finalized, so it stays too.
+  XML binding milestones.
 
   Read that list with suspicion, because the report it came from hides releases.
   `versions:display-property-updates` names only the newest version an artifact has, so a
@@ -997,7 +996,7 @@ provenance:
   group behind 4.0.0 betas, and Site behind a milestone, until each was checked against the
   published metadata and turned out to have a current stable release — which is how the compiler
   plugin reached 3.16.0 from a 2018 build, and Site 3.22.0. Every version this item names was
-  rechecked against the published metadata on 2026-11-10, with pre-releases set aside. Read an
+  rechecked against the published metadata on 2026-12-21, with pre-releases set aside. Read an
   artifact's `maven-metadata.xml`, or `versions:display-plugin-updates`, which reports the newest
   release a given Maven version can actually use, before concluding that something cannot move.
 
