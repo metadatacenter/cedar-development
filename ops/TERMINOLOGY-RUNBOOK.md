@@ -630,6 +630,15 @@ Common `IngestJob` flags:
 - `--presentation <file.json>` — supply a `SourcePresentation` JSON profile for public resource
   links (see [Resource descriptions and public links](#resource-descriptions-and-public-links)).
 
+**Fresh MONDO selection on development.** For a new BioPortal-keyed capture use `IngestJob
+CATALOG SNAPSHOTS MONDO` with the default latest options. This downloads the full OWL edition
+from [OBO Foundry](https://obofoundry.org/ontology/mondo.html) over HTTPS, records
+`obofoundry` as the backend and checks for the exact declaration
+`http://purl.obolibrary.org/obo/mondo.owl`. The root's dated version IRI supplies the release
+date when available. Explicit provider choices, `--all` and specific submission requests retain
+their provider semantics. Keep MONDO Simple pins resolvable in their original store. Review the
+new identity and changed hierarchy before switching any existing installation.
+
 Ingest is idempotent on the content hash and refuses to overwrite a good snapshot with an empty
 extraction, so a re-run costs only a download. A new version does not make older snapshots
 disposable: pinned constraints can still reference them. Never delete snapshot rows or files merely
@@ -1202,6 +1211,16 @@ never serve a capture catalog directly.
    identifiers per authority (it refuses `--apply`). Preserve established bindings and use the
    reviewed per-version repair below for a real identity change; never copy a fresh decision over a
    previously published pin.
+
+An `approvedBinding` decision reserves an exact source declaration for one key within its
+authority. Verify the publisher distribution and the exact case of the key, including `FBbi`.
+A competing key remains unavailable even when the owner is absent. A missing or changed
+declaration still needs review. This decision confers no FHIR alias or code prefix.
+
+The development reader tolerates an unused relative Turtle prefix and rejects statements that
+depend on its diagnostic base. Repeated XML namespace entities have a bounded allowance only
+for a complete, restricted internal subset. Leave parser limits in place. If a root still fails,
+retain the failure and any earlier claims for the next review.
 
 Ingest reads the root declaration independently of the dominant term namespace. A fresh
 single-release claim stays provisional until reviewed and frozen; a competing unregistered claim
