@@ -146,7 +146,7 @@ test("the registry and the engines follow this process's switch", async () => {
   }
 });
 
-for (const key of ["value-constraint", ...OPT_IN.map(entry => entry.key)]) {
+for (const key of ["value-constraint", "coded-value-constraint", ...OPT_IN.map(entry => entry.key)]) {
   test(key + " passes its inventoried scenarios in order, each once", async () => {
     const { inventory } = await import("./journey-contract.mjs");
     const source = readFileSync(join(here, key + "-journey.mjs"), "utf8");

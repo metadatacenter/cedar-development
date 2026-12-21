@@ -1074,5 +1074,23 @@
       "id": "composition-reverse-delete",
       "promise": "The composition's fixtures delete in reverse dependency order, the base staying protected until the definition referencing it is gone"
     }
+  ],
+  "coded-value-constraint": [
+    {
+      "id": "author-coded-constraint",
+      "promise": "Designer authors a coded ISSVA value constraint with branch scope, depth, picked term, exclusion, inactive policy, annotation and metadata, previews its exact expansion, saves and reopens editable"
+    },
+    {
+      "id": "publish-and-bind-field",
+      "promise": "Workspace publishes the coded value constraint and Designer binds a newly created Controlled Terms field to it, preserving materialized rules and reverse references on reopen"
+    },
+    {
+      "id": "deploy-in-template",
+      "promise": "Designer creates a template importing the bound Controlled Terms field beside a sibling text field, preserving the binding, materialized rules and reverse references on reopen"
+    },
+    {
+      "id": "editor-coded-suggestions",
+      "promise": "Metadata Editor honours the bound constraint's branch scope, depth, picked term, exclusion and inactive policy in live suggestions, saves and reopens an admitted term, and server validation admits it while refusing the excluded term"
+    }
   ]
 }

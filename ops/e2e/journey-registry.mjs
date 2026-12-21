@@ -49,6 +49,7 @@ import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, wor
 
 import { booleanJourney } from "./boolean-journey.mjs";
 import { durationJourney } from "./duration-journey.mjs";
+import { codedValueConstraintJourney } from "./coded-value-constraint-journey.mjs";
 import { valueConstraintJourney } from "./value-constraint-journey.mjs";
 import { OPT_IN_VARIABLE as VALUE_CONSTRAINT_VARIABLE } from "./value-constraint-fixtures.mjs";
 
@@ -149,6 +150,7 @@ export const ORDINARY = [
   { key: "workspace-search-return", run: workspaceSearchReturnJourney },
   { key: "workspace-renamed-breadcrumb", run: workspaceRenamedBreadcrumbJourney },
   { key: "value-constraint", run: valueConstraintJourney },
+  { key: "coded-value-constraint", run: codedValueConstraintJourney },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));
 
 // OPT_IN lists the journeys that need a stack configured beyond the ordinary one. Each runs only when
