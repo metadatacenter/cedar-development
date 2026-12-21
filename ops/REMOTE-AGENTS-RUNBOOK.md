@@ -1,23 +1,29 @@
-# Remote agents on macOS
+# CEDAR Remote Agents Runbook
 
-Use this procedure when the user asks to delegate CEDAR work to another Mac. The
-coordinator sends a bounded task over SSH, checks the result and owns integration.
-The worker runs the chosen vendor CLI against its own checkout. Both machines use
-ordinary Git and the existing CEDAR build and test commands.
+Delegate bounded CEDAR tasks to another Mac over SSH. The coordinator dispatches the task, verifies
+the result and owns integration; the worker runs the chosen vendor CLI against its own checkout
+using ordinary Git and CEDAR build and test commands.
+
+## Find the Procedure
+
+| Task | Start here |
+| --- | --- |
+| Configure a new coordinator/worker Mac pair | [Set up a machine pair](#set-up-a-machine-pair) |
+| Verify SSH, CLI versions and checkout commit (existing setup) | [Check the worker](#check-the-worker-before-assigning-work) |
+| Confirm CLI access without submitting a prompt | [Version checks](#check-the-worker-before-assigning-work), then [one-time job](#launch-once-and-collect-the-result) with `--version` or `models` |
+| Run a read-only smoke task | [Try a small task](#try-a-small-task), [Codex over SSH](#direct-ssh-with-codex), [Claude Code or Antigravity](#claude-code-or-antigravity-in-the-signed-in-session) |
+| Assign implementation edits and integrate changes | [Coordinate implementation work](#coordinate-implementation-work) |
+| Diagnose SSH, sign-in, model or browser-timer failures | [Troubleshooting](#troubleshooting) |
 
 | Agent | First route to try | Evidence of success |
 | --- | --- | --- |
-| Codex | Run `codex exec` in the SSH session. | Successful exit and a final answer matching the checkout. |
-| Claude Code | Run `claude -p` as a one-time job in the signed-in user's macOS session if SSH reports signed out. | JSON has `is_error: false` and a usable `result`. Check `modelUsage` and permission denials. |
-| Antigravity with Neon | Run the standalone `agy` CLI in the signed-in session if SSH cannot see the model list. | The initial event identifies the requested model and directory. The final result reports `SUCCESS` and includes an answer. |
+| Codex | [Direct SSH (`codex exec`)](#direct-ssh-with-codex). | Exit 0 and a final answer matching the checkout. |
+| Claude Code | [One-time GUI job (`claude -p`)](#launch-once-and-collect-the-result) if SSH reports signed out. | JSON has `is_error: false` and a usable `result`; check `modelUsage` and permission denials. |
+| Antigravity with Neon | [One-time GUI job (`agy`)](#launch-once-and-collect-the-result) if SSH cannot see the model list. | Initial event identifies the requested model and directory; final result reports `SUCCESS` with an answer. |
 
-These routes worked in a macOS trial. Check again after a CLI update or a login
-change. A successful SSH connection only establishes access to the worker.
-Each agent has its own sign-in and the two login contexts can give different results.
-
-For an existing setup, start at [Check the worker](#check-the-worker-before-assigning-work).
-To confirm access without submitting a prompt, run the version checks, then
-use the [one-time job](#launch-once-and-collect-the-result) with a version or model-list command.
+Recheck these macOS routes after a CLI update or login change: SSH access alone does not establish
+an agent's sign-in, and SSH vs. desktop login contexts can differ. See the
+[runbook index](../README.md#find-a-runbook) for related workflows.
 
 ## Set up a machine pair
 
@@ -263,23 +269,21 @@ fi
 
 ## Coordinate implementation work
 
-1. Confirm the user authorized the agent, task and data it will receive. Give
-   the worker the repository, branch, base commit, permitted files, checks,
-   expected output and any limits on committing or pushing. The smoke examples
-   only read files. For approved edits, choose a scoped writable workspace and
-   keep permission checks enabled.
-2. Assign each writer a separate checkout or worktree. Reserve a shared stack,
-   database or test port for one job at a time. Keep builds and long tests
+1. Confirm user authorization for the agent, task and data it will receive. Specify
+   the repository, branch, base commit, permitted files, checks, expected output
+   and any commit or push limits. For approved edits (unlike the read-only smoke
+   examples above), use a scoped writable workspace and keep permission checks enabled.
+2. Assign each writer a separate checkout or worktree. Reserve any shared stack,
+   database or test port for one job at a time, and keep builds and long tests
    separate from latency measurements.
-3. Record the agent, model, working directory, base commit and job label
-   privately. Ask for the changed paths, diff or commit ID, checks run,
-   failures and remaining work. A delegated task grants no additional
-   authority to publish, release or deploy.
-4. On the coordinator, inspect the changes against the agreed base. Check for
-   unintended paths, credentials and generated files. Run the relevant gates
-   from the [testing runbook](TESTING-RUNBOOK.md). Integrate and push only as
-   authorized. Verify the remote commit, then synchronize clean checkouts
-   and compare revisions again.
+3. Record the agent, model, working directory, base commit and job label privately.
+   Require the worker to report changed paths, diff or commit ID, checks run,
+   failures and remaining work. Delegation grants no authority to publish, release
+   or deploy.
+4. Inspect the diff against the agreed base for unintended paths, credentials and
+   generated files. Run the relevant gates from the [testing runbook](TESTING-RUNBOOK.md),
+   integrate and push only as authorized, verify the remote commit, and resynchronize
+   clean checkouts before comparing revisions again.
 
 ## Troubleshooting
 

@@ -1,4 +1,4 @@
-# CEDAR MCP Servers — Runbook
+# CEDAR MCP Servers Runbook
 
 Build, configure, test and upgrade the four MCP servers under `$CEDAR_HOME/mcp`.
 Open work is in [MCP-ROADMAP.md](./MCP-ROADMAP.md).
@@ -41,7 +41,7 @@ cd $CEDAR_HOME/mcp/cedar-artifact-mcp && mvn package     # and the other two Mav
 cd $CEDAR_HOME/mcp/bioportal-term-mcp && uv sync
 ```
 
-Java 17, as everywhere in CEDAR. `mvn package` writes a shaded, executable jar and then a
+`mvn package` writes a shaded, executable jar and then a
 version-less copy beside it — `target/<artifactId>.jar` — so a client's configuration can name a
 fixed path that survives a version bump.
 
@@ -80,8 +80,6 @@ once in the client's configuration (`~/.claude.json` for Claude Code), naming th
 
 `CEDAR_BASE_URL` decides which CEDAR the writing server writes to, and defaults to **production**.
 Point it at `https://resource.metadatacenter.orgx` for the local stack.
-
-<a id="a-rebuilt-jar-does-not-take-effect-until-the-server-restarts"></a>
 
 ### Restart After Rebuilds or Configuration Changes
 
@@ -133,13 +131,8 @@ or live terminology/authority providers. The unit suite additionally checks the 
 keys against those CEE accepts. For the whole client experience, also open a form through the MCP
 client and check rendering, submission and the browser console.
 
-Measured on the 16-core macOS workstation on 2026-11-13: `mvn verify` passed 25 unit tests and four
-packaged-server integration tests in 11.4 seconds. All 21 browser cases passed in 10.6 seconds with
-four workers and 7.1 seconds with twelve. Five copies of the matrix passed all 105 cases in 26.0
-seconds at twelve workers versus 28.4 seconds at eight; neither run retried or skipped a case, and
-swap did not grow. These browser timings include JVM startup and teardown. The twelve-worker
-stress run's peak one-minute load was 27.7, so worker count is a throughput budget, not a guarantee
-that the host stays idle. CI retains its smaller allocation.
+On a 16-core workstation (2026-11-13), 12 workers cut the 21-case browser suite from 10.6 s (at 4) to
+7.1 s without retries or swap growth; treat `CEDAR_TEST_WORKERS` as a throughput budget and keep CI at 2.
 
 ## Upgrading the CEE Bundle
 
@@ -147,7 +140,7 @@ that the host stays idle. CI retains its smaller allocation.
 public npm package and stages the bundle as a resource; a session then needs no network beyond the
 terminology and bridge services the fields themselves call.
 
-Two lines in `pom.xml` pin it:
+Two properties in `pom.xml` (`cee.version` and `cee.sha256`) pin it. For example:
 
 ```xml
 <cee.version>2.0.46</cee.version>
@@ -205,8 +198,6 @@ Run the check and suite, [restart the server](#restart-after-rebuilds-or-configu
 and open a session with the console visible. A page that links another stylesheet must add it to the manifest, to
 `CeeWebServer.TOKEN_STYLESHEETS` and to the page in one change; the unit suite fails while the three
 disagree.
-
-<a id="the-dependency-that-breaks-a-rebuild"></a>
 
 ## Dependency Conflicts
 

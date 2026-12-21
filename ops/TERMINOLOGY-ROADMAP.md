@@ -257,9 +257,12 @@ are also outside value-constraint management.
     mapping or ingest a compatible representation; equal numeric suffixes alone are not verification.
     Keep NCBITAXON on BioPortal until class lookup, branch expansion, tree navigation and membership
     all preserve the existing identifiers, include the production identifier inventory in acceptance,
-    and define pinned-release behavior first. The
-    [cutover comparison](TERMINOLOGY-RUNBOOK.md#legacy-picker-cutover-comparison--2026-12-04)
-    records the measured exposure.
+    and define pinned-release behavior first. An offline scan of the 2026-11-16 production snapshot
+    (`.cedar/reports/terminology-comparison-2026-12-04/snapshot-taxon-usage.json`) found legacy
+    BioPortal NCBITAXON IRIs in 91 templates, 40 elements, 7 fields and 877 instances across 107
+    distinct IRIs (staging probes failed membership for `561`, `9606`, `131567` and `10239`). See
+    [verified snapshot promotion](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production)
+    for BioPortal-deferred routing.
 
 10. **Decide how to serve terms that arrive only through imports.** Six classes and three branch
     roots that production resolves are absent from the local snapshots of CCONT, CHEAR, HHEARP, NDDO
@@ -336,10 +339,13 @@ are also outside value-constraint management.
     and verify both generations of exact pins through a staged index switch and rollback.
 
 17. **Promote the reviewed FLOPO release with its history and browse coverage intact.** Merge the
-    local candidate into staging's catalog, keep its historical snapshots and the RO and TRANS
-    per-version identities, rebuild FLOPO's slice of the index, and verify search, browse, selection
-    and old-version pins. The source, content and hierarchy review is in the
-    [December 5 assessment](TERMINOLOGY-RUNBOOK.md#held-releases-and-provider-exceptions-local-review-2026-12-05).
+    local candidate (`468a58de0cdb888b7fda2b301b6f6f6141ccbc3322c874d211819631222e7ff6`: 33,434
+    concepts, 64,309 stored edges, 5 browse roots; preserves all 24,693 prior FLOPO-owned IDs, adds
+    3,809, and all 5,972 removals are imported IDs absent from the new source; evidence in
+    `.cedar/reports/terminology-held-review-20261205/FLOPO-content-review.json`) into staging's
+    catalog, keep its historical snapshots and the RO and TRANS per-version identities, rebuild
+    FLOPO's slice of the index, and verify search, browse, selection and old-version pins following
+    [verified snapshot promotion](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
     Keep imported-identifier retirements explicit in the comparison, and do not force the new
     release to match BioPortal's counts. Production promotion is a separate decision after staging
     accepts it.

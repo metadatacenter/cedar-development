@@ -1,4 +1,4 @@
-# Runbook — the app-log queue is growing
+# CEDAR Log Queue Runbook
 
 **Symptom:** the monitoring **Queue Counts** page shows *App Log* climbing and not coming back down,
 or holding at its ceiling. The ceiling keeps the backlog from exhausting Redis, which search
@@ -17,6 +17,7 @@ The current queue protocol and replay guarantees are in the
 | No database progress | [Consumer diagnosis](#4--if-the-consumer-really-is-dead) |
 | Messages are parked | [Dead letters](#4b--dead-lettered-log-messages), [dependency outages](#dependency-outages-and-dead-letters) |
 | Queue holds at its ceiling, or messages are shed | [Shed messages](#4c--shed-messages) |
+| Tune queue ceilings, Cypher filtering, or API-key cache | [Queue and ingestion tuning](#5--queue-and-ingestion-tuning) |
 | Redis refuses writes | [MISCONF](#misconf-redis-refusing-writes), [host capacity](#6--check-host-capacity-and-access) |
 
 Run shell diagnostics with this host's native profile loaded; `cedarcli` loads the profile for its
@@ -26,18 +27,11 @@ and the [runbook index](../README.md#find-a-runbook).
 
 ---
 
-<a id="0--the-one-thing-to-understand-first"></a>
-
-## 0 · Measure Arrival and Drain Rates
-
-Measure current arrival and drain rates first. Look for a producer surge, a blocked
-consumer or dependency failure before changing tuning; the commands below distinguish these cases.
-
----
-
 ## 1 · Triage in Four Commands
 
-Run these on the app host. Sample counts at least 60 seconds apart.
+Measure current arrival and drain rates before changing tuning. Run these on the app host (sample
+counts at least 60 seconds apart) to distinguish a producer surge, a blocked consumer, or a
+dependency failure.
 
 > Monitor's **Queue Counts** page shows pending, processing and dead-letter depths. Use the shell
 > for database progress, message payloads, or when Monitor is unavailable.
@@ -76,8 +70,6 @@ redis-cli LRANGE CEDAR-QUEUE-app-log -3 -1
 > inbound request to propagate from, so they also generate fresh IDs.
 
 ---
-
-<a id="2--most-likely-cause-an-unbounded-permission-cascade"></a>
 
 ## 2 · Permission Cascades
 
@@ -204,16 +196,12 @@ redis-cli LRANGE CEDAR-QUEUE-app-log-dead-letter 0 -1 > ~/app-log-dead-letter-$(
 redis-cli DEL CEDAR-QUEUE-app-log-dead-letter
 ```
 
-<a id="why-messages-dead-letter-and-it-is-not-the-message"></a>
-
 ### Dependency Outages and Dead Letters
 
 Correlate dead letters with Redis persistence errors and log-MySQL connection failures before
 blaming a message shape. Three attempts one second apart cannot span a database outage. A null
 request ID on a background Cypher event does not by itself make that event invalid. Preserve the
 messages and confirm the dependency has recovered before choosing replay or approved disposal.
-
-<a id="misconf-redis-refusing-writes-duplicates-log-rows"></a>
 
 ### MISCONF: Redis Refusing Writes
 
@@ -236,8 +224,8 @@ safety. Migration, rollback limits and incomplete-request handling are documente
 ### Reading the Reason
 
 `AppLoggerQueueProcessor.deadLetter` writes the exception at ERROR, as does
-`QueueServiceWithBlockingQueue.deadLetter` on a failed move. **The appender rotates daily and keeps five archives**, so
-yesterday's errors are in `dropwizard-%d.log`, not `dropwizard.log`, and expire after five more days.
+`QueueServiceWithBlockingQueue.deadLetter` on a failed move. Search `dropwizard*.log` across rotated
+archives (see §4):
 
 ```bash
 grep -h -A60 -E 'dead-letter|unprocessable' "$CEDAR_HOME"/log/cedar-worker-server/dropwizard*.log \
@@ -267,14 +255,10 @@ fragments, and its later fragments merge into the row that START creates. The de
 a ceiling of its own. A message the worker cannot write while that queue is full is dropped and
 counted the same way.
 
-| Variable | Read by | Default |
-| --- | --- | --- |
-| `CEDAR_LOG_QUEUE_MAX_PENDING` | every service, when it enqueues | 500,000 messages |
-| `CEDAR_LOG_QUEUE_MAX_DEAD_LETTER` | the worker, when it parks a message | 50,000 messages |
-
-An unset or malformed value leaves the default in place and logs a warning, so a mistyped value
-cannot stop a service from starting. A message averaged 1.6 KB in the 2026-08-31 backlog, so the
-pending default holds the log to about 800 MB of Redis.
+Defaults are `500,000` pending (`CEDAR_LOG_QUEUE_MAX_PENDING`, ~800 MB of Redis at the 2026-08-31
+1.6 KB message average) and `50,000` dead-letter (`CEDAR_LOG_QUEUE_MAX_DEAD_LETTER`); unset or
+malformed values keep the default with a warning. See [§5 · Queue and Ingestion Tuning](#5--queue-and-ingestion-tuning)
+for all active queue and ingestion variables.
 
 Two counters record the drops of every service. Monitor's `/redis/queue-counts` reports them as
 `appLogShed` and `appLogDeadLetterShed`. The **Queue Counts** page does not show them. From the
@@ -304,30 +288,33 @@ reads the whole table:
 SELECT SUM(requestTime IS NULL) AS no_start, SUM(endTime IS NULL) AS no_end FROM log_request;
 ```
 
-A soak at 50 virtual users on the native stack on 2026-12-07 shows the scale. The queue grew by
-about 2,850 messages a second, reached its ceiling within three minutes and held there. From then
-on the services shed about 2,700 messages a second against a worker that drains about 2,450, so
-about half the log was lost. Redis peaked at 527 MB, nothing was dead-lettered, and the worker
-stayed healthy throughout. Once the load stopped, the worker emptied the 484,817 messages left in
-198 seconds. An earlier 30-minute run of the same soak, made before the worker claimed and
-acknowledged a batch with one Redis call each, drained about 1,300 messages a second and shed 5.5
-million. It added 400,016 request rows, 67,630 of them without `requestTime` and 126,980 without
-`endTime`.
+**Baseline (2026-12-07 local 50-VU soak):** With batched Redis claim/ack and the default ceilings
+(500k pending, 50k dead-letter), the worker drained ~2,450 msg/s against ~2,850 msg/s arriving,
+peaked at 527 MB Redis with zero dead letters, and emptied the ~485k backlog in 198 s once load stopped.
 
 ---
 
-<a id="5--dead-ends--measured-2026-09-14-do-not-re-try"></a>
+## 5 · Queue and Ingestion Tuning
 
-## 5 · Incident Measurements (2026-09-14)
+Profile defaults and comments live in `bin/templates/set-env-internal.sh`. Restart affected services
+after changing any of these variables:
 
-The September incident's throughput, tuning experiments and database sizes are retained in
-[LOG-PIPELINE-CAPACITY.md](LOG-PIPELINE-CAPACITY.md). They describe the older consumer and host,
-not a current capacity limit or a prescribed MySQL setting.
+| Variable | Read by | Default | Effect |
+| --- | --- | --- | --- |
+| `CEDAR_LOG_QUEUE_MAX_PENDING` | Every service | `500000` | Pending app-log ceiling before shedding new messages; malformed values keep the default with a warning. |
+| `CEDAR_LOG_QUEUE_MAX_DEAD_LETTER` | Worker | `50000` | Dead-letter ceiling before the worker drops instead of parking; malformed values keep the default with a warning. |
+| `CEDAR_LOG_CYPHER_EXCLUDED_METHODS` | Every service | unset (auth lookups) | Filters Cypher log messages at `enqueueEvent` (`CypherLogFilter`). Unset excludes `Neo4JProxyUser.findUserByApiKey` and `findUserById` (~1 in 4 log messages); `none` logs all; `*` logs none; comma-separated `Class.method` or bare method names exclude specific callers. |
+| `CEDAR_API_KEY_CACHE_TTL_SECONDS` | Every service | `10` | Per-JVM TTL in seconds for `ApiKeyLookupCache` (`0` disables caching and resolves every request from Neo4j). |
+
+- **`CEDAR_LOG_CYPHER_EXCLUDED_METHODS`:** Setting it on the worker alone leaves the other services
+  logging excluded queries. Messages whose class and method could not be resolved are always kept;
+  suppressed totals log every 10,000. Set `none` temporarily when measuring uncached auth-lookup traffic.
+- **`CEDAR_API_KEY_CACHE_TTL_SECONDS`:** Caching is per-JVM with no estate-wide invalidation: a key
+  revoked through the user server is refused there immediately (`UserServiceNeo4j` clears its own
+  cache on writes) and elsewhere once the TTL lapses. Negative lookups cache on the same terms;
+  disabled-key checks still run per call.
 
 ---
-
-<a id="6--escalation-facts-worth-having-to-hand"></a>
-<a id="6--historical-host-capacity-and-access"></a>
 
 ## 6 · Check Host Capacity and Access
 

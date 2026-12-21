@@ -10,12 +10,10 @@ release, use [RELEASE-RUNBOOK.md](RELEASE-RUNBOOK.md) and
 | --- | --- |
 | Sign in and choose categories | [Access](#site-and-access), [categories](#how-the-categories-are-wired) |
 | Draft a post | [House style](#house-style-for-a-post), [editor procedure](#writing-the-post) |
-| Check and publish | [Saved content and metadata](#verify-saved-content-and-metadata), [preview and publication](#preview-and-publish) |
-| Inspect public content or automate admin work | [Public reads](#reading-the-site-without-logging-in), [agent operation](#driving-the-admin-from-an-agent), [gotchas](#gotchas) |
+| Check, publish and clear cache | [Saved content and metadata](#verify-saved-content-and-metadata), [preview and publication](#preview-and-publish), [cache clearing](#clearing-the-cache) |
+| Inspect public content or automate admin work | [Public reads](#reading-the-site-without-logging-in), [agent operation](#driving-the-admin-from-an-agent) |
 
 See the [runbook index](../README.md#find-a-runbook) for related workflows.
-
-<a id="what-the-site-is"></a>
 
 ## Site and Access
 
@@ -27,8 +25,7 @@ The plugins that matter while posting:
 
 - **Yoast SEO** adds a metabox below the editor with its own slug field and its SEO/readability
   scores. Existing posts mostly score "Focus keyphrase not set", so the scores are advisory.
-- **W3 Total Cache** fronts the public pages. Post rows in the admin list carry a "Purge from cache"
-  action, which is how you force a stale public page to refresh.
+- **W3 Total Cache** fronts the public pages (see [Clearing the Cache](#clearing-the-cache)).
 
 Sign in at `https://metadatacenter.org/wp-admin/` with the shared **CEDAR admin** account, which
 authors every post. Credentials live in the team password store, not here.
@@ -64,9 +61,6 @@ spelling before you start:
 
 ```bash
 curl -s "https://metadatacenter.org/wp-json/wp/v2/categories?per_page=50&_fields=id,name,slug,parent"
-```
-
-```bash
 curl -s "https://metadatacenter.org/wp-json/wp/v2/tags?per_page=100&_fields=id,name,slug,count&orderby=count&order=desc"
 ```
 
@@ -138,8 +132,6 @@ Then, in the admin:
 5. Set the categories and tags in the Post sidebar, and shorten the slug — WordPress derives it from
    the full title, which is usually far too long.
 6. **Save draft**, then verify it stuck (below).
-
-<a id="verify-the-save--do-not-skip-this"></a>
 
 ## Verify Saved Content and Metadata
 
@@ -249,8 +241,3 @@ than fighting Quick Edit.
 
 **Chrome's screenshot of this admin is narrower than the window**, which clips the settings sidebar
 regardless of how you resize. Work through element references and `wp.data` rather than coordinates.
-
-## Gotchas
-
-For posting failures, check [categories](#how-the-categories-are-wired),
-[saved metadata](#verify-the-save--do-not-skip-this) and [cache state](#clearing-the-cache).
