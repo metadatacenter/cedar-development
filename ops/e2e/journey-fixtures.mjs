@@ -140,12 +140,12 @@ export const rendered = page =>
 
 // A Create Draft of a value constraint answers with the successor's identity, so value constraints are
 // recorded like the other artifacts. Without them, recordCreate refused that reply as naming a fixture
-// that cleanup does not remove.
+// that cleanup does not remove. A category is made on Workspace's Categories page.
 const COLLECTIONS = new Set(["folders", "templates", "template-elements", "template-fields", "template-instances",
-  "value-constraints"]);
+  "value-constraints", "categories"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The collection a full identity belongs to, when it is one of the six that cleanup removes. */
+/** The collection a full identity belongs to, when it is one of the seven that cleanup removes. */
 function collectionOf(id) {
   try {
     const collection = new URL(id).pathname.split("/").at(-2);
@@ -186,7 +186,7 @@ export function createdFixture(method, url, status, body) {
   return method === "POST" && status >= 200 && status <= 299 ? named : undefined;
 }
 
-/** Whether a request is a create attempt: an unconditional PUT to an identity in one of the six collections. */
+/** Whether a request is a create attempt: an unconditional PUT to an identity in one of the seven collections. */
 export function createAttempt(request) {
   return request.method() === "PUT" && !request.headers()["if-match"] && !!fixtureAt(request.url());
 }
