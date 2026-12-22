@@ -494,7 +494,10 @@ gh run view <RUN_ID> --repo metadatacenter/cedar-development --log-failed
   retries are exhausted after partial uploads, check publication-target health and resume the same
   train ID while source is unchanged—do not replace partially published versions. A source fix
   requires a new smoke-covered train.
-- **REST MCP build in Docker verification.** The train's Maven settings query Maven Central before
+- **REST MCP build in Docker verification.** Run the checked-out REST MCP's `./mvnw` for the jar.
+  The harness system Maven can be too old for the MCP's build plugins even when the repository's
+  own CI passes. Check the wrapper distribution and executable mode when diagnosing startup errors.
+  The train's Maven settings query Maven Central before
   Nexus to spare Nexus's daily budget. Its local repository is cached by the MCP `main` head; a
   stalled download times out after two minutes, and failed Central transfers retry twice (after one
   and two minutes). Compilation failures and Nexus 429/500 fail immediately. If Central still fails
