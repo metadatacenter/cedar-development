@@ -8,6 +8,19 @@ export function readOnlyResourcePost(method,pathname) {
   return method==='POST'&&(/^\/artifact-validations\/[^/]+$/.test(pathname)||/^\/template-update-checks\/[^/]+$/.test(pathname));
 }
 
+// A category may be changed only when the review made it, and added to or removed from only an artifact
+// the review made. Creating one through the page is refused: the server assigns its identity, so it
+// could not be journaled before the request leaves.
+export function ownedCategoryWrite(method,pathname,body,categories,fixtures){
+  if(!categories)return false;
+  const change=/^\/categories\/([^/]+)(?:\/permissions)?$/.exec(pathname);
+  if(change)return ['PUT','PATCH','DELETE'].includes(method)&&categories.owns(decodeURIComponent(change[1]));
+  if(method!=='POST'||!/^\/command\/(attach|detach)-categories$/.test(pathname))return false;
+  const ids=body?.categoryIds;
+  return Array.isArray(ids)&&ids.length>0&&ids.every(id=>categories.owns(id))
+    &&fixtures.some(item=>item.id===body.artifactId||item.id.split('/').slice(-2).join('/')===body.artifactId);
+}
+
 // A new draft may be created only from an owned source, into an owned folder, at a new local
 // identity that the caller supplied. The caller journals that identity before allowing the POST.
 export function ownedDraftFixture(body,fixtures){
