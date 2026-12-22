@@ -18,7 +18,7 @@ async function exercise(t, fetch) {
   return { ...summary([name]), failure };
 }
 
-test('only a 404 capability response permits the seven freeze skips', async t => {
+test('only a 404 capability response permits the eight freeze skips', async t => {
   let requests = 0;
   const result = await exercise(t, (_url, options) => {
     assert.equal(options.method, 'GET');
@@ -28,7 +28,7 @@ test('only a 404 capability response permits the seven freeze skips', async t =>
   assert.equal(requests, 2);
   assert.equal(result.failure, undefined);
   assert.equal(result.failed, 0);
-  assert.equal(result.skipped, 7);
+  assert.equal(result.skipped, 8);
 });
 
 for (const status of [204, 401, 403, 500, 502, 503]) {
@@ -49,7 +49,7 @@ test('malformed successful discovery and transport errors cannot become skips', 
   assert.equal(unavailable.skipped, 0);
 });
 
-test('available vocabularies execute all seven assertions', async t => {
+test('available vocabularies exercise both publication and refusal', async t => {
   const previous = process.env.CEDAR_ARTIFACT_SERVICE_API_KEY;
   process.env.CEDAR_ARTIFACT_SERVICE_API_KEY = 'offline-service-key';
   t.after(() => {
@@ -57,23 +57,35 @@ test('available vocabularies execute all seven assertions', async t => {
     else process.env.CEDAR_ARTIFACT_SERVICE_API_KEY = previous;
   });
   const id = 'https://repo.example/templates/offline';
+  let refusalDraft;
   const result = await exercise(t, (url, options) => {
     if (url.includes('/versions/current?source_acronym=')) return answer(200, { id: 'issva-version' });
     if (url.includes('/versions/current?collection=')) return answer(200, { id: 'vs-version' });
-    if (options.method === 'POST' && url.includes('/templates?')) return answer(201, { '@id': id });
+    if (options.method === 'POST' && url.includes('/templates?')) {
+      const template = JSON.parse(options.body);
+      const sets = template.properties['Ontology Value Field']._valueConstraints.valueSets;
+      if (sets.some(entry => entry.vsCollection === 'ZZVS')) {
+        refusalDraft = template;
+        return answer(201, { '@id': id + '-refused' });
+      }
+      return answer(201, { '@id': id });
+    }
+    if (options.method === 'PATCH' && url.endsWith('-refused/publication'))
+      return answer(503, { errorKey: 'pinnedVersionUnavailable' });
+    if (options.method === 'GET' && url.endsWith('-refused')) return answer(200, refusalDraft);
     if (options.method === 'PATCH' && url.endsWith('/publication')) return answer(200);
     if (options.method === 'GET' && url.includes('/templates/')) return answer(200, {
       _valueConstraints: {
         ontologies: [{ acronym: 'ISSVA', version: { id: 'issva-version' } }],
         branches: [{ version: { id: 'issva-version' } }],
         classes: [{ version: { id: 'issva-version' } }],
-        valueSets: [{ vsCollection: 'CEDARVS', version: { id: 'vs-version' } }, { vsCollection: 'ZZVS' }],
+        valueSets: [{ vsCollection: 'CEDARVS', version: { id: 'vs-version' } }],
       },
     });
     throw new Error(`Unexpected request: ${options.method} ${url}`);
   });
   assert.equal(result.failure, undefined);
-  assert.equal(result.passed, 7);
+  assert.equal(result.passed, 8);
   assert.equal(result.failed, 0);
   assert.equal(result.skipped, 0);
 });

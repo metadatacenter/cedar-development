@@ -2285,7 +2285,8 @@ npm run smoke:rest -- --update-inventory   # fails on partial runs or unnamed re
 
 - **Known coverage boundaries & verification discipline:** Embedded suites use `RouteSurface` and
   `PermissionMatrix` (`cedar-test-support-library`) against in-process fakes (`FakeBioPortal`,
-  DataCite fake, dead ports); thin servers verify boot + 401; publish version-pinning is fail-safe.
+  DataCite fake, dead ports). Thin servers verify boot and 401. Publication requires verified
+  pins or a confirmed unversioned source. An unavailable collection must leave the draft unchanged.
   **Suites verify logic; redeploy + `cedarcli test e2e` verifies reality.** Always rebuild,
   redeploy, confirm `BINARY=current` and run `cedarcli test e2e` after changing inter-service HTTP,
   validation or startup wiring.

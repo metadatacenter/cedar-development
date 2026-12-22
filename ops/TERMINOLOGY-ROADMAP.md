@@ -20,8 +20,8 @@ in the private research notebook.
 
 ## Goal
 
-Serve fast, reproducible, multi-authority terminology locally. Make every published template and
-filled instance reproducible against pinned vocabulary releases. Rank terms, branches and
+Serve fast, reproducible, multi-authority terminology locally. Preserve every explicit pin and
+disclose dependencies on unversioned sources at selection and publication. Rank terms, branches and
 ontologies transparently across sources without favoring large vocabularies. Give authors a
 minimal, accessible picker, and give curators value constraints they can compose, inspect, govern
 and exchange with FHIR without CEDAR becoming a FHIR server.
@@ -568,6 +568,30 @@ these items use are described in [What a Lookup Costs](TERMINOLOGY-RUNBOOK.md#wh
     share a poll without crossing access contexts, review reuse in consumers outside CEE, and decide
     separately whether a CEDAR-hosted fallback landing page is useful. See
     [Resource Descriptions and Public Links](TERMINOLOGY-RUNBOOK.md#resource-descriptions-and-public-links).
+
+## Unversioned sources
+
+44. **Confirm what the GAZ geographic location branch should allow.** Keep ordinary
+    subclass traversal for `GAZ_00000448`. Review the recurring saved choice with the
+    field owners. Test a separate, explicit containment option or a narrower curated
+    list against the full allowed set before changing any branch. Adding `located_in`
+    would expand 70 active choices to 520,300. Request a distinct publisher identity
+    before considering GAZ for versioned service.
+
+45. **Resolve HHEARVS coverage gaps.** Review the three missing Study Institutions
+    identifiers and one disconnected choice with their owners. Request the publisher’s
+    parent links for the 942 disconnected concepts and confirm the intended HHEAR and
+    TopBraid imports or obtain a self-contained public SKOS release. Retest all 13
+    branches. Inventory fields combining HHEARVS with another source. Explain when
+    incomplete HHEARVS coverage can leave a term from another source unverified,
+    even when that source confirms it. Check the warning with field owners before
+    enabling such rules. Do not infer membership from a missing edge or reparent
+    terms locally.
+
+46. **Verify the two current distributions before rollout.** Confirm serving rights,
+    reconcile present usage including bound constraints, test both publication paths
+    and the user notices in staging, and check rollback of the store and affected
+    artifacts together. Recheck the reviewed scope before accepting a refresh.
 
 ## The Model
 

@@ -77,6 +77,12 @@ branch minus its own root can use strict descendants if no other operand can adm
 
 ## What a Release Pin Reproduces
 
+**Verify a saved ID against the exact snapshot.** Release discovery groups extractions
+of the same publisher bytes. An older extraction may still be the one a template
+names. Verify that the source permits that ID and that the server can open its file.
+Keep the picker grouped. Test a saved pin after a re-extraction, after removal of the
+latest tag and with the file missing.
+
 **Compare the parsed assertions as well as the stored rows.** A stable concept count and
 two matching replays can still conceal intermittent loss of a property label. Repeat the
 same input in a different batch order. When a replay disagrees, preserve the failure, compare

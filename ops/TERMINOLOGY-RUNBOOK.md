@@ -1360,6 +1360,74 @@ no rows):
 sqlite3 -readonly "$CEDAR_HOME/cedar-term/catalog.sqlite" 'PRAGMA foreign_key_check;'
 ```
 
+## Preparing GAZ and HHEARVS for unversioned service
+
+Only these two reviewed distributions are eligible. Both require explicit activation. The
+ordinary BioPortal keys still identify historical pins. A different provider, a failed
+download or a missing version never authorizes substitution. Before activation, verify
+serving rights for the actual files, inventory live uses and bound caches, and retain
+the input receipts, extraction settings, import results and archived answers privately.
+See [outstanding coverage questions](TERMINOLOGY-ROADMAP.md#unversioned-sources).
+
+1. Build the matching terminology ingest, store and server modules. Start with **a new,
+   offline copy** of the candidate catalog and matching search index, including all
+   snapshots needed for historical pins. Use real copies or copy-on-write clones.
+   Checkpoint SQLite files first. Do not use hard links or a running store. Check
+   absolute snapshot paths against the destination. The installer refuses a conflicting
+   ordinary latest or an existing current distribution. Reconcile those selections
+   separately. An empty directory is useful for an isolated two-source test only.
+2. Supply a private Java properties file with one set of four keys per acronym.
+   For GAZ use `GAZ.file` (reviewed, checkpointed SQLite extraction relative to the
+   manifest or absolute), `GAZ.sqliteSha256` (digest of those exact SQLite bytes),
+   `GAZ.raw` (original input digest) and `GAZ.content` (normalized v2 digest).
+   Repeat for `HHEARVS`. Use lowercase, 64-character hexadecimal digests from the
+   independent review. Keep these receipts private. Never use them as public pins.
+3. With the ingest classpath from the ingestion procedure, run the following once.
+   On any error discard the candidate and begin with a fresh copy.
+
+   ```bash
+   java -Xmx4g -cp "$CP" org.metadatacenter.terms.ingest.UnversionedCatalog \
+     --offline-copy "$candidate" "$review"
+   ```
+
+   Expect 668,838 GAZ terms and 10,430 HHEARVS terms. Verify catalog, index and
+   file counts against the pre-install inventory. Confirm all old pins still open.
+   Transfer the complete candidate together. Never overlay files in an active store.
+4. Deploy compatible server and UI builds to staging. During a maintenance pause,
+   retain the previous binaries, store, profile and artifact backups. Point both store
+   paths below at the verified copy and set
+   `export CEDAR_TERMINOLOGY_CURRENT_DISTRIBUTIONS=true` in `set-env-internal.sh`.
+   The generic profile appends `bioportal-current:GAZ` and
+   `bioportal-current:HHEARVS` to both allowlists. Restart terminology and verify
+   the active paths, both keys and health before reopening writes.
+5. For each key check `GET /versions/current?source_system=bioportal-current&source_acronym=GAZ`
+   with the corresponding acronym. Require `mode: unversioned`, the exact key, a
+   warning and no release ID. Check scoped and global search, hierarchy and selection.
+   The history must be empty. A missing exact pin must stay unavailable. For
+   each retained ordinary BioPortal pin, sign in and check
+   `GET /bioportal/ontologies/{acronym}/versions?source_system=bioportal&version_id={id}`.
+   Require exactly that ID, even for an older extraction of the same submission.
+   Without `version_id`, the list shows just one extraction per publisher file.
+   Verify that unpinned legacy BioPortal requests only route here in the absence of an ordinary
+   latest. Exercise mixed template and reusable constraint publication, reopen and
+   save an instance, and verify all source notices, saved IRIs and labels. Only
+   versioned sources gain pins. Confirm publication stops on a resolver outage.
+6. Verify GAZ branches follow subclass links only. For partial HHEARVS data, an
+   uncertain membership result must say unavailable and leaf-only rules must be
+   refused. Test known terms with each source in isolation and in combination.
+   For a field combining GAZ and HHEARVS, membership in GAZ alone cannot certify the
+   entire rule if the partial HHEARVS copy cannot answer. Check the saved definition
+   and its bound field. Neither distribution supplies a verified code mapping or a complete
+   reproducible expansion. Run the whole-stack smoke and review evidence before
+   production approval.
+
+To roll back, pause writers and inventory artifacts written with `bioportal-current`.
+Preserve those writes. Restore a mutually compatible artifact state, store, profile
+and binaries together, reconciling new writes before reopening. Never shift a saved
+current key to the ordinary BioPortal provider. Test pins, saved answers, both
+publication paths and search again. Disabling the flag alone makes existing current
+dependencies unavailable. Repeat the review on every refresh.
+
 ## Serving the Store
 
 Cutover is per-endpoint and controlled through the environment profile. Configure only the
