@@ -16,11 +16,12 @@ The [model](TERMINOLOGY-REFERENCE.md#the-model), [search API](TERMINOLOGY-REFERE
 
 ## Terminology Source Issues
 
-1. **Check the source before freezing a class.** Resolve each class against its selected
-   source and verify the term in that release before attaching an ID. Test CCONT with
-   `EFO_0001794` and NDDO with `OGMS_0000024` as cross-source controls. Check both
-   publication paths, revalidation and existing pins. Inventory affected artifacts before
-   proposing any repair.
+1. **Roll out source checks for class pins.** Deploy terminology before resource
+   and verify publication on staging using [the class pin checks](TERMINOLOGY-RUNBOOK.md#checking-class-pins-at-publication).
+   Review missing ZONMW-CONTENT and ENVTHES entries with field owners before
+   republishing affected templates. Repeat the [published template inventory](https://github.com/metadatacenter/cedar-research/blob/main/findings/022-ontology-hash-audit.md#update-22-december-2026-published-template-class-pins)
+   against the selected catalog before production rollout. Preserve published IDs
+   and confirm exact historical release lookup.
 
 2. **Decide whether to offer explicit BioPortal search.** Assess CCONT, CHEAR, DINTO,
    HHEARP and NDDO separately for discovery. Require a named source, serving rights,

@@ -18,7 +18,7 @@ async function exercise(t, fetch) {
   return { ...summary([name]), failure };
 }
 
-test('only a 404 capability response permits the eight freeze skips', async t => {
+test('only a 404 capability response permits the ten freeze skips', async t => {
   let requests = 0;
   const result = await exercise(t, (_url, options) => {
     assert.equal(options.method, 'GET');
@@ -28,7 +28,7 @@ test('only a 404 capability response permits the eight freeze skips', async t =>
   assert.equal(requests, 2);
   assert.equal(result.failure, undefined);
   assert.equal(result.failed, 0);
-  assert.equal(result.skipped, 8);
+  assert.equal(result.skipped, 10);
 });
 
 for (const status of [204, 401, 403, 500, 502, 503]) {
@@ -57,35 +57,44 @@ test('available vocabularies exercise both publication and refusal', async t => 
     else process.env.CEDAR_ARTIFACT_SERVICE_API_KEY = previous;
   });
   const id = 'https://repo.example/templates/offline';
-  let refusalDraft;
+  const refusals = new Map();
+  let pinnedClasses;
   const result = await exercise(t, (url, options) => {
     if (url.includes('/versions/current?source_acronym=')) return answer(200, { id: 'issva-version' });
     if (url.includes('/versions/current?collection=')) return answer(200, { id: 'vs-version' });
     if (options.method === 'POST' && url.includes('/templates?')) {
       const template = JSON.parse(options.body);
       const sets = template.properties['Ontology Value Field']._valueConstraints.valueSets;
-      if (sets.some(entry => entry.vsCollection === 'ZZVS')) {
-        refusalDraft = template;
-        return answer(201, { '@id': id + '-refused' });
+      const classes = template.properties['Classes Value Field']._valueConstraints.classes;
+      const cause = sets.some(entry => entry.vsCollection === 'ZZVS') ? 'collection'
+          : classes.some(entry => entry.source === 'ZZNOCLASS') ? 'source'
+          : classes.some(entry => entry.uri.endsWith('ISSVA_CEDAR_MISSING')) ? 'class' : null;
+      if (cause) {
+        refusals.set(cause, template);
+        return answer(201, { '@id': id + '-' + cause });
       }
+      pinnedClasses = classes.map(entry => ({ ...entry, version: { id: 'issva-version' } }));
       return answer(201, { '@id': id });
     }
-    if (options.method === 'PATCH' && url.endsWith('-refused/publication'))
-      return answer(503, { errorKey: 'pinnedVersionUnavailable' });
-    if (options.method === 'GET' && url.endsWith('-refused')) return answer(200, refusalDraft);
+    for (const [cause, draft] of refusals) {
+      if (options.method === 'PATCH' && url.endsWith(`-${cause}/publication`))
+        return answer(503, { errorKey: 'pinnedVersionUnavailable' });
+      if (options.method === 'GET' && url.endsWith(`-${cause}`)) return answer(200, draft);
+    }
     if (options.method === 'PATCH' && url.endsWith('/publication')) return answer(200);
     if (options.method === 'GET' && url.includes('/templates/')) return answer(200, {
       _valueConstraints: {
         ontologies: [{ acronym: 'ISSVA', version: { id: 'issva-version' } }],
         branches: [{ version: { id: 'issva-version' } }],
-        classes: [{ version: { id: 'issva-version' } }],
+        classes: pinnedClasses,
         valueSets: [{ vsCollection: 'CEDARVS', version: { id: 'vs-version' } }],
       },
     });
     throw new Error(`Unexpected request: ${options.method} ${url}`);
   });
   assert.equal(result.failure, undefined);
-  assert.equal(result.passed, 8);
+  assert.deepEqual([...refusals.keys()], ['collection', 'source', 'class']);
+  assert.equal(result.passed, 10);
   assert.equal(result.failed, 0);
   assert.equal(result.skipped, 0);
 });

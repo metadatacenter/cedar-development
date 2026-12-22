@@ -267,6 +267,34 @@ identities, stored identities, structure-only and full recomputations, merges, a
   [source review procedure](#reviewing-source-identifiers) on all retained submissions before
   filtering the catalog. A freeze copies the catalog's binding, including any error in it.
 
+#### Checking class pins at publication
+
+Install the terminology update before the resource server update. The old
+terminology endpoint rejects a request containing both a source acronym and
+a term IRI. A new resource server will then stop publication of a template
+with an unpinned class. Reverse the service order on rollback.
+
+Use `GET /versions/current` with `source_system`, `source_acronym` and
+`term_iri` together. URL-encode each value separately. The source defaults
+to BioPortal when `source_system` is omitted. Verify the following on staging.
+
+- Select a class present in two different sources. Confirm that each request
+  returns the release ID of the selected source and the exact class occurs in
+  that release. Check the stored pin after publishing a disposable template.
+- For a negative control, select a source missing the class. Expect 404 from
+  the combined lookup and a refused publication with the draft unchanged.
+  Use CCONT with `EFO_0001794` and NDDO with `OGMS_0000024` where the
+  selected sources are still unavailable. A successful term-only lookup
+  does not qualify either source.
+- Reopen an exact historical pin under its original source. Check an explicitly
+  unversioned selection separately. The two reviewed distributions remain
+  unpinned. Check bound constraints and the standalone class publication rules.
+
+Count stored mismatches separately from what a new publication would produce.
+Compare the complete template before proposing any repair. Verify the source
+selection and catalog on the target host because a different selection changes
+the set of affected templates.
+
 ### Pre-Release Content-Form Cutover
 
 Before versioned terms are released, the store moves to the length-prefixed canonical form

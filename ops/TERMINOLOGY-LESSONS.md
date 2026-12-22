@@ -189,6 +189,12 @@ attaching it. Include imported classes in publication tests and verify the
 result again under the original source. Exercise explicit unversioned rules
 separately, including mixed fields, unavailable sources and old pins.
 
+**Separate stored pins from republication risk.** Count published templates,
+explicit class entries and distinct source and term pairs separately. A floating
+entry can have no stored error and still receive an incorrect ID on its next
+publication. Replay the whole template because another unresolved entry may
+stop publication first. Compare results under the actual source configuration.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

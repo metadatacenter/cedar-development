@@ -858,6 +858,12 @@
       "section": "sharing: value constraint access while definition writes are off",
       "name": "value constraint: the access of an identity nobody created is not disclosed",
       "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint access, references privacy, and OpenView checks in the sharing suite."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)",
+      "reason": "The same ISSVA pin assertion now names the selected source. A class IRI alone cannot determine the source of an imported term."
     }
   ]
 }
