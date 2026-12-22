@@ -347,9 +347,9 @@ Workspace and the combined Template Editor use CEE exclusively for creating and 
 are removed). The split Template Designer hosts CED/CEFD for template, element and field authoring.
 
 In the combined Template Editor, the Permissions dialog reads its resource report, existing grants
-and principal directory independently, resolving existing grant principals from the loaded grant
+and group directory independently, resolving existing grant principals from the loaded grant
 without blocking on the directory response so enabled role controls always send their permissions
-`PUT`.
+`PUT`. Its picker and the Groups page find users with `GET /users?q=` as a name is typed.
 
 ## Modern Split Workspace
 
@@ -388,6 +388,10 @@ retired URLs return to the dashboard.
   gated by `transferOwnership`. Writes use permissions ETags; stale writes display the failure and
   require explicit reload. Capabilities refresh after writes (including self-demotion); ownership
   transfer closes the dialog and refreshes the workspace.
+- **User pickers:** The Permissions dialog, the Groups page and the Categories page read every group
+  and no users when they open. The picker searches `GET /users?q=` once typing pauses, cancels a
+  superseded search and reads further pages when the people already present leave too few to list.
+  "No matches" appears only after the search has answered, and a failed search shows an alert.
 - **Categories page:** Reached from the actions menu. It shows the whole category tree to every user
   and offers only what the reader's capabilities on the selected category allow: its details,
   deletion, a category beneath it, its roles and its owner. The role choices are Classifier, Editor

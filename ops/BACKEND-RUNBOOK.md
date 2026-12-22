@@ -1099,7 +1099,11 @@ All routes follow uniform rules:
   to 2,000 raw / 500 grouped, and `GET /logs/db-share` takes 1–500) and `offset` (default 0) or
   `cursor`, refusing out-of-range limits and `page`/`pageSize`/`page_size` with 400. Principal
   collections (`GET /users`, `GET /groups`) page by identifier (`GET /groups/{id}/users` returns the
-  full revisioned roster). Time filters use ISO-8601 instants (`modified_after` inclusive,
+  full revisioned roster). `GET /users?q=` returns the users whose display name, or first and last
+  name, contains the text without regard to case, paged by name. A blank `q` lists every user. A
+  picker searches with `q` as the person types and never reads the whole user collection. A server
+  that predates `q` ignores it and answers with every user, so deploy the resource server before a
+  frontend that searches. Time filters use ISO-8601 instants (`modified_after` inclusive,
   `modified_before` exclusive; `from` inclusive / `to` exclusive for windows); version diffs
   (`GET /bioportal/ontologies/{acronym}/versions/diff`) use `from_version` and `to_version`.
 - **Formats & media types:** `?format=jsonld|json|yaml|rdf-nquad` overrides `Accept` on artifact

@@ -227,7 +227,7 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
 
   suite('sharing: the user directory a share dialog picks from');
 
-  // GET /users is what the frontend reads to offer people to share with. It is open to any logged-in
+  // GET /users is what the frontend searches to offer people to share with. It is open to any logged-in
   // user by design — you cannot grant to someone you cannot name — and refused outright to an
   // anonymous caller. Assert both, and that the list actually contains the two people the grants above
   // were made between, each usable as a grant target (it carries the @id those requests key on).
@@ -241,6 +241,15 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
     check(sample?.email !== undefined || sample?.['schema:name'] !== undefined,
         'and each entry carries something to show a person by (email or name)',
         `the entry was ${JSON.stringify(sample)}`);
+
+    const fullName = `${sample?.firstName} ${sample?.lastName}`;
+    const found = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(fullName.toUpperCase())}`);
+    check(found.status === 200 && (found.body?.users ?? []).some(u => u['@id'] === user2.profile['@id']),
+        'a search finds a user by first and last name whatever the case',
+        `searching for ${fullName} answered ${found.status}: ${found.text.slice(0, 200)}`);
+    const none = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(`${name} ' " \\ %`)}`);
+    check(none.status === 200 && none.body?.totalCount === 0 && none.body?.users?.length === 0,
+        'and a text no name contains finds nobody', `it answered ${none.status}: ${none.text.slice(0, 200)}`);
   }
   checkStatus(await call(null, 'GET', '/users'), 401, 'an anonymous caller cannot list users');
 

@@ -902,6 +902,8 @@
     "sharing\u001fsharing: the user directory a share dialog picks from\u001fa logged-in user can list the user directory",
     "sharing\u001fsharing: the user directory a share dialog picks from\u001fthe directory holds both test users, keyed by the @id a grant targets",
     "sharing\u001fsharing: the user directory a share dialog picks from\u001fand each entry carries something to show a person by (email or name)",
+    "sharing\u001fsharing: the user directory a share dialog picks from\u001fa search finds a user by first and last name whatever the case",
+    "sharing\u001fsharing: the user directory a share dialog picks from\u001fand a text no name contains finds nobody",
     "sharing\u001fsharing: the user directory a share dialog picks from\u001fan anonymous caller cannot list users",
     "sharing\u001fsharing: value constraint access and revocation\u001fvalue constraint: a definition is created to share",
     "sharing\u001fsharing: value constraint access and revocation\u001fvalue constraint: the second user cannot read it, its access or its versions before it is shared",
