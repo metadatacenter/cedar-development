@@ -591,8 +591,15 @@ ownership. Every endpoint checks its specific required capability.
 Neo4j stores canonical `VIEWER_ROLE`, `EDITOR_ROLE` and `MANAGER_ROLE` relationships for resources
 (plus `CLASSIFIER_ROLE` for categories), and OpenSearch stores cumulative `viewer`, `editor` and
 `manager` keys (legacy `CANREAD`/`CANWRITE` relationships and `read`/`write` keys are retired).
-New grants to **Everyone** are restricted to Viewer; legacy Everyone-write data stays readable so
-upgrades do not silently revoke access.
+New grants to **Everyone** on a resource are restricted to Viewer; legacy Everyone-write data stays
+readable so upgrades do not silently revoke access. On a category Everyone can also hold Classifier,
+which opens that category and its descendants for any user to attach. The root category accepts only
+Viewer for Everyone, since a role on the root reaches every category.
+
+Attaching or detaching a category needs `updateResource` on the artifact and `attachCategory` or
+`detachCategory` on the category. `GET /categories/tree` states the reader's role, ownership and
+capabilities on each category. A new draft keeps the categories of the version it is drafted from; a
+copy has none.
 
 REST permission payloads use only `role` (`viewer`, `editor`, `manager`); legacy `permission`
 (`read`/`write`) is rejected. Resource summaries expose `role` (strongest applicable grant, not

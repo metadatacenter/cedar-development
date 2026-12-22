@@ -354,20 +354,24 @@ without blocking on the directory response so enabled role controls always send 
 ## Modern Split Workspace
 
 `cedar-workspace` serves a standalone Angular 22 application on `/`, `/dashboard`,
-`/instances/create/:templateId`, `/instances/edit/:id`, `/profile`, `/settings`, `/groups` and
-`/privacy`. AngularJS, Bower vendors, RequireJS, Gulp, Karma and Messaging are removed; unknown and
+`/instances/create/:templateId`, `/instances/edit/:id`, `/profile`, `/settings`, `/groups`,
+`/categories` and `/privacy`. AngularJS, Bower vendors, RequireJS, Gulp, Karma and Messaging are removed; unknown and
 retired URLs return to the dashboard.
 
 ### Capabilities and UI contracts
 
 - **Dashboard & navigation:** Table/grid resource listing, search, folder navigation, collapsible
-  side panels and Info/Version tabs (category, latest-version and type filters are intentionally
-  absent). Lifecycle actions come from resource reports, not listing summaries. Returning from an
-  editor reselects the resource via `?selected=`.
+  side panels and Info/Version/Categories tabs. The listing has no category filter. Lifecycle actions
+  come from resource reports, not listing summaries. Returning from an editor reselects the resource
+  via `?selected=`.
+- **Categories:** Every artifact has the Categories tab, and folders do not. It saves each addition
+  and removal as it is made, creates no new version, and offers only the categories the reader can
+  attach. After a refused change it reads the tree and the artifact's report again before another.
 - **Version, Publish & Create Draft:** The Details tab shows derivation and template version/status;
   the Version tab shows latest/next/previous chains with copy buttons. Publish and Create Draft
   validate versions (`>= 0.0.1`; Create Draft strictly later than the published version), confirm
-  with Ok without a discard prompt, and preserve the published version's sharing on new drafts.
+  with Ok without a discard prompt, and preserve the published version's sharing and categories on
+  new drafts.
 - **Selection deletion & drag-to-bin:** The icon-only bin button retains accessible name
   `Delete (N)`. Dropping onto the bin opens the confirmation dialog (never deletes on drop).
   Selections without folders open a compact confirmation; selections with folders show recursive
@@ -384,6 +388,11 @@ retired URLs return to the dashboard.
   gated by `transferOwnership`. Writes use permissions ETags; stale writes display the failure and
   require explicit reload. Capabilities refresh after writes (including self-demotion); ownership
   transfer closes the dialog and refreshes the workspace.
+- **Categories page:** Reached from the actions menu. It shows the whole category tree to every user
+  and offers only what the reader's capabilities on the selected category allow: its details,
+  deletion, a category beneath it, its roles and its owner. The role choices are Classifier, Editor
+  and Manager, and only Classifier for Everyone. A Viewer role already stored is shown and kept. Only
+  administrators can add a top-level category, by selecting All categories.
 - **Account pages:** Profile (masked API-key create/regenerate/delete), Settings (date preference),
   Groups (standalone Manage/Create layout with independent group and membership ETags, last-admin
   protection, and `GET /groups/{id}/membership/me` fallback leaving status unknown rather than
@@ -1138,8 +1147,11 @@ cedarcli test ui-review-coverage --capture DIR [--capture DIR ...] [--output rep
 ### Fixtures, Lock and Cleanup
 
 Collectors use the local test account under `$CEDAR_HOME/.cedar/locks/ui-review-user1` (keep other
-sessions off that account during capture). Every fixture identity (and unique group/API-key name)
-is verified absent and journalled **before** creation so lost replies still clean up cleanly;
+sessions off that account during capture). Every fixture identity (and unique group, category or
+API-key name) is verified absent and journalled **before** creation so lost replies still clean up
+cleanly. Category fixtures sit beneath the root, so the administrator creates them with
+`CEDAR_ADMIN_USER_API_KEY` and hands them to the review account. The page itself can change only
+those categories, and tag only artifacts the review made.
 Designer supplemental writes require the `UI review pilot <suffix>` naming prefix and refuse
 unowned writes. Cleanup deletes fixtures in reverse order with conditional ETags, verifies 404,
 and restores/reads back account preferences; any cleanup failure blocks acceptance.
@@ -1580,6 +1592,16 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
   ```bash
   npm run smoke:journey -- pull-versions reusable-publication version-source-access version-source-deletion reusable-changed-draft
   npm run smoke:rest -- pull-versions
+  ```
+- **Categories of the artifact being edited:** CED, CEFD and CEVCD show a Categories tab beside
+  Version when the host supplies `categorySource` (see each component's README). It covers the
+  artifact being edited, never a nested child. A change is saved as it is made. It leaves the
+  document, its edited state and its version alone. An artifact that was never saved has nothing to
+  tag, so the tab asks for the first save. The Designer host supplies the source. Verify the live
+  flows in `ops/e2e` with:
+  ```bash
+  npm run smoke:journey -- category-tagging category-kinds
+  npm run smoke:rest -- categories
   ```
 
 <a id="ced-testing"></a>
