@@ -371,17 +371,25 @@ provenance:
 - **6. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
   source.**
 
-  **Keycloak provider rotation.** The 2023-07-05 development realm export carried its RSA
-  token-signing key, HS256 secret and AES secret, and both committed copies sat in public
-  repositories, so those providers must be treated as publicly known. Stripping the seed protects
-  only realms created after it. Keycloak stores providers in MySQL, so every realm that ever
-  imported the old seed still signs tokens with the exposed key, and a token it verifies proves
-  nothing. That includes production, staging and long-lived local stacks. In each such realm,
-  create fresh signing, HMAC and AES providers, delete the imported ones, and only then treat the
-  installation as trusted. Rotation invalidates outstanding tokens, so users sign in again. The
-  keys also remain recoverable from git history, which is why rotation, not the strip, is the fix.
-  Done when every deployed realm's providers postdate 2026-08-26, the date the production
-  deployment runbook's pre-flight checks.
+  **Replace the expired staging realm signing certificate.** The staging realm publishes a
+  single RS256 signing certificate in its JSON Web Key Set (JWKS). It was valid from 13 April
+  2016 to 13 April 2026. Inspect the realm's key providers before the next deployment. The
+  certificate dates alone cannot establish whether this key came from the exposed seed.
+  Renewing the HTTPS certificate would leave the token-signing key unchanged.
+
+  **Rotate old Keycloak providers.** The 5 July 2023 development realm export exposed its RSA
+  signing key, HS256 secret and AES secret in public Git history. Check staging, production and
+  long-lived development realms individually. Keycloak persists providers in MySQL, so updating
+  the seed leaves existing providers intact. Follow the [rotation procedure](./DOCKER-RUNBOOK.md#keycloak-signing-keys)
+  to replace old providers and remove the imported ones. Schedule a sign-in interruption because
+  existing tokens will become invalid.
+
+  **Verify the replacement.** Confirm that every deployed realm's providers postdate 26 August
+  2026. Check that the JWKS publishes a valid certificate for the new signing key and no longer
+  lists the retired key. With cold signing-key caches, follow the [deployment checks](./PROD-DEPLOY-RUNBOOK.md#verify)
+  using a non-admin account. Require a successful user summary, one matching provisioning
+  callback with no errors, and a disposable instance saved, reopened and cleaned up in both
+  Workspace and the legacy editor.
 
   **Keycloak TLS.** Confirm that staging and production leave `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS`
   absent or `false`, trust the Keycloak issuer CA, and pass both a JWKS-backed token verification and
