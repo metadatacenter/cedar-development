@@ -267,6 +267,15 @@ provenance:
   `26.8.4` clears the 14-day release-age window (`2027-01-04`), advance the locked target in
   `toolchain.json`, `cedar-parent` and the native installation before staging/production cutover.
 
+  `26.8.4` does not clear every listener advisory. Dependabot also reports `opentelemetry-api`
+  through `1.66.0` (`CVE-2026-118259`, moderate, fixed in `1.67.0`) against
+  `cedar-keycloak-event-listener`. It reaches the listener only as a `provided` dependency through
+  the `keycloak-parent` import, whose Quarkus BOM pins `1.62.0` in both 26.8.2 (Quarkus 3.40.1.1)
+  and 26.8.4 (Quarkus 3.40.2), so like Guava it is Keycloak's runtime exposure and not CEDAR's. Leave
+  it to a Keycloak release that moves Quarkus to OpenTelemetry `1.67.0` or later; overriding it in the
+  `keycloak-provider` profile would fail the listener's platform gate, which requires the provided
+  graph to match Keycloak's.
+
   - **Run one production-data migration check.** Upgrade an isolated copy of `cedar_keycloak`
     directly from 22 to 26.8.2, preserving its database character set and collation and disabling
     SMTP and live CEDAR callbacks before starting. Compare users, credentials, identity-provider
