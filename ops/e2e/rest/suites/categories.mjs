@@ -183,6 +183,68 @@ export async function run({ user1, user2, admin, folderId }) {
     }
   }
 
+  suite('categories: open categories, and what the tree says a reader may do');
+
+  // Classifier for Everyone opens one category, and what is beneath it, to every user. The root
+  // cannot be opened, since that would open every category at once.
+  const inTree = (node, wanted) => node?.['@id'] === wanted ? node
+    : (node?.children ?? []).map(child => inTree(child, wanted)).find(Boolean);
+  const mayAttach = async (as, wanted) => {
+    const tree = await call(as, 'GET', '/categories/tree');
+    return inTree(tree.body, wanted)?.currentUserPermissions?.capabilities?.includes('attachCategory');
+  };
+  const everyone = await everybodyGroup(auth);
+  const forEveryone = role => ({ userPermissions: [], groupPermissions: [{ group: { '@id': everyone['@id'] }, role }] });
+  checkStatus(await mutate(adm, 'PUT', `/categories/${enc(rootId)}/permissions`, forEveryone('classifier')), 400,
+      'the root category cannot be opened to everyone');
+  const theirs = await call(user2.auth, 'POST', `/templates?folder_id=${enc(user2.profile.homeFolderId)}`,
+      artifactBody('template', `Openly Categorised ${RUN}`));
+  if (childId && checkStatus(theirs, 201, 'a second user creates a template to categorise')) {
+    const theirId = theirs.body['@id'];
+    cleanup('template', `/templates/${enc(theirId)}`, `Openly Categorised ${RUN}`, user2.auth);
+    const tag = target => call(user2.auth, 'POST', '/command/attach-categories',
+        { artifactId: target, categoryIds: [childId] });
+    check(await mayAttach(user2.auth, childId) === false, 'the tree says a second user may not attach the category',
+        'the tree offered it, or omitted the rights');
+    checkStatus(await tag(theirId), 403, 'and attaching it is refused');
+    if (checkStatus(await mutate(adm, 'PUT', `${at}/permissions`, {
+      userPermissions: [{ user: { '@id': user1.profile['@id'] }, role: 'classifier' }],
+      groupPermissions: forEveryone('classifier').groupPermissions,
+    }), 200, 'the administrator opens the category to everyone')) {
+      check(await mayAttach(user2.auth, childId) === true, 'the tree now says they may attach the category beneath it',
+          'the tree did not offer it');
+      checkStatus(await tag(theirId), 200, 'and they can attach it to their own template');
+      if (art.status === 201)
+        checkStatus(await tag(art.body['@id']), 403, 'but not to a template they may not edit');
+
+      // A copy is a new artifact that its owner classifies afresh. A draft continues the one published.
+      const copyLabel = `Openly Categorised ${RUN} copy`;
+      const copied = await call(user2.auth, 'POST', '/command/copy-artifact-to-folder',
+          { '@id': theirId, targetFolderId: user2.profile.homeFolderId, nameTemplate: copyLabel });
+      if (checkStatus(copied, [200, 201], 'the categorised template is copied')) {
+        const copyId = copied.body['@id'];
+        cleanup('template', `/templates/${enc(copyId)}`, copyLabel, user2.auth);
+        const report = await call(user2.auth, 'GET', `/templates/${enc(copyId)}/report`);
+        check(report.status === 200 && (report.body?.categories ?? []).length === 0, 'the copy has no category',
+            `the report answered ${report.status} with ${JSON.stringify(report.body?.categories)}`);
+      }
+
+      const published = await call(user2.auth, 'PATCH', publicationPath(theirId), { newVersion: '1.0.0' },
+          { headers: { 'If-Match': '*' } });
+      if (checkStatus(published, [200, 201], 'the categorised template is published')) {
+        const drafted = await call(user2.auth, 'POST', '/command/create-draft-artifact',
+            { '@id': theirId, folderId: user2.profile.homeFolderId, newVersion: '1.0.1', propagateSharing: false });
+        if (checkStatus(drafted, [200, 201], 'and a draft of its next version is created')) {
+          const draftId = drafted.body['@id'];
+          cleanup('template', `/templates/${enc(draftId)}`, `Openly Categorised ${RUN} draft`, user2.auth);
+          const report = await call(user2.auth, 'GET', `/templates/${enc(draftId)}/report`);
+          check((report.body?.categories ?? []).some(path => path.at(-1)?.['@id'] === childId),
+              'the draft keeps the category of the published version', `its categories were ${JSON.stringify(report.body?.categories)}`);
+        }
+      }
+    }
+  }
+
   suite('categories: sharing and category filters intersect');
   if (art.status === 201) {
     const artId = art.body['@id'];
@@ -254,4 +316,9 @@ export async function run({ user1, user2, admin, folderId }) {
   }
 
   return { rootId, categoryId: id };
+}
+
+function publicationPath(id) {
+  const parts = String(id).split('/');
+  return '/' + parts.at(-2) + '/' + encodeURIComponent(parts.at(-1)) + '/publication';
 }
