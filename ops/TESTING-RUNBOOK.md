@@ -3,7 +3,7 @@
 Start here when choosing verification for a CEDAR change or interpreting its results. This guide
 maps the framework across backend services, model libraries, browser applications, embeddable
 components, MCP servers and the tooling that tests them. Detailed commands, setup and diagnosis
-remain in the linked area runbooks. Paths follow the [command conventions](../README.md#command-conventions).
+remain in the linked area runbooks. See the [runbook index and command conventions](../README.md#find-a-runbook).
 
 ## Choose Checks for the Change
 
@@ -25,7 +25,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Timing, races, state transitions or uncertain saves | Add deterministic order/ownership regressions; exercise the affected seeded histories and browser journeys. Extend generated runs or shuffle journey order when investigating combinations. | [Generated histories](#generated-histories-and-fuzzing), [journey reliability](BACKEND-RUNBOOK.md#journey-contracts-diagnostics-and-reliability) |
 | Tests pass but may assert too little | Inspect coverage and run a targeted PIT or Stryker investigation in a scratch copy (`cedarcli test mutate`). Retain useful survivors as behavioral regressions. Mutation runs are outside ordinary gates. | [Coverage](#coverage-and-assertion-strength), [mutation testing](#mutation-testing) |
 | Latency, throughput, contention or data-size scaling | Use REST k6, large-store, frontend full-stack or paired-bundle measurements as appropriate. Keep builds and unrelated load idle; compare recorded sources and inputs. | [Performance investigations](#performance-investigations) |
-| Terminology store/search behavior or picker changes | Run offline backend/stubbed picker gates; use recorded terminology differential checks for equivalence and the benchmark for cost. Live BioPortal availability is outside release smoke. | [Picker gate](TERMINOLOGY-RUNBOOK.md#building-and-testing-the-picker), [terminology differential](BACKEND-RUNBOOK.md#terminology-differential-testing-corpus), [lookup cost](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) |
+| Terminology store/search behavior or picker changes | Run offline backend/stubbed picker gates; use recorded terminology differential checks for equivalence and the benchmark for cost. Live BioPortal availability is outside release smoke. | [Picker gate](TERMINOLOGY-RUNBOOK.md#building-and-testing-the-picker), [terminology differential](TERMINOLOGY-RUNBOOK.md#terminology-differential-testing-corpus), [lookup cost](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) |
 | MCP tool, packaging or CEE session behavior | Run server-specific unit/contract checks and, for Java servers, packaged-stdio integration. CEE MCP also needs its production-browser gate; REST smoke exercises REST MCP against the live stack. | [MCP tests](MCP-RUNBOOK.md#test) |
 | CLI, reactor, runner, reporter, audit or release controller | Run affected tooling/harness suites. For committed-source CI evidence, use `cedarcli ci run <repo>` and check registry coverage. A harness pass does not verify the product it will test. | [Testing the tooling](#testing-the-tooling), [local CI](BACKEND-RUNBOOK.md#local-ci) |
 | Train, release or Docker acceptance | Dispatch/release require passing CI and qualifying source smoke. The hosted train also requires fresh-stack page/component acceptance and every Docker smoke tier to pass against its verified images before publishing completion. | [Release and Docker evidence](#ci-trains-and-release-evidence), [Docker acceptance](DOCKER-RUNBOOK.md#rest-acceptance-gate) |
@@ -246,161 +246,20 @@ are required by the hosted train; see [CI and release evidence](#ci-trains-and-r
 
 ### Reusable value constraints
 
-Definition writes, binding writes and composition are enabled by default, so the standard REST
-suites exercise the value-constraint lifecycle on every run. Each can be turned off in an emergency
-through its deployment switch, `CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES`,
-`CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES` or `CEDAR_VALUE_CONSTRAINTS_COMPOSITION`. A write that a
-disabled switch covers is refused with 403 and the reason `definitionWritesDisabled`,
-`bindingWritesDisabled` or `compositionDisabled`, and the standard suites fail. Run the standard
-gate with every switch on.
-Existing local stores need the [index and permission upgrade](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
-before these checks can pass. For an existing catalog, verify the
-[reference backfill](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-references) before
-timing `/references`. A 403 with `permissionMissing` means authorization stopped the
-request before any value-constraint check. Run `cedarat userProfile-upgradeValueConstraintPermissions`
-to count pending accounts.
+Definition writes, binding writes and composition are enabled by default and exercised by the
+standard REST, search and split-browser suites (including ISSVA coded composition over the local
+terminology store). Disabling any emergency deployment switch
+(`CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES`, `CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES`,
+`CEDAR_VALUE_CONSTRAINTS_COMPOSITION`) refuses covered writes with 403 (`definitionWritesDisabled`,
+`bindingWritesDisabled`, `compositionDisabled`) and fails the standard gate. Existing catalogs
+require the [index and permission upgrade](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
+and [reference backfill](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-references) beforehand
+(403 `permissionMissing` indicates pending profile upgrades).
 
-Run the additional checks below on a local candidate. Use an isolated catalog and index, local
-Keycloak and current Workspace, Designer and metadata editor builds. Source the native development
-profile before running npm directly. Run the commands separately from `cedar-development/ops/e2e`
-and keep `CEDAR_VALUE_CONSTRAINT_JOURNEY` scoped to each command.
-
-```bash
-npm run test:journey-harness
-npm run test:rest-harness
-npm run test:search-harness
-npm run test:rest-perf
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:rest:value-constraints
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:search
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:value-constraints
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- value-constraint
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- duration
-npm run perf:rest:value-constraints -- --duration=60s --vus=2
-npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writers=4
-```
-
-The [REST inventory](e2e/rest/value-constraint-checks.json) covers creation, validation,
-conditional writes, publication, exact-version reads, successor drafts, binding, sharing,
-revocation and deletion. The standard REST suites run the same cases. Standalone validation must
-refuse a definition whose reference does not resolve, with the status a create of that definition
-returns. A passing validation then means the definition can be stored. An exact read through
-`?exact_version=` must return the published revision at that version and answer 304 to its own
-`If-None-Match`. A draft, another version, and a blank, malformed or repeated selector must each
-return 404. A field bound to a draft or to a version nobody published must be refused.
-
-A successor draft created through `POST /command/create-draft-artifact` with a caller-supplied
-`draftId` must take that identity. The version history, `GET /value-constraints/{id}/versions`,
-must then list the successor before its source. A repeat of the request must be refused with 409
-and `nodeAlreadyPresent` and must write nothing. An anonymous expansion of a closed definition must
-answer 401 whatever its parameters, both through the resource server's `/open` route, which also
-sends `Cache-Control: no-store`, and through OpenView. The artifact checks in the standard suites
-also require a 304 for a conditional read of each template, element, field and instance. The
-[search cases](e2e/rest/search/value-constraints.mjs) check result identities, the datatype a
-definition's result carries, type filters and visibility before and after permission and deletion
-changes.
-
-The [registered journey](e2e/value-constraint-journey.mjs) checks Workspace, edits the bound field
-and template in Designer, then enters an invalid and a valid answer in the metadata editor. It
-saves and reopens the record and checks the stored reference, effective rules and untouched data.
-In Workspace it also creates a successor draft of a second published definition from the action
-menu. The successor must take the identity Workspace sent as `draftId`, appear in the folder, and
-follow its source in the version history.
-
-The journey then composes coded definitions over the ISSVA release the local terminology store
-serves. It publishes a base definition and a second definition that references the base at its
-exact version, intersects two partly overlapping branches and excludes two terms. The expected
-terms are derived from each branch's own expansion. The journey checks the expansion,
-`validate-term`, the semantic diff in both directions, and the search and verification that a
-bound controlled-term field drives. Deleting the referenced base must return 409. A private
-definition is then referenced from one shared with everybody and opened in OpenView. The second
-test user and an anonymous OpenView reader must both be able to evaluate the shared definition,
-and neither may read, expand or verify against the private one directly. Designer's standalone
-value-constraint editor must show the composition and preview exactly its expansion without a
-page or console error. The journey finally deletes these fixtures in reverse dependency order. A
-local store that does not serve ISSVA fails the journey with a message that says so.
-
-The value-constraint journey needs no switch. The split browser tier runs it on every run, and the
-whole-stack gate requires its scenarios in the [scenario inventory](e2e/journey-scenarios.json).
-In the split browser run, `CEDAR_VALUE_CONSTRAINT_JOURNEY` adds the Duration and Boolean journeys,
-whose [opt-in scenarios](e2e/journey-scenarios-opt-in.json) are verified separately.
-
-The [Duration journey](e2e/duration-journey.mjs) creates a field in Designer, binds it through
-the API and reopens it in Designer. Check that the field's unit settings are editable before
-binding and locked afterward. The journey saves and reopens compound, repeated and signed
-answers in the metadata editor and reads them back as JSON and YAML. It also checks that an
-unrelated edit preserves an answer the permitted units cannot express exactly. To save screenshots
-of the synthetic examples, set `CEDAR_UI_SCREENSHOTS` to a private directory for that command.
-
-The [Boolean journey](e2e/boolean-journey.mjs) uses the same disposable local setup. Keep
-`cedar-test-artifacts/contracts/boolean` and the TypeScript model checkout with its installed
-`yaml` dependency beside this repository. From `ops/e2e`, run the offline contract check first.
-The guarded REST command above includes [Boolean writes](e2e/rest/boolean.mjs), validation,
-permission changes, rollback checks and nested repeats. Run the browsers sequentially.
-
-```bash
-node --test --test-concurrency=2 boolean-contract.test.mjs rest/boolean.test.mjs rest-perf/test/boolean-model.test.mjs
-CEDAR_VALUE_CONSTRAINT_JOURNEY=1 npm run smoke:journey -- boolean boolean@firefox boolean@webkit
-```
-
-Designer creates the field and edits its defaults. The API publishes the definition, binds the
-field, publishes the template and seeds the nested example. Workspace opens the three saved
-specimens. Check the editor's No, Yes and blank states against the PUT body, JSON and both YAML
-downloads. Check that exact search for the published template revision and `/Frozen` returns
-one specimen each for Yes, No and unanswered, and two for answered. Text containing `false`
-in a different field must leave those results unchanged.
-For separate screenshots, run one engine at a time with its own `CEDAR_UI_SCREENSHOTS` directory.
-
-Run `npm run perf:rest:boolean -- --duration=60s --vus=2` separately on an idle candidate with
-the k6 prerequisites below. Each user creates and deletes a bound field and updates the middle
-of three answers cyclically through false, blank and true. The other two stay false, so exact
-No search must return the specimen once on every cycle. Compare errors, throughput, median
-and p95 per route with matching users, duration, hardware and initial index state. Verify cleanup
-before ordinary smoke.
-
-The [browser journey](e2e/value-constraint-smoke.mjs) creates a private folder, publishes a
-string definition and saves a field with an exact reference through the local API. Playwright
-checks the Workspace list, accessible type, shared icon, information panel and action menus, then
-creates a successor draft of a second published definition from the action menu.
-The REST checks cover a second user before, during and after a viewer grant, JSON and YAML reads,
-and the conflict when deleting a definition in use. The journey removes its own resources in
-dependency order and checks that they are gone. It refuses non-loopback destinations.
-
-The [k6 profile](e2e/rest-perf/cedar-rest.k6.js) needs k6 on PATH, the local Keycloak
-administrator settings and `CEDAR_PERF_USER_PASSWORD`. By default it provisions two persistent
-performance identities. For a separate pool on a restored catalog, use a distinct test domain
-and inventory file, for example `--domain=rehearsal.test --users-file=reports/rest-perf/rehearsal.json`.
-Keep the same domain and file on repeated runs. The runner resets the performance users' passwords.
-
-Setup publishes one definition and binds one field. Timed requests read the two artifacts as
-their owner and as an unrelated reader. Check the stored reference, version and effective rules,
-the denied responses, and each route's latency. Setup and cleanup writes are outside the timed
-read workload. Recheck latency on an idle machine before using it for capacity planning.
-The contention profile sends a batch of PUTs with one revision to a fresh draft in each round.
-Require one successful update, a precondition failure for each stale writer and a readback of
-the winning revision. Inspect the k6 thresholds and cleanup report before accepting a run.
-
-These checks supplement the value-constraint cases the normal smoke run already includes.
-
-For a generated case failure, copy the reported base seed into `CEDAR_VC_FUZZ_SEED` and
-run `npx --no-install jest ValueConstraintGenerated.spec.ts --runInBand` from the TypeScript
-model library. The suite derives a different input for each case from that seed and its group.
-The MongoDB tests in `ValueConstraintConcurrencyTest` run as part of the template operations
-library suite and include a reproducible sequence of competing edits and deletions.
-
-For mutation testing, select `ValueConstraintResolver.ts` and `ValueConstraintReference.ts`
-in the TypeScript library. Target `StrictValueConstraintFreezer`, `MapValueConstraintResolver`,
-`ValueConstraintBindings` and `SourceExclusions` in the artifact library. In the resource
-server application module, select `SchemaBindingWrite`, `ValueConstraintLifecycle`,
-`ValueConstraintCommandSource` and `ValueConstraintPublicationRecovery`.
-Record surviving changes and uncovered lines separately. See [Mutation testing](#mutation-testing).
-
-When rehearsing a restore, record the populations for archive preflight, restore, and search
-rebuild separately. Confirm that the resource service handling the reindex request is connected
-to the restored stores. A database port override on the admin client alone cannot redirect the
-running service. Wait for the queued job's terminal status. Legacy caDSR references require the
-historical ontology in both indexing processes, as described in the
-[backend runbook](BACKEND-RUNBOOK.md#a-rebuild-that-answers-409-and-taking-the-index-back).
-An index built from a subset can verify the new bindings but cannot establish legacy coverage.
+Additional candidate checks — isolated connected sequences, opt-in Duration and Boolean journeys
+(`CEDAR_VALUE_CONSTRAINT_JOURNEY=1`), k6 read/contention/Boolean load profiles, generated seed
+replay (`CEDAR_VC_FUZZ_SEED`), targeted PIT/Stryker mutation classes and backup/restore reindex
+rehearsals — are documented in [Reusable Value Constraint Verification](BACKEND-RUNBOOK.md#reusable-value-constraints).
 
 ## Screens, Accessibility and Independent Review
 
@@ -461,23 +320,17 @@ Two standalone fuzzing harnesses extend coverage beyond fixed corpora without ad
 dependencies to product builds: [cedar_openapi_fuzz.py](testing/cedar_openapi_fuzz.py) drives
 Schemathesis OpenAPI contract fuzzing against local service specs/endpoints, and
 [cedar_java_fuzz.py](testing/cedar_java_fuzz.py) runs coverage-guided Jazzer fuzzing against the
-Java YAML/JSON readers and validators in a disposable scratch harness. Turn any reproducible crash
+Java YAML/JSON readers and validators in a disposable scratch harness. The corpus includes a
+standalone definition and a deliberately invalid datatype. A leading byte selects the target
+before the rest of each document is decoded as UTF-8. Turn any reproducible crash
 or contract failure into a deterministic unit or integration regression.
 
-The artifact server answers its business routes only to an internal caller, which proves itself
-with the installation's artifact service key. Without that key the OpenAPI pass gets 401 from
-nearly every artifact route and tests none of their logic. Pass
-`--artifact-service-key-file $CEDAR_HOME/.cedar/secrets/artifact-service.sh`, the file
-`cedarcli env artifact-key init` writes. The harness sends the key to the artifact server alone and
-redacts it from the plan it records, and Schemathesis masks it in its own output. The nightly
-whole-stack smoke passes it, and reaches the artifact server at its container address, since the
-Docker stack publishes no host port for that server's REST API.
-
-CI fuzzes with the Schemathesis in the acceptance harness image, which installs it from
-[schemathesis-requirements.txt](build/schemathesis-requirements.txt). That file pins Schemathesis
-and every package it imports, Hypothesis among them, with hashes, so the fuzzer CI runs changes
-only when the file does. To adopt another release, run the command in the file's header with
-the new version. The harness image's tag hashes the file, so the change builds a new image.
+Because the artifact server requires the installation's service key on its business routes, pass
+`--artifact-service-key-file "$CEDAR_HOME/.cedar/secrets/artifact-service.sh"` (created by
+`cedarcli env artifact-key init`) when running `cedar_openapi_fuzz.py`; the harness sends the key
+only to the artifact server and redacts it from plans and output. CI installs pinned, hash-verified
+Schemathesis/Hypothesis packages from [schemathesis-requirements.txt](build/schemathesis-requirements.txt);
+update versions using the command in that file's header.
 
 ## Coverage and Assertion Strength
 
@@ -520,7 +373,7 @@ session's; leave it off for routine orphan cleanup.
 | Production-scale graph/index | [Large store](BACKEND-RUNBOOK.md#the-large-store) replays a private production snapshot locally to expose data-size costs. Follow its isolated-volume and switch-back procedure; record engine versions as well as data identity. |
 | Full-stack frontend | `cedarcli test frontend-performance`; [reporting-only suite](FRONTEND-RUNBOOK.md#reporting-only-performance-suite). Timings are advisory; broken loading, behavior or cleanup makes a report incomplete/failing. |
 | Before/after standalone bundles | `cedarcli test frontend-performance-paired`; [paired measurements](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) freeze/hash production inputs and alternate baseline/candidate runs without a backend. |
-| Terminology lookup | [Lookup benchmark](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) measures paths against the served index; [differential checks](BACKEND-RUNBOOK.md#terminology-differential-testing-corpus) separately compare answers to recorded goldens. |
+| Terminology lookup | [Lookup benchmark](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) measures paths against the served index; [differential checks](TERMINOLOGY-RUNBOOK.md#terminology-differential-testing-corpus) separately compare answers to recorded goldens. |
 
 Run benchmarks on an otherwise idle stack, with a recorded source/artifact, dataset, browser,
 machine and workload. A smoke run or concurrent build changes the measurement. Keep failed attempts
@@ -617,18 +470,40 @@ recorded pass does not prove today's checkout; a targeted run does not erase oth
 | Test history | `cedarcli test history` for local status; `--sync` exchanges with Nexus. | Authenticated immutable `v1/<machine>/<checksum>.json.gz` bundles carry observations, source/machine identities and redacted diagnostics. Raw HTTP reports, artifacts, workspaces and screenshots stay local. |
 | Review metadata | `cedarcli test review-history`; `--enable --sync` opts this machine in. | Separate immutable `review-v1/` revisions exchange decisions and answers. Captures, screenshots, inspection notes and raw reports stay local. |
 
-Both use the private `cedar-test-history` repository. Each machine keeps its own identity and
-credentials; never copy `machine.json` to another computer. Builds, local CI and the supported test
-commands trigger background test-history exchange. The board exchanges on startup and periodically;
-offline synchronization failures do not change test verdicts. Pending uploads remain queued.
-Nexus's 30-day test-history cleanup applies to `v1/`, leaving review revisions alone; machines keep
-their retained local/downloaded observations. See [test history operation](FRONTEND-RUNBOOK.md#triaging-retained-reviews)
-for reporters, retention and caches, and [review metadata sharing](FRONTEND-RUNBOOK.md#sharing-review-decisions-and-answers-across-machines)
-for conflicts and resolution.
+Both exchanges use the private Nexus raw repository
+`https://nexus.bmir.stanford.edu/repository/cedar-test-history/` (authenticated via
+`BMIR_NEXUS_USERNAME`/`BMIR_NEXUS_PASSWORD`, falling back to `bmir-nexus-releases` in
+`~/.m2/settings.xml`; anonymous read excludes this repository). Each machine keeps its own
+`$CEDAR_HOME/.cedar/reports/test-monitor/` directory (`machine.json`, `runs/`, `outbox/`,
+`shared/`, `published.json`, `sync.json`); **never copy `machine.json` to another computer**.
 
-Shared metadata resolves against locally verified capture identities. Receiving another machine's
-decision does not mean its screenshots were inspected locally, and a provisional conflict value
-is not approval. The board's derived SQLite cache can be rebuilt; retained reports are the evidence.
+- **Sync and retention:** `cedarcli build ...`, `cedarcli ci run ...`, `cedarcli test frontends`,
+  `cedarcli test e2e` and `cedarcli test cee-demos` launch a background sync even on failure. While
+  running, the board syncs on startup and every 15 minutes (keeping well below Nexus's 100,000
+  daily request cap) and rereads local files every minute; **Refresh records** waits for a Nexus
+  sync and fresh index. Offline sync failures never change test verdicts and retry from `outbox/`.
+  On a new machine, run `cedarcli test history --machine-label "Laptop" --sync`. Nexus policy
+  `cedar_raw_30day_test_history_purge` expires `v1/` bundles after 30 days while preserving
+  `review-v1/`; machines keep their local/downloaded copies and never re-upload expired bundles.
+  Do not delete `machine.json` or caches to retry a sync.
+- **Derived SQLite cache:** The board indexes retained runs into a disposable, checksummed SQLite
+  cache under `$CEDAR_HOME/.cedar/cache/test-history/` and rebuilds automatically on source,
+  parser or bundle changes (deleting the cache while stopped is safe; never delete `runs/` or
+  `shared/`).
+- **Reporters and observation rules:** CLI commands and local CI collect structured per-test
+  results from runner `test-reports/` directories before disposable workspaces vanish (JUnit XML
+  for Java, Node test runner, pytest and Ember/Testem; Playwright JSON; incremental JSONL for
+  Vitest, Jest, Karma and Python unittest), plus `ops/e2e/reports/smoke-gate/` and journey
+  history. Keep vendored reporters identical to `ops/testing/reporters/vitest.mjs`
+  (`scripts/test-monitor-vitest.mjs` in consumers) and `ops/testing/run_unittest.py`. Failure
+  counts use up to 20 recorded first attempts (linked retries stay visible without inflating the
+  denominator); historical failure-only bundles and mixed sources cannot establish an unbiased
+  flake rate.
+- **UI review board & conflicts:** Shared review metadata resolves against locally verified
+  capture identities; receiving another machine's decision does not mean its screenshots were
+  inspected locally, and a provisional conflict value is not approval. See
+  [UI review board triage](FRONTEND-RUNBOOK.md#triaging-retained-reviews) and
+  [review metadata sharing](FRONTEND-RUNBOOK.md#sharing-review-decisions-and-answers-across-machines).
 
 ### CI, Trains and Release Evidence
 
@@ -647,17 +522,14 @@ expire with time; a later commit, including documentation, needs a new qualifyin
 release rule, not a clean-tree prerequisite for development frontend builds. Unhealthy/stale
 services or a missing tier cannot be waived into acceptance.
 
-The hosted train then boots its verified images from empty volumes and requires complete fresh-stack
-page/component acceptance plus passing REST, browser, split and search smoke. A failed smoke command
-stops completion. [docker_acceptance.py](build/docker_acceptance.py) independently judges the retained
-report against the captured sources and verified image identities before writing either acceptance
-record; missing, failed or mismatched evidence leaves the completion file unchanged. A successful
-record has `wholeStackSmoke.status: passed` and `blocking: true`. The nightly Docker-smoke workflow
-also fails when smoke fails. Neither run replaces dispatch/release's qualifying source-smoke gate.
-
-Older completion records can still contain `blocking: false` or `advisory-failed`; their historical
-completion does not prove Docker smoke passed. Read the actual acceptance record and test-source
-identity, especially when diagnosing an older train with a corrected harness.
+The hosted train boots its verified images from empty volumes and requires complete fresh-stack
+page/component acceptance plus all four Docker smoke tiers before writing completion (see
+[train execution](BUILD-RUNBOOK.md#create-a-train)). [docker_acceptance.py](build/docker_acceptance.py)
+independently verifies the report against captured sources and image digests; a successful record
+has `wholeStackSmoke.status: passed` and `blocking: true`. Older completion records can still hold
+`blocking: false` or `advisory-failed` and do not prove Docker smoke passed — inspect the actual
+acceptance record and test-source identity. Neither the hosted train nor the nightly Docker-smoke
+workflow replaces dispatch/release's qualifying source-smoke gate.
 
 Use the [build runbook](BUILD-RUNBOOK.md#create-a-train), [platform release procedure](RELEASE-RUNBOOK.md)
 and [npm release procedure](NPMJS-RELEASE-RUNBOOK.md) for their additional gates. A build train's

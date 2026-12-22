@@ -1,6 +1,6 @@
 // The terminology server's search, read the way the term picker reads it.
 //
-// The picker in cedar-embeddable-term-picker is tested against answers written by hand. The only
+// The picker in cedar-embeddable-value-constraint-designer is tested against answers written by hand. The only
 // journey that reaches the real server, the pinned-branch journey, searches for classes and
 // branches. A change in the shape of the ontology, value-set or property answers would therefore
 // pass every suite and reach an author as "invalid response". This suite asks one live search of
@@ -15,6 +15,7 @@
 // suite runs there too. When the local store does not serve them, as in production by default, the
 // suite skips.
 import { suite, check, checkStatus, skip, call, TERMINOLOGY } from '../lib.mjs';
+import { responseContractProblem } from '../response-contract.mjs';
 import { envelopeProblems } from '../paging-envelope.mjs';
 
 export const name = 'term-search';
@@ -188,7 +189,7 @@ export async function run({ user1 }) {
       skip(finds, 'the search did not answer');
       continue;
     }
-    const refused = refusals(res.body);
+    const refused = [responseContractProblem('termSearch', res), ...refusals(res.body)].filter(Boolean);
     check(refused.length === 0, accepted, refused.slice(0, 5).join('; '));
     const empty = search.kinds.filter(kind => !(res.body?.results?.[kind]?.collection?.length > 0));
     check(empty.length === 0, finds, `no ${empty.join(' or ')} hit`);
@@ -197,7 +198,7 @@ export async function run({ user1 }) {
   const [answers, accepted, finds] = PROPERTY_CHECKS;
   const res = await call(null, 'POST', '/properties/search', PROPERTY_SEARCH, { base: TERMINOLOGY });
   if (checkStatus(res, 200, answers)) {
-    const refused = propertyRefusals(res.body);
+    const refused = [responseContractProblem('propertySearch', res), ...propertyRefusals(res.body)].filter(Boolean);
     check(refused.length === 0, accepted, refused.slice(0, 5).join('; '));
     check(res.body?.items?.length > 0, finds, 'no property was found');
   } else {
@@ -235,7 +236,7 @@ export async function run({ user1 }) {
     skip(placed, 'the hierarchy did not answer');
     return {};
   }
-  const refused = hierarchyRefusals(tree.body, classHit.sourceAcronym, classHit.termIri);
+  const refused = [responseContractProblem('termHierarchy', tree), ...hierarchyRefusals(tree.body, classHit.sourceAcronym, classHit.termIri)].filter(Boolean);
   check(refused.length === 0, hierarchyAccepted, refused.join('; '));
   check(tree.body?.path?.length > 0, placed, `the path was ${JSON.stringify(tree.body?.path)}`);
   return {};

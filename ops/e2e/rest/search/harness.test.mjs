@@ -15,7 +15,7 @@ import { Fixtures } from './fixtures.mjs';
 import { awaitCorpus, completion, recorder, runRest, restCheckIds, expectedChecks } from './suite.mjs';
 import { checkpointWriter } from './execution.mjs';
 import { journeyInventory } from './queries.mjs';
-import { VALUE_CONSTRAINT_FLAG, valueConstraintChecks, valueConstraintsRequested, requireLocalStack, localStackAddresses,
+import { valueConstraintChecks, requireLocalStack, localStackAddresses,
   runValueConstraints } from './value-constraints.mjs';
 
 const response = (ids, totalCount = ids.length) => ({ status: 200,
@@ -484,58 +484,43 @@ test('the residue read keeps its default types and adds value constraints only w
   assert.ok(types.every(value => value.endsWith(',value-constraint')));
 });
 
-test('value-constraint coverage is opt-in and leaves the default plan and inventory exact', async () => {
-  for (const env of [{}, { [VALUE_CONSTRAINT_FLAG]: '' }, { [VALUE_CONSTRAINT_FLAG]: '0' }]) {
-    assert.equal(valueConstraintsRequested(env), false);
-    assert.equal('valueConstraints' in parseOptions(['--live', '--report=/unused', '--tier=all'], env), false);
-  }
-  // A misspelt opt-in must not run the default inventory as if the coverage had passed.
-  for (const value of ['true', 'yes', '2']) assert.throws(() => valueConstraintsRequested({ [VALUE_CONSTRAINT_FLAG]: value }), /must be 1/);
-  const enabled = { [VALUE_CONSTRAINT_FLAG]: '1' };
-  assert.equal(parseOptions(['--tier=all'], enabled).valueConstraints, true);
-  assert.throws(() => parseOptions(['--tier=journey'], enabled), /REST tier/);
-  assert.throws(() => plan({ tier: 'journey', valueConstraints: true }), /REST tier/);
-
-  const base = plan({ tier: 'all' });
-  assert.deepEqual(plan({ tier: 'all', valueConstraints: false }), base);
-  assert.equal('valueConstraints' in base, false);
-  assert.equal('valueConstraint' in base.matrixCells, false);
-  assert.equal('valueConstraint' in base.cells, false);
-  assert.equal('valueConstraintArtifacts' in base.plannedWrites, false);
-  assert.ok(!restCheckIds.some(id => id.startsWith('value-constraint/')));
+test('the REST inventory always includes value constraints, including the all-tier smoke command', async () => {
+  assert.equal(new Set(valueConstraintChecks).size, 46);
   for (const tier of ['rest', 'journey', 'all']) for (const maintenance of [false, true]) {
     if (maintenance && tier === 'journey') continue;
-    const standard = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
+    const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
+      ...(tier !== 'journey' ? valueConstraintChecks : []),
       ...(tier !== 'rest' ? journeyInventory.map(item => `journey/${item.id}`) : [])];
-    assert.deepEqual(expectedChecks({ tier, maintenance }), standard);
-    if (tier === 'journey') continue;
-    const opted = expectedChecks({ tier, maintenance, valueConstraints: true });
-    assert.deepEqual(opted.filter(id => !id.startsWith('value-constraint/')), standard);
-    assert.deepEqual(opted.filter(id => id.startsWith('value-constraint/')), valueConstraintChecks);
+    assert.deepEqual(expectedChecks({ tier, maintenance }), expected);
+    const inventory = plan({ tier, maintenance });
+    if (tier === 'journey') {
+      assert.equal('valueConstraint' in inventory.cells, false);
+      assert.equal('valueConstraintArtifacts' in inventory.plannedWrites, false);
+    } else {
+      assert.deepEqual(inventory.cells.valueConstraint, valueConstraintChecks);
+      assert.equal(inventory.matrixCells.valueConstraint, valueConstraintChecks.length);
+      assert.deepEqual(inventory.plannedWrites.valueConstraintArtifacts, { definitions: 1, boundFields: 1 });
+    }
   }
-  assert.equal(new Set(valueConstraintChecks).size, valueConstraintChecks.length);
-  const opted = plan({ tier: 'all', valueConstraints: true });
-  assert.deepEqual(opted.cells.valueConstraint, valueConstraintChecks);
-  assert.equal(opted.matrixCells.valueConstraint, valueConstraintChecks.length);
-
-  const seen = [];
-  const executeLive = async options => { seen.push(options.valueConstraints); return { status: 'PASS' }; };
-  assert.equal(await main(['--live', '--report=/unused'], { env: {}, executeLive }), 0);
-  assert.equal(await main(['--live', '--report=/unused'], { env: enabled, executeLive }), 0);
-  assert.deepEqual(seen, [undefined, true]);
+  const executeLive = async options => {
+    assert.deepEqual(plan(options).cells.valueConstraint, valueConstraintChecks);
+    return { status: 'PASS' };
+  };
+  assert.equal(await main(['--live', '--report=/unused'], { executeLive }), 0);
+  assert.equal(await main(['--live', '--tier=all', '--report=/unused'], { executeLive }), 0);
 });
 
-test('the live runner refuses a non-local stack, runs the phase and expects its checks only when enabled', () => {
+test('the live runner requires local addresses before executing the REST phase', () => {
   const source = readFileSync(new URL('./live.mjs', import.meta.url), 'utf8');
   const guard = source.indexOf('if (valueConstraints) await requireLocalStack(localStackAddresses(api))');
-  assert.ok(guard > 0, 'The opt-in must require a local stack');
+  assert.ok(guard > 0, 'The REST phase must require a local stack');
   assert.ok(guard < source.indexOf('acquire(path, holder)') && guard < source.indexOf('api.actors()'),
     'The local-stack check must precede the lock, authentication and every write');
   assert.match(source, /if \(valueConstraints\) await timedPhase\(report, 'value-constraints', \(\) => runValueConstraints\(/);
-  assert.match(source, /expectedChecks\(\{ tier, maintenance, valueConstraints \}\)/);
+  assert.match(source, /expectedChecks\(\{ tier, maintenance \}\)/);
 });
 
-test('value-constraint opt-in accepts only loopback or local .orgx addresses that resolve to loopback', async () => {
+test('value-constraint coverage accepts only loopback or local .orgx addresses that resolve to loopback', async () => {
   const looked = [];
   const lookup = answers => async host => { looked.push(host); return answers[host] ?? []; };
   const v4 = address => ({ family: 4, address });
@@ -673,13 +658,13 @@ for (const [fault, expected] of [
   assert.equal(outcome.complete && !outcome.failed.length, false);
 });
 
-test('an enabled phase that stops early leaves its checks missing rather than passed', async () => {
+test('a required phase that stops early leaves its checks missing rather than passed', async () => {
   const report = { checks: [] };
   const fixtures = new Fixtures({ request: async () => ({ status: 503, text: 'unavailable' }), owner: 'o', reader: 'r',
     scope: 'SearchCorpusabc123', report: { fixtures: [], mutations: [] } });
   fixtures.bodies.set('root', { '@id': 'root' });
   await assert.rejects(runValueConstraints({ fixtures, request: fixtures.request, check: recorder(report) }), /create vc-definition/);
-  const outcome = completion(report, expectedChecks({ tier: 'rest', valueConstraints: true }));
+  const outcome = completion(report, expectedChecks({ tier: 'rest' }));
   assert.deepEqual(outcome.missing.filter(id => id.startsWith('value-constraint/')), valueConstraintChecks);
   assert.equal(outcome.complete, false);
 });

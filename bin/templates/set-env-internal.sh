@@ -65,8 +65,8 @@ export CEDAR_LOG_PRUNE_ENABLED="false"
 # Default (unset): the two authentication lookups, which are one log message in four and the same
 # query every time. "none" logs every Cypher query; "*" logs none of them.
 #export CEDAR_LOG_CYPHER_EXCLUDED_METHODS="Neo4JProxyUser.findUserByApiKey,Neo4JProxyUser.findUserById"
-# On prod, set this to "none" until the API-key lookup is cached: the measurement that justifies that
-# work reads the very rows the default excludes. See LOG-PIPELINE-CAPACITY.md §5 item 2.
+# Set to "none" temporarily when measuring uncached auth-lookup traffic: the default excludes
+# those Cypher rows. See ops/LOG-QUEUE-RUNBOOK.md#5--queue-and-ingestion-tuning.
 #export CEDAR_LOG_CYPHER_EXCLUDED_METHODS="none"
 
 # How many messages the application log queue holds before every service sheds new ones and counts

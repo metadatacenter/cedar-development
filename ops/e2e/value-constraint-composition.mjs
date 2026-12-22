@@ -1,3 +1,4 @@
+import { responseContractProblem } from './rest/response-contract.mjs';
 // Fixtures and checks for composed coded value constraints, used by the value-constraint journey.
 //
 // A coded value constraint can reference another published one at an exact version, intersect
@@ -117,11 +118,18 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
   const auth = user.auth;
   const at = id => "/value-constraints/" + enc(id);
 
+  const contract = (operation, reply) => {
+    const problem = responseContractProblem(operation, reply);
+    ok(!problem, operation + " response: " + problem);
+    return reply;
+  };
+
   /** Every member an expansion answer lists, by IRI. Fails unless the answer is complete. */
   async function expandAll(what, path, requester = auth, opts = {}) {
     const members = new Set();
     for (let offset = 0; ; offset += 200) {
       const reply = expect(what, await call(requester, "GET", `${path}/expand?limit=200&offset=${offset}`, undefined, opts), 200);
+      contract(opts.base === bases.openview ? "publicExpansion" : "definitionExpansion", reply);
       ok(reply.body?.status === "complete" && reply.body?.totalCapped === false,
         `${what}: the expansion is complete, not ${reply.body?.status}: ${JSON.stringify(reply.body?.diagnostics ?? [])}`);
       for (const member of reply.body.members ?? []) members.add(member.iri);
@@ -140,6 +148,7 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
       limit: 200, offset: 0,
     }, { base: bases.terminology });
     expect(`expand the ${t.label} branch statelessly`, reply, 200);
+    contract("draftExpansion", reply);
     ok(reply.body?.status === "complete" && reply.body.total <= 200,
       `the local terminology store expands the ISSVA ${t.label} branch completely: ${reply.text?.slice(0, 300)}`);
     return new Set(reply.body.members.map(member => member.iri));
@@ -148,11 +157,13 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
   /** Makes a coded draft and publishes it at VERSION. Answers its identity. */
   async function publish(what, yaml) {
     const draft = await create("value-constraints", "/value-constraints?folder_id=" + enc(folderId), yaml, YAML);
+    contract("createDefinition", draft);
     const id = draft.body["@id"];
     ok(draft.body?._valueConstraints?.datatype === "iri", `${what} is coded`);
-    expect(`publish ${what}`, await call(auth, "PATCH", at(id) + "/publication", { newVersion: VERSION },
-      { headers: { "If-Match": draft.headers.get("etag") } }), 200);
+    contract("publishDefinition", expect(`publish ${what}`, await call(auth, "PATCH", at(id) + "/publication", { newVersion: VERSION },
+      { headers: { "If-Match": draft.headers.get("etag") } }), 200));
     const published = expect(`read ${what}`, await call(auth, "GET", at(id)), 200);
+    contract("definition", published);
     ok(published.body?.["bibo:status"] === "bibo:published" && published.body?.["pav:version"] === VERSION,
       `${what} is published at ${VERSION}`);
     return { id, body: published.body };
@@ -161,7 +172,7 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
   /** The verification of one term, through the resource server's route for a saved definition. */
   async function verdict(id, t, requester = auth) {
     const reply = expect(`validate ${t.label}`, await call(requester, "POST", at(id) + "/validate-term", { termIri: t.iri }), 200);
-    return reply.body?.status;
+    return contract("definitionVerdict", reply).body?.status;
   }
 
   return {
@@ -261,7 +272,7 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
       const verify = async t => {
         const reply = expect(`verify ${t.label} against the bound field`, await call(auth, "POST", "/bioportal/validate-term",
           { termIri: t.iri, valueConstraints: rules }, { base: bases.terminology }), 200);
-        return reply.body?.status;
+        return contract("definitionVerdict", reply).body?.status;
       };
       ok(await verify(TERMS.fistula) === "passed", `the bound field's snapshot admits ${TERMS.fistula.label}`);
       ok(await verify(TERMS.nevus) === "failed", `the bound field's snapshot refuses the excluded ${TERMS.nevus.label}`);
@@ -275,6 +286,7 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
       ok(same(removed, new Set([TERMS.nevus.iri])), `only ${TERMS.nevus.label} leaves the base: ${show(removed)}`);
       const diff = async (after, before) => {
         const reply = expect("diff", await call(auth, "GET", at(after) + "/diff?against=" + enc(before)), 200);
+        contract("definitionDiff", reply);
         ok(reply.body?.status === "complete", `the diff is complete, not ${reply.body?.status}: ${reply.text?.slice(0, 300)}`);
         const iris = list => new Set((list ?? []).map(member => member.iri));
         return { added: iris(reply.body.added), removed: iris(reply.body.removed), body: reply.body };

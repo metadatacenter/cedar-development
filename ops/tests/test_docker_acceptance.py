@@ -92,7 +92,8 @@ class AcceptanceTest(unittest.TestCase):
                  patch.object(acceptance.docker_train, 'source_manifest', return_value=({'repositories': {}}, None)), \
                  patch.object(acceptance.docker_train, 'run', side_effect=lambda command, **options: commands.append((command, options)) or subprocess.CompletedProcess(command, 0, '', '')):
                 acceptance.smoke_sources(home, Path(directory)/'state', Path('controller/ops/build/maven-train-settings.xml'))
-            [(maven, options)] = [entry for entry in commands if entry[0][0] == 'mvn']
+            [(maven, options)] = [entry for entry in commands if '-s' in entry[0]]
+            self.assertEqual(maven[0], './mvnw')
             settings = Path(maven[maven.index('-s')+1])
             self.assertTrue(settings.is_absolute())
             self.assertEqual(settings, Path('controller/ops/build/maven-train-settings.xml').resolve())

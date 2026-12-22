@@ -48,7 +48,7 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     recorded.push(id); capturedStates.push({id});
   };
   record.failure = () => {};
-  await (await collectorFor(app))(session, record, {dashboardTransition:action=>action(),openingJourney:async({checkpoint,page,kinds,name})=>{
+  await (await collectorFor(app))(session, record, {constraintFixtures: async () => ({}), dashboardTransition:action=>action(),openingJourney:async({checkpoint,page,kinds,name})=>{
     checkFixtureName('opening', name);
     for(const stage of PERMISSION_STAGES)await checkpoint(`permission-${kinds[0]}-${stage}`,page);
   },publicationJourney:async({checkpoint,name})=>{

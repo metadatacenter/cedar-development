@@ -1027,8 +1027,16 @@
       "promise": "Designer saves and reopens a description edit of a template embedding a bound field, keeping the embedded reference, its materialized rules and the rest of the stored template"
     },
     {
-      "id": "designer-bind-and-detach-field",
-      "promise": "Designer binds an unbound field to a published value constraint through the picker dialog, saves it, then detaches it and keeps the inline rules"
+      "id": "designer-bind-field",
+      "promise": "Designer binds an unbound field through the picker and reopens the exact published revision, locked rules and reverse use"
+    },
+    {
+      "id": "designer-change-bound-version",
+      "promise": "Changing version replaces the stored rules and moves the field's reverse use to the successor"
+    },
+    {
+      "id": "designer-detach-field",
+      "promise": "Detaching keeps the successor's rules editable on reload and removes its last reverse use"
     },
     {
       "id": "editor-bound-answer",
@@ -1036,7 +1044,7 @@
     },
     {
       "id": "openview-value-constraint",
-      "promise": "OpenView renders an open value constraint with its heading, datatype badge, rules, JSON/YAML download controls, and Open in CEDAR link"
+      "promise": "OpenView renders the definition, restores unclipped Download focus at 375 and 1500 px and downloads the exact rules as JSON and YAML"
     },
     {
       "id": "composition-evaluation",
@@ -1065,6 +1073,24 @@
     {
       "id": "composition-reverse-delete",
       "promise": "The composition's fixtures delete in reverse dependency order, the base staying protected until the definition referencing it is gone"
+    }
+  ],
+  "coded-value-constraint": [
+    {
+      "id": "author-coded-constraint",
+      "promise": "Designer authors a coded ISSVA value constraint with branch scope, depth, picked term, exclusion, inactive policy, annotation and metadata, previews its exact expansion, saves and reopens editable"
+    },
+    {
+      "id": "publish-and-bind-field",
+      "promise": "Workspace publishes the coded value constraint and Designer binds a newly created Controlled Terms field to it, preserving materialized rules and reverse references on reopen"
+    },
+    {
+      "id": "deploy-in-template",
+      "promise": "Designer creates a template importing the bound Controlled Terms field beside a sibling text field, preserving the binding, materialized rules and reverse references on reopen"
+    },
+    {
+      "id": "editor-coded-suggestions",
+      "promise": "Metadata Editor honours the bound constraint's branch scope, depth, picked term, exclusion and inactive policy in live suggestions, saves and reopens an admitted term, and server validation admits it while refusing the excluded term"
     }
   ]
 }

@@ -12,6 +12,14 @@ export const HASHED_BUNDLE = /-[A-Z2-7]{8}\.(?:js|css)$/;
 /** A year, the shortest lifetime an immutable bundle may declare. */
 export const IMMUTABLE_MAX_AGE = 31_536_000;
 
+/** The developer hosts can add a per-load suffix. A release key must survive a reload. */
+export function assetKeyViolation(policy, perLoad, first, second) {
+  if (typeof first !== 'string' || !first || typeof second !== 'string' || !second) return 'missing asset key';
+  if (policy === 'deployment' && first !== second) return 'deployed asset key changed between loads';
+  if (policy === 'development' && perLoad && first === second) return 'two page loads produced the same asset key';
+  return null;
+}
+
 /** Which rule a path falls under: an entry page or deep link, a deployment file, a hashed bundle, or a stable-name file. */
 export function kindOf(pathname) {
   if (pathname === '/' || pathname.endsWith('/index.html')) return 'entry';

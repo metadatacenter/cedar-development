@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {artifactBody, call, enc, RESOURCE} from "./rest/lib.mjs";
+import {fulfillJourneyOutage} from "./journey-browser.mjs";
 import {journeyFolder} from "./journey-fixtures.mjs";
 
 // Break only the test page's reads. The service and stored fixtures stay intact.
@@ -62,7 +63,7 @@ export async function initialLoadJourney({page, base, designer, user, folderId, 
           if (route.request().method() !== "GET") return route.fallback();
           intercepted++;
           if (failure === "connection") await route.abort("connectionfailed");
-          else await route.fulfill({status: 503, contentType: "application/json", body: JSON.stringify({message: "Temporary journey outage"})});
+          else await fulfillJourneyOutage(route, "Temporary journey outage");
         };
         await page.route(matcher, refuse);
         const isDesigner = surface === "Designer";

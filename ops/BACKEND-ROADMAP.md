@@ -253,11 +253,19 @@ provenance:
 
 ## Security
 
-- **4. Deploy Keycloak 26.8.2 to staging and production.** Read the actual production Keycloak
+- **4. Deploy Keycloak 26.8.2 (or 26.8.4 once aged) to staging and production.** Read the actual production Keycloak
   and MySQL versions, realm settings, `keycloak.conf` and auth nginx vhost before scheduling the
   change. Check production's redirect URIs, password-grant clients, brute-force protection and
   exposure of admin, broker and registration endpoints rather than assuming the development seed
   describes that realm. Use the [upgrade procedure](./PROD-DEPLOY-RUNBOOK.md#keycloak-22-to-2682).
+
+  **Advisory note (`26.8.4`, released 2026-12-21):** Keycloak 26.8.2 ships Guava `33.6.0-jre`,
+  which carries `CVE-2026-102554` / `GHSA-xxph-c9ww-hj94` (HIGH, affecting Keycloak's runtime and
+  `cedar-parent`'s `keycloak-provider` profile only; CEDAR microservices ship `33.8.0-jre`).
+  Keycloak `26.8.4` updates Guava to `33.7.2-jre` and moves four `keycloak-provider` properties
+  (`guava:33.7.2-jre`, `commons-codec:1.23.0`, `jackson:2.21.8`, `netty:4.1.140.Final`). Once
+  `26.8.4` clears the 14-day release-age window (`2027-01-04`), advance the locked target in
+  `toolchain.json`, `cedar-parent` and the native installation before staging/production cutover.
 
   - **Run one production-data migration check.** Upgrade an isolated copy of `cedar_keycloak`
     directly from 22 to 26.8.2, preserving its database character set and collation and disabling
@@ -885,18 +893,6 @@ provenance:
   **The upgrades that need code or test changes.** Each of these is a change to make rather than a
   version to raise, which is why none of them rode along with a sweep.
 
-  - **OWLAPI 4.5.16 to 5.5.1.** Ontology semantics, where a behavioural difference does not show up
-    in a compile. The terminology ingest is the only remaining user. The caDSR tools and the search
-    operations library dropped OWLAPI when the CDE import moved to the caDSR XML export and the
-    legacy `CADSR-VS` catalog reader moved to XML streaming. Even 4.5.29, the newest release on the
-    current line, is more than a patch. It replaces the Sesame 2.7.16, Semargl and
-    `jsonld-java-sesame` parsers with RDF4J 3.7.7, and the ingest's `SourceOrder` installs its own
-    copies of OWLAPI's RDF/XML, Turtle and OBO parsers and of Sesame's Turtle parser. It needs the
-    same testing against ingested ontologies as the major. Renovate has a pull request open for
-    4.5.29, and it stays unmerged until that testing is done. OWLAPI is also the only dependency
-    that still brings jsonld-java into CEDAR, to the terminology ingest alone. The parent's
-    jsonld-java entry and its HttpClient 4 caching pin stay until the move shows whether OWLAPI's
-    new parsers still need them.
   - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
     server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
     `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,
@@ -907,32 +903,51 @@ provenance:
     support, so those suites stop being evidence for this change and the real-stack smoke against
     Redis 7.2 decides it.
 
-  - **Apache POI 5.5.1 to 6.0.0.** The Java 17 minimum fits the estate, but removed APIs and
+  - **Apache POI 5.5.1 to 6.0.1.** The Java 17 minimum fits the estate, but removed APIs and
     changed formula-cell formatting defaults need the Excel and TSV renderers checked against
     representative workbooks before the major moves.
+
+  - **`git-commit-id-maven-plugin` 9.2.0 to 10.1.1.** Compatible with Java 17 and Maven 3.9.0+,
+    and the only managed Maven plugin with a newer stable Maven 3.x release; review major v10
+    configuration changes before adopting.
+
+  **In-range updates waiting on release age or server alignment.** Three patch/minor releases sit
+  in current lines: `zstd-jni` 1.5.7-29 to 1.6.0-2 (clears 14-day age `2026-12-26`), `neo4j-harness`
+  5.26.32 to 5.26.35 (clears `2026-12-22`; review alongside the locked Neo4j 5.26.32 server pin),
+  and Keycloak 26.8.2 to 26.8.4 (clears `2027-01-04`; fixes `CVE-2026-102554` in Keycloak's runtime
+  Guava — see item 4).
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.16 to
   6.5.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.9 to 3.10.1, the Lucene pin
   9.12.3 to 10.6.1, and the Neo4j test harness 5.26.32 to 2026.11.0.
-  The harness runs the Neo4j release the deployments run, and the 2026 line requires Java 21. The move
-  would clear the one test-scope advisory left against the harness, a low-severity query-log escaping
-  defect that only Neo4j 2026.01 fixes.
+  The harness runs the Neo4j release the deployments run, and both OpenSearch 3.10.1 and the Neo4j
+  2026 line compile to Java 21. Neo4j backported the low-severity query-log escaping fix
+  (`CVE-2026-1337`) to 5.26.31, so 5.26.32 already contains it; moving to 2026.x would only clear
+  GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
   against the pinned server it talks to, so these are sequenced behind item 11 rather than taken on
-  their own. RESTEasy 6.2.21 to 7.0.7 needs a separate compatibility check against the Keycloak admin
-  client; the Keycloak server rollout in item 4 does not require that framework move.
+  their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
+  well as needing a compatibility check against the Keycloak admin client, so it is also held by
+  Dropwizard 5; the Keycloak server rollout in item 4 does not require that framework move.
 
-  HttpClient 5.7 and HttpCore 5.5.1 follow Dropwizard's Metrics. HttpClient 5.7 removed the
+  Two more major lines are blocked by the Java 17 lock: `titanium-json-ld` 1.7.0 to 2.0.1 compiles
+  to Java 21 bytecode, and RDF4J 6.1.0 compiles to Java 25 (in addition to RDF4J staying at 5.0.2
+  with OWLAPI 5.5.1).
+
+  HttpClient 5.7 (final shipped `2026-12-13`) and HttpCore 5.5.1 follow Dropwizard's Metrics.
+  HttpClient 5.7 removed the
   `PoolingHttpClientConnectionManager` constructor that `metrics-httpclient5` 4.2.40 calls, so every
   Jersey client `dropwizard-client` builds fails with a `NoSuchMethodError`. The messaging server's
-  suites showed it on 2026-12-16. The pair moves when a Metrics release is built against 5.7.
+  suites showed it on 2026-12-16 and bytecode inspection confirmed it on `5.7` final. The pair moves
+  when a Metrics release is built against 5.7.
 
-  Maven 3.9.16 to 3.10.0 is a sweep rather than a version. Each of the 27 repositories with a Maven wrapper, three of them under `mcp/`, carries its
-  own wrapper, so the move is one change across all of them, gated on the full build and a train
-  dry run and made just after a release.
+  Maven 3.9.16 to 3.10.3 is a sweep rather than a version. Each of the 27 repositories with a Maven
+  wrapper, three of them under `mcp/`, carries its own wrapper at 3.9.16 (while `toolchain.json`
+  pins 3.9.14 and `cedar-images-base.sh` pins 3.9.11), so the move is one change across all of them,
+  gated on the full build and a train dry run and made just after a release.
 
   Logback 1.6 belongs here rather than among the upgrades to make. SLF4J does not hold it back,
-  since the newest 1.6 release, 1.6.8, builds against slf4j 2.0.19 and the estate carries 2.0.20.
+  since the newest 1.6 release, 1.6.10, builds against slf4j 2.0.19 and the estate carries 2.0.20.
   Dropwizard holds it back. Raising logback to 1.6 fails before a test runs —
   `LogbackAccessRequestLayout` reads
   `DEFAULT_CONVERTER_MAP`, which logback 1.6 removed, so every Dropwizard-booting suite dies in a
@@ -943,34 +958,37 @@ provenance:
   Upstream now calls the 1.5 line legacy. Track the fixes arriving on 1.6 while resolving the
   Dropwizard API incompatibility; raising the version ceiling alone does not resolve it.
   logback-access is held by its own builds rather than by that rule. Its 2.0.13 release is the last
-  built against logback-core 1.5, and 2.0.14 is the first built against 1.6. Both wait on Dropwizard
-  shipping a line built against 1.6.
+  built against logback-core 1.5, and 2.0.14 is the first built against 1.6 (`2.0.16` is the latest).
+  Both wait on Dropwizard shipping a line built against 1.6.
 
-  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.17 and Jersey 3.1.12
-  to 4.0.3 have finals, as do the Jakarta Persistence 3.2.0, Servlet 6.1.0, Validation 3.1.1,
-  RESTful Web Services 4.0.0 and Annotations 3.0.0 APIs, against the 3.1.0, 6.0.0, 3.0.2, 3.1.0 and
-  2.1.1 the parent manages. Dropwizard 5.0.2 pins the Jakarta EE 10 line of every one of them, so
-  they move together when Dropwizard ships a line built on EE 11. Raising one alone would put two
-  generations on one classpath.
+  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.18.Final, Jersey
+  3.1.12 to 4.0.3 and RESTEasy 6.2.21.Final to 7.0.7.Final have finals, as do the Jakarta
+  Persistence 3.2.0, Servlet 6.1.0, Validation 3.1.1, RESTful Web Services 4.0.0 and Annotations
+  3.0.0 APIs, against the 3.1.0, 6.0.0, 3.0.2, 3.1.0 and 2.1.1 the parent manages. Dropwizard 5.0.2
+  pins the Jakarta EE 10 line of every one of them, so they move together when Dropwizard ships a
+  line built on EE 11. Raising one alone would put two generations on one classpath.
 
   **Versions that follow whatever pulls them in.** The transitive block exists so that every module
-  resolves one version of an artifact nothing here depends on directly, which makes these three
+  resolves one version of an artifact nothing here depends on directly, which makes these four
   nobody's choice to raise: HK2 locator 3.0.6 to 4.0.3, which follows Jersey; protobuf-java 4.31.1
-  to 4.36.2, which follows Connector/J, the newer of its two users; and Reactor Core 3.7.19 to 3.9.0, which follows OpenSearch with the Lucene pin.
+  to 4.37.1, which follows Connector/J, the newer of its two users; Reactor Core 3.7.19 to 3.9.1,
+  which follows OpenSearch with the Lucene pin; and RDF4J 5.0.2 to 5.3.3/6.1.0, which follows
+  OWLAPI 5.5.1.
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
 
   Netty, 4.1.142 to 4.2.22, is held for a different reason. The Neo4j driver 5.28.16 is built
-  against Netty 4.2.22, and the 4.1 pin exists for neo4j-harness 5.26.32, which declares 4.1.138 and
-  runs its embedded Bolt server on it. A test dependency therefore sets the Netty every production
-  server runs the driver on. Ending the hold needs the harness proved on 4.2, or replaced as the
-  parent POM's harness note anticipates.
+  against Netty 4.2.22 (its 4.2-only `IoUring`/`MultiThreadIoEventLoopGroup` calls are guarded by
+  `Class.forName`, so running it on 4.1.142 has no broken linkage), and the 4.1 pin exists for
+  neo4j-harness 5.26.32, which declares 4.1.138 and runs its embedded Bolt server on it. A test
+  dependency therefore sets the Netty every production server runs the driver on. Constant-pool
+  inspection on 2026-12-21 showed `neo4j-bolt` 5.26.32 has zero missing classes or methods against
+  Netty 4.2.22, so ending the hold needs the harness proved at runtime (including Linux epoll and
+  macOS kqueue native transports) on 4.2, or replaced as the parent POM's harness note anticipates.
 
-  **Versions whose newest release is not a final.** These have no final to move to: HttpClient
-  5.7-beta1, SLF4J 2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta
-  activation and XML binding milestones. The old javax jaxb-api's only newer version is a 2018 build
-  that was never finalized, so it stays too. HttpCore 5.5 is a final, but it waits with HttpClient:
-  HttpClient 5.6 is built against HttpCore 5.4, and 5.7 is the first line built against 5.5.
+  **Versions whose newest release is not a final.** These have no final to move to: SLF4J
+  2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta activation, JSON and
+  XML binding milestones.
 
   Read that list with suspicion, because the report it came from hides releases.
   `versions:display-property-updates` names only the newest version an artifact has, so a
@@ -978,7 +996,7 @@ provenance:
   group behind 4.0.0 betas, and Site behind a milestone, until each was checked against the
   published metadata and turned out to have a current stable release — which is how the compiler
   plugin reached 3.16.0 from a 2018 build, and Site 3.22.0. Every version this item names was
-  rechecked against the published metadata on 2026-11-10, with pre-releases set aside. Read an
+  rechecked against the published metadata on 2026-12-21, with pre-releases set aside. Read an
   artifact's `maven-metadata.xml`, or `versions:display-plugin-updates`, which reports the newest
   release a given Maven version can actually use, before concluding that something cannot move.
 

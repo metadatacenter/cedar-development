@@ -10,6 +10,8 @@
 //
 // Check names are fixed strings, so an inventory entry identifies exactly one assertion. Failure
 // details carry statuses and counts, never response bodies, since a body can name people.
+import { RULES, SUCCESSOR_RULES, carriesRules } from '../value-constraint-fixtures.mjs';
+import { responseContractProblem } from './response-contract.mjs';
 import { env } from 'node:process';
 import { isDeepStrictEqual } from 'node:util';
 import { JOURNEY_SWITCH, journeyEnabled } from './value-constraint-guard.mjs';
@@ -133,6 +135,27 @@ async function contents(auth, folderId) {
   return { status: res.status, resources, definitions: resources.filter(isDefinitionRow) };
 }
 
+function referencesExactly(response, ids) {
+  return !responseContractProblem('definitionReferences', response)
+    && response.body.totalCount === ids.length && response.body.restrictedCount === 0
+    && isDeepStrictEqual(response.body.references.map(row => row['@id']).sort(), [...ids].sort());
+}
+
+// A failed create has no identity to look up. Compare the folder and the source before and after.
+async function refusedBinding(auth, folderId, label, definition, version, reason, path, title) {
+  const before = await contents(auth, folderId);
+  const source = await readJson(auth, definition.at);
+  const { res } = await createBoundField(auth, folderId, label, definition.id, version);
+  const after = await contents(auth, folderId);
+  const current = await readJson(auth, definition.at);
+  const ids = listing => listing.resources.map(item => item['@id']).sort();
+  check(res.status === 400 && res.body?.errorKey === 'invalidData' && res.body?.errorReasonKey === reason
+      && res.body?.parameters?.path === path && before.status === 200 && after.status === 200
+      && isDeepStrictEqual(ids(before), ids(after)) && source.status === 200 && current.status === 200
+      && !!etagOf(source) && etagOf(current) === etagOf(source) && isDeepStrictEqual(current.body, source.body),
+      title, `create ${res.status}, reason ${res.body?.errorReasonKey}, path ${res.body?.parameters?.path}, entries ${before.resources.length} -> ${after.resources.length}`);
+}
+
 /**
  * Runs the value-constraint cases of one standard suite. A standard run still refuses
  * CEDAR_VALUE_CONSTRAINT_JOURNEY=1 so the isolated journey runner remains distinct.
@@ -157,16 +180,18 @@ export const enabledCases = {
     const auth = user1.auth;
     const created = await createDefinition(auth, folderId, 'Value constraint standalone');
     if (!checkStatus(created.res, 201, 'value constraint: a YAML definition is created')) return;
-    check(String(created.id).includes('/value-constraints/') && !!etagOf(created.res),
+    const createProblem = responseContractProblem('createDefinition', created.res);
+    check(!createProblem && String(created.id).includes('/value-constraints/') && !!etagOf(created.res),
         'value constraint: the create answers a value-constraint identity and its revision',
-        `typed identity ${String(created.id).includes('/value-constraints/')}, ETag ${!!etagOf(created.res)}`);
+        createProblem ?? `typed identity ${String(created.id).includes('/value-constraints/')}, ETag ${!!etagOf(created.res)}`);
     check(created.res.body?.['bibo:status'] === 'bibo:draft' && created.res.body?.['pav:version'] === DRAFT_VERSION,
         'value constraint: a new definition is a draft at 0.0.1',
         `status ${created.res.body?.['bibo:status']}, version ${created.res.body?.['pav:version']}`);
 
     const read = await readJson(auth, created.at);
-    check(read.status === 200 && read.body?.['schema:name'] === created.name && !!etagOf(read),
-        'value constraint: it reads back as JSON with its revision', `read ${read.status}, ETag ${!!etagOf(read)}`);
+    const readProblem = responseContractProblem('definition', read);
+    check(!readProblem && read.body?.['schema:name'] === created.name && !!etagOf(read),
+        'value constraint: it reads back as JSON with its revision', readProblem ?? `read ${read.status}, ETag ${!!etagOf(read)}`);
     const yaml = await call(auth, 'GET', created.at, undefined, { accept: YAML });
     check(yaml.status === 200 && yamlType(yaml).startsWith(YAML) && yamlScalar(yaml.text, 'type') === 'value-constraint'
         && yamlScalar(yaml.text, 'status') === 'draft' && yamlScalar(yaml.text, 'name') === created.name,
@@ -245,7 +270,7 @@ export const enabledCases = {
         && published.body?.['pav:version'] === VERSION, 'value constraint: it reads back published at that version',
         `read ${published.status}, status ${published.body?.['bibo:status']}, version ${published.body?.['pav:version']}`);
     const exact = await readJson(auth, `${created.at}?exact_version=${VERSION}`);
-    check(exact.status === 200 && exact.body?.['@id'] === created.id && exact.body?.['pav:version'] === VERSION
+    check(!responseContractProblem('definition', exact) && exact.body?.['@id'] === created.id && exact.body?.['pav:version'] === VERSION
         && exact.body?.['bibo:status'] === 'bibo:published',
         'value constraint: an exact read of the published version answers that revision',
         `exact read ${exact.status}, version ${exact.body?.['pav:version']}, status ${exact.body?.['bibo:status']}`);
@@ -293,7 +318,7 @@ export const enabledCases = {
       check(ref?.id === created.id && ref?.version === VERSION,
           'value constraint: the field refers to the definition at that version',
           `same definition ${ref?.id === created.id}, version ${ref?.version}`);
-      check(field.res.body?._valueConstraints?.maxLength === 16, 'value constraint: the field carries the published rules',
+      check(carriesRules(field.res.body), 'value constraint: the field carries the published rules',
           `maxLength ${field.res.body?._valueConstraints?.maxLength}`);
       const refs = await readJson(auth, `${created.at}/references`);
       check(refs.status === 200 && refs.body?.totalCount === 1 && refs.body?.restrictedCount === 0
@@ -308,17 +333,38 @@ export const enabledCases = {
         ? successorRes.body['@id'] : undefined;
       if (successorId) cleanup('value-constraint', definitionPath(successorId), `Value constraint successor ${RUN}`, auth);
       if (checkStatus(successorRes, 201, 'value constraint: a successor draft is created from the published version')) {
+        const retained = await createBoundField(auth, folderId, 'Value constraint retained field', created.id, VERSION);
+        const retainedBefore = retained.id && await readJson(auth, fieldPath(retained.id));
+        const beforeRefs = await readJson(auth, `${created.at}/references`);
         const successorAt = definitionPath(successorId);
         const successorRead = await readJson(auth, successorAt);
-        if (checkStatus(await publish(auth, successorAt, etagOf(successorRead), SUCCESSOR_VERSION), 200,
-            'value constraint: the successor draft is published at 1.0.1')) {
+        const changed = await updateArtifact(auth, successorAt, { ...successorRead.body,
+          _valueConstraints: { ...successorRead.body._valueConstraints, ...SUCCESSOR_RULES },
+        }, { current: successorRead });
+        const publication = await publish(auth, successorAt, etagOf(changed), SUCCESSOR_VERSION);
+        const successor = await readJson(auth, successorAt);
+        if (check(changed.status === 200 && publication.status === 200 && successor.status === 200
+            && carriesRules(successor.body, SUCCESSOR_RULES) && successor.body?.['pav:version'] === SUCCESSOR_VERSION,
+            'value constraint: the successor draft is published at 1.0.1',
+            `update ${changed.status}, publish ${publication.status}, read ${successor.status}`)) {
           const fieldBefore = await readJson(auth, fieldPath(field.id));
           const rebound = await updateArtifact(auth, fieldPath(field.id), {
             ...fieldBefore.body,
             _valueConstraintRef: { id: successorId, version: SUCCESSOR_VERSION },
+            _valueConstraints: { ...fieldBefore.body._valueConstraints, ...SUCCESSOR_RULES },
           }, { current: fieldBefore });
           const afterRebind = await readJson(auth, fieldPath(field.id));
-          check(rebound.status === 200 && afterRebind.status === 200
+          const retainedAfter = retained.id && await readJson(auth, fieldPath(retained.id));
+          const originalRefs = await readJson(auth, `${created.at}/references`);
+          const movedRefs = await readJson(auth, `${successorAt}/references`);
+          check(retained.res.status === 201 && retainedBefore.status === 200 && retainedAfter.status === 200
+              && retainedAfter.body?._valueConstraintRef?.id === created.id
+              && retainedAfter.body?._valueConstraintRef?.version === VERSION && carriesRules(retainedAfter.body, RULES)
+              && isDeepStrictEqual(retainedBefore.body, retainedAfter.body) && etagOf(retainedBefore) === etagOf(retainedAfter)
+              && referencesExactly(beforeRefs, [field.id, retained.id]) && referencesExactly(originalRefs, [retained.id])
+              && referencesExactly(movedRefs, [field.id])
+              && rebound.status === 200 && afterRebind.status === 200
+              && isDeepStrictEqual(afterRebind.body?._valueConstraints, { ...fieldBefore.body._valueConstraints, ...SUCCESSOR_RULES })
               && afterRebind.body?._valueConstraintRef?.id === successorId
               && afterRebind.body?._valueConstraintRef?.version === SUCCESSOR_VERSION,
               'value constraint: the bound field rebinds to the successor revision',
@@ -330,24 +376,23 @@ export const enabledCases = {
           const afterDetach = await readJson(auth, fieldPath(field.id));
           check(detached.status === 200 && afterDetach.status === 200
               && afterDetach.body?._valueConstraintRef === undefined
-              && afterDetach.body?._valueConstraints?.maxLength === 16,
+              && isDeepStrictEqual(afterDetach.body?._valueConstraints, afterRebind.body._valueConstraints),
               'value constraint: detaching removes the reference and keeps inline rules',
               `detach ${detached.status}, read ${afterDetach.status}, still bound ${afterDetach.body?._valueConstraintRef !== undefined}`);
           const successorRefs = await readJson(auth, `${successorAt}/references`);
-          check(successorRefs.status === 200 && successorRefs.body?.totalCount === 0,
+          const retainedRefs = await readJson(auth, `${created.at}/references`);
+          check(referencesExactly(successorRefs, []) && referencesExactly(retainedRefs, [retained.id]),
               'value constraint: references drops to zero after detaching',
               `refs ${successorRefs.status}, total ${successorRefs.body?.totalCount}`);
         }
       }
     }
-    const unpublished = await createBoundField(auth, folderId, 'Value constraint unpublished version field', created.id, '2.0.0');
-    check(isClientError(unpublished.res.status), 'value constraint: a field bound to a version nobody published is refused',
-        `the create answered ${unpublished.res.status}`);
+    await refusedBinding(auth, folderId, 'Value constraint unpublished version field', created, '2.0.0',
+        'version-mismatch', '/constraint/version', 'value constraint: a field bound to a version nobody published is refused');
     const draft = await createDefinition(auth, folderId, 'Value constraint unpublished draft');
     if (checkStatus(draft.res, 201, 'value constraint: an unpublished draft is created')) {
-      const toDraft = await createBoundField(auth, folderId, 'Value constraint draft-bound field', draft.id, DRAFT_VERSION);
-      check(isClientError(toDraft.res.status), 'value constraint: a field bound to a draft is refused',
-          `the create answered ${toDraft.res.status}`);
+      await refusedBinding(auth, folderId, 'Value constraint draft-bound field', draft, DRAFT_VERSION,
+          'not-published', '/constraint/id', 'value constraint: a field bound to a draft is refused');
     }
 
     // Workspace mints a successor's identity and sends it as draftId, so that a lost reply can be settled

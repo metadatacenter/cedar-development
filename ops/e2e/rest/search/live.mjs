@@ -16,14 +16,13 @@ import { observerIdentity } from './observer.mjs';
 import { runMaintenance, requireEmptyDeployment, requireLocalMaintenance,
   requireNativeDevelopment, requirePrivateStack } from './maintenance.mjs';
 
-export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4,
-  valueConstraints = false }, privateStack) {
+export async function runLive({ isolated = false, maintenance = false, tier = 'rest', reportPath, workers = 4 }, privateStack) {
   assert.ok(reportPath, 'A live run must retain its fixture ledger and results');
   workerCount(workers);
-  assert.ok(!valueConstraints || tier !== 'journey', 'Value-constraint search coverage runs in the REST tier');
+  const valueConstraints = tier !== 'journey';
   // Import is deliberately below the runner's explicit --live boundary.
   const api = await import('../lib.mjs');
-  // The opt-in phase refuses any stack that is not local before authenticating or writing anything.
+  // Refuse any non-local destination before authenticating or writing anything.
   if (valueConstraints) await requireLocalStack(localStackAddresses(api));
   const resourceDirect = `http://${process.env.CEDAR_RESOURCE_SERVER_HOST ?? 'localhost'}:${process.env.CEDAR_RESOURCE_HTTP_PORT ?? '9007'}`;
   // A programmatic, disposable stack owns its worker. Never stop the workstation worker for it.
@@ -36,7 +35,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
   if (maintenance) assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(resourceDirect).hostname), 'Maintenance direct resource connection must be loopback');
   const runToken = 'SearchCorpus' + randomUUID().replaceAll('-', '');
   const scope = isolated ? '' : runToken;
-  const report = { ...plan({ isolated, maintenance, tier, workers, valueConstraints }), status: 'RUNNING', runToken, startedAt: new Date().toISOString(),
+  const report = { ...plan({ isolated, maintenance, tier, workers }), status: 'RUNNING', runToken, startedAt: new Date().toISOString(),
     fixtures: [], mutations: [], requests: [], readiness: [], checks: [], cleanupErrors: [],
     performance: { workers, phases: {}, requests: { count: 0, elapsedMs: 0, maxInFlight: 0 } },
     source: { developmentHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' }).trim() },
@@ -151,7 +150,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
     }
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
-    const expected = expectedChecks({ tier, maintenance, valueConstraints });
+    const expected = expectedChecks({ tier, maintenance });
     report.completion = completion(report, expected);
     report.status = interrupted ? 'INTERRUPTED' : report.fatal || report.cleanupErrors.length || !report.completion.complete || report.completion.failed.length
       ? 'FAIL' : report.exclusions.length || report.openContracts.length ? 'IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS' : 'PASS';

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { IMMUTABLE_MAX_AGE, kindOf, policyFor, violation } from './frontend-cache-policy.mjs';
+import { IMMUTABLE_MAX_AGE, assetKeyViolation, kindOf, policyFor, violation } from './frontend-cache-policy.mjs';
+
+test('only per-load developer hosts have to rotate keys between page loads', () => {
+  assert.equal(assetKeyViolation('deployment', true, 'release', 'release'), null);
+  assert.match(assetKeyViolation('deployment', false, 'release', 'other'), /changed/);
+  assert.equal(assetKeyViolation('development', true, 'a', 'b'), null);
+  assert.match(assetKeyViolation('development', true, 'a', 'a'), /same/);
+  assert.equal(assetKeyViolation('development', false, 'a', 'a'), null);
+  assert.match(assetKeyViolation('deployment', false, undefined, undefined), /missing/);
+});
 
 test('a path falls under the rule for an entry page, a deployment file, a hashed bundle or a stable-name file', () => {
   assert.equal(kindOf('/'), 'entry');

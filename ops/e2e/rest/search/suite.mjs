@@ -225,10 +225,10 @@ async function lifecycle({ fixtures: f, request, scope, check }) {
 
 export const restCheckIds = [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).concat(lifecycleChecks, transitionChecks);
 
-// The checks a live run must record before it can pass. An enabled phase that did not run leaves its
+// The checks a live run must record before it can pass. A required phase that did not run leaves its
 // checks missing, and a missing check fails the run.
-export function expectedChecks({ tier = 'rest', maintenance = false, valueConstraints = false } = {}) {
+export function expectedChecks({ tier = 'rest', maintenance = false } = {}) {
   return [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
-    ...(valueConstraints ? valueConstraintChecks : []),
+    ...(tier !== 'journey' ? valueConstraintChecks : []),
     ...(tier !== 'rest' ? journeyScenarios.map(item => `journey/${item.id}`) : [])];
 }

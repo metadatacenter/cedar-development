@@ -2435,6 +2435,7 @@
     "freeze\u001ffreeze: publishing pins every served controlled-term constraint to its current version\u001fthe ISSVA class constraints are pinned (resolved by class IRI → owning ontology)",
     "freeze\u001ffreeze: publishing pins every served controlled-term constraint to its current version\u001fthe CEDARVS value-set constraint is pinned to the collection's current version",
     "freeze\u001ffreeze: publishing pins every served controlled-term constraint to its current version\u001fan unserved value-set constraint is left unpinned",
+    "freeze\u001ffreeze: publishing pins every served controlled-term constraint to its current version\u001fan unavailable collection blocks publication and preserves the complete draft",
     "term-search\u001fterm-search: retired query parameters are refused\u001f/search/hierarchy refuses sourceAcronym",
     "term-search\u001fterm-search: retired query parameters are refused\u001f/search/hierarchy refuses versionId",
     "term-search\u001fterm-search: retired query parameters are refused\u001f/search/hierarchy refuses termIri",

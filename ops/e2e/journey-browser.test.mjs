@@ -6,7 +6,7 @@ import { mkdtempSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
-import { collectPageErrors, journeyBrowser, settleBeforeNavigation } from "./journey-browser.mjs";
+import { collectPageErrors, fulfillJourneyOutage, journeyBrowser, settleBeforeNavigation } from "./journey-browser.mjs";
 import { launchOptions } from "./firefox-launch.mjs";
 import { dashboardAddress, openListing, listingIdle, focused, rendered, waitForState, tabKey } from "./journey-fixtures.mjs";
 import { ready, listing, navigate } from "./workspace-journey-fixtures.mjs";
@@ -432,3 +432,40 @@ for (const mode of ["rollback", "missing-preview", "changed", "repeated-rollback
     } finally { await browser.close(); }
   });
 }
+
+test("a background artifact report server error fails the journey after cleanup", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "journey-report-"));
+  const context = Object.assign(new EventEmitter(), {
+    setDefaultTimeout() {}, pages: () => [], close: async () => {},
+    tracing: { start: async () => {}, stop: async () => {} },
+  });
+  const browser = { browserType: () => ({ name: () => "chromium" }), newContext: async () => context };
+  const diagnostics = journeyBrowser(browser, { directory });
+  try {
+    await browser.newContext();
+    const page = new EventEmitter();
+    context.emit("page", page);
+    const get = () => ({ method: () => "GET" });
+    const report = (status, request = get()) => page.emit("response", {
+      status: () => status, url: () => "https://example.org/templates/item/report?view=detail",
+      request: () => request,
+    });
+    for (const status of [200, 403, 404]) report(status);
+    const intercepted = get();
+    await fulfillJourneyOutage({
+      request: () => intercepted,
+      fulfill: async response => {
+        assert.equal(response.status, 503);
+        report(response.status, intercepted);
+      },
+    }, "Intentional outage");
+    assert.deepEqual(diagnostics.errors, []);
+    report(500);
+    report(503);
+    await assert.rejects(diagnostics.finish({}), /GET artifact report returned 500/);
+    const evidence = JSON.parse(readFileSync(join(directory, "failure.json"), "utf8"));
+    assert.deepEqual(evidence.browserErrors, ["GET artifact report returned 500", "GET artifact report returned 503"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

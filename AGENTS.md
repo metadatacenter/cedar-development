@@ -66,9 +66,12 @@ Choose the guide by task:
 - **Full-Docker and hybrid stacks:** `cedar-development/ops/DOCKER-RUNBOOK.md`
 - **Open Docker delivery work:** `cedar-development/ops/DOCKER-ROADMAP.md`
 - **Releases:** `cedar-development/ops/RELEASE-RUNBOOK.md`
-- **Public npmjs releases (TypeScript model library and CEE):**
+- **Public npmjs releases (TypeScript model library, CEE, CED and CEVCD):**
   `cedar-development/ops/NPMJS-RELEASE-RUNBOOK.md`
-- **Production deployment:** `cedar-development/ops/PROD-DEPLOY-RUNBOOK.md`
+- **Staging and production deployment:** `cedar-development/ops/DEPLOYMENT-RUNBOOK.md` (routine
+  checklist) and `cedar-development/ops/PROD-DEPLOY-RUNBOOK.md` (release-specific migrations,
+  Keycloak upgrade and cutovers)
+- **Application-log backlog or dead letters:** `cedar-development/ops/LOG-QUEUE-RUNBOOK.md`
 - **The embeddable template designer:** `cedar-development/ops/FRONTEND-RUNBOOK.md#ced`
 
 Helper scripts are grouped by workflow under `cedar-development/ops/`; the [tooling index](ops/README.md) identifies their callers. `runtime/cedar-services.sh` is the implementation behind
@@ -193,8 +196,8 @@ change and the surface it affects.
 Before a substantive investigation, read the area's lessons and prior findings. Check what evidence
 would justify reopening a parked question. For terminology, start with
 [TERMINOLOGY-LESSONS.md](ops/TERMINOLOGY-LESSONS.md) and, with authorized access, the
-[research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research)
-in the private `metadatacenter/cedar-research` repository (locally `$CEDAR_HOME/cedar-research/research`).
+[research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md)
+in the private `metadatacenter/cedar-research` repository (locally `$CEDAR_HOME/cedar-research/NOTEBOOK.md`).
 Use the existing area documentation for other projects that have no notebook.
 
 When completing a substantive experiment or investigation, record the question, hypothesis,
@@ -293,7 +296,12 @@ The rest:
   npmjs on versions of their own, as [NPMJS-RELEASE-RUNBOOK.md](ops/NPMJS-RELEASE-RUNBOOK.md)
   describes, and the platform release pins their public packages. The design tokens publish their
   own development packages and take no release commit either.
-- [PROD-DEPLOY-RUNBOOK.md](ops/PROD-DEPLOY-RUNBOOK.md) — deploying CEDAR to production.
+- [DEPLOYMENT-RUNBOOK.md](ops/DEPLOYMENT-RUNBOOK.md) — routine staging and production deployment
+  checklist (`cedarcli deploy` and manual fallback).
+- [PROD-DEPLOY-RUNBOOK.md](ops/PROD-DEPLOY-RUNBOOK.md) — release-specific migrations, verification,
+  the Keycloak upgrade, split-frontend cutover/rollback and host gotchas.
+- [LOG-QUEUE-RUNBOOK.md](ops/LOG-QUEUE-RUNBOOK.md) — diagnosing application-log backlogs, dead
+  letters and queue shedding.
 - [WORDPRESS-RUNBOOK.md](ops/WORDPRESS-RUNBOOK.md) — the CEDAR WordPress site.
 
 ## The four things that bite first (don't skip)
@@ -404,7 +412,7 @@ See [The Reactor](ops/FRONTEND-RUNBOOK.md#the-reactor) for the completion and fa
 - **Locked: Java 17, and the persistence/infra server versions** (Mongo, MySQL, Neo4j, Redis,
   OpenSearch, Keycloak). Client libraries may move; those servers may not.
 - Current framework baseline (Dropwizard version, namespace, what's migrated) lives in the runbook —
-  `cedar-development/ops/BACKEND-RUNBOOK.md`, "Version locks and framework state". Don't restate it here.
+  `cedar-development/ops/BACKEND-RUNBOOK.md`, "Dependency and Framework State". Don't restate it here.
 
 ## The TypeScript and Java libraries always agree
 

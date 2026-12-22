@@ -111,3 +111,78 @@ test('nullable sender and resource enums retain their allowed-value restrictions
   assert.equal(componentContractProblem('resource', 'FilesystemResourceRecord', resource), null);
   assert.match(componentContractProblem('resource', 'FilesystemResourceRecord', { ...resource, everybodyPermission: 'admin' }), /allowed values/);
 });
+
+test('stored constraint responses have identity, status and a known rules datatype even when create input need not', () => {
+  const doc = { '@id': 'https://repo.example.org/value-constraints/123',
+    '@type': 'https://schema.metadatacenter.org/core/ValueConstraint', 'schema:name': 'Study identifier',
+    'pav:version': '1.0.0', 'bibo:status': 'bibo:published', _valueConstraints: { datatype: 'xsd:string' } };
+  for (const [name, status] of [['definition', 200], ['createDefinition', 201]]) {
+    const problem = body => responseContractProblem(name, { ...answer(body), status });
+    assert.equal(problem(doc), null);
+    for (const key of Object.keys(doc)) {
+      const copy = { ...doc };
+      delete copy[key];
+      assert.ok(problem(copy), key);
+    }
+    assert.ok(problem({ ...doc, _valueConstraints: { datatype: 'unknown' } }));
+    assert.ok(problem({ ...doc, _valueConstraints: {} }));
+  }
+  assert.ok(responseContractProblem('createDefinition', answer(doc)));
+});
+
+test('each response operation rejects a successful empty body through its actual schema', () => {
+  for (const name of ['publishDefinition', 'definitionReferences', 'definitionHistory', 'definitionDiff',
+    'definitionExpansion', 'definitionVerdict', 'publicExpansion', 'draftExpansion', 'termSearch', 'propertySearch', 'termHierarchy']) {
+    assert.match(responseContractProblem(name, answer({})), /required property/, name);
+  }
+  const references = { references: [], totalCount: 0, restrictedCount: 0 };
+  assert.equal(responseContractProblem('definitionReferences', answer(references)), null);
+  for (const change of [{ totalCount: -1 }, { restrictedCount: -1 }, { totalCount: '0' }, { references: [{}] }])
+    assert.ok(responseContractProblem('definitionReferences', answer({ ...references, ...change })));
+});
+
+test('generated clients distinguish the stored definition, plain JSON and publication records', () => {
+  const check = (schema, body) => componentContractProblem('resource', schema, body);
+  const plain = { 'schema:name': 'Consent', 'pav:version': '1.0.0', 'bibo:status': 'bibo:draft',
+    _valueConstraints: { datatype: 'xsd:boolean' } };
+  const stored = { ...plain, '@id': 'https://repo.example.org/value-constraints/123',
+    '@type': 'https://schema.metadatacenter.org/core/ValueConstraint' };
+  assert.equal(check('ValueConstraintDocument', plain), null);
+  assert.equal(check('ValueConstraintRead', plain), null);
+  assert.equal(check('ValueConstraintRead', stored), null);
+  assert.equal(check('StoredValueConstraint', stored), null);
+  assert.ok(check('StoredValueConstraint', plain));
+  assert.ok(responseContractProblem('definition', answer(plain)), 'the default representation must include identity');
+  for (const key of Object.keys(stored)) {
+    const edited = { ...stored };
+    delete edited[key];
+    assert.ok(check('ValueConstraintRead', edited), key);
+    assert.ok(check('StoredValueConstraint', edited), key);
+  }
+  assert.ok(check('ValueConstraintRead', { ...plain, '@context': {} }));
+  const published = { '@id': stored['@id'], resourceType: 'value-constraint', 'pav:version': '1.0.0', 'bibo:status': 'bibo:published' };
+  assert.equal(responseContractProblem('publishDefinition', answer(published)), null);
+  assert.ok(responseContractProblem('publishDefinition', answer({ ...published, 'bibo:status': 'bibo:draft' })));
+  for (const key of Object.keys(published)) {
+    const edited = { ...published };
+    delete edited[key];
+    assert.ok(responseContractProblem('publishDefinition', answer(edited)), key);
+  }
+});
+
+test('picker contracts reject each missing response member and allow a root without ancestors', () => {
+  const request = { limit: 10, offset: 0 };
+  for (const [operation, body] of [
+    ['termSearch', { sources: [], results: {} }],
+    ['propertySearch', { totalCount: 0, request, currentOffset: 0, items: [] }],
+    ['termHierarchy', { sourceSystem: 'bioportal', sourceAcronym: 'TEST', source: {},
+      termIri: 'https://example.org/root', descendantCount: 0, request, totalCount: 0, currentOffset: 0 }],
+  ]) {
+    assert.equal(responseContractProblem(operation, answer(body)), null, operation);
+    for (const key of Object.keys(body)) {
+      const edited = { ...body };
+      delete edited[key];
+      assert.ok(responseContractProblem(operation, answer(edited)), operation + ' requires ' + key);
+    }
+  }
+});

@@ -130,7 +130,9 @@ def build_mcp_jar(checkout, settings, maven_repository=None, sleep=time.sleep):
     would name a file that does not exist there. A local repository given here can be cached
     between runs, so most builds download nothing.
     """
-    command = ['mvn', '-q', '-B', '-s', str(Path(settings).resolve()),
+    # The harness distribution can ship a Maven older than the MCP build plugins require.
+    # Follow the same Maven version as the checked-out MCP's own CI.
+    command = ['./mvnw', '-q', '-B', '-s', str(Path(settings).resolve()),
                f'-Daether.connector.requestTimeout={MAVEN_REQUEST_TIMEOUT_MS}']
     if maven_repository is not None:
         command.append(f'-Dmaven.repo.local={Path(maven_repository).resolve()}')

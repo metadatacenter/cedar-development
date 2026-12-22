@@ -7,8 +7,8 @@
 // content hash is immutable, every other file revalidates, and a request for a bundle that no
 // longer exists is refused rather than answered with the entry page. frontend-cache-policy.mjs
 // holds those rules. The Template Editor, Workspace and the Template Designer serve a version file
-// that names a full source commit in their asset key. The Template Editor's and Workspace's make a
-// fresh key on every load; the Template Designer's host, served by Node, writes one when it starts.
+// that identifies the source commit. Only development builds of Template Editor and Workspace
+// vary the asset key between loads. A deployed build keeps a stable key for that commit.
 //
 // Every build identity an origin serves is compared with the commit the deployment accepted: the
 // version file's commit, and on a deployment each /config/build-info.json. A local stack accepts
@@ -31,14 +31,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
-import { kindOf, policyFor, violation } from './frontend-cache-policy.mjs';
+import { assetKeyViolation, kindOf, policyFor, violation } from './frontend-cache-policy.mjs';
 import { editorStatus } from './metadata-journey-fixtures.mjs';
 import * as S from './selectors.mjs';
 import { RESOURCE, actors, artifactBody, call, enc, mutate } from './rest/lib.mjs';
 
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-
 const suffix = process.env.CEDAR_HOST ?? 'metadatacenter.orgx';
+const local = suffix.endsWith('.orgx');
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = local ? '0' : '1';
 const policy = policyFor(suffix, process.env.CEDAR_CACHE_POLICY);
 const skipInstance = process.argv.includes('--skip-instance');
 const applications = [
@@ -64,7 +64,7 @@ function fail(message) {
 }
 
 async function fetchOk(label, url) {
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, { cache: 'no-store', redirect: 'error' });
   if (response.status !== 200) fail(`${label}: ${url} returned ${response.status}`);
   return response;
 }
@@ -114,6 +114,14 @@ for (const application of applications) {
   const entry = await fetchOk(`${application.name} entry`, entryUrl);
   expectPolicy(`${application.name} entry`, entryUrl, entry);
   const html = await entry.text();
+  if (application.name === 'Content' && policy === 'deployment') {
+    const rootUrl = application.base + '/';
+    const root = await fetchOk('Content root', rootUrl);
+    expectPolicy('Content root', rootUrl, root);
+    if ((await root.text()) !== html || !html.includes('<title>CEDAR Content Distribution</title>')) {
+      fail('Content: expected the Content Distribution page at both / and /index.html');
+    }
+  }
   const pages = [{ html, base: `${application.base}/` }];
   if (application.buildEntry) {
     const buildUrl = `${application.base}${application.buildEntry}`;
@@ -138,8 +146,8 @@ for (const application of applications) {
     // A bundle a later build removed must be refused. Answered with the entry page, it would be
     // cached for a year under the bundle's name.
     const missing = await fetch(`${application.base}/main-CACHESMK.js`, { cache: 'no-store' });
-    if (missing.status === 200 && (missing.headers.get('content-type') ?? '').includes('text/html'))
-      fail(`${application.name}: a request for a missing hashed bundle was answered with the entry page`);
+    if (missing.status !== 404)
+      fail(`${application.name}: missing hashed bundle returned ${missing.status}, expected 404`);
   }
 
   if (application.repo) {
@@ -159,9 +167,8 @@ for (const application of applications) {
     if ((first.cedarDevelopmentMode === true) !== (policy === 'development')) {
       fail(`${application.name} version: development mode is ${first.cedarDevelopmentMode} under the ${policy} policy`);
     }
-    if (application.perLoadKey && first.cedarCacheControl === second.cedarCacheControl) {
-      fail(`${application.name} version: two page loads produced the same asset key`);
-    }
+    const keyProblem = assetKeyViolation(policy, application.perLoadKey, first.cedarCacheControl, second.cedarCacheControl);
+    if (keyProblem) fail(`${application.name} version: ${keyProblem}`);
     if (!first.cedarCacheControl.includes(first.cedarSourceCommit.slice(0, 12))) {
       fail(`${application.name} version: asset key does not contain the source commit`);
     }
@@ -220,7 +227,7 @@ async function instanceRoundTrip() {
   const instanceId = await create('template-instances', instance);
 
   const profile = process.env.CEDAR_CACHE_SMOKE_PROFILE;
-  const options = { ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } };
+  const options = { ignoreHTTPSErrors: local, viewport: { width: 1280, height: 900 } };
   const browser = profile ? null : await chromium.launch({ headless: !process.env.HEADED });
   const context = profile
     ? await chromium.launchPersistentContext(profile, { ...options, headless: !process.env.HEADED })

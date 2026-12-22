@@ -1,6 +1,6 @@
 # CEDAR terminology lessons
 
-Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-research/tree/develop/research) for the studies, sample sizes, counterexamples and evidence behind these decisions.
+Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADMAP.md) for open implementation work and the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures. Authorized collaborators can follow the [private research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md) for the studies, sample sizes, counterexamples and evidence behind these decisions.
 
 ## What a field means
 
@@ -77,6 +77,26 @@ branch minus its own root can use strict descendants if no other operand can adm
 
 ## What a Release Pin Reproduces
 
+**Verify a saved ID against the exact snapshot.** Release discovery groups extractions
+of the same publisher bytes. An older extraction may still be the one a template
+names. Verify that the source permits that ID and that the server can open its file.
+Keep the picker grouped. Test a saved pin after a re-extraction, after removal of the
+latest tag and with the file missing.
+
+**Compare the parsed assertions as well as the stored rows.** A stable concept count and
+two matching replays can still conceal intermittent loss of a property label. Repeat the
+same input in a different batch order. When a replay disagrees, preserve the failure, compare
+assertions before storage and test the reader with order tracking disabled.
+
+**Resolve source ownership before freezing a new release.** A vocabulary can reuse another
+vocabulary's term namespace. Read the publisher's root declaration and check it against peer
+distributions and registry aliases. A declaration can be a scheme in a vocabulary file.
+A parser limitation, a missing declaration and a shared declaration require different follow-up. In an offline rehearsal, reversing the
+order of the same inputs changed current source identities while preserving the content IDs.
+Test both orders and an unchanged retry. On a fresh single-release catalog, verify the same
+term with the current and frozen IRIs under both latest and exact selection. Test both
+directions of system lookup separately. Preserve historical pins when a source genuinely changes.
+
 **Established for the tested code and a paired sample of four releases. Not yet deployed.** A
 content hash over the extracted model identifies what was extracted, not every input that decides
 an answer. Test each operation promised as reproducible on its own: checking a stored identifier,
@@ -96,6 +116,39 @@ and archive every import an ingest fetches so that a replay reads the same bytes
 In a local measurement, most releases that request a remote import extracted differently without it. Before relying
 on a historical measurement, check which of its files still exist and whether the claim holds for
 the current corpus.
+
+**Prove what happened to each import.** An OWL reader can merge an anonymous
+document into its parent. A missing entry in the final list of named documents
+then needs investigation. Verify the archived digest, observe the parser consuming
+that document and compare its axioms with a separate offline parse under the same
+document IRI. Check that the parent retained every axiom and account for annotations
+and further imports. Reject damaged copies in a negative test. Keep the release
+on hold when this evidence is missing. Equal counts can conceal changed subjects
+or a change from a property assertion to an ontology annotation.
+
+**Review a branch as a set of permitted terms.** A namespace move may preserve
+the entire named hierarchy under a branch. Test its root, descendants, edges
+and filled values at the field's actual depth. Another publisher may retain the
+familiar label on two unrelated classes. Compare the publisher's migration data
+and old children against each candidate. Count newly allowed choices as well as
+losses. For a narrower rule, verify both the permitted and excluded terms against
+an exact version. Keep such changes separate from admitting the source.
+
+**Compare parser upgrades at two boundaries.** Recompute historical IDs from their archived
+rows and separately re-extract the same source bytes under each parser. Even a changed property
+label can change the identifier while every class and edge stays the same. Check projections
+for generated named identifiers, reverse the order of OBO terms sharing names with qualifiers,
+and test identifiers that become indistinguishable after conversion. A parser warning can occur
+without a placeholder reaching a stored row. Check the rows before drawing that conclusion.
+Compare the full import closure and the root-only property pass separately. Check ontology
+annotations as well as axioms. A parser can move a statement between the two and preserve
+the projected rows even though its logical interpretation changes. Inspect the referencing
+axioms before treating a new signature entry as a selectable property. A SWRL equality
+test alone can introduce such an entry.
+Check that insertion callbacks preserve source order before using them for label ties.
+The Manchester reader can deliver the same labels in a different order from the file.
+Review the complete set of competing source declarations again. For changed projections,
+resolve both explicit versions on either side of a latest-tag switch and after rollback.
 
 Verify every candidate and reused destination before moving a live tag, and preflight every
 backfill target read-only before opening a writer so failures leave files, rows and markers

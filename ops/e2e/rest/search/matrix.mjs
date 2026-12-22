@@ -68,9 +68,8 @@ export function validateInventory() {
   }
   return true;
 }
-export function plan({ isolated = false, maintenance = false, tier = 'rest', workers = 4, valueConstraints = false } = {}) {
+export function plan({ isolated = false, maintenance = false, tier = 'rest', workers = 4 } = {}) {
   validateInventory();
-  assert.ok(!valueConstraints || tier !== 'journey', 'Value-constraint search coverage runs in the REST tier; use --tier=rest or --tier=all');
   const inputHashes = Object.fromEntries(readdirSync(new URL('./', import.meta.url)).filter(name => /\.(mjs|json)$/.test(name)).sort()
     .map(name => [name, createHash('sha256').update(readFileSync(new URL(name, import.meta.url))).digest('hex')]));
   for (const name of ['minimal-template.json', 'minimal-element.json', 'minimal-field.json', 'minimal-instance.json'])
@@ -94,8 +93,7 @@ export function plan({ isolated = false, maintenance = false, tier = 'rest', wor
     cells: { content: contentMatrix.map(({ test, ...row }) => ({ ...row, query: test.query, family: test.family, types: test.types, parameters: test.parameters ?? {} })),
       access: accessMatrix, paging: pagingMatrix.map(({ test, ...row }) => ({ ...row, query: test.query })),
       protocol: protocolMatrix, lifecycle, journey: journeyScenarios } };
-  // The opt-in phase only adds to the plan. Without it the plan keeps its exact default shape.
-  if (valueConstraints) {
+  if (tier !== 'journey') {
     result.valueConstraints = true;
     result.matrixCells.valueConstraint = valueConstraintChecks.length;
     result.plannedWrites.valueConstraintArtifacts = { definitions: 1, boundFields: 1 };

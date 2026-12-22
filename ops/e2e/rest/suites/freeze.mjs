@@ -7,9 +7,9 @@
 // layer. It also guards a real cross-service failure mode: a stale validation-library in the artifact
 // server silently dropped the injected `version` field on the publish PUT, which no test caught.
 //
-// The freeze is inert when the terminology local store is off (the production default), so this suite
-// probes resolve-current first and SKIPS when ISSVA/CEDARVS are not served locally — asserting a pin
-// there would be wrong.
+// Use one entirely resolvable template and one with a deliberately unavailable collection.
+// The second must stay an unchanged draft, even when the first few lookups succeeded.
+import { isDeepStrictEqual } from 'node:util';
 import { suite, check, checkStatus, skip, call, artifact, cleanup, enc, RUN, TERMINOLOGY } from '../lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +50,7 @@ export async function run({ user1, folderId }) {
   const auth = user1.auth;
   suite('freeze: publishing pins every served controlled-term constraint to its current version');
 
-  // The two vocabularies the fixture constrains to. Absent locally ⇒ freeze is a no-op ⇒ skip.
+  // The positive publication needs both fixture releases to be available locally.
   const issva = await resolveCurrent(auth, 'source_acronym=ISSVA');
   const cedarvs = await resolveCurrent(auth, 'collection=CEDARVS');
   if (!issva || !cedarvs) {
@@ -63,11 +63,15 @@ export async function run({ user1, folderId }) {
       'the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)',
       'the CEDARVS value-set constraint is pinned to the collection\'s current version',
       'an unserved value-set constraint is left unpinned',
+      'an unavailable collection blocks publication and preserves the complete draft',
     ]) skip(what, reason);
     return;
   }
 
-  const template = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  const unavailable = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  const template = structuredClone(unavailable);
+  const field = template.properties['Ontology Value Field']._valueConstraints;
+  field.valueSets = field.valueSets.filter(entry => entry.vsCollection !== 'ZZVS');
   template['schema:name'] = `Freeze ${RUN}`;
   const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, template);
   if (!checkStatus(created, 201, 'a template constrained to ISSVA (ontology/branch/class) and CEDARVS is created')) {
@@ -96,10 +100,23 @@ export async function run({ user1, folderId }) {
   check(of('valueSets').some(e => e.key === 'CEDARVS' && e.versionId === cedarvs.id),
       'the CEDARVS value-set constraint is pinned to the collection\'s current version', JSON.stringify(of('valueSets')));
 
-  // Negative: an entry the terminology store does not serve is left unpinned, never guessed.
-  const unserved = of('valueSets').find(e => e.key === 'ZZVS');
+  unavailable['schema:name'] = `Freeze refused ${RUN}`;
+  const draft = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, unavailable);
+  if (draft.status !== 201 || !draft.body?.['@id']) throw new Error(`Cannot create refusal fixture: HTTP ${draft.status}`);
+  const id = draft.body['@id'];
+  const at = `/templates/${enc(id)}`;
+  cleanup('template', at, unavailable['schema:name']);
+  const before = await artifact(auth, 'GET', at);
+  const refusal = await call(auth, 'PATCH', publicationPath(id), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
+  const after = await artifact(auth, 'GET', at);
+  const unserved = constraints(after.body).find(e => e.kind === 'valueSets' && e.key === 'ZZVS');
   check(!!unserved && unserved.versionId === null,
       'an unserved value-set constraint is left unpinned', JSON.stringify(unserved));
+  check(refusal.status === 503 && refusal.body?.errorKey === 'pinnedVersionUnavailable'
+      && before.status === 200 && after.status === 200 && before.body?.['bibo:status'] === 'bibo:draft'
+      && isDeepStrictEqual(before.body, after.body),
+      'an unavailable collection blocks publication and preserves the complete draft',
+      `publish HTTP ${refusal.status}, error ${refusal.body?.errorKey}, reads ${before.status}/${after.status}`);
 }
 
 function publicationPath(id) {
