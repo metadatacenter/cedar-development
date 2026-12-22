@@ -1264,7 +1264,7 @@ provenance:
 
   **Make terminology sources explicit.** A controlled-term constraint may name the system serving its
   vocabulary, and both model libraries read an absent `sourceSystem` as BioPortal —
-  [the value-constraint shape](TERMINOLOGY-ROADMAP.md#6-the-value-constraint-shape) defines the field
+  [the value-constraint shape](TERMINOLOGY-REFERENCE.md#6-the-value-constraint-shape) defines the field
   and that default. The default is correct for production today, because every deployed constraint
   resolves through BioPortal. It stops being correct as soon as the versioned terminology store
   serves a second system: a constraint authored before the field existed and one that deliberately
@@ -1295,8 +1295,8 @@ provenance:
   write it whenever a constraint carries one, so a patched artifact round-trips through the strict
   readers unchanged. Keep the scope to this one field. The canonical ontology identity (`iri`,
   `sourceIri` in YAML), absent from 3,973 artifacts over 27,485 constraints, already has a
-  catalog-backed rule of its own (rule 31, `detect_constraint_iri`), and the terminology roadmap's
-  `uri` retirement runs it on production. The free-text `source` display string is separately
+  catalog-backed rule of its own (rule 31, `detect_constraint_iri`), tracked under
+  [ontology identity](TERMINOLOGY-ROADMAP.md#release-and-rollout). The free-text `source` display string is separately
   noncanonical — 497 of those 504 HuBMAP branch constraints record `"undefined (HRAVS)"` where
   BioPortal has the real name — and wants a rule of its own rather than a ride on this one.
   Background work with no deadline of its own. Its value lands at the terminology cutover, which

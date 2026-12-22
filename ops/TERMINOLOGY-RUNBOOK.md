@@ -3,10 +3,9 @@
 Operating CEDAR's terminology platform: the local content-addressed store, multi-authority ingestion,
 searchable-release refresh and promotion, ontology ranking signal refresh and shadow telemetry, the
 terminology server that serves it, and `cedar-embeddable-value-constraint-designer` (CEVCD, shipping
-`<cedar-embeddable-value-constraint-designer>` and `<cedar-embeddable-term-picker>`). Open work,
-design models, and API contracts live in [TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md) —
-including [The Model](./TERMINOLOGY-ROADMAP.md#the-model) and
-[The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api). Prior research decisions and evidence
+`<cedar-embeddable-value-constraint-designer>` and `<cedar-embeddable-term-picker>`). See the
+[roadmap](TERMINOLOGY-ROADMAP.md) for open work and the [reference](TERMINOLOGY-REFERENCE.md)
+for the model, search API and picker design. Prior research decisions and evidence
 limits live in [TERMINOLOGY-LESSONS.md](./TERMINOLOGY-LESSONS.md).
 
 Sibling runbooks:
@@ -191,6 +190,16 @@ the identity of every snapshot that holds concepts or properties, using the same
 applies, in the canonical form the snapshot names. It reports property-only releases separately and
 counts the snapshots identified in the length-prefixed form. It also reports any notation map whose
 rows no longer give its recorded digest.
+
+Use `--verify` on an existing catalog and snapshot directory, separately from
+write operations. The verifier opens the catalog read-only. A historical
+`bioportal` source may omit its `latest` tag only if it has retained snapshots
+and the approved `bioportal-current` source with the same acronym has a
+selected snapshot containing concepts that passes the requested checks.
+All historical files are checked individually. A dangling tag always fails.
+The 3.0.11 verifier reports the deliberately absent tags for GAZ and HHEARVS
+as errors. Use the corrected verifier to check this configuration. Restoring
+those tags would redirect floating requests to the historical releases.
 
 **A refresh of identical content keeps the served snapshot.** When a candidate's identity equals the
 served release, activation keeps the retained file and builds the index from it. A clean index
@@ -493,7 +502,15 @@ tested services on staging, confirm binary versions, and validate the migrated c
    notation map on an isolated staging fixture, and show the saved mapping still reproduces the
    original verdict. Test both ID and complete object. Require a negative control with a mapping the
    server does not hold.
-4. Repeat the rollout checks in the [roadmap's rollout item](TERMINOLOGY-ROADMAP.md#release-and-rollout).
+4. On each target, verify catalog and index compatibility with the installed binaries.
+   Run `--verify --deep` on an isolated consistent copy. Compare the selected manifest,
+   source systems, index health and existing pinned `version_id` lookups. Verify AgroPortal,
+   EcoPortal and EPA under their own source keys. Check that the local allowlist covers
+   the FHIR CodeSystems being served.
+5. Test exact notation lookup for `E11.9`, `LA10-4` and `CHEBI:102166` in the intended
+   releases. Check `/search/hierarchy`, `GET /code-systems` and `POST /code-systems/resolve`.
+   Require a missing 64-character ID to remain unavailable. Compare with the
+   [target store](#moving-the-store-to-another-host) before changing any production selection.
 
 Keep production gated until all staging checks pass with zero unexplained discrepancies.
 
@@ -1892,7 +1909,7 @@ word separator in `SnapshotStore.WORD_SEPARATORS`.
 
 For locally served ontologies, the store captures every language variant of every name and every
 synonym at ingest (and via label backfill; see
-[Multilingual labels](TERMINOLOGY-ROADMAP.md#10-multilingual-labels)). The read path serves them:
+[Multilingual labels](TERMINOLOGY-REFERENCE.md#10-multilingual-labels)). The read path serves them:
 
 - **Search recall:** queries match labels in any captured language or synonym, not only the served
   `pref_label` (empty-query browsing is unchanged).
@@ -2102,7 +2119,7 @@ python3 "$CEDAR_HOME/cedar-development/ops/terminology/cedar_term_bench.py" 30
   with fixed query file, index, catalog, folding script, and JAR. Use
   `identifier_paths.py STORE RESPONSES --require-first` for regression gating (fails on missing or
   repeated target, wrong source/release, lower rank, or misleading match explanation). Branch and
-  class [identifier matching](TERMINOLOGY-ROADMAP.md#class--a-specific-term) uses existing IRI and
+  class [identifier matching](TERMINOLOGY-REFERENCE.md#class--a-specific-term) uses existing IRI and
   name indexes without requiring a store rebuild.
 
 **Index vs snapshot latency crossover.** An ontology-constrained `integrated-search` answers either
@@ -2327,7 +2344,7 @@ never overwrite newer state.
 
 **What the picker reads.** `POST /search` answers all constraint types at once (current or pinned
 release) and describes every searched source; `GET /search/hierarchy` returns ancestry for one term
-(full schemas live in [The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api)):
+(full schemas live in [The Search API](./TERMINOLOGY-REFERENCE.md#the-search-api)):
 
 ```bash
 curl -s -X POST http://localhost:9004/search -H 'Content-Type: application/json' \

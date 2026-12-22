@@ -272,14 +272,11 @@ and its sibling `<cedar-embeddable-term-picker>`):
 - [TERMINOLOGY-RUNBOOK.md](ops/TERMINOLOGY-RUNBOOK.md) — running it: the store on disk, ingesting
   and rebuilding the index, refreshing ranking signals and shadow telemetry, serving the store from
   the terminology server, and building, testing and running the picker.
-- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — the versioning model and rationale
-  (content-hash identity, the constraint shape,
-  freeze-on-publish, multilingual labels), the numbered items still open across the store, ingest,
-  search and ranking, the designer and value constraints, the request and response shapes of
-  `POST /search`, `POST /search/selections` and `GET /search/hierarchy`, and the term picker's
-  agreed design. The investigations behind the model (the BioPortal reconciliation log, the
-  ingestion tracker and the survey of other repositories) are a finding in the private research
-  notebook. A finished item leaves the document; the numbers are not stable handles.
+- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — open decisions and work across
+  source admission, the store, value constraints, ranking, the picker and resource links.
+- [TERMINOLOGY-REFERENCE.md](ops/TERMINOLOGY-REFERENCE.md) — the versioning model, constraint
+  shape, multilingual labels, search and hierarchy contracts, picker design and comparison
+  inventories. The private research notebook records the underlying investigations.
 
 The MCP servers under `$CEDAR_HOME/mcp` — the four that let a language model author, look at,
 resolve terms for and store CEDAR artifacts:

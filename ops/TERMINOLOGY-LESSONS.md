@@ -168,6 +168,27 @@ Rehearse interrupted recovery on the actual database engine as well as an export
 A catalog restore alone cannot undo in-place enrichment. Restore the original files and compare
 the rebuilt index against the baseline.
 
+## Current distributions and historical releases
+
+**Established for the two reviewed sources.** Check the tag row, its target and
+the retained files separately. Joining tags to snapshots hides a dangling
+reference. A missing ordinary latest tag can be intentional when an explicitly
+approved current distribution serves new requests. Verify the selected
+distribution and test old pins under their original source key.
+
+Count distinct IRIs, fields and instances before changing a hierarchy. An
+explicit class alongside a branch can preserve the field's intended scope
+when many answers use one class. A partial branch can still make the whole
+rule unverifiable. Replay the full field with positive and negative examples
+and obtain the owner's interpretation before changing what the field permits.
+
+**Verify the source of a new pin.** A term IRI can appear in several ontologies.
+The release found by looking up that IRI alone may belong to another ontology.
+Check the exact ID under the selected source and confirm the term there before
+attaching it. Include imported classes in publication tests and verify the
+result again under the original source. Exercise explicit unversioned rules
+separately, including mixed fields, unavailable sources and old pins.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
