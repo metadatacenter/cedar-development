@@ -276,6 +276,62 @@ export async function run({ user1, user2, admin, folderId }) {
     }
   }
 
+  suite('categories: the contents of a folder narrow to a category');
+
+  // The listing answers from the graph, so it needs no wait for the index. The folder is this suite's
+  // own, and holds one artifact in the category, one in the category beneath it, one in neither, and
+  // a folder, which no category can hold.
+  const listed = await call(auth, 'POST', '/folders', {
+    folderId, 'schema:name': `Categorised contents ${RUN}`, 'schema:description': 'Created by the REST suites',
+  });
+  if (childId && checkStatus(listed, 201, 'a folder is created to list')) {
+    const listedId = listed.body['@id'];
+    cleanup('folder', `/folders/${enc(listedId)}`, `Categorised contents ${RUN}`);
+    const make = async (kind, collection, suffix, category) => {
+      const title = `${suffix} ${RUN}`;
+      const made = kind === 'folder'
+        ? await call(auth, 'POST', '/folders', { folderId: listedId, 'schema:name': title, 'schema:description': 'inner' })
+        : await call(auth, 'POST', `/${collection}?folder_id=${enc(listedId)}`, artifactBody(kind, title));
+      checkStatus(made, 201, `${suffix} is created in it`);
+      const madeId = made.body?.['@id'];
+      if (madeId) cleanup(kind, `/${collection}/${enc(madeId)}`, title);
+      if (category) checkStatus(await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: madeId, categoryIds: [category] }), 200, `${suffix} is categorised`);
+      return madeId;
+    };
+    const inside = await make('template', 'templates', 'In the category', id);
+    const beneath = await make('field', 'template-fields', 'Beneath the category', childId);
+    const outside = await make('template', 'templates', 'In no category');
+    const inner = await make('folder', 'folders', 'Inner folder');
+    const same = (page, ids, total = ids.length) => page.status === 200 && page.body?.totalCount === total
+        && JSON.stringify((page.body.resources ?? []).map(r => r['@id']).sort()) === JSON.stringify([...ids].sort());
+    const seen = page => `status ${page.status}, count ${page.body?.totalCount}, ${page.body?.resources?.length} listed`;
+    for (const endpoint of ['contents', 'contents-extract']) {
+      const list = query => call(auth, 'GET', `/folders/${enc(listedId)}/${endpoint}${query}`);
+      const expect = async (query, ids, what) => {
+        const page = await list(query);
+        check(same(page, ids), `${endpoint}: ${what}`, seen(page));
+      };
+      await expect('', [inside, beneath, outside, inner], 'without a category it lists everything');
+      await expect(`?category_id=${enc(id)}`, [inside, beneath], 'a category lists what is in it and beneath it, and no folder');
+      await expect(`?category_id=${enc(childId)}`, [beneath], 'the category beneath lists only its own');
+      await expect(`?category_id=${enc(id)}&resource_types=template`, [inside], 'a category and a type narrow it together');
+      await expect(`?category_id=${enc(id)}&resource_types=folder`, [], 'a category lists no folder, even when folders are asked for');
+      await expect(`?category_id=${enc(id + '-missing')}`, [], 'an unknown category lists nothing');
+      checkStatus(await list('?category_id=%20'), 400, `${endpoint}: a blank category is refused`);
+      const first = await list(`?category_id=${enc(id)}&limit=1`);
+      const next = first.body?.paging?.next ? new URL(first.body.paging.next) : undefined;
+      check(next?.searchParams.get('category_id') === id, `${endpoint}: the link to the next page keeps the category`,
+          `it was ${next}`);
+      const second = next && await list(next.search);
+      check(!!second && first.body.totalCount === 2 && second.body?.totalCount === 2
+          && same({ status: second.status, body: { totalCount: 2, resources: [...first.body.resources, ...(second.body.resources ?? [])] } },
+              [inside, beneath]), `${endpoint}: and the two pages hold both artifacts`, second ? seen(second) : 'no second page');
+    }
+    const special = await call(auth, 'GET', `/search?mode=special-folders&category_id=${enc(id)}`);
+    check(same(special, []), 'the special folders of a category are none', seen(special));
+  }
+
   suite('categories: the rules');
 
   checkStatus(await call(auth, 'GET',

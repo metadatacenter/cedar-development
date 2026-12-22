@@ -599,7 +599,8 @@ Viewer for Everyone, since a role on the root reaches every category.
 Attaching or detaching a category needs `updateResource` on the artifact and `attachCategory` or
 `detachCategory` on the category. `GET /categories/tree` states the reader's role, ownership and
 capabilities on each category. A new draft keeps the categories of the version it is drafted from; a
-copy has none.
+copy has none. `category_id` narrows search and `GET /folders/{id}/contents` to the artifacts in a
+category or beneath it. Folders have no category, so neither lists one.
 
 REST permission payloads use only `role` (`viewer`, `editor`, `manager`); legacy `permission`
 (`read`/`write`) is rejected. Resource summaries expose `role` (strongest applicable grant, not
