@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import * as S from './selectors.mjs';
 import { withAuthentication } from './auth-activity.mjs';
+import { readsUserDirectory } from './journey-browser.mjs';
 // REST helpers, used to seed setup fixtures (folder, standalone field) without driving the UI, and
 // to tear them down. The browser drives only the gestures under test (designer, metadata editor).
 import { actors, call as restCall, mutate as restMutate, artifactBody,
@@ -1012,8 +1013,9 @@ async function openShareDialog(page, folderId, templateName) {
   const modal = page.locator('#share-modal .modal-content');
   await modal.waitFor({ state: 'visible', timeout: 15_000 });
   await modal.locator('#share-principal').waitFor({ state: 'visible', timeout: 15_000 });
-  // Visibility precedes the users, groups and permissions reads. Typeahead does not repeat a
-  // query entered against an empty roster, so wait until those responses have been handled.
+  // Visibility precedes the groups and permissions reads, and the picker offers nobody until the
+  // permissions are known. Typeahead does not repeat a query entered before that, so wait until
+  // those responses have been handled.
   await angularIdle(page);
   return modal;
 }
@@ -1052,6 +1054,10 @@ async function closeShareDialog(modal) {
 }
 
 async function shareWithUser(page, folderId, templateName, userName, role, recoverExpiredSession = false) {
+  // The dialog finds a person by searching, and never reads the whole user directory.
+  const directoryReads = [];
+  const noteDirectoryRead = request => { if (readsUserDirectory(request)) directoryReads.push(request.url()); };
+  page.on('request', noteDirectoryRead);
   const modal = await openShareDialog(page, folderId, templateName);
   const input = modal.locator('#share-principal');
   await input.fill(userName);
@@ -1067,6 +1073,8 @@ async function shareWithUser(page, folderId, templateName, userName, role, recov
   if (await add.isDisabled()) {
     throw new Error(`the sharing dialog did not select ${userName}`);
   }
+  page.off('request', noteDirectoryRead);
+  if (directoryReads.length) throw new Error(`the sharing dialog read the user directory: ${directoryReads.join(', ')}`);
   const grant = () => expectPermissionUpdate(page, () => add.click());
   if (recoverExpiredSession) {
     await withExpiredAccessToken(

@@ -24,10 +24,26 @@ export const identityProviderFrameError = error =>
   /\/protocol\/openid-connect\/login-status-iframe\.html/.test(String(error?.stack ?? ""));
 
 /**
+ * Whether a request reads the user directory instead of searching it. A deployment has thousands of
+ * users, so a page finds a person with `GET /users?q=` and never lists them all.
+ */
+export function readsUserDirectory(request) {
+  const url = new URL(request.url());
+  return request.method() === "GET" && /^\/users\/?$/.test(url.pathname) && !url.searchParams.get("q")?.trim();
+}
+
+/**
  * Collects a page's uncaught errors into `errors`, and notes each one. An error raised in
- * Keycloak's session-check frame is noted and left out, since no CEDAR code runs there.
+ * Keycloak's session-check frame is noted and left out, since no CEDAR code runs there. A read of
+ * the whole user directory is an error too.
  */
 export function collectPageErrors(page, errors, note = () => {}) {
+  page.on("request", request => {
+    if (!readsUserDirectory(request)) return;
+    const message = `The page read the user directory without a search: ${request.url()}`;
+    errors.push(message);
+    note({ type: "user-directory-read", message });
+  });
   page.on("pageerror", error => {
     const provider = identityProviderFrameError(error);
     if (!provider) errors.push(error.message);

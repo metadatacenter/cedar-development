@@ -6,7 +6,7 @@ import { mkdtempSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
-import { collectPageErrors, fulfillJourneyOutage, journeyBrowser, settleBeforeNavigation } from "./journey-browser.mjs";
+import { collectPageErrors, readsUserDirectory, fulfillJourneyOutage, journeyBrowser, settleBeforeNavigation } from "./journey-browser.mjs";
 import { launchOptions } from "./firefox-launch.mjs";
 import { dashboardAddress, openListing, listingIdle, focused, rendered, waitForState, tabKey } from "./journey-fixtures.mjs";
 import { ready, listing, navigate } from "./workspace-journey-fixtures.mjs";
@@ -281,6 +281,22 @@ test("an error raised in Keycloak's session-check frame is noted and not counted
     { type: "identity-provider-frame-error", message },
     { type: "pageerror", message },
   ]);
+});
+
+test("a read of the user directory fails the page, and a search or one user does not", () => {
+  const request = (url, method = "GET") => ({ url: () => "https://resource.metadatacenter.orgx" + url, method: () => method });
+  for (const url of ["/users", "/users/", "/users?limit=500", "/users?limit=500&offset=500", "/users?q=", "/users?q=%20"])
+    assert.equal(readsUserDirectory(request(url)), true, url);
+  for (const url of ["/users?limit=50&q=ada", "/users/u1", "/groups/g1/users", "/groups"])
+    assert.equal(readsUserDirectory(request(url)), false, url);
+  assert.equal(readsUserDirectory(request("/users", "OPTIONS")), false);
+  const page = new EventEmitter(), errors = [], events = [];
+  collectPageErrors(page, errors, event => events.push(event));
+  page.emit("request", request("/users?limit=50&q=ada"));
+  assert.deepEqual(errors, []);
+  page.emit("request", request("/users?limit=500"));
+  assert.match(errors[0], /user directory without a search/);
+  assert.equal(events[0].type, "user-directory-read");
 });
 
 test("a reload waits for a request the page starts after a pause, and for a quiet period after it", async () => {
