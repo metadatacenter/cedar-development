@@ -181,6 +181,11 @@ defect should lead to a generation or validation fix and a regression test.
   category. The Categories page offers it to them, but the administrator account has no browser
   sign-in, so creating one takes a REST call with that account's API key. Decide how an
   administrator does this in the browser. The right itself stays with administrators.
+- **Publishing the category documentation.** The user guide's Categories page and the related
+  corrections wait on the `category-features` branch of `cedar-mkdocs`, because a push to `main`
+  publishes at once. When a release carrying the category screens reaches production, retake the
+  screenshots with `runner/manual-run-categories.mjs`, so that they show the released version, and
+  merge the branch.
 
 ## Testing
 
