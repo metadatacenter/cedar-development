@@ -617,6 +617,55 @@ cedarcli test mutate cedar-monitoring --target src/app/resource-address.ts
 A run that catches no mutant exits non-zero as inconclusive. Either the specs check nothing in the
 targets, or they never ran the changed code.
 
+### Specs That Render No Component
+
+An Angular spec that renders no component can run in plain Vitest, where Stryker sees which tests
+cover each mutant and runs only those. On CED's `core/model` code, a run of 1,517 mutants
+took about eight minutes that way, against an estimated ninety through `ng test`. Work in a
+[scratch copy](#running-stryker-manually-in-a-scratch-copy), install
+`@stryker-mutator/vitest-runner@10.1.1`, and give Stryker a Vitest configuration that lists the
+specs:
+
+```js
+// vitest.plain.mjs
+export default {
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: ['plain-setup.ts', 'src/test-setup.ts'],
+    include: ['src/app/core/model/**/*.spec.ts', 'src/app/core/services/template.service.spec.ts'],
+    maxWorkers: 4,
+  },
+};
+```
+
+```ts
+// plain-setup.ts starts the test environment that `ng test` starts itself.
+import '@angular/compiler';
+import { getTestBed } from '@angular/core/testing';
+import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
+getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+```
+
+CEVCD has no `src/test-setup.ts`, so leave that entry out there. A spec that renders a component
+fails with "is not resolved", because plain Vitest does not load its template and styles. Leave such
+a spec out, and before treating a survivor as a gap, check whether a spec you left out covers the
+file.
+
+### CEE's Two Suites
+
+CEE tests its logic in the unit suite and in the domain harness, and `cedarcli test mutate` runs only
+the unit suite. Mutate the serializer, the deserializer, carried answers and validation in a scratch
+copy with both, and count a mutant as caught when either suite catches it. Three details make the
+harness run there:
+
+- Name the scratch directory `cedar-embeddable-editor`, since the harness configuration matches paths
+  on that name.
+- Set `"inPlace": true` in `stryker.config.json`, and `"vitest": { "configFile":
+  "harness/vitest.config.ts" }` for the harness run.
+- Link `harness/node_modules/vitest` to `../../node_modules/vitest`, so that the runner and the specs
+  load one copy of Vitest.
+
 ### Running Stryker Manually in a Scratch Copy
 
 When you need custom `stryker.config.json` tuning outside `cedarcli test mutate`, archive a clean
