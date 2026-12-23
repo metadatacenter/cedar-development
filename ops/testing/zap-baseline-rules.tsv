@@ -1,5 +1,8 @@
 # OWASP ZAP baseline rule configuration for CEDAR NGINX and frontend routes.
 # Format: <rule_id>\t<IGNORE|WARN|FAIL>\t<rationale>
+# A rule may also be suppressed for matching URLs only: <rule_id>\tOUTOFSCOPE\t<regex>.
+# zap-baseline.py matches that regex from the start of each alert's URL, and the rule's own
+# level still applies everywhere else. The comment above an OUTOFSCOPE line gives its rationale.
 
 # Hard security regressions -> FAIL
 10010	FAIL	Cookie No HttpOnly Flag
@@ -21,6 +24,15 @@
 10055	WARN	CSP wildcard/unsafe-inline directives (Angular/legacy styles and multi-vhost APIs)
 10110	WARN	Dangerous JS Functions (Angular framework bundle symbols)
 90004	WARN	Cross-Origin Isolation (COEP/COOP/CORP requires cross-origin API opt-in)
+
+# Keycloak on auth.<host>, scanned with --include-auth-zap.
+# Keycloak sets its own security headers and the auth NGINX vhost passes them through unchanged.
+10054	WARN	Cookie without SameSite Attribute (Keycloak sets SameSite None on its cross-site login cookies)
+10098	WARN	Cross-Domain Misconfiguration (Keycloak's OIDC discovery and key endpoints answer any origin by design)
+10202	WARN	Absence of Anti-CSRF Tokens (Keycloak's login form carries session_code, execution and tab_id in its action URL)
+# Keycloak emits no CSP on its non-HTML /.well-known discovery and 404 responses; HTML pages
+# under /realms/*/account and /realms/*/protocol keep CSP strictly enforced.
+10038	OUTOFSCOPE	^https?://auth\.[^/]+/realms/[^/]+/\.well-known(?:/.*)?$
 
 # Informational noise -> IGNORE
 10015	IGNORE	Re-examine Cache-control Directives (HTML shells intentionally send no-store)

@@ -75,6 +75,7 @@ ALL_METHODS = ("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE")
 DEFAULT_CHECKS = "not_a_server_error,response_schema_conformance"
 DEFAULT_MUTATION_PHASES = "examples,coverage,fuzzing,stateful"
 PINNED_SCHEMATHESIS_VERSION = "4.35.3"
+BIOPORTAL_EXCLUDE_REGEX = r"^/bioportal(/|$)"
 ARTIFACT_SERVICE_HEADER = "X-CEDAR-Artifact-Service-Key"
 # The file `cedarcli env artifact-key init` writes, and the key form it accepts.
 ARTIFACT_SERVICE_KEY_LINE = re.compile(r'export CEDAR_ARTIFACT_SERVICE_API_KEY="([A-Za-z0-9_-]{43})"')
@@ -129,6 +130,8 @@ def build_schemathesis_command(
     artifact_service_key: Optional[str] = None,
     tls_verify: bool = True,
     phases: Optional[str] = None,
+    exclude_path_regexes: tuple[str, ...] = (),
+    mode: Optional[str] = None,
 ) -> list[str]:
     cmd = [
         *runner_prefix,
@@ -147,6 +150,10 @@ def build_schemathesis_command(
     ]
     if phases:
         cmd.extend(["--phases", phases])
+    if mode:
+        cmd.extend(["--mode", mode])
+    for pattern in exclude_path_regexes:
+        cmd.extend(["--exclude-path-regex", pattern])
     for method in methods:
         cmd.extend(["--include-method", method])
     if seed is not None:
@@ -212,7 +219,24 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Comma-separated Schemathesis phases (e.g. examples,coverage,fuzzing,stateful). "
         "Defaults to all four phases including stateful when --include-mutations is set.",
     )
+    parser.add_argument(
+        "--mode",
+        choices=("positive", "negative", "all"),
+        default=None,
+        help="Schemathesis data generation mode (default: Schemathesis default 'all').",
+    )
     parser.add_argument("--checks", default=DEFAULT_CHECKS, help="Comma-separated Schemathesis checks (or 'all').")
+    parser.add_argument(
+        "--exclude-path-regex",
+        action="append",
+        default=[],
+        help="Regex of OpenAPI paths to skip (repeatable; forwarded to Schemathesis --exclude-path-regex).",
+    )
+    parser.add_argument(
+        "--exclude-bioportal",
+        action="store_true",
+        help="Exclude /bioportal/* proxy routes when fuzzing terminology so only the local store is exercised.",
+    )
     parser.add_argument("--max-examples", type=int, default=25, help="Max generated examples per OpenAPI operation.")
     parser.add_argument("--seed", type=int, default=None, help="Reproducible Hypothesis seed.")
     parser.add_argument("--insecure-tls", action="store_true", help="Pass --tls-verify false for local .orgx self-signed certs.")
@@ -245,6 +269,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 2
         base_url = args.base_url.rstrip("/") if args.base_url else svc.default_base_url(dict(os.environ))
         junit_path = report_dir / f"junit-{svc.name}.xml"
+        svc_excludes = list(args.exclude_path_regex)
+        if args.exclude_bioportal and svc.name == "terminology" and BIOPORTAL_EXCLUDE_REGEX not in svc_excludes:
+            svc_excludes.append(BIOPORTAL_EXCLUDE_REGEX)
         cmd = build_schemathesis_command(
             runner_prefix,
             spec_path,
@@ -258,6 +285,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             artifact_service_key=artifact_service_key if svc.name == "artifact" else None,
             tls_verify=not args.insecure_tls,
             phases=phases,
+            exclude_path_regexes=tuple(svc_excludes),
+            mode=args.mode,
         )
         entries.append((svc, spec_path, base_url, junit_path, cmd))
 

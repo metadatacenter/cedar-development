@@ -329,8 +329,12 @@ or contract failure into a deterministic unit or integration regression.
 disposable stack (never against a stack holding data you want to keep), pass `--include-mutations`
 to also fuzz `POST`/`PUT`/`PATCH`/`DELETE` across Schemathesis's `examples`, `coverage`, `fuzzing`
 and `stateful` phases (or override with `--phases`), where identifiers returned by earlier responses
-are chained into follow-up requests. Because the artifact server requires the installation's service
-key on its business routes, pass
+are chained into follow-up requests. Pass `--exclude-bioportal` (with `--mode positive`) to fuzz all
+local-store routes on `cedar-terminology-server` without calling BioPortal, or `--exclude-path-regex`
+for custom skips. Run with both an ordinary user key and `CEDAR_ADMIN_USER_API_KEY` so admin-only
+commands and `/logs/*` routes are exercised; run an advisory pass with
+`--checks status_code_conformance,response_schema_conformance` to catch OpenAPI spec drift. Because
+the artifact server requires the installation's service key on its business routes, pass
 `--artifact-service-key-file "$CEDAR_HOME/.cedar/secrets/artifact-service.sh"` (created by
 `cedarcli env artifact-key init`); the harness sends the key only to the artifact server and redacts
 it from plans and output. CI installs pinned, hash-verified Schemathesis/Hypothesis packages from
@@ -339,22 +343,31 @@ command in that file's header.
 
 Two adversarial security harnesses complement OpenAPI fuzzing:
 
-- **[cedar_bola_replay.py](testing/cedar_bola_replay.py)** (cross-tenant BOLA/IDOR and anonymous
-  replay): mints disposable private resources as User 1 (folder, field, element, template, instance,
-  value constraint, group, API key, message) with current ETags, replays object-addressed and
-  privileged routes across all eleven microservices — including indirect private-template
-  instantiation/validation and direct artifact-server boundary checks — as User 2 and anonymously,
-  and deletes the minted fixtures afterward. Any 2xx to an unauthorized caller fails as a BOLA
-  finding; any 5xx fails as a server error. Use `--insecure-tls` against local `.orgx` certificates
-  or `--plan` to inspect the probe inventory offline.
-- **[cedar_zap_baseline.py](testing/cedar_zap_baseline.py)** (OWASP ZAP passive baseline and NGINX
-  edge checks): combines deterministic HTTP checks across the seven frontend vhosts, ten API vhosts,
-  `auth`, and the closed `artifact` vhost (HSTS, `X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy`, frontend `Content-Security-Policy` including
-  `frame-ancestors`/`form-action`, `server_tokens off`, blocked dotfiles such as `/.git/HEAD` and
-  `/api/.git/HEAD`, and path-normalization edge cases) with `ghcr.io/zaproxy/zaproxy:stable`
-  `zap-baseline.py` governed by [zap-baseline-rules.tsv](testing/zap-baseline-rules.tsv). Static
-  NGINX config drift is additionally gated offline by
+- **[cedar_bola_replay.py](testing/cedar_bola_replay.py)** (cross-tenant BOLA/IDOR, privilege
+  escalation, group revocation and MCP replay): mints disposable private User 1 fixtures (folder,
+  field, element, template, instance, value constraint, group, API key, message) with current ETags
+  plus a dedicated `viewer` (read-only)-shared set and a group-revocation set, replays
+  object-addressed and privileged routes across all eleven microservices — including indirect
+  private-template instantiation/validation, VIEWER→EDITOR escalation probes, cross-tenant
+  value-constraint reference/binding probes, group-membership revocation, and direct artifact-server
+  boundary checks — as User 2 and anonymously, and deletes all fixtures afterward. Pass
+  `--check-mcp` (and optional `--mcp-jar`) to also drive `mcp/cedar-artifact-rest-mcp` over stdio
+  JSON-RPC as User 2 against User 1's private and viewer-shared resources. Any 2xx to an
+  unauthorized caller fails as a BOLA finding, any secret-marker disclosure fails as a `leak`, and
+  any 5xx fails as a server error. Use `--insecure-tls` against local `.orgx` certificates or
+  `--plan` to inspect the probe inventory offline.
+- **[cedar_zap_baseline.py](testing/cedar_zap_baseline.py)** (OWASP ZAP passive baseline, NGINX edge
+  and `cedar-cee-mcp` checks): combines deterministic HTTP checks across the seven frontend vhosts,
+  ten API vhosts, `auth`, and the closed `artifact` vhost (HSTS, `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, API `Cache-Control: no-store`,
+  frontend `Content-Security-Policy` including `frame-ancestors`/`form-action`, `server_tokens off`,
+  blocked dotfiles such as `/.git/HEAD` and `/api/.git/HEAD`, and path-normalization edge cases)
+  with `ghcr.io/zaproxy/zaproxy:stable` `zap-baseline.py` governed by
+  [zap-baseline-rules.tsv](testing/zap-baseline-rules.tsv). Pass `--include-auth-zap` to also scan
+  Keycloak (`auth.<host>`), `--auth-user` (with `CEDAR_AUTH_PASSWORD` and optional `--auth-zap`) for
+  authenticated API/frontend header and `Cache-Control` checks, and `--cee-mcp-url` to verify a live
+  `mcp/cedar-cee-mcp` session server (CSP, headers, loopback `Host`, cross-origin submit/WebSocket
+  and traversal guards). Static NGINX config drift is additionally gated offline by
   [test_nginx_security_headers.py](tests/test_nginx_security_headers.py).
 
 ## Coverage and Assertion Strength
@@ -445,7 +458,7 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Snapshot freshness](../.github/workflows/snapshot-freshness.yml) | Compares published Java snapshots with source heads; catches delivery lag independently of green tests. |
 | [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
-| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus cross-tenant BOLA/IDOR replay (`cedar_bola_replay.py`), OWASP ZAP baseline and NGINX security-header/path checks (`cedar_zap_baseline.py`), and bounded stateful mutation Schemathesis OpenAPI fuzzing (`cedar_openapi_fuzz.py --include-mutations`, `not_a_server_error`) against the current completed Docker train; a failure fails this standalone workflow. |
+| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus expanded cross-tenant BOLA/IDOR + MCP replay (`cedar_bola_replay.py --check-mcp`), OWASP ZAP baseline + Keycloak + authenticated API/frontend edge checks (`cedar_zap_baseline.py --include-auth-zap --auth-user`), regular-user and admin stateful mutation Schemathesis fuzzing across all eleven services (`cedar_openapi_fuzz.py --include-mutations --exclude-bioportal`, `not_a_server_error`), and an advisory OpenAPI conformance report against the current completed Docker train; a failure in the blocking checks fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
 | [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Daily full-reactor `-Perror-prone` compile across all 22 Java repositories (20 blocking bug classes) plus `-Pnullaway` compile-time null-safety on `cedar-model-library`, `cedar-core-library`, `cedar-config-library`, `cedar-model-validation-library`, `cedar-artifact-library`, `cedar-microservice-libraries`, all eleven microservices and the Keycloak event listener. A push to a sibling repository does not run it, so `cedarcli check ci` requires a run that started after every sibling head was pushed; see [Create a Train](BUILD-RUNBOOK.md#create-a-train). The three Java MCP servers run the same check in their own CI. |

@@ -54,6 +54,7 @@ class NginxSecurityConfigTest(unittest.TestCase):
                     "X-Frame-Options",
                     "Referrer-Policy",
                     "Permissions-Policy",
+                    'Cache-Control "no-store"',
                 ):
                     self.assertIn(directive, api)
                 self.assertIn("well-known", dot)
@@ -77,6 +78,9 @@ class NginxSecurityConfigTest(unittest.TestCase):
                     self.assertIn("block-dotfiles.conf", text)
                     if conf.name != "server-auth.inc.conf":
                         self.assertIn("security-headers-api.conf", text)
+                    else:
+                        self.assertIn("Strict-Transport-Security", text)
+                        self.assertIn("Permissions-Policy", text)
                     self.assertIsNone(
                         re.search(r"location /api\s*\{\s*alias\s+[^;]+[^/];", text),
                         f"bare non-slash /api alias in {conf}",

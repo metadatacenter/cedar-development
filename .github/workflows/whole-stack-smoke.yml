@@ -139,8 +139,8 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
 
-      # Run cross-tenant BOLA/IDOR and anonymous replay against the clean post-smoke stack before
-      # stateful mutation fuzzing writes arbitrary test records into the disposable stores.
+      # Run cross-tenant BOLA/IDOR, VIEWER escalation, group revocation, and MCP replay against
+      # the clean post-smoke stack before stateful mutation fuzzing writes arbitrary test records.
       - name: Run cross-tenant BOLA/IDOR and anonymous replay checks
         run: |
           artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
@@ -151,15 +151,18 @@ jobs:
           CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 controller/ops/testing/cedar_bola_replay.py \
             --cedar-home "$CEDAR_HOME" \
             --insecure-tls \
+            --check-mcp \
             --output "$RUNNER_TEMP/bola-replay"
 
       - name: Run OWASP ZAP baseline and NGINX security-header checks
         run: |
-          python3 controller/ops/testing/cedar_zap_baseline.py \
+          CEDAR_AUTH_PASSWORD=test1 python3 controller/ops/testing/cedar_zap_baseline.py \
             --cedar-home "$CEDAR_HOME" \
             --docker-network host \
             --add-host-ip 127.0.0.1 \
             --insecure-tls \
+            --include-auth-zap \
+            --auth-user test1@test.com \
             --output "$RUNNER_TEMP/zap-baseline"
 
       # The stack publishes no host port for the artifact server's REST API, which only other
@@ -172,8 +175,11 @@ jobs:
             exit 1
           fi
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            env PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin" \
-            CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 - <<'PY'
+            env CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" \
+            bash -euo pipefail -c '
+              source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh" >/dev/null 2>&1 || true
+              export PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin"
+              python3 - <<'\''PY'\''
           import base64, json, os, subprocess, tempfile, urllib.parse, urllib.request
           from pathlib import Path
 
@@ -202,34 +208,64 @@ jobs:
           with urllib.request.urlopen(req2, timeout=15) as resp:
               prof = json.loads(resp.read())
 
-          api_key = next(k["key"] for k in prof.get("apiKeys", []) if k.get("enabled"))
-          out_dir = Path(os.environ["RUNNER_TEMP"]) / "openapi-fuzz"
-          fd, key_path = tempfile.mkstemp(prefix="cedar-fuzz-key-", text=True)
-          try:
-              os.chmod(key_path, 0o600)
-              with os.fdopen(fd, "w") as f:
-                  f.write(api_key + "\n")
-              cmd = [
-                  "python3",
-                  str(Path(os.environ["GITHUB_WORKSPACE"]) / "controller" / "ops" / "testing" / "cedar_openapi_fuzz.py"),
-                  "--cedar-home", os.environ["CEDAR_HOME"],
-                  "--runner", "schemathesis",
-                  "--include-mutations",
-                  "--checks", "not_a_server_error",
-                  "--max-examples", "5",
-                  "--seed", "42",
-                  "--api-key-file", key_path,
-                  # The artifact server's business routes answer only an internal caller.
-                  "--artifact-service-key-file", str(Path(os.environ["CEDAR_HOME"]) / ".cedar" / "secrets" / "artifact-service.sh"),
-                  "--output", str(out_dir),
-              ]
-              for svc in ("artifact", "repo", "user", "resource", "group", "worker", "messaging", "openview", "monitor", "bridge"):
-                  cmd.extend(["--service", svc])
-              raise SystemExit(subprocess.call(cmd))
-          finally:
-              if os.path.exists(key_path):
-                  os.unlink(key_path)
+          user_key = next(k["key"] for k in prof.get("apiKeys", []) if k.get("enabled"))
+          admin_key = os.environ.get("CEDAR_ADMIN_USER_API_KEY", "").strip()
+          script = str(Path(os.environ["GITHUB_WORKSPACE"]) / "controller" / "ops" / "testing" / "cedar_openapi_fuzz.py")
+          artifact_key = str(Path(os.environ["CEDAR_HOME"]) / ".cedar" / "secrets" / "artifact-service.sh")
+          out_root = Path(os.environ["RUNNER_TEMP"]) / "openapi-fuzz"
+          conformance_root = Path(os.environ["RUNNER_TEMP"]) / "openapi-conformance"
+          core_services = ("artifact", "repo", "user", "resource", "group", "worker", "messaging", "openview", "monitor", "bridge")
+
+          def run_pass(label, key_value, services, extra_args, out_dir):
+              fd, key_path = tempfile.mkstemp(prefix=f"cedar-fuzz-{label}-", text=True)
+              try:
+                  os.chmod(key_path, 0o600)
+                  with os.fdopen(fd, "w") as f:
+                      f.write(key_value + "\n")
+                  cmd = [
+                      "python3", script,
+                      "--cedar-home", os.environ["CEDAR_HOME"],
+                      "--runner", "schemathesis",
+                      "--api-key-file", key_path,
+                      # The artifact server'\''s business routes answer only an internal caller.
+                      "--artifact-service-key-file", artifact_key,
+                      "--output", str(out_dir),
+                      *extra_args,
+                  ]
+                  for svc in services:
+                      cmd.extend(["--service", svc])
+                  return subprocess.call(cmd)
+              finally:
+                  if os.path.exists(key_path):
+                      os.unlink(key_path)
+
+          rc = 0
+          # 1. Regular user stateful mutation pass (10 services + local-store terminology)
+          rc |= run_pass("user", user_key, core_services,
+                         ["--include-mutations", "--checks", "not_a_server_error", "--max-examples", "5", "--seed", "42"],
+                         out_root / "user")
+          rc |= run_pass("user-term", user_key, ("terminology",),
+                         ["--include-mutations", "--exclude-bioportal", "--mode", "positive",
+                          "--checks", "not_a_server_error", "--max-examples", "5", "--seed", "42"],
+                         out_root / "user-terminology")
+          # 2. Admin stateful mutation pass (reaches admin-only commands and monitor log routes)
+          if admin_key:
+              rc |= run_pass("admin", admin_key, core_services,
+                             ["--include-mutations", "--checks", "not_a_server_error", "--max-examples", "5", "--seed", "101"],
+                             out_root / "admin")
+              rc |= run_pass("admin-term", admin_key, ("terminology",),
+                             ["--include-mutations", "--exclude-bioportal", "--mode", "positive",
+                              "--checks", "not_a_server_error", "--max-examples", "5", "--seed", "101"],
+                             out_root / "admin-terminology")
+              # 3. Advisory OpenAPI status/response-schema conformance report (non-blocking)
+              run_pass("conformance", admin_key, (*core_services, "terminology"),
+                       ["--exclude-bioportal", "--phases", "examples,coverage,fuzzing",
+                        "--checks", "status_code_conformance,response_schema_conformance",
+                        "--max-examples", "3", "--seed", "42"],
+                       conformance_root)
+          raise SystemExit(1 if rc else 0)
           PY
+            '
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -240,6 +276,7 @@ jobs:
             ${{ runner.temp }}/bola-replay
             ${{ runner.temp }}/zap-baseline
             ${{ runner.temp }}/openapi-fuzz
+            ${{ runner.temp }}/openapi-conformance
           retention-days: 30
       - name: Record sanitized stack diagnostics
         if: always()

@@ -93,6 +93,8 @@ class CedarOpenApiFuzzTest(unittest.TestCase):
         # Nightly smoke also runs BOLA/IDOR replay and OWASP ZAP baseline on the disposable stack.
         self.assertIn("controller/ops/testing/cedar_bola_replay.py", workflow)
         self.assertIn("controller/ops/testing/cedar_zap_baseline.py", workflow)
+        self.assertIn('"--exclude-bioportal"', step)
+        self.assertIn("CEDAR_ADMIN_USER_API_KEY", step)
         with patch.dict("os.environ", {"CEDAR_ARTIFACT_BASE": "http://172.19.0.2:9001/"}):
             self.assertEqual("http://172.19.0.2:9001", fuzz.SERVICE_BY_NAME["artifact"].default_base_url(dict(os.environ)))
 
@@ -156,6 +158,29 @@ class CedarOpenApiFuzzTest(unittest.TestCase):
             self.assertEqual(fuzz.DEFAULT_MUTATION_PHASES, plan["phases"])
             self.assertIn("--phases", plan["services"][0]["command"])
             self.assertIn("stateful", " ".join(plan["services"][0]["command"]))
+
+    def test_exclude_bioportal_applies_only_to_terminology(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "CEDAR"
+            for name in ("terminology", "group"):
+                spec = fuzz.SERVICE_BY_NAME[name].spec_path(home)
+                spec.parent.mkdir(parents=True)
+                spec.write_text("openapi: 3.0.1\n", encoding="utf-8")
+            printed = io.StringIO()
+            with redirect_stdout(printed), patch.object(fuzz, "resolve_runner", return_value=["schemathesis"]):
+                code = fuzz.main([
+                    "--cedar-home", str(home),
+                    "--service", "terminology",
+                    "--service", "group",
+                    "--exclude-bioportal",
+                    "--plan",
+                ])
+            self.assertEqual(0, code)
+            plan = json.loads(printed.getvalue())
+            by_svc = {e["service"]: e["command"] for e in plan["services"]}
+            self.assertIn("--exclude-path-regex", by_svc["terminology"])
+            self.assertIn(fuzz.BIOPORTAL_EXCLUDE_REGEX, by_svc["terminology"])
+            self.assertNotIn("--exclude-path-regex", by_svc["group"])
 
 
 if __name__ == "__main__":
