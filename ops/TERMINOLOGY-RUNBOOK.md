@@ -146,9 +146,9 @@ Exact release-pin resolution, `codeMapping` replay, archive-verified raw backfil
 `--verify --deep`, identical-content refresh preservation, `CEDAR-content-v2`, document-base rules,
 import archiving, extraction provenance, and `--freeze-snapshot-identities` **shipped in CEDAR
 `3.0.10`** and await the [pre-release store cutover](#pre-release-content-form-cutover) and rollout
-onto staging and production. The OWLAPI 5.5.1 / RDF4J 5.0.2 extraction updates (`label-choice-2`,
-`owl-properties-2`) and the read-only source-ownership review behavior are **post-`3.0.10`
-development changes in `3.0.11-SNAPSHOT`** and are not yet released.
+onto staging and production. CEDAR `3.0.11` includes OWLAPI 5.5.1 and RDF4J 5.0.2
+(`label-choice-2`, `owl-properties-2`) and the read-only source-ownership review.
+A server upgrade alone leaves previously selected releases in their stored form.
 
 **A pin resolves exactly.** A stored `version.id` names one release of one source. Search,
 retrieval, hierarchy, descriptions, properties, membership, expansion, code verification, and
@@ -206,6 +206,26 @@ served release, activation keeps the retained file and builds the index from it.
 rebuild then reproduces the activated index. The FHIR package ingester likewise never replaces a
 held file.
 
+**Development builds after 3.0.11.** When activating a refresh, check each new observation’s
+notation map against the exact file that will serve it. Activation refuses a missing or
+damaged map before moving the tag. Prepare a reviewed copy containing the required archived
+map and repeat the checks. Preserve the observation’s mapping when transferring the event.
+
+For `bioportal:NCIT`, notation revision 2 recognizes the two exact predicates
+`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#NHC0` and
+`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#code`. Other sources keep their existing
+revision, even if they import NCIT. On an isolated copy, scope a trial to
+`--backfill-notations-from-raw bioportal:NCIT`. Record all refusals. A failed run can have
+completed other releases. Repeat to confirm that completed releases stay unchanged.
+Recompute identities with `--verify --deep`, rebuild affected index slices, and test
+current, content ID and declared-version requests in both FHIR directions. Replay saved
+`codeMapping` IDs and objects. A declared version bound to a prior map keeps that binding.
+
+When choosing a ZIP document, the development importer excludes a paired AppleDouble v2
+metadata file under `__MACOSX/` only after checking its header and entry bounds. Supply
+`masterFileName` for an archive containing multiple real ontology documents. An unarchived
+import still blocks offline replay.
+
 **New snapshots are identified in the length-prefixed form.** Every ingest, refresh, FHIR
 extraction, and property enrichment names `CEDAR-content-v2` in `meta['content_hash_format']` before
 computing the identity. A snapshot without that key keeps its original (v1) identity, which still
@@ -246,7 +266,7 @@ now freezes the earlier releases first.
 hashes of successful ingest events, and prints, per ontology, the number of releases, raw
 identities, stored identities, structure-only and full recomputations, merges, and drift.
 
-**Post-`3.0.10` (`3.0.11-SNAPSHOT`) parser and ownership changes (not yet released):**
+**Parser and ownership changes in `3.0.11`**
 
 - Development ingest uses OWLAPI 5.5.1 and RDF4J 5.0.2. Build the matching `cedar-parent` before
   `cedar-terminology-server`. Label policy `label-choice-2` uses Unicode code-point order for tied
@@ -1099,6 +1119,18 @@ extraction correctness on its own.
 `ops/terminology/cedar_refresh_batch.py` runs batch refreshes in three phases (source the native
 profile before running scripts outside `cedarcli`):
 
+Work only on a disposable copy of the entire store. A separate candidate catalog
+shares its snapshot directory with the local baseline. Reobserving held content
+can archive a new notation map in that directory. Preserve the untouched original
+and compare every reused file, event mapping and import before promotion.
+
+In the development tools, the freshness audit uses bare and `bioportal:` selections
+and binds each tag and event to the BioPortal source. The batch plan records only
+an acronym. A foreign or shared acronym is held as `ambiguous_source_system`, even
+with `--include-reviewed`. Recheck older plans before resuming or bundling. Keep the
+current distributions and EPA in their own refresh paths. The bundle compares
+latest tags across all authorities, including newly added tags.
+
 1. **`plan`** — reads a `cedar_catalog_freshness.py` searchable-release audit, records exact
    submission IDs and baseline snapshot identities/hashes, and lists excluded sources.
    `--include-reviewed <ACRONYM>` opts in an explicitly investigated other-provider comparison (not
@@ -1247,8 +1279,7 @@ pin impact before changing allowlists.
 
 ### Reviewing source identifiers
 
-The read-only `DeriveOntologyIriBackfill` review flow below describes the post-`3.0.10` development
-build (`3.0.11-SNAPSHOT`). **The `3.0.10` `DeriveOntologyIriBackfill` writes to its input** —
+The read-only `DeriveOntologyIriBackfill` review flow below requires `3.0.11` or later. **The `3.0.10` `DeriveOntologyIriBackfill` writes to its input** —
 confirm the jar revision before running. Keep capture, candidate, and served stores separate, and
 never serve a capture catalog directly.
 
@@ -1534,6 +1565,15 @@ an outdated index sits on a read-only mount and cannot be migrated, the server s
 serves without corpus-wide search: the `search-index` health check remains healthy (named-source
 searches still work) while its message — visible in Monitoring — names the index and error.
 
+On development builds after 3.0.11, check both `terminology-store` and `search-index`
+in the health report. A configured catalog must supply a readable, nonempty release for
+a selected source. The index must offer usable search content for a release in that
+catalog. An unavailable catalog fails health when `terminologyStore.localOnly=true`.
+Otherwise the diagnostic records the failure while eligible BioPortal operations remain
+available. The index check is informational. These checks stop at the first usable source.
+Run the offline deep verifier and compare all expected current IDs and index slices
+before switching a store.
+
 ### The Fresh Docker Stack's Store
 
 A fresh Docker stack starts with an empty `cedar-term`, so the whole-stack smoke installs a compact
@@ -1676,7 +1716,7 @@ The two local read paths differ in matching, ranking, and totals:
 | Behavior | Cross-snapshot index | Snapshot |
 | --- | --- | --- |
 | Matching | Whole-token prefixes | Every query word anywhere in one preferred label or captured name |
-| Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier, hidden labels last | Exact preferred labels, then whole-word matches, then word parts; synonym-only matches last |
+| Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier, hidden labels last | Exact preferred label, exact name, whole words, label prefix, word prefixes, word parts, then other names |
 | Obsolete terms | After all active text matches, except exact identifiers | After all active text matches, except exact identifiers |
 | Large totals | Capped (for example 10,000 on broad MESH queries) | Exact |
 
@@ -1742,9 +1782,12 @@ verification as well.
 Explicit `version` pins on retrieval sources (ontologies, branches, value sets, and enumerated
 classes) resolve only that local snapshot; a missing release, unavailable local backend, or backend
 unable to honor pins returns HTTP 422 `pinnedVersionUnavailable` and never substitutes `latest`.
-Pinned explicit classes absent from their release are omitted. Unpinned sources keep their existing
-backend, and mixed pinned/unpinned requests preserve source order, overlaps, depth limits, and
-global offset/count semantics.
+Pinned explicit classes absent from their release are omitted. On the development build,
+ordinary unpinned BioPortal requests still use BioPortal. An explicit different authority
+requires its exact local source. Test a listed GAZ class with `sourceSystem=bioportal-current`
+for `mode=unversioned`, a warning and no version. An unserved `agroportal:GAZ` returns 422.
+Mixed retrieval preserves order, overlaps, depth limits and global offsets and counts.
+Retrieval rejects delete actions with 400. A stored move has no effect on unordered retrieval.
 
 ### Term Identifiers in JSON and Transport
 
@@ -2484,6 +2527,17 @@ preserved investigation findings.
 
 Keep public repositories limited to methods, source code, and synthetic-example tests. Keep raw
 captures, instance rows, credentials, and machine registrations outside Git.
+
+### Inventory of legacy value sets
+
+Run `python3 ops/terminology/cedar_legacy_value_sets.py /path/to/SNAPSHOT.tar.zst` from
+`cedar-development` on a trusted local snapshot. Keep the aggregate JSON with the private
+audit. The inventory reads available templates, elements and fields, including inline
+constraints, cached rules and other references to the legacy collections. Independently
+check standalone definitions and saved answers. Exit 0 means the scan found no gaps,
+1 indicates incomplete coverage and 2 means the archive could not be read. A successful
+scan can still find dependencies. Compare the actual members and revisions whenever
+counts disagree and before treating equal counts as equal choices.
 
 ### FHIR ValueSet corpus
 

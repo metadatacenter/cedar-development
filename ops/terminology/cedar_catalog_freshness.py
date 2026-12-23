@@ -94,6 +94,48 @@ def inspect(row, key):
     return dict(row, upstream=upstream, status=status)
 
 
+def has_source_system(con, table):
+    return any(row[1] == 'source_system' for row in con.execute('PRAGMA main.table_info(' + table + ')'))
+
+
+def bioportal_only(con, table, alias=None):
+    """SQL prefix limiting a table to BioPortal. Every row of a table without source_system is BioPortal's."""
+    return f"{alias or table}.source_system='bioportal' AND " if has_source_system(con, table) else ''
+
+
+def bioportal_allowlist(tokens):
+    """Bare acronyms use BioPortal. Explicitly named other systems have a different refresh path."""
+    result = set()
+    for token in tokens:
+        system, sep, acronym = token.strip().partition(':')
+        if sep and system.strip().lower() != 'bioportal':
+            continue
+        name = (acronym if sep else system).strip()
+        if name:
+            result.add(name)
+    return result
+
+
+def local_releases(con, allowed):
+    """A tag and an observation must belong to the same authority as their snapshot."""
+    records = []
+    query = f"""SELECT s.acronym,s.version_id,s.backend,s.submission_id,s.declared_version,
+            s.released_at,s.ingested_at,s.class_count,
+            (SELECT MAX(e.submission_id) FROM ingest_event e WHERE {bioportal_only(con, 'ingest_event', 'e')}
+             e.acronym=s.acronym AND e.version_id=s.version_id AND e.backend='bioportal'
+             AND e.status='succeeded') observed
+            FROM snapshot s JOIN version_tag t USING(acronym,version_id)
+            WHERE {bioportal_only(con, 'snapshot', 's')} {bioportal_only(con, 'version_tag', 't')} t.tag='latest'"""
+    for r in con.execute(query):
+        row = dict(r)
+        if row['acronym'] not in allowed:
+            continue
+        candidates = [x for x in [row.pop('observed'), row['submission_id']] if x is not None]
+        row['observedSubmission'] = max(candidates) if candidates else None
+        records.append(row)
+    return records
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--catalog', type=Path, required=True)
@@ -105,24 +147,15 @@ def main():
         parser.error('Source the normal CEDAR profile to supply CEDAR_BIOPORTAL_API_KEY')
     allowed = set()
     for name in ['CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES', 'CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES']:
-        allowed.update(a.strip() for a in os.environ.get(name, '').split(',') if a.strip())
+        allowed.update(bioportal_allowlist(os.environ.get(name, '').split(',')))
     if not allowed:
         parser.error('No local allowlist found in the normal CEDAR environment')
     con = sqlite3.connect(args.catalog.resolve().as_uri() + '?mode=ro', uri=True)
     con.row_factory = sqlite3.Row
-    records = []
-    for r in con.execute("""SELECT s.acronym,s.version_id,s.backend,s.submission_id,s.declared_version,
-            s.released_at,s.ingested_at,s.class_count,
-            (SELECT MAX(e.submission_id) FROM ingest_event e WHERE e.acronym=s.acronym
-             AND e.version_id=s.version_id AND e.backend='bioportal' AND e.status='succeeded') observed
-            FROM snapshot s JOIN version_tag t USING(acronym,version_id) WHERE t.tag='latest'"""):
-        row = dict(r)
-        if row['acronym'] not in allowed:
-            continue
-        candidates = [x for x in [row.pop('observed'), row['submission_id']] if x is not None]
-        row['observedSubmission'] = max(candidates) if candidates else None
-        records.append(row)
-    con.close()
+    try:
+        records = local_releases(con, allowed)
+    finally:
+        con.close()
     report = {'startedUtc': datetime.now(timezone.utc).isoformat(), 'catalog': str(args.catalog.resolve()),
               'selectionPolicy': 'latest RDF and INDEXED must identify the same submission; never highest upload alone',
               'allowlistedSources': len(allowed), 'missingCatalogSources': sorted(allowed - {r['acronym'] for r in records}),

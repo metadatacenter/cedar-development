@@ -18,6 +18,14 @@ class CandidateReviewTest(unittest.TestCase):
             event = dict(after, id='e', submission_id=2, raw_file_hash='digest', status='succeeded', kind='ingest')
             proof = dict(acronym='A', eventId='e', oldVersion='old', version='new')
             review.verify(entry, before, event, after, proof)
+            for pos in range(3):
+                rows = [before, event, after]
+                rows[pos] = dict(rows[pos], source_system='agroportal')
+                with self.assertRaisesRegex(ValueError, 'Source identity mismatch'):
+                    review.verify(entry, *rows, proof)
+            with self.assertRaisesRegex(ValueError, 'BioPortal-addressed'):
+                review.verify(dict(entry, source=dict(entry['source'], sourceSystem='bioportal-current')),
+                              before, event, after, proof)
             for invalid in (dict(event, backend='other'), dict(event, status='failed'), dict(event, id='other'),
                             dict(event, submission_id=3, raw_file_hash='stale')):
                 with self.assertRaises(ValueError):

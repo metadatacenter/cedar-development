@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import tarfile
@@ -24,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from cedar_catalog_freshness import latest
+from cedar_catalog_freshness import bioportal_only, has_source_system, latest
 
 
 def sha(path):
@@ -58,28 +59,85 @@ def read_db(path):
     return con
 
 
+def other_systems(con, acronym):
+    """Other source systems that use this acronym. Audits, plans and results record the acronym alone."""
+    found = set()
+    for table in ('ontology_source', 'snapshot', 'version_tag'):
+        if has_source_system(con, table):
+            found.update(str(row[0]) for row in con.execute(
+                f"SELECT DISTINCT source_system FROM {table} WHERE acronym=? AND source_system IS NOT 'bioportal'",
+                (acronym,)))
+    return sorted(found)
+
+
+def latest_snapshot(con, acronym):
+    return con.execute('SELECT s.* FROM snapshot s JOIN version_tag t USING(acronym,version_id) WHERE '
+                       + bioportal_only(con, 'snapshot', 's') + bioportal_only(con, 'version_tag', 't')
+                       + "t.tag='latest' AND s.acronym=?", (acronym,)).fetchone()
+
+
+def snapshot_row(con, acronym, version):
+    return con.execute('SELECT * FROM snapshot WHERE ' + bioportal_only(con, 'snapshot')
+                       + 'acronym=? AND version_id=?', (acronym, version)).fetchone()
+
+
+def source_row(con, acronym):
+    return con.execute('SELECT * FROM ontology_source WHERE ' + bioportal_only(con, 'ontology_source')
+                       + 'acronym=?', (acronym,)).fetchone()
+
+
+def latest_tags(con):
+    """Latest version by source system and acronym, across every system in the catalog."""
+    system = 'source_system' if has_source_system(con, 'version_tag') else "'bioportal'"
+    return {(row[0], row[1]): row[2] for row in con.execute(
+        f"SELECT {system},acronym,version_id FROM version_tag WHERE tag='latest'")}
+
+
+def require_bioportal_targets(catalog, plan):
+    """Refuse plans, including older ones, whose acronyms do not identify one BioPortal source."""
+    with closing(read_db(catalog)) as con:
+        for row in plan['targets']:
+            acronym = row['acronym']
+            if others := other_systems(con, acronym):
+                raise ValueError(f"Ambiguous source system for {acronym}: {', '.join(others)}")
+            baseline = latest_snapshot(con, acronym)
+            if baseline is None or baseline['version_id'] != row['baseline']['version_id']:
+                raise ValueError('Planned baseline is not the BioPortal latest: ' + acronym)
+
+
 def event_ids(con, acronym=None):
     # Older baselines acquire their audit table when the Java ingester opens the candidate.
     if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_event'").fetchone():
         return set()
     if acronym is None:
         return {r[0] for r in con.execute('SELECT id FROM ingest_event')}
-    return {r[0] for r in con.execute('SELECT id FROM ingest_event WHERE acronym=?', (acronym,))}
+    return {r[0] for r in con.execute('SELECT id FROM ingest_event WHERE ' + bioportal_only(con, 'ingest_event')
+                                      + 'acronym=?', (acronym,))}
+
+
+def event_instant(value):
+    """Compare Java Instant timestamps without rounding two different nanoseconds to one microsecond."""
+    match = re.fullmatch(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)', value)
+    if not match:
+        raise ValueError('Expected a timestamp with an explicit offset')
+    seconds, fraction, offset = match.groups()
+    return datetime.fromisoformat(seconds + offset.replace('Z', '+00:00')), int((fraction or '').ljust(9, '0'))
 
 
 def refresh_event(con, acronym, submission, previous_ids, recorded_id=None):
     """Require one new download for this invocation, even if its content hash already exists."""
-    rows = con.execute("""SELECT * FROM ingest_event WHERE acronym=? AND submission_id=?
-                          AND backend='bioportal' AND kind='ingest'""", (acronym, submission))
+    rows = con.execute('SELECT * FROM ingest_event WHERE ' + bioportal_only(con, 'ingest_event')
+                       + "acronym=? AND submission_id=? AND backend='bioportal' AND kind='ingest'",
+                       (acronym, submission))
     fresh = [dict(row) for row in rows if row['id'] not in previous_ids
              and (recorded_id is None or row['id'] == recorded_id)]
     if len(fresh) != 1 or fresh[0]['status'] != 'succeeded' or not fresh[0]['version_id']:
         raise ValueError('Expected one new successful ingest for ' + acronym)
     event = fresh[0]
     try:
-        times = [datetime.fromisoformat(event[key].replace('Z', '+00:00'))
+        times = [event_instant(event[key])
                  for key in ('started_at', 'retrieved_at', 'completed_at')]
-        if any(t.tzinfo is None for t in times) or not times[0] <= times[1] <= times[2]:
+        if not times[0] <= times[1] <= times[2]:
             raise ValueError('Missing timezone or out-of-order timestamps')
     except (AttributeError, TypeError, ValueError) as exc:
         raise ValueError('Invalid ingest timestamps for ' + acronym) from exc
@@ -135,9 +193,13 @@ def make_plan(audit, catalog, reviewed=(), stored_targets=None):
                 if item['status'] != 'same_submission':
                     held.append({'acronym': item['acronym'], 'reason': item['status'], 'upstream': target})
                 continue
+            if others := other_systems(con, acronym):
+                held.append({'acronym': acronym, 'reason': 'ambiguous_source_system: ' + ', '.join(others),
+                             'upstream': target})
+                continue
             if target.get('submissionId') != target.get('latestParsedSubmissionId') or target.get('submissionId') != target.get('latestIndexedSubmissionId'):
                 raise ValueError('Unverified target submission')
-            baseline = con.execute("SELECT s.* FROM snapshot s JOIN version_tag t USING(acronym,version_id) WHERE t.tag='latest' AND s.acronym=?", (item['acronym'],)).fetchone()
+            baseline = latest_snapshot(con, acronym)
             if baseline is None or baseline['version_id'] != item['version_id']:
                 raise ValueError('Audit baseline changed: ' + item['acronym'])
             file = store_file(catalog, baseline['file_path'])
@@ -287,12 +349,15 @@ def verify_bundle_content(target, result, baseline, candidate):
 def restore_held_source(baseline, candidate, acronym):
     """A rejected ingest must not rename or reidentify the still-served baseline source."""
     with closing(read_db(baseline)) as before, closing(sqlite3.connect(candidate)) as after, after:
-        row = before.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()
+        row = source_row(before, acronym)
         if row is None:
             raise ValueError('Missing baseline source: ' + acronym)
-        columns = [name for name in row.keys() if name != 'acronym']
+        columns = [name for name in row.keys() if name not in ('source_system', 'acronym')]
+        if not columns:
+            return
         after.execute('UPDATE ontology_source SET ' + ','.join('"' + name + '"=?' for name in columns)
-                      + ' WHERE acronym=?', [row[name] for name in columns] + [acronym])
+                      + ' WHERE ' + bioportal_only(after, 'ontology_source') + 'acronym=?',
+                      [row[name] for name in columns] + [acronym])
 
 
 def run(args):
@@ -311,6 +376,7 @@ def run(args):
 def run_locked(args, plan, baseline, candidate, task):
     if sha(baseline) != plan['baselineCatalogSha256']:
         raise ValueError('Baseline catalog changed since planning')
+    require_bioportal_targets(baseline, plan)
     state_file = task / 'state.json'
     identity = {'planSha256': sha(args.plan), 'candidate': str(candidate)}
     if state_file.exists():
@@ -356,7 +422,10 @@ def run_locked(args, plan, baseline, candidate, task):
                 raise ValueError('Ingest failed; see per-source log')
             with closing(read_db(candidate)) as con:
                 event = refresh_event(con, acronym, target, previous_ids)
-                snapshot = dict(con.execute('SELECT * FROM snapshot WHERE acronym=? AND version_id=?', (acronym, event['version_id'])).fetchone())
+                recorded = snapshot_row(con, acronym, event['version_id'])
+                if recorded is None:
+                    raise ValueError('Missing BioPortal snapshot: ' + acronym)
+                snapshot = dict(recorded)
                 result['event'] = event
             new_file = store_file(candidate, snapshot['file_path'])
             check = retention(old_file, new_file)
@@ -388,7 +457,10 @@ def run_locked(args, plan, baseline, candidate, task):
                 result['issues'].append('Upstream searchable release changed during validation')
             if not result['issues']:
                 with closing(sqlite3.connect(candidate)) as con, con:
-                    con.execute("UPDATE version_tag SET version_id=? WHERE acronym=? AND tag='latest'", (snapshot['version_id'], acronym))
+                    moved = con.execute('UPDATE version_tag SET version_id=? WHERE ' + bioportal_only(con, 'version_tag')
+                                        + "acronym=? AND tag='latest'", (snapshot['version_id'], acronym))
+                    if moved.rowcount != 1:
+                        raise ValueError('Missing BioPortal latest tag: ' + acronym)
                 result['status'] = 'validated'
         except (OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired) as error:
             result['status'] = 'failed'
@@ -422,6 +494,7 @@ def bundle(args):
         candidate = Path(state['candidate'])
         if sha(baseline) != plan['baselineCatalogSha256']:
             raise ValueError('Baseline catalog changed')
+        require_bioportal_targets(baseline, plan)
         results = {r['acronym']: r for r in state['results']}
         if len(results) != len(plan['targets']) or len(results) != len(state['results']):
             raise ValueError('Missing or duplicate results')
@@ -442,15 +515,15 @@ def bundle(args):
                 raise ValueError('Historical tags changed')
             validated = {a for a, r in results.items() if r['status'] == 'validated'}
             for acronym in results.keys() - validated:
-                old_source = before.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()
-                new_source = after.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()
+                old_source, new_source = source_row(before, acronym), source_row(after, acronym)
                 if old_source is None or new_source is None or dict(old_source) != dict(new_source):
                     raise ValueError('Held source metadata changed: ' + acronym)
-            for row in before.execute("SELECT * FROM version_tag WHERE tag='latest'"):
-                current = after.execute("SELECT version_id FROM version_tag WHERE acronym=? AND tag='latest'", (row['acronym'],)).fetchone()
-                expected = results[row['acronym']]['snapshot']['version_id'] if row['acronym'] in validated else row['version_id']
-                if current is None or current['version_id'] != expected:
-                    raise ValueError('Unexpected latest tag: ' + row['acronym'])
+            # Compare every system. An added tag also fails: it could redirect a source left without one.
+            expected, current = latest_tags(before), latest_tags(after)
+            expected.update({('bioportal', a): results[a]['snapshot']['version_id'] for a in validated})
+            for key in sorted(expected.keys() | current.keys()):
+                if expected.get(key) != current.get(key):
+                    raise ValueError('Unexpected latest tag: ' + ':'.join(key))
             for target in plan['targets']:
                 acronym = target['acronym']
                 if sha(store_file(baseline, target['baseline']['file_path'])) != target['baselineFileSha256']:
@@ -462,7 +535,7 @@ def bundle(args):
                 row = result['snapshot']
                 if (issue := hierarchy_issue(target['baseline'], row)) and not verified_review(result, 'hierarchy'):
                     raise ValueError('Hierarchy review required: ' + acronym + ': ' + issue)
-                recorded = after.execute('SELECT * FROM snapshot WHERE acronym=? AND version_id=?', (acronym, row['version_id'])).fetchone()
+                recorded = snapshot_row(after, acronym, row['version_id'])
                 if recorded is None or dict(recorded) != row:
                     raise ValueError('Validated snapshot metadata changed: ' + acronym)
                 if sha(store_file(candidate, row['file_path'])) != result['snapshotFileSha256']:
@@ -483,7 +556,7 @@ def bundle(args):
                     raise ValueError('Validated ingest event changed: ' + acronym)
                 manifest['snapshots'].append(row)
                 manifest['events'].append(event)
-                manifest['sources'].append(dict(after.execute('SELECT * FROM ontology_source WHERE acronym=?', (acronym,)).fetchone()))
+                manifest['sources'].append(dict(source_row(after, acronym)))
                 manifest['baselineVersions'][acronym] = target['baseline']['version_id']
                 manifest['readiness'][acronym] = target.get('target', {})
                 manifest['validation'][acronym] = {

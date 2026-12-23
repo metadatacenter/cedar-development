@@ -1292,7 +1292,10 @@ A host sets the brand, the text and surface colours, the border, the warning col
 family and base size; row geometry, control padding and the meaning of a colour stay with the
 component, because a host able to re-point those could make an obsolete term look ordinary. The
 type scale moves with the base and the tint is mixed from the brand, so neither is left behind by
-a host that changes one. Escape leaves the picker.
+a host that changes one. Escape leaves a clean picker. The modal table exposes
+`cetp-pending` while the selection differs from the host’s original set. During that
+time Escape keeps the dialog open even when focus is on a host control. Apply saves
+the selection and explicit Cancel discards it. Inline edits take effect immediately.
 
 **Twenty-nine browser tests drive the built bundle**, with the terminology server stubbed, so the
 suite is hermetic and says what the component does with an answer rather than whether the answer

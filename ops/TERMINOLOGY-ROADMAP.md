@@ -18,8 +18,9 @@ The [model](TERMINOLOGY-REFERENCE.md#the-model), [search API](TERMINOLOGY-REFERE
 
 1. **Roll out source checks for class pins.** Deploy terminology before resource
    and verify publication on staging using [the class pin checks](TERMINOLOGY-RUNBOOK.md#checking-class-pins-at-publication).
-   Review missing ZONMW-CONTENT and ENVTHES entries with field owners before
-   republishing affected templates. Repeat the [published template inventory](https://github.com/metadatacenter/cedar-research/blob/main/findings/022-ontology-hash-audit.md#update-22-december-2026-published-template-class-pins)
+   Ask the field owners to review ENVTHES 5.0.15 for the draft copy
+   and obtain the intended IRI for ZONMW-CONTENT’s missing generic class.
+   Check every saved answer before republishing affected templates. Repeat the [published template inventory](https://github.com/metadatacenter/cedar-research/blob/main/findings/022-ontology-hash-audit.md#update-22-december-2026-published-template-class-pins)
    against the selected catalog before production rollout. Preserve published IDs
    and confirm exact historical release lookup.
 
@@ -62,7 +63,9 @@ and its private case list for owner review.
 
 6. **Qualify each current distribution before refresh.** Reconfirm rights and scope,
    inventory live uses and bound caches, and test warnings and both publication paths
-   with a signed-in non-admin on staging. Verify historical pins and joint rollback
+   with a signed-in non-admin on staging. Confirm that retrieval uses the requested
+   authority, shows the unversioned warning and rejects unavailable sources.
+   Verify historical pins and joint rollback
    of the store and affected artifacts using the [distribution procedure](TERMINOLOGY-RUNBOOK.md#preparing-gaz-and-hhearvs-for-unversioned-service).
 
 <a id="release-and-rollout"></a>
@@ -72,8 +75,11 @@ and its private case list for owner review.
    Check historical pins and reject dangling tags without creating an ordinary latest
    tag for an unversioned source.
 
-8. **Restore code lookup across releases.** Prioritize ICD10CM and LOINC, add NCIT’s
-   `NHC0` with a new notation revision, and backfill eligible historical releases.
+8. **Restore code lookup across releases.** Qualify the complete ICD10CM and LOINC
+   captures and recover the precise imports missing from historical releases.
+   Review NCIT’s code backfill, ambiguous ontology IRI and saved mappings by
+   release. Compare current, pinned and declared-version search and FHIR lookup
+   before selecting a new index. Check OBO codes against their owning source.
    Recover the missing raw file, identify archive entry points for AAT, ICPS, OCDARWN,
    OCDARWNE and OCRE, and resolve the QUDT2-1 ontology IRI collision. Rebuild the
    [five FHIR packages](TERMINOLOGY-RUNBOOK.md#fhir-valueset-corpus), review empty
@@ -83,7 +89,10 @@ and its private case list for owner review.
    including bundled and archive-only dependencies. Reconcile original files, base
    IRIs, missing declarations and competing claims across all sources, including
    parser failures. Review changed projections and the seven SKOS re-ingests before
-   selecting any replacement.
+   selecting any replacement. Review the [retained parser error IRIs](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#owlapi-error-iris-in-retained-releases)
+   in ABD, BP-METADATA, EMI, MSV, OCRE, OGI, OGSF, QUDT, QUDT2 and QUDT2-1.
+   Preserve paths to real descendants and check saved answers before changing
+   what users can select.
 
 10. **Migrate eligible releases and pins to `CEDAR-content-v2`.** Review and freeze
     historical source identities before changing IRIs. Rehearse the [full cutover](TERMINOLOGY-RUNBOOK.md#pre-release-content-form-cutover)
@@ -120,9 +129,10 @@ and its private case list for owner review.
     Persist the CompTox registry, schedule updates and distinguish readiness from
     process health. Keep retrieval and publisher dates separate.
 
-16. **Improve definitions, titles and language support.** Audit missing definitions
-    starting with NCBITAXON, ICD10CM, CEDARVS and GENEPIO. Check text against the exact
-    release, decide how to show comments, and review untitled sources. Decide how fields,
+16. **Improve definitions, titles and language support.** Compare NCBITAXON,
+    ICD10CM and CEDARVS with the publisher files for the selected releases. Check
+    GENEPIO’s remaining gaps, SKOS predicate declarations and empty preferred
+    labels. Decide how to show comments and review sources titled only by acronym. Decide how fields,
     search and hierarchy choose a language and whether to return all translations.
 
 17. **Verify publisher status and conflicting identifiers.** Start with the [seven referenced
@@ -145,13 +155,16 @@ and its private case list for owner review.
 
 20. **Migrate caDSR constraints.** Resolve the [mapping exceptions](TERMINOLOGY-REFERENCE.md#legacy-value-set-inventory)
     and decide how to represent separate code meanings. Rehearse versioned `CADSR-VS`
-    bindings by public ID and version on staging. Compare rules and saved answers,
+    bindings by public ID and version on staging. Review conflicting term counts
+    using [the offline inventory](TERMINOLOGY-RUNBOOK.md#inventory-of-legacy-value-sets).
+    Compare rules and saved answers,
     distinguish retired CDEs from failed mappings, and require an unchanged rerun
     before migrating production.
 
 21. **Retire legacy value sets.** Convert `CEDARVS` and `NLMVS` lists and migrate
-    their consumers. Require fresh staging and production inventories with no remaining
-    `valueSets` before removing singular and plural forms from schemas, Java and
+    their consumers, including references outside `valueSets` and in cached rules.
+    Resolve unreadable schema locations. Require fresh staging and production
+    inventories with no remaining dependencies before removing singular and plural forms from schemas, Java and
     TypeScript libraries, services, editors, fixtures and documentation.
 
 22. **Define stewardship and retirement.** Adopt [shared provenance](BACKEND-ROADMAP.md#shared-artifact-provenance)
@@ -164,36 +177,45 @@ and its private case list for owner review.
     consistently in editors and instance validation.
 
 24. **Make constraints discoverable by their values.** Validate the explicit-answer
-    OpenSearch projection under real permissions and test that restricted constraints
-    cannot leak through hits or counts.
+    OpenSearch projection under real permissions. Check totals and continuation pages
+    after revocation with delayed index updates. Keep answer search disabled until
+    hits, counts and pagination respect current access.
 
 25. **Exchange FHIR R4 and R5 ValueSets.** Align Java and TypeScript import and export,
     the designer, OpenView and downloads. Check inactive terms, hierarchy operators,
     code systems, metadata, unsupported rules and pin extensions against real HL7,
-    US Core, IPS, genomics and authorized VSAC examples. Compare expansions and verdicts.
+    US Core, IPS, genomics and authorized VSAC examples. Check historical system IRIs,
+    SNOMED edition mismatches, expansions and verdicts on staging.
 
 ## Store operations
 
 26. **Schedule refreshes and track tag history.** Poll version lists, check single-file
     sources less often, and distinguish adding history from moving `latest`.
-    Record each tag change, time and reason so publication dates and historical
-    selections can be queried independently. Set a retention budget and retire
+    Capture tag changes from the first refresh activation, batch SQL, manual ingest,
+    source reassignment and cutover. Isolate candidate snapshot writes from
+    the baseline and include every event mapping and archived import in promotion
+    checks. Record reasons and times separately from
+    publication dates. Test upgrades from earlier catalogs and rollback. Set a retention budget and retire
     superseded backups and evidence only after reviewing pins, references and rollback needs.
 
-27. **Keep the catalog and index consistent.** Validate schema and usable content
-    before announcing readiness, refuse empty stores, and publish changed index
-    slices with every manual re-ingest. Compare the serving manifest with search,
-    detail, hierarchy and validation before switching.
+27. **Keep the catalog and index consistent.** Confirm startup reporting on staging
+    and test partial failures across the complete serving manifest. Publish changed
+    index slices with every manual re-ingest. Verify that each refresh observation’s
+    code map is available before activation. Compare search, detail, hierarchy,
+    validation and saved code mappings before switching.
 
-28. **Test tenfold growth in release history.** Measure cold lookups, catalog latency,
-    backup and restore costs and incremental grouping against full index rebuilds.
+28. **Test tenfold growth in release history.** Repeat cold lookups, backup
+    and restore on deployment-sized storage. Compare the three-column snapshot
+    index with the current schema under representative traffic and measure
+    incremental grouping against full index rebuilds.
     Verify historical pins and current search results after each replacement.
 
 ## Search and ranking
 
-29. **Use consistent match ordering.** Apply the same deterministic label, synonym,
-    whole-word and prefix ordering to indexed, pinned and combined searches. Check
-    ontology title matches and source-specific compact identifiers against full search.
+29. **Use consistent match ordering.** Decide how a whole word in a synonym
+    compares with a preferred-label prefix and when a bare local identifier can
+    lead the results. Replay indexed, pinned and combined queries on real releases,
+    including ontology titles, translations and compact identifiers.
 
 30. **Evaluate recommendations and host preferences.** Keep alphabetical browsing.
     Compare authority analytics and CEDAR usage with position bias corrected before
@@ -202,19 +224,22 @@ and its private case list for owner review.
 
 31. **Measure and improve picker latency.** Compare concurrent typing, cancellation,
     short queries and page reuse across browsers against the [latency targets](TERMINOLOGY-REFERENCE.md#search-performance-targets).
-    Check relevance, ordering, counts, pins, disk cost and request volume before
-    changing indexes, caching or debounce.
+    Measure concurrent facet requests and query variants that differ only in
+    whitespace. Compare relevance, ordering, counts, pins, disk cost and request
+    volume before changing caching or debounce.
 
-32. **Retire `/bioportal/search` safely.** Inventory remaining clients and migrate
-    them only when the replacement supports their required sources and operations.
+32. **Retire `/bioportal/search` safely.** Trace deployed and external callers
+    and verify legacy Template Editor class search, including remote-only sources,
+    before migrating its callers or removing the route.
     Keep legacy validation and integrated search separate from this decision.
 
 ## Designer and resource links
 
-33. **Protect in-progress picker selections.** Check overlay stacking in real hosts
-    and prevent Escape from silently discarding an unfinished selection.
+33. **Protect in-progress picker selections.** Verify the updated picker and
+    designer together in deployed hosts, including nested overlays, touch layouts,
+    keyboard navigation, explicit cancellation and edits left unapplied.
 
 34. **Align public links with the constraint model.** Derive the reduced resource
     reference schema from the shared model and check Java, TypeScript, YAML and JSON
-    agreement. Measure conditional requests and reopening large mixed-provider
-    artifacts before sharing polls within an access context or adding a fallback page.
+    agreement. Check background-tab recovery and measure conditional requests
+    when reopening large mixed-provider artifacts before sharing polls within an access context or adding a fallback page.

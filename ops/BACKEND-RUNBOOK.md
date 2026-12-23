@@ -223,6 +223,9 @@ modes. The supported hybrid is a Docker backend with native frontends.
 
 Terminology catalog, index and routing configuration — including Docker's `terminologyStore.*`
 mapping through `CEDAR_JAVA_OPTS` — are owned by [Serving the Store](TERMINOLOGY-RUNBOOK.md#serving-the-store).
+On development builds after 3.0.11 inspect both `terminology-store` and `search-index`.
+With fallback enabled a healthy process may still report that its local store is unusable.
+Check named-source and unrestricted search independently.
 
 ## The Controller: `cedarcli native`
 

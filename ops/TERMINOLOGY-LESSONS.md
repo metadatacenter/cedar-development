@@ -195,6 +195,41 @@ entry can have no stored error and still receive an incorrect ID on its next
 publication. Replay the whole template because another unresolved entry may
 stop publication first. Compare results under the actual source configuration.
 
+## Qualifying a store and its callers
+
+- **Preserve identity at each lookup.** A class constraint can carry a full ontology
+  URL in `source`. Extract the acronym while retaining `sourceSystem`. Check both orders
+  of an ordinary release and a current distribution sharing an acronym. A warning belongs
+  only to the current distribution.
+- **Check the relationship between a release and its codes.** NCIT has used two IRIs
+  for its local code predicate. A predicate on a property can describe the property
+  itself. Count codes on actual concepts and check the source of imported classes.
+  A changed notation table can leave the content ID unchanged. Test the declared
+  version, content ID and saved mapping independently.
+- **Treat missing imports as missing evidence.** A later capture of a SKOS dependency
+  can support a new release. It cannot establish the exact graph seen by an older
+  extraction. A ZIP metadata companion that happens to end in `.owl` needs format
+  and pairing checks before it can be excluded from document selection.
+- **A startup check proves only that the server has something usable.** Compare the
+  selected catalog with search and property slices. Test historical IDs and absent
+  latest tags. Account separately for sources outside the serving selection.
+- **Inventory more than the list field.** Look for classes, branches and cached rules
+  that still mention a legacy collection. A disagreement in stored term counts is a
+  reason to compare members. Equal counts alone also leave membership unresolved.
+- **Exercise dismissal from the host.** Escape inside a picker and Escape from a
+  surrounding dialog's header can take different paths. Test both before treating
+  unsaved table edits as protected.
+
+## Parser placeholders in a retained hierarchy
+
+A retained snapshot can contain classes in the OWLAPI error namespace and still
+pass the deep identity check. Search the original concept rows and the selected
+index for `http://org.semanticweb.owlapi/error#*`. Keep those releases out of new
+admissions. Before changing presentation of a historical release, compare the
+nodes reachable from stored roots with and without the error nodes. QUDT2 and
+QUDT2-1 contain active descendants whose only path from a root goes through such
+a node. Verify parentage against publisher evidence before replacing an edge.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

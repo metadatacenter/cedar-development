@@ -1,7 +1,11 @@
 """The refresh gate must not promote missing terms or overwrite live catalog paths."""
+import contextlib
 import importlib.util
 from contextlib import closing
+import io
+import os
 from pathlib import Path
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -10,13 +14,46 @@ import tarfile
 import zipfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 DIRECTORY = Path(__file__).resolve().parents[1] / 'terminology'
 sys.path.insert(0, str(DIRECTORY))
+import cedar_catalog_freshness as freshness
 import cedar_refresh_batch as batch
 
 
 class RefreshGateTest(unittest.TestCase):
+    def test_compare_java_instants_at_nanosecond_precision(self):
+        at = batch.event_instant
+        self.assertLess(at('2026-10-01T11:00:01.234567890Z'), at('2026-10-01T11:00:01.234567891Z'))
+        self.assertEqual(at('2026-10-01T11:00:00.123Z'), at('2026-10-01T12:00:00.123000000+01:00'))
+        for invalid in ['2026-10-01T11:00:00', '2026-10-01T11:00:01.1234567890Z']:
+            with self.assertRaises(ValueError):
+                at(invalid)
+
+    def test_audit_ignores_foreign_allowlist_entries(self):
+        self.assertEqual({'EX', 'A'}, freshness.bioportal_allowlist(
+            ['EX', ' bioportal:A ', 'bioportal-current:GAZ', 'epa:EPA-PFAS', '']))
+
+    def test_audit_binds_the_tag_and_event_to_the_source(self):
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.row_factory = sqlite3.Row
+            db.executescript("""
+                CREATE TABLE snapshot(source_system, acronym, version_id, backend, submission_id, declared_version,
+                                      released_at, ingested_at, class_count);
+                CREATE TABLE version_tag(source_system, acronym, version_id, tag);
+                CREATE TABLE ingest_event(source_system, acronym, version_id, submission_id, backend, status);
+                INSERT INTO snapshot VALUES('bioportal','EX','same','bioportal',2,'v',null,null,1),
+                                           ('other','EX','same','bioportal',9,'v',null,null,1),
+                                           ('bioportal','GAZ','same','bioportal',2,'v',null,null,1);
+                INSERT INTO version_tag VALUES('bioportal','EX','same','latest'),('other','EX','same','latest'),
+                                              ('bioportal-current','GAZ','same','latest');
+                INSERT INTO ingest_event VALUES('bioportal','EX','same',3,'bioportal','succeeded'),
+                                               ('other','EX','same',12,'bioportal','succeeded');
+            """)
+            rows = freshness.local_releases(db, {'EX', 'GAZ'})
+            self.assertEqual([('EX', 3)], [(r['acronym'], r['observedSubmission']) for r in rows])
+
     def test_protection_uses_exact_source_and_previously_resolving_targets(self):
         row = dict(acronym='FBbi', iri='urn:held', present=True)
         index = batch.protected_targets([row, row, dict(row, present=False, iri='urn:absent'),
@@ -322,6 +359,19 @@ class RefreshBundleTest(unittest.TestCase):
         manifest = json.loads((self.args.output / 'bundle-manifest.json').read_text())
         self.assertEqual(['Y'], [r['acronym'] for r in manifest['excluded']])
 
+    def test_single_system_catalog_without_source_system_still_bundles(self):
+        times = dict(retrieved_at='2026-10-01T11:00:01.234567Z', completed_at='2026-10-01T11:00:02.345678Z')
+        state = json.loads(self.state.read_text())
+        state['results'][0]['event'].update(times)
+        batch.write_json(self.state, state)
+        with closing(sqlite3.connect(self.candidate)) as con, con:
+            con.execute("UPDATE ingest_event SET retrieved_at=?,completed_at=? WHERE id='new-X'", tuple(times.values()))
+        batch.bundle(self.args)
+        manifest = json.loads((self.args.output / 'bundle-manifest.json').read_text())
+        self.assertEqual([[state['results'][0]['snapshot']], [{'acronym': 'X', 'name': 'X'}], [state['results'][0]['event']]],
+                         [manifest[key] for key in ('snapshots', 'sources', 'events')])
+        self.assertEqual(['Y'], [r['acronym'] for r in manifest['excluded']])
+
     def test_incomplete_batch_cannot_be_packaged(self):
         state = json.loads(self.state.read_text())
         state['pending'] = 1
@@ -422,6 +472,232 @@ class RefreshBundleTest(unittest.TestCase):
         evidence.write_text('{"missing": ["urn:lost"]}')
         with self.assertRaisesRegex(ValueError, 'Archive review required'):
             batch.bundle(self.args)
+
+
+class RefreshSourceSystemTest(unittest.TestCase):
+    """A refresh writes BioPortal sources only, even where another system uses the same acronym."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = self.root = Path(self.temp.name).resolve()
+        self.baseline, self.candidate = root / 'baseline.sqlite', root / 'candidate.sqlite'
+        self.plan, self.state = root / 'plan.json', root / 'run' / 'state.json'
+        with closing(sqlite3.connect(self.baseline)) as con, con:
+            con.executescript("""
+                CREATE TABLE ontology_source(source_system TEXT NOT NULL DEFAULT 'bioportal', acronym TEXT NOT NULL,
+                    name TEXT NOT NULL, PRIMARY KEY(source_system,acronym));
+                CREATE TABLE snapshot(version_id TEXT NOT NULL, source_system TEXT NOT NULL DEFAULT 'bioportal',
+                    acronym TEXT NOT NULL, class_count INTEGER, edge_count INTEGER, file_path TEXT NOT NULL,
+                    PRIMARY KEY(version_id,source_system,acronym));
+                CREATE TABLE version_tag(source_system TEXT NOT NULL DEFAULT 'bioportal', acronym TEXT NOT NULL,
+                    tag TEXT NOT NULL, version_id TEXT NOT NULL, PRIMARY KEY(source_system,acronym,tag));
+                CREATE TABLE ingest_event(id TEXT PRIMARY KEY, source_system TEXT NOT NULL DEFAULT 'bioportal',
+                    acronym TEXT, version_id TEXT, kind TEXT, status TEXT, backend TEXT, submission_id INTEGER,
+                    started_at TEXT, retrieved_at TEXT, completed_at TEXT, raw_file_path TEXT, raw_file_hash TEXT);
+                """)
+            self.add(con, 'bioportal', 'X', 'x1', latest=True)
+            # The reviewed layout: the current distribution is served and the historic key has no latest tag.
+            self.add(con, 'bioportal', 'GAZ', 'gaz-historic')
+            self.add(con, 'bioportal-current', 'GAZ', 'gaz-current', latest=True)
+
+    def add(self, con, system, acronym, version, latest=False):
+        relative = Path('snapshots', *([] if system == 'bioportal' else [system]), acronym, version + '.sqlite')
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(path)) as snapshot, snapshot:
+            snapshot.executescript("""CREATE TABLE concept(id INTEGER PRIMARY KEY,iri TEXT,pref_label TEXT,obsolete INTEGER);
+                CREATE TABLE definition(concept_id INTEGER,value TEXT);
+                INSERT INTO concept VALUES(1,'urn:shared','shared',0);""")
+        con.execute('INSERT OR IGNORE INTO ontology_source VALUES(?,?,?)', (system, acronym, system + ' ' + acronym))
+        con.execute('INSERT INTO snapshot VALUES(?,?,?,1,1,?)', (version, system, acronym, str(relative)))
+        if latest:
+            con.execute("INSERT INTO version_tag VALUES(?,?,'latest',?)", (system, acronym, version))
+
+    def add_event(self, con, event_id, system, acronym, version):
+        raw = self.root / 'snapshots' / acronym / (event_id + '.raw')
+        raw.write_bytes(b'downloaded')
+        con.execute("INSERT INTO ingest_event VALUES(?,?,?,?,'ingest','succeeded','bioportal',2,?,?,?,?,?)",
+                    (event_id, system, acronym, version, '2026-12-01T10:00:00Z', '2026-12-01T10:00:01.000001Z',
+                     '2026-12-01T10:00:02.000001Z', str(raw.relative_to(self.root)), batch.sha(raw)))
+
+    def rows(self, catalog, sql):
+        with closing(batch.read_db(catalog)) as con:
+            return [tuple(row) for row in con.execute(sql)]
+
+    def tags(self, catalog):
+        return {row[:2]: row[2] for row in self.rows(
+            catalog, "SELECT source_system,acronym,version_id FROM version_tag WHERE tag='latest'")}
+
+    def make_plan(self, *served, reviewed=()):
+        upstream = dict(submissionId=2, latestParsedSubmissionId=2, latestIndexedSubmissionId=2)
+        audit = {'catalog': str(self.baseline), 'rows': [
+            dict(acronym=a, version_id=v, status='behind_upstream', upstream=upstream) for a, v in served],
+            'selectionPolicy': 'latest RDF and INDEXED must identify the same submission; never highest upload alone'}
+        return batch.make_plan(audit, self.baseline, reviewed)
+
+    def write_older_plan(self):
+        """An unscoped planner took the current distribution as the BioPortal baseline."""
+        plan = self.make_plan(('X', 'x1'))
+        with closing(batch.read_db(self.baseline)) as con:
+            row = dict(con.execute("SELECT * FROM snapshot WHERE version_id='gaz-current'").fetchone())
+        plan['targets'].append(dict(plan['targets'][0], acronym='GAZ', baseline=row,
+                                    baselineFileSha256=batch.sha(self.root / row['file_path'])))
+        batch.write_json(self.plan, plan)
+
+    def run_batch(self, during_ingest=lambda con: None, gate=0):
+        def process(command, **_):
+            if 'RefreshSnapshotGate' in command:
+                return SimpleNamespace(returncode=gate)
+            with closing(sqlite3.connect(self.candidate)) as con, con:
+                acronym = command[-1]
+                self.add(con, 'bioportal', acronym, 'x2')
+                self.add_event(con, 'new-' + acronym, 'bioportal', acronym, 'x2')
+                con.execute("UPDATE ontology_source SET name='renamed' WHERE source_system='bioportal' AND acronym=?", (acronym,))
+                during_ingest(con)
+            return SimpleNamespace(returncode=0)
+        classpath = self.root / 'classpath.txt'
+        classpath.write_text('unused')
+        args = SimpleNamespace(plan=self.plan, candidate=self.candidate, output=self.state.parent, classpath=classpath,
+                               ingest_classes=self.root, gate_classes=self.root, server_jar=self.root / 'server.jar',
+                               limit=0, heap='1g', timeout=5, max_removals=20)
+        with mock.patch.object(batch.subprocess, 'run', process), \
+                mock.patch.object(batch, 'latest', return_value={'submissionId': 2}), \
+                mock.patch.dict(os.environ, JAVA_HOME='/unused', CEDAR_BIOPORTAL_API_KEY='unused'), \
+                contextlib.redirect_stdout(io.StringIO()):
+            batch.run(args)
+        return json.loads(self.state.read_text())['results']
+
+    def bundle(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            batch.bundle(SimpleNamespace(plan=self.plan, state=self.state, output=self.root / 'bundle'))
+        return json.loads((self.root / 'bundle/bundle-manifest.json').read_text())
+
+    def add_foreign_x(self, con):
+        self.add(con, 'obofoundry', 'X', 'x1', latest=True)
+
+    def test_plan_holds_shared_and_foreign_only_acronyms(self):
+        with closing(sqlite3.connect(self.baseline)) as con, con:
+            for system in ('bioportal', 'obofoundry'):
+                self.add(con, system, 'BOTH', 'same-content', latest=True)
+            self.add(con, 'fhir', 'ONLY', 'f1', latest=True)
+        plan = self.make_plan(('X', 'x1'), ('GAZ', 'gaz-current'), ('BOTH', 'same-content'), ('ONLY', 'f1'),
+                              reviewed=['ONLY'])
+        self.assertEqual([('X', 'bioportal')],
+                         [(t['acronym'], t['baseline']['source_system']) for t in plan['targets']])
+        self.assertEqual({'GAZ': 'ambiguous_source_system: bioportal-current',
+                          'BOTH': 'ambiguous_source_system: obofoundry',
+                          'ONLY': 'ambiguous_source_system: fhir'},
+                         {h['acronym']: h['reason'] for h in plan['held']})
+
+    def test_older_plan_is_refused_before_a_candidate_exists(self):
+        self.write_older_plan()
+        with self.assertRaisesRegex(ValueError, 'GAZ.*bioportal-current'):
+            self.run_batch()
+        self.assertFalse(self.candidate.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_resume_of_an_older_plan_leaves_candidate_and_state_unchanged(self):
+        self.write_older_plan()
+        shutil.copyfile(self.baseline, self.candidate)
+        self.state.parent.mkdir()
+        batch.write_json(self.state, {'planSha256': batch.sha(self.plan), 'candidate': str(self.candidate),
+                                      'results': [{'acronym': 'X', 'status': 'validated'}]})
+        before = [path.read_bytes() for path in (self.candidate, self.state)]
+        with self.assertRaisesRegex(ValueError, 'GAZ.*bioportal-current'):
+            self.run_batch()
+        self.assertEqual(before, [path.read_bytes() for path in (self.candidate, self.state)])
+
+    def test_finished_batch_from_an_older_plan_cannot_be_packaged(self):
+        self.write_older_plan()
+        shutil.copyfile(self.baseline, self.candidate)
+        self.state.parent.mkdir()
+        batch.write_json(self.state, {'planSha256': batch.sha(self.plan), 'candidate': str(self.candidate),
+                                      'pending': 0, 'results': []})
+        with self.assertRaisesRegex(ValueError, 'GAZ.*bioportal-current'):
+            self.bundle()
+
+    def test_plan_without_a_bioportal_latest_tag_is_refused(self):
+        plan = self.make_plan(('X', 'x1'))
+        with closing(sqlite3.connect(self.baseline)) as con, con:
+            con.execute("DELETE FROM version_tag WHERE acronym='X'")
+        batch.write_json(self.plan, dict(plan, baselineCatalogSha256=batch.sha(self.baseline)))
+        with self.assertRaisesRegex(ValueError, 'Planned baseline is not the BioPortal latest: X'):
+            self.run_batch()
+        self.assertFalse(self.candidate.exists())
+
+    def test_refresh_and_bundle_leave_both_gaz_sources_unchanged(self):
+        batch.write_json(self.plan, self.make_plan(('X', 'x1')))
+        self.assertEqual([('validated', [])], [(r['status'], r['issues']) for r in self.run_batch()])
+        self.assertEqual({('bioportal', 'X'): 'x2', ('bioportal-current', 'GAZ'): 'gaz-current'}, self.tags(self.candidate))
+        gaz = "SELECT * FROM {} WHERE acronym='GAZ' ORDER BY source_system"
+        for table in ('ontology_source', 'snapshot', 'version_tag'):
+            self.assertEqual(self.rows(self.baseline, gaz.format(table)), self.rows(self.candidate, gaz.format(table)))
+        manifest = self.bundle()
+        for key in ('snapshots', 'sources', 'events'):
+            self.assertEqual([('bioportal', 'X')], [(r['source_system'], r['acronym']) for r in manifest[key]])
+
+    def test_promotion_moves_only_the_bioportal_tag(self):
+        batch.write_json(self.plan, self.make_plan(('X', 'x1')))
+        self.assertEqual(['validated'], [r['status'] for r in self.run_batch(self.add_foreign_x)])
+        tags = self.tags(self.candidate)
+        self.assertEqual(('x2', 'x1'), (tags['bioportal', 'X'], tags['obofoundry', 'X']))
+        with self.assertRaisesRegex(ValueError, 'Unexpected latest tag: obofoundry:X'):
+            self.bundle()
+
+    def test_held_refresh_restores_only_the_bioportal_source(self):
+        batch.write_json(self.plan, self.make_plan(('X', 'x1')))
+        self.assertEqual(['review'], [r['status'] for r in self.run_batch(self.add_foreign_x, gate=1)])
+        self.assertEqual([('bioportal', 'bioportal X'), ('obofoundry', 'obofoundry X')], self.rows(
+            self.candidate, "SELECT source_system,name FROM ontology_source WHERE acronym='X' ORDER BY source_system"))
+        tags = self.tags(self.candidate)
+        self.assertEqual(('x1', 'x1'), (tags['bioportal', 'X'], tags['obofoundry', 'X']))
+
+    def test_restore_from_an_unmigrated_baseline_spares_the_other_system(self):
+        legacy = self.root / 'legacy.sqlite'
+        with closing(sqlite3.connect(legacy)) as con, con:
+            con.execute('CREATE TABLE ontology_source(acronym TEXT PRIMARY KEY, name TEXT)')
+            con.execute("INSERT INTO ontology_source VALUES('GAZ','original')")
+        shutil.copyfile(self.baseline, self.candidate)
+        batch.restore_held_source(legacy, self.candidate, 'GAZ')
+        self.assertEqual([('bioportal', 'original'), ('bioportal-current', 'bioportal-current GAZ')], self.rows(
+            self.candidate, "SELECT source_system,name FROM ontology_source WHERE acronym='GAZ' ORDER BY source_system"))
+
+    def test_missing_candidate_tag_cannot_be_reported_as_validated(self):
+        batch.write_json(self.plan, self.make_plan(('X', 'x1')))
+        result, = self.run_batch(lambda con: con.execute("DELETE FROM version_tag WHERE acronym='X'"))
+        self.assertEqual(('failed', ['Missing BioPortal latest tag: X']), (result['status'], result['issues']))
+
+    def test_bundle_rejects_changed_or_added_gaz_latest_tags(self):
+        batch.write_json(self.plan, self.make_plan(('X', 'x1')))
+        self.run_batch()
+        for change, undo, name in [
+                ("UPDATE version_tag SET version_id='gaz-historic' WHERE source_system='bioportal-current'",
+                 "UPDATE version_tag SET version_id='gaz-current' WHERE source_system='bioportal-current'",
+                 'bioportal-current:GAZ'),
+                ("INSERT INTO version_tag VALUES('bioportal','GAZ','latest','gaz-historic')",
+                 "DELETE FROM version_tag WHERE source_system='bioportal' AND acronym='GAZ'", 'bioportal:GAZ')]:
+            with self.subTest(name=name), closing(sqlite3.connect(self.candidate)) as con:
+                with con:
+                    con.execute(change)
+                with self.assertRaisesRegex(ValueError, 'Unexpected latest tag: ' + name):
+                    self.bundle()
+                with con:
+                    con.execute(undo)
+        self.bundle()
+
+    def test_events_of_another_system_are_neither_prior_nor_new_downloads(self):
+        with closing(sqlite3.connect(self.baseline)) as con, con:
+            self.add_event(con, 'foreign', 'bioportal-current', 'GAZ', 'gaz-current')
+        with closing(batch.read_db(self.baseline)) as con:
+            self.assertEqual(set(), batch.event_ids(con, 'GAZ'))
+            with self.assertRaisesRegex(ValueError, 'one new successful'):
+                batch.refresh_event(con, 'GAZ', 2, set())
+        with closing(sqlite3.connect(self.baseline)) as con, con:
+            self.add_event(con, 'own', 'bioportal', 'GAZ', 'gaz-historic')
+        with closing(batch.read_db(self.baseline)) as con:
+            self.assertEqual({'own'}, batch.event_ids(con, 'GAZ'))
+            self.assertEqual('own', batch.refresh_event(con, 'GAZ', 2, set())['id'])
 
 
 if __name__ == '__main__':
