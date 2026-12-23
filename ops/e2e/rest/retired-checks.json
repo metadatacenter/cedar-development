@@ -864,6 +864,18 @@
       "section": "freeze: publishing pins every served controlled-term constraint to its current version",
       "name": "the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)",
       "reason": "The same ISSVA pin assertion now names the selected source. A class IRI alone cannot determine the source of an imported term."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: the user directory a share dialog picks from",
+      "name": "a search finds a user by first and last name whatever the case",
+      "reason": "The replacement check still searches by the uppercased full name and verifies the same user ID. It also requires the matching entry to omit the email address."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: the user directory a share dialog picks from",
+      "name": "and each entry carries something to show a person by (email or name)",
+      "reason": "The directory check now requires schema:name on the sampled user and separately checks every listed user for an email address. An email alone no longer satisfies the display requirement."
     }
   ]
 }
