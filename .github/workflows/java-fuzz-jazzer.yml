@@ -39,6 +39,10 @@ jobs:
           - yaml-reader
           - json-reader
           - validator
+          - jsonld-rdf
+          - terminology-constraints
+          - terminology-search
+          - log-query
 
     steps:
       - name: Check out cedar-development
@@ -88,6 +92,42 @@ jobs:
           path: cedar-test-artifacts
           persist-credentials: false
 
+      - name: Check out cedar-core-library
+        if: matrix.target == 'log-query' || matrix.target == 'terminology-search'
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-core-library
+          ref: develop
+          path: cedar-core-library
+          persist-credentials: false
+
+      - name: Check out cedar-config-library
+        if: matrix.target == 'log-query' || matrix.target == 'terminology-search'
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-config-library
+          ref: develop
+          path: cedar-config-library
+          persist-credentials: false
+
+      - name: Check out cedar-microservice-libraries
+        if: matrix.target == 'log-query' || matrix.target == 'terminology-search'
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-microservice-libraries
+          ref: develop
+          path: cedar-microservice-libraries
+          persist-credentials: false
+
+      - name: Check out cedar-terminology-server
+        if: matrix.target == 'terminology-constraints' || matrix.target == 'terminology-search'
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-terminology-server
+          ref: develop
+          path: cedar-terminology-server
+          persist-credentials: false
+
       - name: Set up Java 17
         uses: actions/setup-java@v6
         with:
@@ -105,11 +145,27 @@ jobs:
             maven-jazzer-${{ runner.os }}-
 
       - name: Install parser and validator libraries locally
+        env:
+          FUZZ_TARGET: ${{ matrix.target }}
         run: |
           (cd cedar-parent && ./mvnw --batch-mode --no-transfer-progress install -N)
           (cd cedar-model-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
           (cd cedar-model-validation-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
           (cd cedar-artifact-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
+          if [ "$FUZZ_TARGET" = "log-query" ] || [ "$FUZZ_TARGET" = "terminology-search" ]; then
+            (cd cedar-core-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
+            (cd cedar-config-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
+          fi
+          if [ "$FUZZ_TARGET" = "log-query" ]; then
+            (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-logging-operations-library -am -DskipTests -Djacoco.skip=true install)
+          fi
+          if [ "$FUZZ_TARGET" = "terminology-search" ]; then
+            (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-server-globals-library -am -DskipTests -Djacoco.skip=true install)
+            (cd cedar-terminology-server && ./mvnw --batch-mode --no-transfer-progress -pl cedar-terminology-server-core -am -DskipTests -Djacoco.skip=true install)
+          fi
+          if [ "$FUZZ_TARGET" = "terminology-constraints" ]; then
+            (cd cedar-terminology-server && ./mvnw --batch-mode --no-transfer-progress -pl cedar-terminology-server-common -am -DskipTests -Djacoco.skip=true install)
+          fi
 
       - name: Verify fuzz harness unit tests
         run: python3 -m unittest discover -s cedar-development/ops/testing -p "test_cedar_java_fuzz.py" -v

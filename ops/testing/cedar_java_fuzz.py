@@ -39,6 +39,8 @@ class FuzzTargetSpec:
     artifact_id: str
     test_class_name: str
     source_template: str
+    extra_dependencies: tuple[tuple[str, str, str], ...] = ()
+    custom_seeds: tuple[tuple[str, bytes], ...] = ()
 
 
 # The artifact model rejects invalid configuration in its record constructors and invariant
@@ -190,6 +192,184 @@ class CedarValidatorFuzzTest {
 }
 """
 
+JSONLD_RDF_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.nio.charset.StandardCharsets;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import org.metadatacenter.model.rdf.RdfConversionException;
+import org.metadatacenter.model.rdf.RdfConverter;
+import org.metadatacenter.model.trimmer.JsonLdDocument;
+
+class JsonLdRdfFuzzTest {
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzJsonLdRdf(byte[] data) {
+    if (data.length == 0) return;
+    int mode = Byte.toUnsignedInt(data[0]) % 3;
+    String json = new String(data, 1, data.length - 1, StandardCharsets.UTF_8);
+    JsonNode node;
+    try {
+      node = MAPPER.readTree(json);
+    } catch (IOException expected) {
+      return;
+    }
+    if (node == null) {
+      return;
+    }
+    try {
+      switch (mode) {
+        case 0 -> new JsonLdDocument(node).asJson();
+        case 1 -> new JsonLdDocument(node).asRdf();
+        default -> RdfConverter.toTurtle(node);
+      }
+    } catch (RdfConversionException | IllegalArgumentException expected) {
+      // Expected refusal on invalid JSON-LD or RDF constructs.
+    }
+  }
+}
+"""
+
+TERMINOLOGY_CONSTRAINTS_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.nio.charset.StandardCharsets;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import java.io.IOException;
+import org.metadatacenter.cedar.terminology.validation.integratedsearch.ValueConstraints;
+
+class TerminologyConstraintsFuzzTest {
+
+  private static final ObjectMapper MAPPER = JsonMapper.builder()
+      .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+      .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+      .build();
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzTerminologyConstraints(byte[] data) {
+    if (data.length == 0) return;
+    String json = new String(data, StandardCharsets.UTF_8);
+    try {
+      ValueConstraints vc = MAPPER.readValue(json, ValueConstraints.class);
+      if (vc != null) {
+        vc.getValues();
+        vc.getExclude();
+        vc.getBranches();
+        vc.getClasses();
+        vc.getOntologies();
+        vc.getValueSets();
+      }
+    } catch (IOException | IllegalArgumentException expected) {
+      // Expected refusal on malformed value constraints or unsupported coded operands.
+    }
+  }
+}
+"""
+
+TERMINOLOGY_SEARCH_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.nio.charset.StandardCharsets;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.time.Instant;
+import org.metadatacenter.terms.search.SearchRequest;
+import org.metadatacenter.terms.search.SelectionEventRequest;
+import org.metadatacenter.terms.search.VersionAwareSearchService;
+import org.metadatacenter.terms.store.ReleaseSelector;
+
+class TerminologySearchFuzzTest {
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzTerminologySearch(byte[] data) {
+    if (data.length == 0) return;
+    int mode = Byte.toUnsignedInt(data[0]) % 4;
+    String text = new String(data, 1, data.length - 1, StandardCharsets.UTF_8);
+    try {
+      switch (mode) {
+        case 0 -> {
+          ReleaseSelector sel = ReleaseSelector.parse(text);
+          sel.describe();
+        }
+        case 1 -> {
+          ReleaseSelector pin = ReleaseSelector.pin(text);
+          pin.describe();
+        }
+        case 2 -> {
+          SearchRequest req = MAPPER.readValue(text, SearchRequest.class);
+          if (req != null) {
+            req.query();
+            req.types();
+            req.sources();
+          }
+        }
+        default -> {
+          SelectionEventRequest evt = MAPPER.readValue(text, SelectionEventRequest.class);
+          if (evt != null) {
+            evt.toValidatedEvent(Instant.EPOCH, Boolean.FALSE, "v1");
+          }
+        }
+      }
+    } catch (IOException | IllegalArgumentException | VersionAwareSearchService.BadSearchRequestException expected) {
+      // Expected refusal on malformed release selectors or search/selection payloads.
+    }
+  }
+}
+"""
+
+LOG_QUERY_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.nio.charset.StandardCharsets;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import org.metadatacenter.server.logging.query.LogQueryBuilder;
+import org.metadatacenter.server.logging.query.LogQuerySpec;
+
+class LogQueryBuilderFuzzTest {
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzLogQueryBuilder(byte[] data) {
+    if (data.length == 0) return;
+    String json = new String(data, StandardCharsets.UTF_8);
+    LogQuerySpec spec;
+    try {
+      spec = MAPPER.readValue(json, LogQuerySpec.class);
+    } catch (IOException | IllegalArgumentException expected) {
+      return;
+    }
+    try {
+      LogQueryBuilder.BuiltQuery q = LogQueryBuilder.build(spec);
+      // Native Hibernate query invariant: every :name token in SQL must be a declared bind param.
+      String sql = q.sql();
+      for (int i = sql.indexOf(':'); i >= 0; i = sql.indexOf(':', i + 1)) {
+        int j = i + 1;
+        while (j < sql.length() && (Character.isLetterOrDigit(sql.charAt(j)) || sql.charAt(j) == '_')) {
+          j++;
+        }
+        String name = sql.substring(i + 1, j);
+        if (!q.params().containsKey(name)) {
+          throw new AssertionError("Unbound colon token :" + name + " in generated SQL: " + sql);
+        }
+      }
+    } catch (IllegalArgumentException expected) {
+      // Expected refusal on invalid table/column/metric/operator/cursor/limit.
+    }
+  }
+}
+"""
+
 TARGETS: dict[str, FuzzTargetSpec] = {
     "yaml-reader": FuzzTargetSpec(
         name="yaml-reader",
@@ -217,6 +397,61 @@ TARGETS: dict[str, FuzzTargetSpec] = {
         artifact_id="cedar-model-validation-library",
         test_class_name="CedarValidatorFuzzTest",
         source_template=VALIDATOR_SOURCE,
+    ),
+    "jsonld-rdf": FuzzTargetSpec(
+        name="jsonld-rdf",
+        description="Fuzz JsonLdDocument.asJson/asRdf and RdfConverter.toTurtle (Titanium JSON-LD expansion & RDF export).",
+        repo="cedar-model-validation-library",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-model-validation-library",
+        test_class_name="JsonLdRdfFuzzTest",
+        source_template=JSONLD_RDF_SOURCE,
+    ),
+    "terminology-constraints": FuzzTargetSpec(
+        name="terminology-constraints",
+        description="Fuzz ValueConstraints + CodedOperandDeserializer + Composition validation.",
+        repo="cedar-terminology-server",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-terminology-server-common",
+        test_class_name="TerminologyConstraintsFuzzTest",
+        source_template=TERMINOLOGY_CONSTRAINTS_SOURCE,
+        custom_seeds=(
+            ("grouped.json", b'{"ontologies":[{"acronym":"OBOREL"}],"branches":[],"classes":[],"valueSets":[]}'),
+            ("composed-class.json", b'{"values":[{"type":"class","sourceAcronym":"HP","termIri":"http://purl.obolibrary.org/obo/HP_0000001","termLabel":"All","termType":"class"}]}'),
+            ("composed-intersection.json", b'{"values":[{"type":"intersection","of":[{"type":"ontology","sourceAcronym":"HP","sourceName":"HP"},{"type":"branch","sourceAcronym":"HP","sourceName":"HP","termBaseIri":"http://purl.obolibrary.org/obo/HP_0000001","termBaseLabel":"All"}]}],"exclude":[{"type":"class","sourceAcronym":"HP","termIri":"http://purl.obolibrary.org/obo/HP_0000002","termLabel":"B","termType":"class"}]}'),
+            ("composed-ref.json", b'{"values":[{"type":"reference","id":"https://repo.metadatacenter.org/value-constraints/1","version":"1.0.0","resolved":{"values":[{"type":"ontology","sourceAcronym":"HP","sourceName":"HP"}]}}]}'),
+        ),
+    ),
+    "terminology-search": FuzzTargetSpec(
+        name="terminology-search",
+        description="Fuzz ReleaseSelector.parse/pin, SearchRequest, and SelectionEventRequest validation.",
+        repo="cedar-terminology-server",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-terminology-server-core",
+        test_class_name="TerminologySearchFuzzTest",
+        source_template=TERMINOLOGY_SEARCH_SOURCE,
+        custom_seeds=(
+            ("latest.txt", b"\x00latest"),
+            ("hash.txt", b"\x00" + b"a" * 64),
+            ("pin.txt", b"\x012026-01-01"),
+            ("search.json", b'\x02{"query":"cell","types":["class","branch"],"sources":[{"sourceAcronym":"OBOREL"}],"limit":20,"offset":0}'),
+            ("selection.json", b'\x03{"surface":"picker","query":"cell","selectedIri":"http://example.org/c","selectedAcronym":"OBOREL","position":0}'),
+        ),
+    ),
+    "log-query": FuzzTargetSpec(
+        name="log-query",
+        description="Fuzz LogQuerySpec deserialization and LogQueryBuilder SQL generation + bind-param invariants.",
+        repo="cedar-microservice-libraries",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-logging-operations-library",
+        test_class_name="LogQueryBuilderFuzzTest",
+        source_template=LOG_QUERY_SOURCE,
+        custom_seeds=(
+            ("raw.json", b'{"table":"request","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","limit":50}'),
+            ("grouped.json", b'{"table":"request","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","groupBy":["component","statusClass"],"metrics":["count","p95:handlerDuration"],"having":[{"key":"count","op":"gt","val":"5"}],"orderBy":[{"key":"count","dir":"desc"}]}'),
+            ("rollup.json", b'{"table":"cypher","source":"rollup","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","groupBy":["component","tsHour"],"metrics":["count","sum:duration","p99:duration"]}'),
+            ("filters.json", b'{"table":"request","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","filters":[{"col":"status","op":"gte","val":"400"},{"col":"component","op":"in","vals":["RESOURCE","MONITOR"]}]}'),
+        ),
     ),
 }
 
@@ -297,6 +532,7 @@ def render_scratch_pom(target: FuzzTargetSpec, version: str) -> str:
 
 
 def write_scratch_project(scratch: Path, target: FuzzTargetSpec, version: str, duration: str) -> Path:
+    scratch.mkdir(parents=True, exist_ok=True)
     (scratch / "pom.xml").write_text(render_scratch_pom(target, version), encoding="utf-8")
     src_dir = scratch / "src" / "test" / "java" / "org" / "metadatacenter" / "fuzz"
     src_dir.mkdir(parents=True, exist_ok=True)
@@ -306,10 +542,36 @@ def write_scratch_project(scratch: Path, target: FuzzTargetSpec, version: str, d
 
 
 def seed_corpus(cedar_home: Path, target: FuzzTargetSpec, corpus_dir: Path, max_seeds: int = 20) -> int:
-    """Prefix each UTF-8 document with its target selector, consumed separately from its text."""
+    """Seed the corpus directory with representative inputs for the selected fuzz target."""
     corpus_dir.mkdir(parents=True, exist_ok=True)
+    if target.custom_seeds:
+        copied = 0
+        for name, data in target.custom_seeds[:max_seeds]:
+            (corpus_dir / f"seed-{copied:02d}-{name}").write_bytes(data)
+            copied += 1
+        return copied
+
     shared = cedar_home / "cedar-test-artifacts"
     suffix = ".yaml" if target.name == "yaml-reader" else ".json"
+    if target.name == "jsonld-rdf":
+        copied = 0
+        instances = sorted((shared / "artifacts" / "instances").rglob("*.json"))
+        for candidate in instances:
+            if candidate.is_file() and candidate.stat().st_size <= 65536:
+                for mode in (0, 1, 2):
+                    if copied >= max_seeds:
+                        return copied
+                    (corpus_dir / f"seed-{copied:02d}-m{mode}-{candidate.name}").write_bytes(
+                        bytes([mode]) + candidate.read_bytes()
+                    )
+                    copied += 1
+        if copied == 0:
+            (corpus_dir / "seed-00-minimal.json").write_bytes(
+                b'\x01{"@context":{"schema":"http://schema.org/"},"@id":"https://example.org/i/1","schema:name":{"@value":"x"}}'
+            )
+            copied = 1
+        return copied
+
     definitions = shared / "contracts/value-constraints/definitions"
     selector = 3 if target.name == "validator" else 4
     copied = 0

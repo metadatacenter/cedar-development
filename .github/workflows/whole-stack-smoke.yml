@@ -165,6 +165,35 @@ jobs:
             --auth-user test1@test.com \
             --output "$RUNNER_TEMP/zap-baseline"
 
+      - name: Run adversarial HTTP checks (SSRF, YAML/JSON DoS, URL smuggling, JWT/API-key matrix)
+        run: |
+          artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
+          canary_host=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' server-resource | awk '{print $1}')
+          canary_bind="0.0.0.0"
+          if [ -z "$canary_host" ]; then
+            canary_host="127.0.0.1"
+            canary_bind="127.0.0.1"
+          fi
+          CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 controller/ops/testing/cedar_adversarial_http.py \
+            --cedar-home "$CEDAR_HOME" \
+            --insecure-tls \
+            --canary-bind "$canary_bind" \
+            --canary-host "$canary_host" \
+            --output "$RUNNER_TEMP/adversarial-http"
+
+      - name: Run concurrent ETag optimistic-locking and publish-race stress checks
+        run: |
+          python3 controller/ops/testing/cedar_etag_race.py \
+            --insecure-tls \
+            --concurrency 8 \
+            --output "$RUNNER_TEMP/etag-race"
+
+      - name: Run Playwright real-browser stored and DOM XSS checks
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            node "$GITHUB_WORKSPACE/controller/ops/e2e/security/xss-browser.mjs" \
+              --output "$RUNNER_TEMP/xss-browser"
+
       # The stack publishes no host port for the artifact server's REST API, which only other
       # services call, so the fuzzer reaches it at its container address on the stack's network.
       - name: Run stateful mutation OpenAPI fuzzing against non-BioPortal services
@@ -275,6 +304,9 @@ jobs:
             ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
             ${{ runner.temp }}/bola-replay
             ${{ runner.temp }}/zap-baseline
+            ${{ runner.temp }}/adversarial-http
+            ${{ runner.temp }}/etag-race
+            ${{ runner.temp }}/xss-browser
             ${{ runner.temp }}/openapi-fuzz
             ${{ runner.temp }}/openapi-conformance
           retention-days: 30
