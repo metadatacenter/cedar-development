@@ -356,8 +356,10 @@ Java uses [PIT](BACKEND-RUNBOOK.md#mutation-testing); TypeScript uses
 [Stryker](FRONTEND-RUNBOOK.md#mutation-testing). Both are deliberate investigations, outside normal
 build, CI and release gates. `cedarcli test mutate` runs diff-scoped PIT or Stryker against a
 scratch copy of a repository (supports `--plan`, `--target` and `--since`), leaving the checkout's
-dependencies and POMs unchanged. Follow the language-specific procedures for runner versions,
-targets, coverage selection and reports; do not introduce permanent dependencies to perform a run.
+dependencies and POMs unchanged. In an Angular repository it runs chosen specs for each mutant, so
+read its score with [that list](FRONTEND-RUNBOOK.md#angular-repositories). Follow the
+language-specific procedures for runner versions, targets, coverage selection and reports; do not
+introduce permanent dependencies to perform a run.
 
 PIT's child JVMs need the documented integration-suite properties and store lifecycle handling.
 Inspect leftover embedded stores with `cedarcli test status`; `cedarcli test cleanup` removes

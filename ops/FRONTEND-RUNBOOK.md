@@ -584,6 +584,27 @@ run diff-scoped or targeted Stryker for TypeScript or PIT for Java in an isolate
 Java details are in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#mutation-testing)). Stryker is outside
 normal build, CI and release gates, and no repository declares it as a dependency.
 
+### Angular Repositories
+
+Workspace, CED and CEVCD run their unit suites through `ng test`, which compiles the specs and
+starts Angular's test environment. Stryker's Vitest runner does neither, so `cedarcli test mutate`
+gives Stryker the `ng test` command to run for each mutant. Stryker then learns only whether the
+command passed, and cannot choose the tests that cover a mutant.
+
+The command chooses the specs instead. By default each mutant runs every spec that imports a target
+directly. When no spec imports one of the targets, each mutant runs the whole suite, which takes far
+longer. `--plan` lists the specs, and `--spec` replaces them:
+
+```bash
+cedarcli test mutate cedar-workspace --target src/app/listing-filters.ts --plan
+cedarcli test mutate cedar-workspace --target src/app/resource-filters.ts:38-48
+cedarcli test mutate cedar-workspace --target src/app/category-tree.ts --spec 'src/app/categor*.spec.ts'
+```
+
+A score from chosen specs is a lower bound, since a spec outside the list could catch a survivor.
+Each mutant costs a build and a test run, about seven seconds for one Workspace spec, so target the
+lines under study.
+
 ### Running Stryker Manually in a Scratch Copy
 
 When you need custom `stryker.config.json` tuning outside `cedarcli test mutate`, archive a clean
@@ -595,7 +616,8 @@ git -C "$CEDAR_HOME/cedar-model-typescript-library" archive HEAD | tar -x -C "$S
 cd "$SCRATCH"
 npm ci
 npm install --no-save @stryker-mutator/core@10.1.1 @stryker-mutator/jest-runner@10.1.1
-# For Vitest repos (CEE domain harness, CED), use @stryker-mutator/vitest-runner@10.1.1.
+# For CEE's domain harness, use @stryker-mutator/vitest-runner@10.1.1.
+# Angular repositories take no runner package.
 ```
 
 Write `stryker.config.json` targeting the specific files under study:
