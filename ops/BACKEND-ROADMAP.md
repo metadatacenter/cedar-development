@@ -63,9 +63,46 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
+- **3. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
+  system-provided, hierarchical classification capability (for imported taxonomies such as NCI
+  caDSR and official CEDAR classifications that only administrators manage) and introduce **Tags**
+  as a separate, flat user-tagging feature. Do not force user tagging into the hierarchical category
+  tree or per-category role model. Implementation is deferred until Categories finishes as a simple
+  system-managed core feature.
+
+  Model each artifact's tags as a flat list of normalized strings attached beside the artifact in
+  the resource graph—not inside the artifact's JSON-LD document body—covering templates, elements,
+  fields, value constraints and metadata instances (not folders). Storing tags outside the document
+  body keeps tagging independent of versioning: adding or removing a tag saves immediately without
+  minting a new version and works on both drafts and published artifacts. A new draft inherits the
+  tags of its predecessor version; a copy starts with none. Tags carry no hierarchy and no per-tag
+  ACL: anyone with permission to edit an artifact can add or remove its tags, and anyone who can
+  view the artifact can see and filter by them.
+
+  Apply lightweight convergence guardrails instead of upfront creation gates:
+  - **Normalization on save:** canonicalize case, trim whitespace, normalize separators and enforce
+    a bounded length (e.g., 40–50 characters) so trivial spelling/case variants collapse automatically.
+  - **Guided autocomplete with usage counts:** suggest existing tags ranked by usage count as a user
+    types inline, nudging reuse while still allowing new tags to be created in place.
+  - **Per-artifact cap:** enforce a modest maximum number of tags per artifact (e.g., 10–15) to
+    prevent keyword stuffing.
+  - **Post-hoc gardening:** provide administrative rename, merge/synonym redirect across artifacts,
+    and automatic pruning of unused tags rather than blocking tag creation up front.
+
+  Index artifact tags centrally in OpenSearch to support multi-tag (`AND`) filtering in Workspace
+  and global search, clickable tag chips, contextual tag counts for the current folder or search
+  view, and bulk tagging of multiple selected artifacts. Scope autocomplete suggestions and reported
+  usage counts strictly to artifacts the requesting user is permitted to view so tag names placed on
+  private artifacts never leak to other users.
+
+  Done when editors can attach, remove and bulk-apply normalized flat tags inline on drafts and
+  published artifacts without creating new versions, search supports multi-tag filtering and
+  visibility-scoped autocomplete with usage counts, administrators can rename or merge tags across
+  artifacts, and Categories remain cleanly separated as system-provided classifications.
+
 ## Shared Artifact Provenance
 
-- **3. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
+- **4. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
   context and a shared set of rules for templates, elements, fields, value constraints and
   metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
   Record scientific authorship, editing, curation, review, endorsement and publication separately.
@@ -253,7 +290,7 @@ provenance:
 
 ## Security
 
-- **4. Deploy Keycloak 26.8.2 (or 26.8.4 once aged) to staging and production.** Read the actual production Keycloak
+- **5. Deploy Keycloak 26.8.2 (or 26.8.4 once aged) to staging and production.** Read the actual production Keycloak
   and MySQL versions, realm settings, `keycloak.conf` and auth nginx vhost before scheduling the
   change. Check production's redirect URIs, password-grant clients, brute-force protection and
   exposure of admin, broker and registration endpoints rather than assuming the development seed
@@ -307,7 +344,7 @@ provenance:
     `cadsr-admin` under their email addresses, because the realm sets `registrationEmailAsUsername`,
     and the resource server's bootstrap then fails. Fix the seed before building the image again.
 
-- **5. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+- **6. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-three repositories, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
@@ -377,7 +414,7 @@ provenance:
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **6. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
+- **7. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
   source.**
 
   **Replace the expired staging realm signing certificate.** The staging realm publishes a
@@ -424,7 +461,7 @@ provenance:
   rate-limits per key, and a burnt quota surfaces to users as controlled terms silently not existing,
   because the picker latches its empty cache for the life of the page.
 
-- **7. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
+- **8. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
   anonymous caller can spend the deployment's third-party quota, and only the development host and
   the Docker nginx image bound how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
   three of them on credentials the deployment holds, and they carry none of their own. Four
@@ -509,7 +546,7 @@ provenance:
   environment states the mode and rates its authenticated quotas run at, both are recorded where the
   deployment is documented rather than only in the config, and a probe shows each taking effect.
 
-- **8. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
+- **9. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
   **Production consequence:** server certificates and client trust have to exist before rollout, and
   messaging, monitor and worker restart into the change. No schema migration.
 
@@ -536,7 +573,7 @@ provenance:
   no deployment reads the hardcoded values, a non-development stack refuses an untrusted server
   certificate, and the timezone is set by the profile that owns the data it was chosen for.
 
-- **9. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **10. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
@@ -549,7 +586,7 @@ provenance:
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 7 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 8 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
@@ -558,7 +595,7 @@ provenance:
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **10. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **11. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -586,10 +623,10 @@ provenance:
 
 ## Maintenance
 
-- **11. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
+- **12. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
-  remaining server upgrades except Keycloak's, which item 4 owns. Order them by risk, lowest first.
+  remaining server upgrades except Keycloak's, which item 5 owns. Order them by risk, lowest first.
   Rehearse each upgrade on a copy of production data and gate on the end-to-end smoke.
 
   Containerizing the production data stores needs each image pin moved up to at least the version
@@ -607,7 +644,7 @@ provenance:
   |------------|------------|-----------|----------------------------|
   | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
   | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
-  | Keycloak   | 22.0.4     | 22.0.4    | Item 4                     |
+  | Keycloak   | 22.0.4     | 22.0.4    | Item 5                     |
 
   MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
   sequences behave, which breaks the tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and
@@ -632,7 +669,7 @@ provenance:
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **12. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **13. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -730,7 +767,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **13. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
+- **14. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
   and the build enforces it. 21 is the next LTS and the natural target, but the lock exists for a
   reason: newer JDKs (23/25) crash Keycloak (`getSubject … security manager`) and OpenSearch will not
   start under them. So this is not a blind bump — verify Keycloak and OpenSearch run on 21 first, then
@@ -759,7 +796,7 @@ provenance:
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
-- **14. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **15. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -818,7 +855,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **15. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **16. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -830,7 +867,7 @@ provenance:
   2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
   on their application log and 30 on their second appender.
 
-  Nothing connects these files to the Redis queue of item 14. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 15. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -842,7 +879,7 @@ provenance:
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **16. Choose the response timeouts from the durations the request log now carries, and give a
+- **17. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -900,7 +937,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **17. Take the dependency upgrades that need code changes.** The versions that could move without
+- **18. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
   What stayed behind stayed deliberately, and it separates into work to do, versions that follow
   something else, and versions whose newest release is not a final.
@@ -930,7 +967,7 @@ provenance:
   in current lines: `zstd-jni` 1.5.7-29 to 1.6.0-2 (clears 14-day age `2026-12-26`), `neo4j-harness`
   5.26.32 to 5.26.35 (clears `2026-12-22`; review alongside the locked Neo4j 5.26.32 server pin),
   and Keycloak 26.8.2 to 26.8.4 (clears `2027-01-04`; fixes `CVE-2026-102554` in Keycloak's runtime
-  Guava — see item 4).
+  Guava — see item 5).
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.16 to
   6.5.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.9 to 3.10.1, the Lucene pin
@@ -940,10 +977,10 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.32 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 11 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
-  Dropwizard 5; the Keycloak server rollout in item 4 does not require that framework move.
+  Dropwizard 5; the Keycloak server rollout in item 5 does not require that framework move.
 
   Two more major lines are blocked by the Java 17 lock: `titanium-json-ld` 1.7.0 to 2.0.1 compiles
   to Java 21 bytecode, and RDF4J 6.1.0 compiles to Java 25 (in addition to RDF4J staying at 5.0.2
@@ -1024,7 +1061,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **18. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **19. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1411,7 +1448,7 @@ provenance:
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **19. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **20. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1428,13 +1465,13 @@ provenance:
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 7 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 8 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **20. Extend automated verification with upgrade rehearsals, real-stack fault injection, and
+- **21. Extend automated verification with upgrade rehearsals, real-stack fault injection, and
   property coverage.** **Production consequence:** none at runtime. These checks target the
   remaining bug classes that empty-volume smoke and ordinary unit/integration suites do not reach.
 
@@ -1452,7 +1489,7 @@ provenance:
     jobs.
   - **Java property tests.** Add seeded shrinking property tests (`CEDAR_FUZZ_SEED` /
     `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML round-trip invariants; evaluate
-    `jqwik` for JUnit 6 once item 13 moves the build to Java 21.
+    `jqwik` for JUnit 6 once item 14 moves the build to Java 21.
 
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
