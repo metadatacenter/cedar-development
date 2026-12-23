@@ -64,7 +64,9 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
    meanings. Use the [offline inventory](TERMINOLOGY-RUNBOOK.md#inventory-of-legacy-value-sets)
    to reconcile conflicting counts against actual members, recover mismatched
    domains and review [mapping exceptions](TERMINOLOGY-REFERENCE.md#legacy-value-set-inventory)
-   with the owners of the affected fields.
+   with the owners of the affected fields. Check whether a reused answer
+   IRI has changed meaning across domain versions and resolve conflicting
+   retirement status or damaged labels before publication.
 
 7. **Retire legacy value sets.** Convert `CEDARVS` and `NLMVS` lists and migrate
    consumers, including references outside `valueSets` and in cached rules.
@@ -84,7 +86,10 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 10. **Exchange FHIR R4 and R5 ValueSets.** Align Java and TypeScript import and
     export, the designer, OpenView and downloads. Cover inactive terms, hierarchy
     operators, systems, metadata, unsupported rules and pin extensions with HL7,
-    US Core, IPS, genomics and authorized VSAC examples.
+    US Core, IPS, genomics and authorized VSAC examples. Distinguish an
+    exact round trip from one that needs an accompanying `codeMapping`.
+    Test systems with no publisher version, a reused version or identical
+    content across R4 and R5. Make any loss of pin precision explicit.
 
 <a id="store-ingest-and-identity"></a>
 
@@ -110,12 +115,14 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 14. **Set search order across query paths.** Decide when a synonym containing
     a whole word should outrank a preferred-label prefix and when a bare local
     identifier can lead results. Replay indexed, pinned and combined queries
-    with real titles, translations and compact identifiers.
+    with real titles, translations and compact identifiers. Check exact matches
+    on secondary notations and accented capitals across all paths.
 
 15. **Evaluate recommendations and host preferences.** Preserve alphabetical browsing.
     Compare authority analytics with CEDAR usage after correcting for position bias.
     Measure concentration, host preferences and effects on new ontologies before
-    changing the ranking formula.
+    changing the ranking formula. Include a held-out set with varied sources
+    and evidence of what users could see at each position.
 
 16. **Measure end-to-end picker latency.** Compare concurrent typing, cancellation,
     short queries, page reuse, facets and whitespace variants across browsers
@@ -173,7 +180,9 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
     [28 separate mappings](TERMINOLOGY-RUNBOOK.md#qualifying-codes-when-original-imports-are-missing)
     by ID and full object, preserve defaults and leave uncoded imports unresolved.
     Check historical system IRIs, SNOMED editions, ValueSet expansions and validation
-    results. Before installing a rebuilt FHIR catalog, look for existing pins to
+    results. Include a batch with one mapping for a different release.
+    Verify the invalid item cannot suppress valid responses in either direction.
+    Before installing a rebuilt FHIR catalog, look for existing pins to
     systems omitted by empty package entries.
 
 23. **Qualify the cleaned hierarchies on staging.** Compare the [replacement selections](TERMINOLOGY-RUNBOOK.md#reviewing-parser-error-replacements)
