@@ -1,8 +1,9 @@
 # CEDAR terminology roadmap
 
-See [Engineering](#engineering) for implementation, investigation and deployment
-checks. See [Decisions](#decisions) for choices, evidence and permissions needed
-from CEDAR, field owners and publishers. Check each source against its exact release.
+[Engineering](#engineering) covers implementation, investigation, deployment
+checks and CEDAR product and policy decisions. [Decisions](#decisions) covers
+choices, evidence and permissions needed from field owners, publishers and
+providers. Check each source against its exact release.
 
 <a id="the-model"></a>
 <a id="the-search-api"></a>
@@ -202,8 +203,6 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
     artifacts with real response times and permissions. Require access isolation
     before sharing polls and establish a need before adding a fallback page.
 
-## Decisions
-
 ### CEDAR product and policy decisions
 
 <a id="migration-scope"></a>
@@ -271,6 +270,8 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
     correcting for position bias. Use a varied held-out sample and evidence of
     which results users saw at each position to measure concentration and
     effects on new ontologies before changing the ranking formula.
+
+## Decisions
 
 <a id="external-dependencies"></a>
 
