@@ -43,6 +43,9 @@ jobs:
           - terminology-constraints
           - terminology-search
           - log-query
+          - yaml-excel-roundtrip
+          - rest-parsers
+          - search-parsers
 
     steps:
       - name: Check out cedar-development
@@ -93,7 +96,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out cedar-core-library
-        if: matrix.target == 'log-query' || matrix.target == 'terminology-search'
+        if: matrix.target == 'log-query' || matrix.target == 'terminology-search' || matrix.target == 'rest-parsers' || matrix.target == 'search-parsers'
         uses: actions/checkout@v7
         with:
           repository: metadatacenter/cedar-core-library
@@ -102,7 +105,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out cedar-config-library
-        if: matrix.target == 'log-query' || matrix.target == 'terminology-search'
+        if: matrix.target == 'log-query' || matrix.target == 'terminology-search' || matrix.target == 'rest-parsers' || matrix.target == 'search-parsers'
         uses: actions/checkout@v7
         with:
           repository: metadatacenter/cedar-config-library
@@ -111,7 +114,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out cedar-microservice-libraries
-        if: matrix.target == 'log-query' || matrix.target == 'terminology-search'
+        if: matrix.target == 'log-query' || matrix.target == 'terminology-search' || matrix.target == 'rest-parsers' || matrix.target == 'search-parsers'
         uses: actions/checkout@v7
         with:
           repository: metadatacenter/cedar-microservice-libraries
@@ -152,12 +155,18 @@ jobs:
           (cd cedar-model-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
           (cd cedar-model-validation-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
           (cd cedar-artifact-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
-          if [ "$FUZZ_TARGET" = "log-query" ] || [ "$FUZZ_TARGET" = "terminology-search" ]; then
+          if [ "$FUZZ_TARGET" = "log-query" ] || [ "$FUZZ_TARGET" = "terminology-search" ] || [ "$FUZZ_TARGET" = "rest-parsers" ] || [ "$FUZZ_TARGET" = "search-parsers" ]; then
             (cd cedar-core-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
             (cd cedar-config-library && ./mvnw --batch-mode --no-transfer-progress -DskipTests -Djacoco.skip=true install)
           fi
           if [ "$FUZZ_TARGET" = "log-query" ]; then
             (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-logging-operations-library -am -DskipTests -Djacoco.skip=true install)
+          fi
+          if [ "$FUZZ_TARGET" = "rest-parsers" ]; then
+            (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-server-rest-library -am -DskipTests -Djacoco.skip=true install)
+          fi
+          if [ "$FUZZ_TARGET" = "search-parsers" ]; then
+            (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-search-operations-library -am -DskipTests -Djacoco.skip=true install)
           fi
           if [ "$FUZZ_TARGET" = "terminology-search" ]; then
             (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-server-globals-library -am -DskipTests -Djacoco.skip=true install)

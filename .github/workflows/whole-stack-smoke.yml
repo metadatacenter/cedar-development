@@ -188,11 +188,30 @@ jobs:
             --concurrency 8 \
             --output "$RUNNER_TEMP/etag-race"
 
+      - name: Run multi-resource folder-cycle, delete, and move concurrency race checks
+        run: |
+          python3 controller/ops/testing/cedar_multi_race.py \
+            --insecure-tls \
+            --output "$RUNNER_TEMP/multi-race"
+
       - name: Run Playwright real-browser stored and DOM XSS checks
         run: |
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             node "$GITHUB_WORKSPACE/controller/ops/e2e/security/xss-browser.mjs" \
               --output "$RUNNER_TEMP/xss-browser"
+
+      - name: Run extended Monitoring, Bridging, CEVCD XSS and Bridge SSRF checks
+        run: |
+          canary_host=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' server-bridge | awk '{print $1}')
+          if [ -z "$canary_host" ]; then
+            canary_host="127.0.0.1"
+          fi
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            node "$GITHUB_WORKSPACE/controller/ops/e2e/security/xss-extended.mjs" \
+              --cedar-home "$CEDAR_HOME" \
+              --canary-host "$canary_host" \
+              --allow-upstream-5xx \
+              --output "$RUNNER_TEMP/xss-extended"
 
       # The stack publishes no host port for the artifact server's REST API, which only other
       # services call, so the fuzzer reaches it at its container address on the stack's network.
@@ -306,7 +325,9 @@ jobs:
             ${{ runner.temp }}/zap-baseline
             ${{ runner.temp }}/adversarial-http
             ${{ runner.temp }}/etag-race
+            ${{ runner.temp }}/multi-race
             ${{ runner.temp }}/xss-browser
+            ${{ runner.temp }}/xss-extended
             ${{ runner.temp }}/openapi-fuzz
             ${{ runner.temp }}/openapi-conformance
           retention-days: 30

@@ -1007,8 +1007,9 @@ def build_auth_probes(ctx: RunContext, *, with_api_key: bool, revocation_wait: f
         )
         ordered_services = ["user", *[s for s in routes if s != "user"]]
         for index, service in enumerate(ordered_services):
-            # User server invalidates its own ApiKeyLookupCache synchronously on DELETE;
-            # other microservices evict on ApiKeyLookupCache.DEFAULT_TTL_SECONDS (10s).
+            # User server invalidates its own ApiKeyLookupCache synchronously on DELETE
+            # and broadcasts over Redis pub/sub (cedar:auth:api-key-cache:invalidate) so
+            # every other microservice clears its cache immediately.
             probes.append(probe(service, "api-key-revoked", wait_before=revocation_wait if index == 1 else 0.0))
     return probes
 
@@ -1378,9 +1379,10 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--revocation-wait",
         type=float,
-        default=11.0,
+        default=1.0,
         help="Seconds to wait after deleting the temporary API key before replaying against non-user services "
-        "(user-server is checked immediately; default 11.0s covers ApiKeyLookupCache's 10s TTL).",
+        "(user-server is checked immediately; default 1.0s allows Redis pub/sub invalidation to propagate "
+        "while still catching regressions against ApiKeyLookupCache's 10s TTL).",
     )
     return parser.parse_args(argv)
 

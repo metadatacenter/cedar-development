@@ -54,7 +54,15 @@ class CedarJavaFuzzTest(unittest.TestCase):
         self.assertIn("cedar-artifact-library:", doc["artifact"])
 
     def test_new_targets_render_valid_scratch_projects_and_custom_seeds(self):
-        for name in ("jsonld-rdf", "terminology-constraints", "terminology-search", "log-query"):
+        for name in (
+            "jsonld-rdf",
+            "terminology-constraints",
+            "terminology-search",
+            "log-query",
+            "yaml-excel-roundtrip",
+            "rest-parsers",
+            "search-parsers",
+        ):
             with self.subTest(target=name), tempfile.TemporaryDirectory() as tmp:
                 scratch = Path(tmp) / "scratch"
                 corpus = Path(tmp) / "corpus"

@@ -370,6 +370,183 @@ class LogQueryBuilderFuzzTest {
 }
 """
 
+YAML_EXCEL_ROUNDTRIP_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Optional;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.metadatacenter.artifacts.model.core.ListField;
+import org.metadatacenter.artifacts.model.core.TemplateSchemaArtifact;
+import org.metadatacenter.artifacts.model.core.TextField;
+import org.metadatacenter.artifacts.model.core.Version;
+import org.metadatacenter.artifacts.model.reader.ArtifactSourceParser;
+import org.metadatacenter.artifacts.model.reader.YamlArtifactReader;
+import org.metadatacenter.artifacts.model.renderer.ExcelArtifactRenderer;
+import org.metadatacenter.artifacts.model.tools.YamlSerializer;
+import org.metadatacenter.artifacts.ss.SpreadSheetUtil;
+
+class YamlExcelRoundtripFuzzTest {
+
+  private static final YamlArtifactReader YAML_READER = new YamlArtifactReader();
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzYamlExcelRoundtrip(byte[] data) {
+    if (data.length < 2) return;
+    int mode = Byte.toUnsignedInt(data[0]) % 3;
+    String raw = new String(data, 1, Math.min(data.length - 1, 2048), StandardCharsets.UTF_8);
+    // Keep field names non-blank (required by model), while preserving arbitrary punctuation/newlines/controls.
+    String safeName = raw.isBlank() ? "Field" : raw;
+    try {
+      if (mode == 0 || mode == 1) {
+        TextField field = TextField.builder()
+            .withName(safeName)
+            .withDescription(raw)
+            .withPreferredLabel(raw)
+            .withDefaultValue(raw)
+            .build();
+        String yaml = YamlSerializer.getYAML(field, mode == 1, false);
+        LinkedHashMap<String, Object> parsed = ArtifactSourceParser.yaml(yaml);
+        if (parsed == null) {
+          throw new AssertionError("YamlSerializer emitted null YAML for input: " + raw);
+        }
+        if (mode == 0) {
+          YAML_READER.readFieldSchemaArtifact(parsed);
+        }
+      } else {
+        TemplateSchemaArtifact template = TemplateSchemaArtifact.builder()
+            .withJsonLdId(URI.create("https://repo.metadatacenter.org/templates/fuzz-1"))
+            .withName(safeName)
+            .withDescription(raw)
+            .withVersion(new Version(0, 0, 1))
+            .withFieldSchema(TextField.builder().withName("txt").withDescription(raw).withDefaultValue(raw).build())
+            .withFieldSchema(ListField.builder().withName(safeName).withOption(safeName).build())
+            .build();
+        try (Workbook wb = new ExcelArtifactRenderer(null).render(template, 0, 0)) {
+          SpreadSheetUtil.convertSheetToCsv(wb.getSheetAt(0));
+        }
+      }
+    } catch (IllegalArgumentException | IllegalStateException expected) {
+      // Model-enforced refusal on illegal names/control characters is expected.
+    } catch (Exception e) {
+      throw new AssertionError("Unexpected failure in YAML/Excel round-trip: " + e.getMessage(), e);
+    }
+  }
+}
+"""
+
+REST_PARSERS_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import org.metadatacenter.exception.CedarException;
+import org.metadatacenter.util.http.ModifiedDateQuery;
+import org.metadatacenter.util.http.RevisionPreconditionParser;
+
+class RestParsersFuzzTest {
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzRestParsers(byte[] data) {
+    if (data.length < 2) return;
+    int mode = Byte.toUnsignedInt(data[0]) % 3;
+    String text = new String(data, 1, data.length - 1, StandardCharsets.UTF_8);
+    try {
+      switch (mode) {
+        case 0 -> {
+          RevisionPreconditionParser.isAbsent(text);
+          RevisionPreconditionParser.parse(text);
+        }
+        case 1 -> RevisionPreconditionParser.format(1L, text);
+        default -> {
+          int sep = text.indexOf('|');
+          List<String> after = sep >= 0 ? List.of(text.substring(0, sep)) : List.of(text);
+          List<String> before = sep >= 0 ? List.of(text.substring(sep + 1)) : List.of();
+          ModifiedDateQuery.parse(after, before);
+        }
+      }
+    } catch (IllegalArgumentException | CedarException expected) {
+      // Expected refusal on malformed ETag suffix or modified-date instant.
+    }
+  }
+}
+"""
+
+SEARCH_PARSERS_SOURCE = """package org.metadatacenter.fuzz;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
+import com.code_intelligence.jazzer.junit.FuzzTest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.metadatacenter.config.OpensearchConfig;
+import org.metadatacenter.exception.CedarException;
+import org.metadatacenter.model.request.ModifiedDateRange;
+import org.metadatacenter.model.request.SearchSharingFilter;
+import org.metadatacenter.rest.context.CedarRequestContext;
+import org.metadatacenter.rest.context.CedarRequestContextFactory;
+import org.metadatacenter.server.search.elasticsearch.worker.BooleanAnswerFilter;
+import org.metadatacenter.server.search.elasticsearch.worker.ElasticsearchPermissionEnabledContentSearchingWorker;
+import org.metadatacenter.server.security.model.user.CedarUser;
+import org.metadatacenter.server.security.model.user.ResourcePublicationStatusFilter;
+import org.metadatacenter.server.security.model.user.ResourceVersionFilter;
+
+class SearchParsersFuzzTest {
+
+  private static final ElasticsearchPermissionEnabledContentSearchingWorker WORKER;
+  private static final CedarRequestContext USER_CTX;
+
+  static {
+    try {
+      OpensearchConfig cfg = new ObjectMapper().readValue(
+          "{\\"indexes\\":{\\"searchIndex\\":{\\"name\\":\\"cedar-search\\"}},\\"maxResultWindow\\":100,\\"searchContextKeepAlive\\":60000}",
+          OpensearchConfig.class);
+      WORKER = new ElasticsearchPermissionEnabledContentSearchingWorker(cfg, null);
+      CedarUser user = new CedarUser();
+      user.setId("https://metadatacenter.org/users/fuzz-user");
+      USER_CTX = CedarRequestContextFactory.fromUser(user);
+    } catch (Exception e) {
+      throw new ExceptionInInitializerError(e);
+    }
+  }
+
+  @FuzzTest(maxDuration = "__DURATION__")
+  void fuzzSearchParsers(byte[] data) {
+    if (data.length < 2) return;
+    int mode = Byte.toUnsignedInt(data[0]) % 2;
+    String text = new String(data, 1, Math.min(data.length - 1, 2048), StandardCharsets.UTF_8);
+    if (mode == 0) {
+      try {
+        WORKER.search(USER_CTX, text, List.of("template"), ResourceVersionFilter.ALL,
+            ResourcePublicationStatusFilter.ALL, null, List.of(), 10, 0,
+            ModifiedDateRange.ALL, SearchSharingFilter.ALL, Optional.empty(), List.of());
+      } catch (CedarException expected) {
+        // Expected: refused as 400.
+      } catch (NullPointerException npe) {
+        // Reaching the null RestHighLevelClient in search() means query compilation succeeded cleanly.
+        StackTraceElement[] st = npe.getStackTrace();
+        if (st.length == 0 || !st[0].getMethodName().equals("search")
+            || !st[0].getClassName().endsWith("ElasticsearchPermissionEnabledContentSearchingWorker")) {
+          throw npe;
+        }
+      }
+    } else {
+      try {
+        String[] parts = text.split("\\\\|", 3);
+        String tmpl = parts.length > 0 ? parts[0] : "";
+        String path = parts.length > 1 ? parts[1] : "";
+        String state = parts.length > 2 ? parts[2] : "";
+        new BooleanAnswerFilter(tmpl, path, state);
+      } catch (IllegalArgumentException expected) {
+        // Expected refusal on invalid template IRI, pointer, or state.
+      }
+    }
+  }
+}
+"""
+
 TARGETS: dict[str, FuzzTargetSpec] = {
     "yaml-reader": FuzzTargetSpec(
         name="yaml-reader",
@@ -451,6 +628,49 @@ TARGETS: dict[str, FuzzTargetSpec] = {
             ("grouped.json", b'{"table":"request","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","groupBy":["component","statusClass"],"metrics":["count","p95:handlerDuration"],"having":[{"key":"count","op":"gt","val":"5"}],"orderBy":[{"key":"count","dir":"desc"}]}'),
             ("rollup.json", b'{"table":"cypher","source":"rollup","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","groupBy":["component","tsHour"],"metrics":["count","sum:duration","p99:duration"]}'),
             ("filters.json", b'{"table":"request","from":"2026-07-30T00:00:00Z","to":"2026-07-31T00:00:00Z","filters":[{"col":"status","op":"gte","val":"400"},{"col":"component","op":"in","vals":["RESOURCE","MONITOR"]}]}'),
+        ),
+    ),
+    "yaml-excel-roundtrip": FuzzTargetSpec(
+        name="yaml-excel-roundtrip",
+        description="Fuzz YamlSerializer round-trips and ExcelArtifactRenderer + SpreadSheetUtil CSV export.",
+        repo="cedar-artifact-library",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-artifact-library",
+        test_class_name="YamlExcelRoundtripFuzzTest",
+        source_template=YAML_EXCEL_ROUNDTRIP_SOURCE,
+        custom_seeds=(
+            ("yaml-full.txt", b"\x00Title: with: colons\n--- &a *a"),
+            ("yaml-compact.txt", b"\x01Patient's Status: \"quoted\"\nnew: line"),
+            ("excel.txt", b"\x02Patient's Status [1/2]*?"),
+        ),
+    ),
+    "rest-parsers": FuzzTargetSpec(
+        name="rest-parsers",
+        description="Fuzz RevisionPreconditionParser and ModifiedDateQuery HTTP header/query parsers.",
+        repo="cedar-microservice-libraries",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-server-rest-library",
+        test_class_name="RestParsersFuzzTest",
+        source_template=REST_PARSERS_SOURCE,
+        custom_seeds=(
+            ("etag.txt", b'\x00"1", "2-resource-record--gzip"'),
+            ("suffix.txt", b"\x01resource-record"),
+            ("dates.txt", b"\x022026-01-01T00:00:00Z|2026-12-31T23:59:59Z"),
+        ),
+    ),
+    "search-parsers": FuzzTargetSpec(
+        name="search-parsers",
+        description="Fuzz OpenSearch query preprocessor/StandardSyntaxParser/rewriteQuery and BooleanAnswerFilter.",
+        repo="cedar-microservice-libraries",
+        group_id="org.metadatacenter",
+        artifact_id="cedar-search-operations-library",
+        test_class_name="SearchParsersFuzzTest",
+        source_template=SEARCH_PARSERS_SOURCE,
+        custom_seeds=(
+            ("bool.txt", b'\x00"exact phrase" AND field:value* OR NOT other'),
+            ("url.txt", b"\x00field:https://example.org/term/1?a=b"),
+            ("pv.txt", b"\x00possibleValues:cell AND (a OR b)"),
+            ("answer.txt", b"\x01https://repo.metadatacenter.org/templates/abc|/flag|true"),
         ),
     ),
 }
