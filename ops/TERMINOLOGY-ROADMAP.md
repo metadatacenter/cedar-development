@@ -75,23 +75,27 @@ and its private case list for owner review.
    Check historical pins and reject dangling tags without creating an ordinary latest
    tag for an unversioned source.
 
-8. **Review changed LOINC choices before switching releases.** Decide whether
-   to pin the four published templates that use `LP31426-7` or accept the change
-   in branch membership. Recheck the [candidate releases](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#release-comparison-and-branch-membership)
-   against live answers and complete rules, including whole ontologies, exclusions,
-   actions and bound caches. Resolve missing LOINC and NCIT branch roots in drafts.
-   On staging combine the corrected NCIT ownership with all prior pins and events,
-   then verify ICD10CM, LOINC and NCIT search, declared versions, both FHIR directions,
-   saved mappings and rollback before moving any production tag.
+8. **Review changed LOINC choices before switching releases.** Decide
+   whether to pin LOINC 281 in the four published templates that use `LP31426-7`
+   or accept the change in branch membership. Recheck the [candidate releases](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#release-comparison-and-branch-membership)
+   against live answers and complete rules, including exclusions, actions and
+   bound caches. Check whole-ontology fields separately, especially combinations
+   with SNOMEDCT. Obtain replacements from the owners of draft branches using
+   LOINC `LP32737-6`, LOINC `LP21223-0` or retired NCIT `C168548`. Check reusable
+   elements as well as templates. On staging combine corrected NCIT ownership
+   with all prior pins and events. Verify ICD10CM, LOINC and NCIT search, declared
+   versions, both FHIR directions, saved mappings and rollback before moving
+   any production tag.
 
 9. **Qualify historical code maps for deployment.** Review the [separate code maps](TERMINOLOGY-RUNBOOK.md#qualifying-codes-when-original-imports-are-missing)
    on staging under explicit selection. Preserve the default and leave uncoded
    imports unresolved. Require contemporaneous import evidence for historical replay.
    Find the matching FLOPO download. Confirm ICPS and OCRE entry points and missing
-   imports, reconcile AAT and OCDARWN projections, find the missing OFL import
-   and obtain corrected OCDARWNE
-   literals. Recover the four QUDT2-1 imports and resolve generated class IRIs.
-   Check references to empty historical FHIR releases before replacing the catalog.
+   imports. Review [preferred labels and replacement IRIs](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#qudt-and-the-archive-entry-points)
+   for AAT and the two preferred labels for OCDARWN. Find the missing OFL import
+   and obtain corrected OCDARWNE literals. Recover the four QUDT2-1 imports
+   and resolve generated class IRIs. Before installing a rebuilt FHIR catalog,
+   check the target for earlier pins to systems omitted by empty package entries.
 
 10. **Qualify the cleaned hierarchy on staging.** Obtain the intended domain of
     `emi:hasIonization` from EMI’s publisher. Compare [replacement selections](TERMINOLOGY-RUNBOOK.md#reviewing-parser-error-replacements)

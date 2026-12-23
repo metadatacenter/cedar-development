@@ -134,6 +134,13 @@ and old children against each candidate. Count newly allowed choices as well as
 losses. For a narrower rule, verify both the permitted and excluded terms against
 an exact version. Keep such changes separate from admitting the source.
 
+**Compare the preferred label and replacement IRI separately.** A complete
+match on label assertions can hide a change in the preferred spelling or
+language. A source can also assert several `dcterms:isReplacedBy` values.
+A deterministic choice among them does not establish publisher preference.
+Compare the individual values by IRI and test the projected columns separately
+on a disposable copy before approving a replacement.
+
 **Compare parser upgrades at two boundaries.** Recompute historical IDs from their archived
 rows and separately re-extract the same source bytes under each parser. Even a changed property
 label can change the identifier while every class and edge stays the same. Check projections
