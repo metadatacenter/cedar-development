@@ -26,6 +26,7 @@ import collections
 import copy
 import datetime as dt
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,7 @@ import sqlite3
 import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional
+from urllib.parse import urlsplit
 
 JsonNode = Any
 
@@ -82,18 +84,21 @@ CONSTRAINT_KINDS = {
 
 # `source` is the legacy free-text display string, so it holds either an acronym on its own or a name
 # with the acronym in parentheses, as in "Human Disease Ontology (DOID)".
-PARENTHESIZED_ACRONYM = re.compile(r"\(([A-Z][A-Z0-9_-]{1,20})\)\s*$")
-BARE_ACRONYM = re.compile(r"^[A-Z][A-Z0-9_-]{1,20}$")
+PARENTHESIZED_ACRONYM = re.compile(r"\(([A-Za-z][A-Za-z0-9_.-]{1,63})\)\s*$")
+BARE_ACRONYM = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{1,63}$")
 
 
 def acronym_from_source(source: Optional[str]) -> Optional[str]:
     """The acronym a legacy `source` string names, when it names one at all."""
     if not isinstance(source, str):
         return None
+    service = re.fullmatch(r"https?://data[.]bioontology[.]org/ontologies/([A-Za-z0-9_.-]+)/?", source)
+    if service:
+        return service.group(1)
     parenthesized = PARENTHESIZED_ACRONYM.search(source)
     if parenthesized:
         return parenthesized.group(1)
-    return source if BARE_ACRONYM.match(source.strip()) else None
+    return source.strip() if BARE_ACRONYM.fullmatch(source.strip()) else None
 
 ITEMS = {
     25: "temporal-type",
@@ -347,22 +352,15 @@ def temporal_type_from_values(values: Optional[list[str]]) -> Optional[str]:
 
 def detect_constraint_iri(node: dict, source: str, path: str,
                           catalog: "Catalog") -> Iterator[Finding]:
-    """31. The versioned value-constraint shape names a source with `sourceSystem` and
-    `sourceAcronym` and identifies it with a canonical `iri`; the older shape carried `sourceUri` and
-    neither of the other two. Stored constraints are readable either way, because a tolerant reader
-    defaults an absent `sourceSystem` to BioPortal and derives the IRI from the acronym, so this is
-    self-description rather than a functional gap.
+    """31. Add only an independently reviewed identity for this authority and release.
 
-    The canonical IRI comes from the terminology catalog, the only place that mapping lives, and it is
-    keyed by acronym. A `classes` entry has no acronym: it names its ontology only in `source`, the
-    legacy free-text display string, so nothing can be looked up for it and the finding says so.
-
-    A legacy constraint omitting all three additive fields is not broken, which is why nothing here
-    is a functional gap. The count is coverage of the versioned shape, not a tally of breakage."""
+    A class's uri is a term identifier. A value set's iri is not an ontology
+    identity. Neither is evidence of the owning ontology.
+    """
     constraints = node.get("_valueConstraints")
     if not isinstance(constraints, dict):
         return
-    for key in ("ontologies", "valueSets", "classes", "branches"):
+    for key in ("ontologies", "classes", "branches"):
         entries = constraints.get(key)
         if not isinstance(entries, list):
             continue
@@ -372,25 +370,42 @@ def detect_constraint_iri(node: dict, source: str, path: str,
             where = f"{path}/_valueConstraints/{key}[{index}]"
             if "sourceUri" in entry:
                 yield Finding(31, source, where, "carries sourceUri, which is no longer authored")
-            if entry.get("iri"):
+            if "iri" in entry:
                 continue
             if "_valueConstraintRef" in node:
                 yield Finding(31, source, where, "no optional ontology iri, pinned snapshot left unchanged")
                 continue
-            acronym = entry.get("acronym") or acronym_from_source(entry.get("source"))
-            if not acronym:
-                yield Finding(31, source, where,
-                              f"no canonical iri, and {CONSTRAINT_KINDS[key]} names its ontology only "
-                              f"as the free text {entry.get('source')!r}, which yields no acronym")
+            authority = entry.get("sourceSystem", "bioportal")
+            explicit = [entry[k] for k in ("sourceAcronym", "acronym") if k in entry]
+            legacy = acronym_from_source(entry.get("source"))
+            if not isinstance(authority, str) or not authority or authority != authority.strip() or any(
+                    not isinstance(x, str) or not x or x.strip() != x for x in explicit):
+                yield Finding(31, source, where, "invalid source key")
                 continue
-            canonical = catalog.iri_for(acronym)
-            if canonical:
+            if legacy and (explicit or authority.lower() == "bioportal"):
+                explicit.append(legacy)
+            if "versionId" in entry or "sourceVersion" in entry:
+                yield Finding(31, source, where, "unsupported release selector")
+                continue
+            if len(set(explicit)) != 1 or (authority.lower() != "bioportal" and
+                                          isinstance(entry.get("source"), str) and
+                                          re.match(r"https?://data[.]bioontology[.]org/", entry["source"])):
+                yield Finding(31, source, where, "missing or conflicting source acronym")
+                continue
+            acronym = explicit[0]
+            version = entry.get("version")
+            release = version.get("id") if isinstance(version, dict) else version
+            if "version" in entry and (not isinstance(release, str) or
+                                       not re.fullmatch(r"[0-9a-f]{64}", release)):
+                yield Finding(31, source, where, "invalid or non-exact release selector")
+                continue
+            canonical = catalog.iri_for(acronym, authority.lower(), release)
+            if canonical and ("sourceIri" not in entry or entry["sourceIri"] == canonical):
                 yield Finding(31, source, where,
-                              f"no canonical iri, writing {canonical} for {acronym}",
+                              f"no canonical iri, writing {canonical} for {authority}:{acronym}",
                               lambda e=entry, v=canonical: e.__setitem__("iri", v))
             else:
-                yield Finding(31, source, where,
-                              f"no canonical iri and the catalog cannot derive one for {acronym}")
+                yield Finding(31, source, where, f"no matching reviewed iri for {authority}:{acronym}")
 
 
 def detect_orphan_context_terms(instance: dict, source: str, path: str,
@@ -520,45 +535,107 @@ def detect_inherently_multiple_shapes(document: JsonNode, source: str) -> Iterat
 # --------------------------------------------------------------------------------------------------
 
 
+def public_ontology_iri(value: Any) -> bool:
+    if not isinstance(value, str) or re.search(r"[\\#\s\x00-\x1f]|%(?![A-Fa-f0-9]{2})", value):
+        return False
+    try:
+        uri = urlsplit(value)
+        host = uri.hostname
+        if (uri.scheme not in ("http", "https") or not host or "." not in host
+                or host.rstrip(".").endswith((".local", ".localhost", ".internal"))
+                or uri.username is not None or uri.port == 0):
+            return False
+        try:
+            return ipaddress.ip_address(host).is_global
+        except ValueError:
+            return bool(re.fullmatch(r"[a-z0-9.-]+[a-z][a-z0-9-]*", host))
+    except ValueError:
+        return False
+
+
 class Catalog:
-    """The terminology catalog's acronym-to-canonical-IRI mapping, read-only and optional.
+    """Review evidence is bound to both the content ID and the download hash.
+    A historical pin uses its frozen identity. An unpinned rule uses latest.
+    An acronym-only catalog cannot prove either binding.
+    """
 
-    Two schemas are in circulation: `ontology_source` in the current code and `ontology` in a store
-    built before it. Neither is guaranteed to hold an IRI for a given acronym, and a store that is
-    absent altogether answers nothing rather than failing."""
-
-    def __init__(self, path: str = CATALOG):
+    def __init__(self, path: str = CATALOG, review: Optional[str] = None,
+                 local: Optional[str] = None):
         self.available = False
         self.unresolved: set[str] = set()
-        self._iris: dict[str, str] = {}
-        if not os.path.exists(path):
+        self._iris: dict[tuple[str, str, Optional[str]], str] = {}
+        if not Path(path).is_file() or not review:
             return
-        try:
-            connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-        except sqlite3.Error:
-            return
-        tables = {row[0] for row in
-                  connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        query = None
-        if "ontology_source" in tables:
-            query = "SELECT acronym, iri FROM ontology_source WHERE iri IS NOT NULL"
-        elif "ontology" in tables:
-            query = "SELECT acronym, source_iri FROM ontology WHERE source_iri IS NOT NULL"
-        if query:
-            self._iris = {row[0]: row[1] for row in connection.execute(query)}
-        self.available = True
-        connection.close()
+        decisions = json.loads(Path(review).read_text(encoding="utf-8"))
+        approved = {}
+        for decision in decisions:
+            claim = decision["claim"]
+            source = claim["key"]
+            key = (source["sourceSystem"], source["acronym"], claim["version"], claim["fileHash"])
+            if key in approved:
+                raise ValueError("Repeated release in ontology IRI review")
+            iri = decision.get("iri")
+            reason = decision.get("reason")
+            eligible = (reason in ("declaration", "approvedBinding", "registry")
+                        and not claim.get("declarationIssue") and decision.get("peers") == []
+                        and public_ontology_iri(iri) and public_ontology_iri(claim.get("declaration"))
+                        and (reason == "registry" or iri == claim["declaration"]))
+            approved[key] = iri if eligible else None
 
-    def iri_for(self, acronym: str) -> Optional[str]:
-        found = self._iris.get(acronym)
+        allowed = None
+        if local is not None:
+            allowed = set()
+            for raw in local.split(","):
+                token = raw.strip()
+                if not token:
+                    continue
+                authority, name = token.split(":", 1) if ":" in token else ("bioportal", token)
+                allowed.add((authority.lower(), name))
+
+        db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"snapshot", "version_tag", "snapshot_identity", "ontology_source"} <= tables:
+                return
+            owners = collections.defaultdict(set)
+            for sysname, name, iri in db.execute("""
+                    SELECT source_system, acronym, iri FROM ontology_source
+                    UNION SELECT source_system, acronym, iri FROM snapshot_identity"""):
+                if iri:
+                    owners[sysname, iri.rstrip("/#")].add(name)
+            for (sysname, name, _, _), iri in approved.items():
+                if iri:
+                    owners[sysname, iri.rstrip("/#")].add(name)
+            for sysname, name, version, digest, frozen, current, selected in db.execute("""
+                    SELECT s.source_system, s.acronym, s.version_id, s.file_hash, i.iri, o.iri, t.tag
+                    FROM snapshot s JOIN ontology_source o USING(source_system, acronym)
+                    LEFT JOIN snapshot_identity i USING(source_system, acronym, version_id)
+                    LEFT JOIN version_tag t ON t.source_system=s.source_system AND t.acronym=s.acronym
+                      AND t.version_id=s.version_id AND t.tag='latest'"""):
+                iri = approved.get((sysname, name, version, digest))
+                if not iri or owners[sysname, iri.rstrip("/#")] != {name}:
+                    continue
+                if sysname == "bioportal-current" or (allowed is not None and
+                        (sysname, name) not in allowed and (sysname, "*") not in allowed):
+                    continue
+                if frozen == iri:
+                    self._iris[sysname, name, version] = iri
+                if selected and current == iri and frozen in (None, iri):
+                    self._iris[sysname, name, None] = iri
+            self.available = True
+        finally:
+            db.close()
+
+    def iri_for(self, acronym: str, system: str = "bioportal", version: Optional[str] = None) -> Optional[str]:
+        found = self._iris.get((system, acronym, version))
         if found is None:
-            self.unresolved.add(acronym)
+            self.unresolved.add(f"{system}:{acronym}")
         return found
 
     def describe(self) -> str:
         if not self.available:
-            return f"no terminology catalog at {CATALOG}, so no canonical IRI can be derived"
-        return f"terminology catalog holds a canonical IRI for {len(self._iris)} acronyms"
+            return "No matching release catalog and ownership review. Rule 31 is report-only."
+        return f"Verified {len(self._iris)} source and release bindings"
 
 
 def inspect_document(document: JsonNode, source: str, items: set[int], catalog: Catalog,
@@ -903,6 +980,8 @@ def parse_arguments(argv: Optional[list[str]] = None) -> tuple[argparse.Argument
                         help="also read *-original.json, the preprod captures a tree keeps as evidence")
     parser.add_argument("--limit", type=int, help="read at most this many artifacts per collection")
     parser.add_argument("--samples", type=int, default=10, help="artifacts to name per item")
+    parser.add_argument("--local-ontologies", help="Target service's comma-separated local ontology allowlist")
+    parser.add_argument("--source-review", help="Reviewed DeriveOntologyIriBackfill JSON for rule 31")
     parser.add_argument("--catalog", default=CATALOG, help="terminology catalog for canonical IRIs")
     parser.add_argument("--json", help="write the findings to this file as JSON")
     arguments = parser.parse_args(argv)
@@ -924,13 +1003,15 @@ def parse_arguments(argv: Optional[list[str]] = None) -> tuple[argparse.Argument
     unknown = items - set(ITEMS)
     if unknown:
         parser.error(f"unknown items {sorted(unknown)}; known items are {sorted(ITEMS)}")
+    if arguments.apply and 31 in items and (not arguments.source_review or not arguments.local_ontologies):
+        parser.error("applying rule 31 requires --source-review and --local-ontologies from the target service")
     return parser, arguments, items
 
 
 def main() -> None:
     parser, arguments, items = parse_arguments()
 
-    catalog = Catalog(arguments.catalog)
+    catalog = Catalog(arguments.catalog, arguments.source_review, arguments.local_ontologies)
 
     if arguments.tree:
         if arguments.apply and arguments.include_originals:

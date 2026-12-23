@@ -20,7 +20,7 @@ class Catalog:
         self.iris = iris or {}
         self.unresolved = set()
 
-    def iri_for(self, acronym):
+    def iri_for(self, acronym, system="bioportal", version=None):
         found = self.iris.get(acronym)
         if found is None:
             self.unresolved.add(acronym)
