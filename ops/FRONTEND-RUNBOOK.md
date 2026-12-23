@@ -586,8 +586,8 @@ normal build, CI and release gates, and no repository declares it as a dependenc
 
 ### Angular Repositories
 
-Workspace, CED and CEVCD run their unit suites through `ng test`, which compiles the specs and
-starts Angular's test environment. Stryker's Vitest runner does neither, so `cedarcli test mutate`
+Workspace, CED, CEVCD, OpenView, Monitoring and Bridging run their unit suites through `ng test`,
+which compiles the specs and starts Angular's test environment. Stryker's Vitest runner does neither, so `cedarcli test mutate`
 gives Stryker the `ng test` command to run for each mutant. Stryker then learns only whether the
 command passed, and cannot choose the tests that cover a mutant.
 
@@ -604,6 +604,18 @@ cedarcli test mutate cedar-workspace --target src/app/category-tree.ts --spec 's
 A score from chosen specs is a lower bound, since a spec outside the list could catch a survivor.
 Each mutant costs a build and a test run, about seven seconds for one Workspace spec, so target the
 lines under study.
+
+OpenView, Monitoring and Bridging run their specs in headless Chromium. A page cannot read the
+environment variable in which Stryker names the active mutant, so the command puts it in the page
+through a Vitest configuration of its own. Name these repositories as usual and give targets relative
+to their `-src` directory:
+
+```bash
+cedarcli test mutate cedar-monitoring --target src/app/resource-address.ts
+```
+
+A run that catches no mutant exits non-zero as inconclusive. Either the specs check nothing in the
+targets, or they never ran the changed code.
 
 ### Running Stryker Manually in a Scratch Copy
 
