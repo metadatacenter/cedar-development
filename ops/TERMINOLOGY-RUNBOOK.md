@@ -182,8 +182,9 @@ archives among the failures. A fresh ingest records every marker as current, so 
 A backfill re-extracts the download under the document base the snapshot recorded, with the imports
 its ingest archived. A snapshot from before import manifests whose document imports something it
 does not bundle is refused and counted under `unarchivedImports`, because its ingest fetched that
-import and the result could differ. `--legacy-live-imports` fetches such imports again; that gives
-an answer, not a reproduction, so use it only when re-ingesting is impossible.
+import and the result could differ. `--legacy-live-imports` fetches those imports again.
+Use that option only on an isolated comparison copy when re-ingesting is impossible.
+For explicit code assertions follow the [separate mapping procedure](#qualifying-codes-when-original-imports-are-missing).
 
 **Deep verification covers every release.** `IngestJob CATALOG SNAPSHOTS --verify --deep` recomputes
 the identity of every snapshot that holds concepts or properties, using the same rule ingest
@@ -314,6 +315,35 @@ Count stored mismatches separately from what a new publication would produce.
 Compare the complete template before proposing any repair. Verify the source
 selection and catalog on the target host because a different selection changes
 the set of affected templates.
+
+### Qualifying codes when original imports are missing
+
+Keep the ordinary offline backfill blocked for each affected snapshot. A later
+capture of the same import IRI can serve as a comparison input only. Keep the
+following experiment in a separate directory on independent copies.
+
+1. Verify the root file hash, archive entry point, source key and document base.
+   Record the selected release, the original mapping and the default lookup verdicts.
+2. Enumerate explicit RDF literals for the source’s approved notation predicates.
+   Compare the triples with OWLAPI offline, first with external imports refused
+   and then with a separately identified set of verified comparison inputs.
+   Record every import request. Investigate any difference before using a map.
+3. Restrict subjects to concept IRIs present in the release. Report missing codes,
+   multiple codes for one concept and codes shared by concepts. Keep ambiguous
+   cases out of automatic conversion.
+4. On a disposable copy, archive the resulting map separately with
+   `SnapshotStore.archiveNotationMap`. Record the root and comparison input
+   digests, policy, mapping ID and extraction date. Recompute the content ID and
+   confirm the default map, observation bindings and original verdicts are intact.
+5. Exercise `fhirToCedar` by mapping ID and object. Check the inverse with the
+   mapping-aware `CodeResolver.codeFor`. Test an unrelated release and an
+   unavailable map. Check default search and reverse conversion independently.
+   The reverse request does not select an archived map.
+
+This procedure qualifies a candidate for review. Do not attach the comparison
+manifest to a historical observation, change a default mapping, or move a tag
+as part of the experiment. For a proposed replacement release, compare removed
+IRIs, membership, labels and obsolete flags against saved constraints and answers.
 
 ### Pre-Release Content-Form Cutover
 

@@ -225,10 +225,34 @@ stop publication first. Compare results under the actual source configuration.
 A retained snapshot can contain classes in the OWLAPI error namespace and still
 pass the deep identity check. Search the original concept rows and the selected
 index for `http://org.semanticweb.owlapi/error#*`. Keep those releases out of new
-admissions. Before changing presentation of a historical release, compare the
-nodes reachable from stored roots with and without the error nodes. QUDT2 and
-QUDT2-1 contain active descendants whose only path from a root goes through such
-a node. Verify parentage against publisher evidence before replacing an edge.
+admissions. Test a replacement on a copy with a new identity. Compare the
+complete sets of reachable concepts before and after removing placeholders,
+including a second pass that omits obsolete classes. Preserve existing roots
+and add a browse root only for a previously reachable, active class that lost
+its last parent. QUDT explicitly describes `qudt:Concept` as its root class.
+Adding it to the browse roots requires no new `rdfs:subClassOf` assertion.
+Making every parentless class a root can expose previously hidden branches.
+Check reachability, immediate edges and transitive closure independently.
+
+Inspect the publisher file before attributing a placeholder to the local
+parser. EMI explicitly declares an OWLAPI error IRI as a class and uses it as
+the domain of a datatype property. Excluding the IRI from a picker cannot tell
+us which class the publisher intended.
+
+## Codes in an incomplete archive
+
+An RDF literal asserted in a verified root document can establish a code even
+when the historical import closure is unknown. Compare the exact subject,
+predicate and literal with a second extraction. Restrict the result to concept
+IRIs held by that release. A property can carry its own code. Test the resulting
+[separate mapping](TERMINOLOGY-RUNBOOK.md#qualifying-codes-when-original-imports-are-missing)
+against the default and every saved mapping before considering use. A later
+copy of an import cannot establish what the original parser read.
+
+An ontology can reuse many NCIT class IRIs without declaring the NCIT ontology
+IRI. Resolve each ontology declaration under the document base, check competing
+claims and keep disputed IRIs unassigned. Test unpinned conversion separately
+from a request that already names the right release.
 
 ## Keeping the record useful
 
