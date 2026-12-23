@@ -12,7 +12,7 @@ by the change and the requested build or release. A focused pass establishes onl
 
 | Change or question | Verification and completion | Detailed procedure |
 | --- | --- | --- |
-| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
+| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). Run `ops/testing/cedar_bola_replay.py` against a live stack when changing authorization or multi-tenant boundaries. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix), [adversarial checks](#generated-histories-and-fuzzing) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
 | Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
@@ -325,12 +325,37 @@ standalone definition and a deliberately invalid datatype. A leading byte select
 before the rest of each document is decoded as UTF-8. Turn any reproducible crash
 or contract failure into a deterministic unit or integration regression.
 
-Because the artifact server requires the installation's service key on its business routes, pass
+`cedar_openapi_fuzz.py` defaults to read-only methods (`GET`/`HEAD`/`OPTIONS`). Against a
+disposable stack (never against a stack holding data you want to keep), pass `--include-mutations`
+to also fuzz `POST`/`PUT`/`PATCH`/`DELETE` across Schemathesis's `examples`, `coverage`, `fuzzing`
+and `stateful` phases (or override with `--phases`), where identifiers returned by earlier responses
+are chained into follow-up requests. Because the artifact server requires the installation's service
+key on its business routes, pass
 `--artifact-service-key-file "$CEDAR_HOME/.cedar/secrets/artifact-service.sh"` (created by
-`cedarcli env artifact-key init`) when running `cedar_openapi_fuzz.py`; the harness sends the key
-only to the artifact server and redacts it from plans and output. CI installs pinned, hash-verified
-Schemathesis/Hypothesis packages from [schemathesis-requirements.txt](build/schemathesis-requirements.txt);
-update versions using the command in that file's header.
+`cedarcli env artifact-key init`); the harness sends the key only to the artifact server and redacts
+it from plans and output. CI installs pinned, hash-verified Schemathesis/Hypothesis packages from
+[schemathesis-requirements.txt](build/schemathesis-requirements.txt); update versions using the
+command in that file's header.
+
+Two adversarial security harnesses complement OpenAPI fuzzing:
+
+- **[cedar_bola_replay.py](testing/cedar_bola_replay.py)** (cross-tenant BOLA/IDOR and anonymous
+  replay): mints disposable private resources as User 1 (folder, field, element, template, instance,
+  value constraint, group, API key, message) with current ETags, replays object-addressed and
+  privileged routes across all eleven microservices — including indirect private-template
+  instantiation/validation and direct artifact-server boundary checks — as User 2 and anonymously,
+  and deletes the minted fixtures afterward. Any 2xx to an unauthorized caller fails as a BOLA
+  finding; any 5xx fails as a server error. Use `--insecure-tls` against local `.orgx` certificates
+  or `--plan` to inspect the probe inventory offline.
+- **[cedar_zap_baseline.py](testing/cedar_zap_baseline.py)** (OWASP ZAP passive baseline and NGINX
+  edge checks): combines deterministic HTTP checks across the seven frontend vhosts, ten API vhosts,
+  `auth`, and the closed `artifact` vhost (HSTS, `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, frontend `Content-Security-Policy` including
+  `frame-ancestors`/`form-action`, `server_tokens off`, blocked dotfiles such as `/.git/HEAD` and
+  `/api/.git/HEAD`, and path-normalization edge cases) with `ghcr.io/zaproxy/zaproxy:stable`
+  `zap-baseline.py` governed by [zap-baseline-rules.tsv](testing/zap-baseline-rules.tsv). Static
+  NGINX config drift is additionally gated offline by
+  [test_nginx_security_headers.py](tests/test_nginx_security_headers.py).
 
 ## Coverage and Assertion Strength
 
@@ -420,7 +445,7 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Snapshot freshness](../.github/workflows/snapshot-freshness.yml) | Compares published Java snapshots with source heads; catches delivery lag independently of green tests. |
 | [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
-| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus a bounded read-only Schemathesis OpenAPI fuzzing pass (`not_a_server_error`) against the current completed Docker train; a failure fails this standalone workflow. |
+| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus cross-tenant BOLA/IDOR replay (`cedar_bola_replay.py`), OWASP ZAP baseline and NGINX security-header/path checks (`cedar_zap_baseline.py`), and bounded stateful mutation Schemathesis OpenAPI fuzzing (`cedar_openapi_fuzz.py --include-mutations`, `not_a_server_error`) against the current completed Docker train; a failure fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
 | [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Daily full-reactor `-Perror-prone` compile across all 22 Java repositories (20 blocking bug classes) plus `-Pnullaway` compile-time null-safety on `cedar-model-library`, `cedar-core-library`, `cedar-config-library`, `cedar-model-validation-library`, `cedar-artifact-library`, `cedar-microservice-libraries`, all eleven microservices and the Keycloak event listener. A push to a sibling repository does not run it, so `cedarcli check ci` requires a run that started after every sibling head was pushed; see [Create a Train](BUILD-RUNBOOK.md#create-a-train). The three Java MCP servers run the same check in their own CI. |

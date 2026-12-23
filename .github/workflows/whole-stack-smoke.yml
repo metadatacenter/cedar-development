@@ -139,9 +139,32 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             bash "$CEDAR_HOME/cedar-cli/cli.sh" test e2e --train "$TRAIN_VERSION" --train-state "$GITHUB_WORKSPACE/build-trains"
 
+      # Run cross-tenant BOLA/IDOR and anonymous replay against the clean post-smoke stack before
+      # stateful mutation fuzzing writes arbitrary test records into the disposable stores.
+      - name: Run cross-tenant BOLA/IDOR and anonymous replay checks
+        run: |
+          artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
+          if [ -z "$artifact_address" ]; then
+            echo "::error::The artifact server container has no network address for BOLA replay"
+            exit 1
+          fi
+          CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 controller/ops/testing/cedar_bola_replay.py \
+            --cedar-home "$CEDAR_HOME" \
+            --insecure-tls \
+            --output "$RUNNER_TEMP/bola-replay"
+
+      - name: Run OWASP ZAP baseline and NGINX security-header checks
+        run: |
+          python3 controller/ops/testing/cedar_zap_baseline.py \
+            --cedar-home "$CEDAR_HOME" \
+            --docker-network host \
+            --add-host-ip 127.0.0.1 \
+            --insecure-tls \
+            --output "$RUNNER_TEMP/zap-baseline"
+
       # The stack publishes no host port for the artifact server's REST API, which only other
       # services call, so the fuzzer reaches it at its container address on the stack's network.
-      - name: Run bounded read-only OpenAPI fuzzing against non-BioPortal services
+      - name: Run stateful mutation OpenAPI fuzzing against non-BioPortal services
         run: |
           artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
           if [ -z "$artifact_address" ]; then
@@ -191,6 +214,7 @@ jobs:
                   str(Path(os.environ["GITHUB_WORKSPACE"]) / "controller" / "ops" / "testing" / "cedar_openapi_fuzz.py"),
                   "--cedar-home", os.environ["CEDAR_HOME"],
                   "--runner", "schemathesis",
+                  "--include-mutations",
                   "--checks", "not_a_server_error",
                   "--max-examples", "5",
                   "--seed", "42",
@@ -213,6 +237,8 @@ jobs:
           name: whole-stack-smoke
           path: |
             ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
+            ${{ runner.temp }}/bola-replay
+            ${{ runner.temp }}/zap-baseline
             ${{ runner.temp }}/openapi-fuzz
           retention-days: 30
       - name: Record sanitized stack diagnostics

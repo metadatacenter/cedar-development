@@ -367,6 +367,11 @@ jobs:
         working-directory: cedar-development
         run: python ops/testing/run_unittest.py discover -v -s ops/repairs -t ops/repairs -p 'test_*.py'
 
+      - name: Run the testing harnesses suite
+        if: ${{ !cancelled() }}
+        working-directory: cedar-development
+        run: python ops/testing/run_unittest.py discover -v -s ops/testing -t ops/testing -p 'test_*.py'
+
       - name: Run the frontend performance suite
         if: ${{ !cancelled() }}
         working-directory: cedar-development

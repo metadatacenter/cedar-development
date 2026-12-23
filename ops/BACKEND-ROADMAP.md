@@ -1434,10 +1434,9 @@ provenance:
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **20. Extend automated verification with upgrade rehearsals, adversarial API fuzzing, real-stack
-  fault injection, and property coverage.** **Production consequence:** none
-  at runtime. These checks target the remaining bug classes that empty-volume smoke, read-only
-  fuzzing, and ordinary unit/integration suites do not reach.
+- **20. Extend automated verification with upgrade rehearsals, real-stack fault injection, and
+  property coverage.** **Production consequence:** none at runtime. These checks target the
+  remaining bug classes that empty-volume smoke and ordinary unit/integration suites do not reach.
 
   - **In-place upgrade and migration rehearsal.** Every hosted Docker smoke run boots from empty
     volumes, and embedded persistence does not exercise real-engine migrations. Add an automated
@@ -1445,14 +1444,6 @@ provenance:
     state (users, groups, folders, templates, instances, shares, categories and version chains),
     upgrades containers in place to *N* while preserving volumes, applies real-engine DDL/index
     migrations, and verifies existing data alongside `cedarcli test e2e`.
-  - **Stateful mutation fuzzing and adversarial security checks.** The nightly Docker Schemathesis
-    pass currently exercises read-only methods (`GET`/`HEAD`/`OPTIONS`) as a single user.
-    `cedar_openapi_fuzz.py` already accepts `--include-mutations`. Extend ephemeral-stack
-    verification to run that Schemathesis pass (safe because the
-    containers are discarded afterward), a cross-tenant BOLA/IDOR replay check (mint identifiers as
-    one user and replay every route as a second user and anonymously), and an OWASP ZAP baseline
-    against the NGINX and frontend routes for security headers, CSP and path-normalization edge
-    cases.
   - **Real-stack fault injection.** In-process forced-interleaving tests and search `--maintenance`
     do not test real multi-container outages. Add a lightweight fault-injection script on the
     ephemeral Docker stack (`docker pause` / `docker kill` against dependencies such as
