@@ -1,0 +1,29 @@
+# OWASP ZAP baseline rule configuration for CEDAR NGINX and frontend routes.
+# Format: <rule_id>\t<IGNORE|WARN|FAIL>\t<rationale>
+
+# Hard security regressions -> FAIL
+10010	FAIL	Cookie No HttpOnly Flag
+10011	FAIL	Cookie Without Secure Flag
+10020	FAIL	Missing Anti-clickjacking Header (X-Frame-Options or CSP frame-ancestors)
+10021	FAIL	X-Content-Type-Options Header Missing
+10023	FAIL	Information Disclosure - Debug Error Messages
+10033	FAIL	Directory Browsing
+10035	FAIL	Strict-Transport-Security Header Not Set
+10036	FAIL	Server Leaks Version Information via Server HTTP Response Header
+10037	FAIL	Server Leaks Information via X-Powered-By Header
+10038	FAIL	Content Security Policy (CSP) Header Not Set
+10040	FAIL	Secure Pages Include Mixed Content
+10063	FAIL	Permissions Policy Header Not Set
+10099	FAIL	Source Code Disclosure
+90022	FAIL	Application Error Disclosure
+
+# Advisory / framework-level findings -> WARN (reported, non-blocking)
+10055	WARN	CSP wildcard/unsafe-inline directives (Angular/legacy styles and multi-vhost APIs)
+10110	WARN	Dangerous JS Functions (Angular framework bundle symbols)
+90004	WARN	Cross-Origin Isolation (COEP/COOP/CORP requires cross-origin API opt-in)
+
+# Informational noise -> IGNORE
+10015	IGNORE	Re-examine Cache-control Directives (HTML shells intentionally send no-store)
+10027	IGNORE	Suspicious Comments (triggers on English words WHERE/FROM in JS comments)
+10049	IGNORE	Non-Storable Content (HTML shells intentionally send no-store)
+10109	IGNORE	Modern Web Application (informational)
