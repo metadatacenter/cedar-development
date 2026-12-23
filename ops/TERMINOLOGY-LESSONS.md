@@ -254,6 +254,24 @@ IRI. Resolve each ontology declaration under the document base, check competing
 claims and keep disputed IRIs unassigned. Test unpinned conversion separately
 from a request that already names the right release.
 
+## Verifying the identity of the root document
+
+Check the ontology IRI declared by the root against the IRI chosen by the
+OWL parser. In QUDT 2.1.8 the ontology has an `rdfs:isDefinedBy` annotation
+whose value is its own IRI. OWLAPI 5 can exclude this IRI when choosing among
+the root and the targets of `owl:imports`. The result can be a collision
+with an imported ontology, even if the import contains no axioms. Disabling
+the import can hide the exception while leaving the wrong ontology IRI.
+Test the IRI, version IRI, annotation and import set independently. Any parser
+workaround needs its own scope, provenance and replay tests. Keep the normal
+admission checks for missing imports and generated terms.
+
+An archive can hold several legitimate entry points. A small utility ontology
+may reproduce one historical release exactly while the main ontology describes
+a different graph. Compare exact sets of class IRIs per release. A matching
+count alone cannot establish the root, and a current distribution cannot
+supply the missing context of an older extraction.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).

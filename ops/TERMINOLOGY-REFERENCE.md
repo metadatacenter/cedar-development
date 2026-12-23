@@ -1387,11 +1387,13 @@ Coverage of a rule shape does not demonstrate equivalent expansion.
 These historical samples identify comparison cases for [promotion](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
 Recompute the counts on the proposed catalog and its matching index.
 
-- The 19 December 2026 Rule 31 run on the 16 November archive classified 26,552
-  of 31,287 entries as patchable, excluding `valueSets`. It found 75 unmapped
-  acronyms and 21 class entries without a usable acronym. The two OBO PURL
-  drafts need independent source evidence. An acronym alone cannot establish
-  ownership of the ontology IRI.
+- The 22 December 2026 [Rule 31 review](TERMINOLOGY-RUNBOOK.md#reviewing-constraint-iris)
+  supersedes the earlier estimate of 26,552 patchable entries. On the same
+  16 November archive, 9,200 of 31,287 entries met the release, ownership and
+  configured local source checks. The count excludes value sets. Of those
+  eligible entries, 1,867 retain a declared `.owl` suffix. Both OBO PURL
+  drafts identify GAZ, which is served unversioned. Leave them unchanged.
+  These are report counts, with no authorization to write artifacts.
 - The import comparison found 217 of 1,267 latest releases requested remote
   imports. Offline extraction differed for 154, with 1,426,613 concepts and
   1,606,019 edges contributed by imports. Live refetching cannot reproduce an

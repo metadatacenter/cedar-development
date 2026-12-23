@@ -316,6 +316,52 @@ Compare the complete template before proposing any repair. Verify the source
 selection and catalog on the target host because a different selection changes
 the set of affected templates.
 
+### Reviewing parser error replacements
+
+Use a development ingest build that contains `ParserErrorRepairJob` and a
+quiescent copy. Supply the exact release of one source and an unused output path.
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.ParserErrorRepairJob \
+  "$COPY/catalog.sqlite" "bioportal:$ACRONYM" "$CONTENT_ID" "$REVIEW/new.sqlite"
+```
+
+Retain the original snapshot for pin resolution. The job checks the old content
+ID and notation maps, removes only OWLAPI error concepts on a copy and computes
+a new content ID. It refuses a change to genuine transitive relationships, the
+reachable classes (including the active-only walk), or declared codes. It
+does not register a release. Check affected roots and publisher assertions
+before assembling a separate catalog. Test the active index and pinned
+snapshot paths, browse the new roots, then restore the old catalog and rebuild
+the index from that selection. Verify rollback with the same queries.
+
+### Reviewing constraint IRIs
+
+Use a development build containing the `--selected` and `--output` options,
+including the matching store registry. Work on an independent catalog copy
+with the selected files and matching retained downloads beside each snapshot.
+Use a new output path. Do not filter the review by acronym.
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.DeriveOntologyIriBackfill \
+  "$COPY/catalog.sqlite" --selected --output "$REVIEW/identities.json"
+python3 cedar-development/ops/artifacts/cedar_artifact_patch.py \
+  --items 31 --catalog "$COPY/catalog.sqlite" --source-review "$REVIEW/identities.json" \
+  --local-ontologies "$LOCAL_KEYS" --tree "$ARTIFACT_DIRECTORY"
+```
+
+Set `LOCAL_KEYS` to the target service’s effective comma-separated local source
+keys. Keep reports private. Check the complete refusal list and publisher
+evidence, including declarations the reader could not parse. The selected
+review retains failures, unlike the strict single-release capture review.
+Rule 31 checks the authority, case-sensitive acronym, content ID and download
+hash. Floating references need agreement with the current catalog. An exact
+pin requires its own reviewed release and matching frozen IRI. Preserve
+declared `.owl` suffixes. Leave current-only sources, bound caches, value
+sets, conflicting keys and shared IRIs untouched. Recount after any change
+to a release, identity, artifact or local source list. Review the diff,
+round-trip validation and rollback separately before authorizing writes.
+
 ### Qualifying codes when original imports are missing
 
 Keep the ordinary offline backfill blocked for each affected snapshot. A later
@@ -331,14 +377,32 @@ following experiment in a separate directory on independent copies.
 3. Restrict subjects to concept IRIs present in the release. Report missing codes,
    multiple codes for one concept and codes shared by concepts. Keep ambiguous
    cases out of automatic conversion.
-4. On a disposable copy, archive the resulting map separately with
-   `SnapshotStore.archiveNotationMap`. Record the root and comparison input
-   digests, policy, mapping ID and extraction date. Recompute the content ID and
-   confirm the default map, observation bindings and original verdicts are intact.
-5. Exercise `fhirToCedar` by mapping ID and object. Check the inverse with the
-   mapping-aware `CodeResolver.codeFor`. Test an unrelated release and an
-   unavailable map. Check default search and reverse conversion independently.
-   The reverse request does not select an archived map.
+4. For BioPortal NCIT, ICD10CM and LOINC, run the development ingest tool
+   below on an isolated catalog copy. The verified download must match the
+   snapshot. NCIT uses its explicit `code` or `NHC0` literals in RDF/XML.
+   ICD10CM and LOINC use `skos:notation` in Turtle. The only expected omitted
+   import is Protégé for NCIT or SKOS for the other two. Check every map
+   digest against the independent extraction. The new file retains the
+   current mapping and records a separate map with the original file hash
+   and omitted import. The command leaves the catalog unchanged.
+
+   ```bash
+   java -cp "$CP" org.metadatacenter.terms.ingest.DeclaredCodeMapJob \
+     "$COPY/catalog.sqlite" "bioportal:$ACRONYM" "$CONTENT_ID" "$RAW" "$REVIEW/new.sqlite"
+   ```
+
+5. In a disposable test catalog, serve the new file for that exact content
+   ID and call `POST /code-systems/resolve`. In `cedarToFhir` send the
+   source system, acronym, `versionId` and `includeCodeMappings: true`
+   without a term. Inspect `availableCodeMappings`, the row count, `current`
+   and the origin `root-assertions-v1`. Record the returned mapping and its ID.
+   For reverse conversion send the same source, `versionId`, `termIri` and
+   `codeMapping` as either the ID or complete object. For an exact code lookup
+   send `system`, `version`, `code` and `codeMapping` in `fhirToCedar`.
+   Verify the term, notation and returned mapping in both directions.
+   Ordinary text search uses the default index. It does not search an
+   alternate code map. Compare default requests before and after, then test
+   a wrong release, missing map, ambiguous code and unheld source.
 
 This procedure qualifies a candidate for review. Do not attach the comparison
 manifest to a historical observation, change a default mapping, or move a tag

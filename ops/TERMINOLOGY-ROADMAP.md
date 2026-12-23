@@ -75,30 +75,29 @@ and its private case list for owner review.
    Check historical pins and reject dangling tags without creating an ordinary latest
    tag for an unversioned source.
 
-8. **Qualify current ICD10CM, LOINC and NCIT code lookup.** Compare the
-   [candidate releases](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#replacement-releases-and-source-identity)
-   with current saved answers, branches, exclusions and cached constraints. Review
-   removed identifiers and changes in retirement status. Keep old pins available.
-   Verify indexed search, both FHIR directions and saved mappings on staging with
-   current, content ID and declared-version requests before switching.
+8. **Review changed LOINC choices before switching releases.** Decide whether
+   to pin the four published templates that use `LP31426-7` or accept the change
+   in branch membership. Recheck the [candidate releases](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#release-comparison-and-branch-membership)
+   against live answers and complete rules, including whole ontologies, exclusions,
+   actions and bound caches. Resolve missing LOINC and NCIT branch roots in drafts.
+   On staging combine the corrected NCIT ownership with all prior pins and events,
+   then verify ICD10CM, LOINC and NCIT search, declared versions, both FHIR directions,
+   saved mappings and rollback before moving any production tag.
 
-9. **Recover historical codes without changing the default mapping.** Review
-   [separate mappings](TERMINOLOGY-RUNBOOK.md#qualifying-codes-when-original-imports-are-missing)
-   for eight NCIT, ten ICD10CM and ten LOINC snapshots. Seek the original import
-   records before attempting historical replay. Decide how callers request a new mapping and
-   see its provenance, including reverse conversion and search. Verify OBO codes
-   against their owning source. Recover the missing raw file, identify archive
-   entry points for AAT, ICPS, OCDARWN, OCDARWNE and OCRE, and resolve the QUDT2-1
-   ontology IRI collision. Rebuild the [five FHIR packages](TERMINOLOGY-RUNBOOK.md#fhir-valueset-corpus)
-   and review empty releases.
+9. **Qualify historical code maps for deployment.** Review the [separate code maps](TERMINOLOGY-RUNBOOK.md#qualifying-codes-when-original-imports-are-missing)
+   on staging under explicit selection. Preserve the default and leave uncoded
+   imports unresolved. Require contemporaneous import evidence for historical replay.
+   Find the matching FLOPO download. Confirm ICPS and OCRE entry points and missing
+   imports, reconcile AAT and OCDARWN projections, find the missing OFL import
+   and obtain corrected OCDARWNE
+   literals. Recover the four QUDT2-1 imports and resolve generated class IRIs.
+   Check references to empty historical FHIR releases before replacing the catalog.
 
-10. **Keep OWLAPI error IRIs out of new selections.** Check [replacement snapshots](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#preserving-browsing-paths)
+10. **Qualify the cleaned hierarchy on staging.** Obtain the intended domain of
+    `emi:hasIonization` from EMI’s publisher. Compare [replacement selections](TERMINOLOGY-RUNBOOK.md#reviewing-parser-error-replacements)
     for ABD, BP-METADATA, EMI, MSV, OCRE, OGI, OGSF, QUDT, QUDT2 and QUDT2-1
-    against current saved references and branch membership. Preserve existing roots
-    and reachability for genuine classes, using `qudt:Concept` as a browse root in both affected QUDT
-    releases. Obtain the intended domain of `emi:hasIonization` from EMI’s
-    publisher. Verify the picker, index, old pins and rollback on staging before
-    selecting new IDs. Keep historical snapshots unchanged.
+    with the live catalog. Check the signed-in picker, branch expansion, index,
+    historical pins and rollback before changing any shared selection.
 
 11. **Obtain corrected concept IRIs for ELD and NCOD.** Request a publisher
     mapping for the malformed percent escape in each burns concept. Verify current
@@ -116,14 +115,14 @@ and its private case list for owner review.
     cases out of automatic rewrites. Verify both ID generations, effective dates,
     code replay, the selected index and joint rollback on staging before production.
 
-14. **Backfill verified ontology IRIs.** Scope Rule 31 by source system, acronym and
-    selected release. Verify the NCIT, NLN and suicideo declarations in the next
-    capture and withhold the disputed MSR and MAMO-SCR-ONTO claim pending ownership
-    evidence. Test genuine shared IRIs in both FHIR directions. Preserve frozen
-    identities for old pins. Recount missing or disputed claims, reject local paths and
-    preserve declared `.owl` IRIs. Check both OBO PURL drafts, legacy acronym spelling,
-    local service coverage and publisher evidence before any write. Retain the
-    source pair as the lookup key until shared and absent IRIs can be resolved.
+14. **Reconcile ontology IRIs before writing artifacts.** Verify the catalog,
+    effective service allowlist and [Rule 31 report](TERMINOLOGY-RUNBOOK.md#reviewing-constraint-iris)
+    together on each target. Review differing declarations, including shortened
+    OBO IRIs, AIO and MONDO. Require ownership evidence for MSR and MAMO-SCR-ONTO,
+    and for the shared OCDARWN and OCDARWNE declaration. Correct source metadata
+    in a new capture and preserve frozen identities and exact acronym spelling.
+    Validate round trips and rollback for eligible repairs. Keep authority and
+    acronym as the lookup key for disputed, shared and missing IRIs.
 
 <a id="store-ingest-and-identity"></a>
 
