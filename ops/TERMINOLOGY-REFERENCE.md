@@ -36,8 +36,8 @@ terminology roadmaps.
 | Hash over raw bytes vs normalized extracted model | **settled** — normalized, single English-first `pref_label` + `replaced_by`, aux `label`/`definition`/`notation` excluded (§4.3); shipped in `3.0.10` |
 | A stored `version.id` resolves exactly within its source or not at all | **settled** |
 | A code resolves under a code mapping with its own identity, returned with every answer and accepted back as `codeMapping` | **settled** |
-| Length-prefixed canonical form for new ingests | **settled** — `CEDAR-content-v2` shipped in `3.0.10`; [migration](TERMINOLOGY-ROADMAP.md#release-and-rollout) |
-| When to promote `iri` to the ontology key across sources | [Open decision](TERMINOLOGY-ROADMAP.md#release-and-rollout) |
+| Length-prefixed canonical form for new ingests | **settled** — `CEDAR-content-v2` shipped in `3.0.10` with [migration of retained releases](TERMINOLOGY-ROADMAP.md#content-format-migration) pending |
+| When to promote `iri` to the ontology key across sources | [Open decision](TERMINOLOGY-ROADMAP.md#ontology-iri-repairs) |
 
 ### 1. The Problem
 
@@ -1151,7 +1151,7 @@ sometimes needs a deprecated term deliberately, to match data that already uses 
 
 **Constraints written by the old picker are not migrated.** An absent `sourceSystem` already
 means BioPortal, and the acronym derives the rest, which is how the backend reads them
-today. The [canonical IRI backfill](TERMINOLOGY-ROADMAP.md#release-and-rollout)
+today. The [canonical IRI backfill](TERMINOLOGY-ROADMAP.md#ontology-iri-repairs)
 requires a verified source assignment.
 
 ### What Each Tab Shows

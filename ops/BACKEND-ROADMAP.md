@@ -1305,7 +1305,7 @@ provenance:
   readers unchanged. Keep the scope to this one field. The canonical ontology identity (`iri`,
   `sourceIri` in YAML), absent from 3,973 artifacts over 27,485 constraints, already has a
   catalog-backed rule of its own (rule 31, `detect_constraint_iri`), tracked under
-  [ontology identity](TERMINOLOGY-ROADMAP.md#release-and-rollout). The free-text `source` display string is separately
+  [ontology identity](TERMINOLOGY-ROADMAP.md#ontology-iri-repairs). The free-text `source` display string is separately
   noncanonical — 497 of those 504 HuBMAP branch constraints record `"undefined (HRAVS)"` where
   BioPortal has the real name — and wants a rule of its own rather than a ride on this one.
   Background work with no deadline of its own. Its value lands at the terminology cutover, which
