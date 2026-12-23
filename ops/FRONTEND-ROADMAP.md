@@ -155,13 +155,23 @@ defect should lead to a generation or validation fix and a regression test.
 
 ### 6. Close the Gaps in Category Management
 
+- **Who can create, nest and delete categories.** Categories can be nested to any depth. The owner,
+  Managers and Editors of a category can add subcategories beneath it, and whoever adds one owns it.
+  The same people can delete a category once it has no subcategories and no artifacts.
+  Administrators can do both anywhere. Roles are inherited, so an Editor near the top of the tree can
+  build and delete throughout the branch below. Decide whether building a hierarchy and deleting from
+  it should both stay with Editors, or whether either needs a Manager or the owner. Decide also
+  whether nesting needs a depth limit and whether a whole branch can be deleted in one step.
+  Artifacts that a person cannot read also block deletion, so decide how that person can clear the
+  category.
 - **Moving a category to a different parent.** Neither the Categories page nor the REST API can
-  change a category's parent. Add a move that requires rights on both the category and its new
+  change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
+  uses. Add a move that requires it on the category and the right to add subcategories to the new
   parent. Refuse a move beneath the category itself or to a parent that already has a child of the
-  same name. Roles are inherited from the categories above, so a move can change who may tag with
-  every category in the branch. The search index stores each artifact's categories with their
-  ancestors, so a move must also reindex the artifacts in the branch. Agree how the page offers the
-  move and explains the change in roles before adding the control.
+  same name. Because roles are inherited, a move can change who may tag with every category in the
+  branch. The search index stores each artifact's categories with their ancestors, so a move must
+  also reindex the artifacts in the branch. Agree how the page offers the move and explains the
+  change in roles before adding the control.
 - **Recording who added a category to an artifact, and when.** The stored link between a category
   and an artifact carries neither the user nor the time. Store both when a category is added. Decide
   what a new draft records for the categories it takes from the published version, and how links
