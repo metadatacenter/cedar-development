@@ -207,6 +207,12 @@ served release, activation keeps the retained file and builds the index from it.
 rebuild then reproduces the activated index. The FHIR package ingester likewise never replaces a
 held file.
 
+**Observation bindings on development builds.** Rebuild older staged candidates that
+lack an explicit `ingest_event_mapping` row. Even an observation without codes needs the
+digest of its empty map. Do not manufacture a binding from another release or change a
+historical default. Verify the rows in the file that will serve the observation. An
+equal-content refresh can reuse a file whose archived notations differ from the candidate.
+
 **Development builds after 3.0.11.** When activating a refresh, check each new observation’s
 notation map against the exact file that will serve it. Activation refuses a missing or
 damaged map before moving the tag. Prepare a reviewed copy containing the required archived
@@ -868,6 +874,16 @@ Every chemical keeps its canonical CompTox page as its IRI (for example
 read-only view and through the link-out button while editing. Search accepts names, retained
 aliases, CAS numbers, and DTXSIDs within the selected set. Deleted CompTox synonyms, CompTox's
 lower-quality `other` group, and inactive SRS names are excluded.
+
+**Bridge registry on development builds.** For persistence set `compToxCacheFile`
+in the bridge configuration to a private, writable file path outside the checkout.
+Set `compToxRefreshHours` to a positive number for scheduled refreshes. Zero disables
+scheduling and a positive interval requires the cache file. Test a successful load,
+an unavailable provider, a restart with a verified cache and a failed refresh. Inspect
+the CompTox health details independently of process health. Expect `ready` and
+`servedFrom` (`live`, `cache` or `none`). Use `retrievedAt` for cache age. EPA supplies
+no publication date through this mechanism. Bridge refreshes do not activate new
+EPA-PFAS snapshots in the terminology catalog.
 
 EPA's APIs serve current data rather than retrievable immutable releases. Each import archives the
 exact key-free API response bodies and retrieval time under the usual raw content hash. The
@@ -1705,6 +1721,14 @@ on a data volume with headroom for snapshot growth plus at least one extra full 
 `search-index.sqlite` during atomic `rsync` replacement (plan for at least 75+ GB free for a ~60 GB
 serving set; never use a small system partition such as `/var`).
 
+On development builds, use the catalog spelling of every path. A case-insensitive
+volume can put files for `FBbi` and `FBBI` in one directory. Copying the directory tree
+can then strand one spelling on Linux. The source check reports spelling differences
+and emits a file list using the catalog names. It refuses missing files, symlinks,
+duplicated files, unsafe paths, SQLite sidecars, dangling tags and an index whose
+selected releases differ from the catalog. Require exact names at the destination.
+Keep the receiving directory inactive until every check passes.
+
 Prepare the file list and checksum manifest while no ingest or index job is running. The store uses
 rollback journaling, so an unfinished or interrupted write leaves `.sqlite-journal` (never `-wal`);
 resolve any hot journal before copying (ignore private `.sqlite.tmp-journal` files, which are never
@@ -1718,7 +1742,7 @@ sqlite3 -readonly search-index.sqlite \
   "SELECT (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'definition')
         + (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'notation')
         + (SELECT count(*) FROM pragma_table_info('name') WHERE name = 'ont');"
-sqlite3 -readonly catalog.sqlite "SELECT file_path FROM snapshot" > serving-snapshots.txt
+python3 "$CEDAR_HOME/cedar-development/ops/terminology/cedar_serving_paths.py" --source . > serving-snapshots.txt || exit 1
 { cat serving-snapshots.txt; echo catalog.sqlite; echo search-index.sqlite; } |
   tr '\n' '\0' | xargs -0 shasum -a 256 > serving-manifest.sha256
 ```
@@ -1733,10 +1757,11 @@ rsync -a --partial-dir=.rsync-partial --files-from=serving-snapshots.txt . <host
 rsync -a --partial-dir=.rsync-partial catalog.sqlite search-index.sqlite serving-manifest.sha256 <host>:<store>/
 ```
 
-Verify every file on the destination host before enabling the store (prints nothing on success):
+Verify every file on the destination before enabling the store. With the same revision of the\nchecker available on that host, run without `--source` to require exact names.
 
 ```bash
 cd <store>
+python3 "$CEDAR_HOME/cedar-development/ops/terminology/cedar_serving_paths.py" . || exit 1
 sha256sum --quiet -c serving-manifest.sha256
 ```
 
@@ -2622,6 +2647,16 @@ preserved investigation findings.
 Keep public repositories limited to methods, source code, and synthetic-example tests. Keep raw
 captures, instance rows, credentials, and machine registrations outside Git.
 
+### Checking public resource references
+
+From `cedar-development` run `python3 ops/terminology/resource_reference_contract.py --check`
+with the model, terminology and browser repositories beside it. This derives the reduced
+reference from the shared constraint schema, checks the API definition and runs the
+browser type check. Keep the endpoint’s URI restrictions and explicit aliases when
+comparing the shapes. Run the editor’s resource reference round trips for JSON and YAML,
+including pins, then the coordinator suite for retry, tab visibility and account changes.
+Measure request and response bytes independently when evaluating conditional requests.
+
 ### Inventory of legacy value sets
 
 Run `python3 ops/terminology/cedar_legacy_value_sets.py /path/to/SNAPSHOT.tar.zst` from
@@ -2632,6 +2667,13 @@ check standalone definitions and saved answers. Exit 0 means the scan found no g
 1 indicates incomplete coverage and 2 means the archive could not be read. A successful
 scan can still find dependencies. Compare the actual members and revisions whenever
 counts disagree and before treating equal counts as equal choices.
+
+For caDSR reconciliation, append `--plan /private/plan.json --review /private/NEW.json`.
+Keep the review file private. It contains individual field locations and must be a new
+file. Compare conflicting counts with the matching public ID and version. Check the
+domain IRI, members and defaults even if one stored count matches. Review retired CDEs
+separately from unsupported domains. An unreadable child schema leaves coverage
+incomplete even when the parent was read. Resolve those locations before removal.
 
 ### FHIR ValueSet corpus
 
@@ -2698,3 +2740,36 @@ compares actual members to a published expansion, while the local column uses th
 for both computations. See the
 [research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md) for
 cohort limits.
+
+## Planning refreshes
+
+On development builds, generate a read-only due report before scheduling any provider
+requests. Use an idle copy of `catalog.sqlite` and the matching `catalog.sqlite.refresh/`
+directory with its `state.sqlite`. Run from `cedar-development` with a new output path.
+These example intervals make publisher file checks less frequent than version list checks.
+Choose intervals separately for the deployment and check quotas first.
+
+```bash
+python3 ops/terminology/cedar_catalog_freshness.py \
+  --catalog /private/copy/catalog.sqlite --output /private/NEW.json \
+  --due-at 2026-12-23T04:42:00Z --version-list-interval 1d --single-file-interval 30d \
+  --publisher-files ../cedar-terminology-server/cedar-terminology-server-core/src/main/resources/refresh-sources.properties
+```
+
+The due report does not contact a provider or move a tag. Inspect excluded sources
+and use the existing review and activation procedures for any refresh.
+
+Check tag movements on the copy with the following query. A catalog that predates
+the first recorded movement can lack `version_tag_event`. Do not create the table
+during an audit or infer earlier activation dates from snapshot dates.
+
+```sql
+SELECT id, source_system, acronym, tag, previous_version_id, version_id, reason, recorded_at
+FROM version_tag_event ORDER BY id;
+```
+
+An initial selection has no previous version. Removal has no new version. Compare
+the history and final selections before and after each operation. Record each move in
+the transaction that changes the tag. A repeated observation of identical content
+can leave the tag unchanged. Use `recorded_at` for the operation and the publisher's
+release metadata for publication dates.

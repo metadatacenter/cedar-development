@@ -434,13 +434,11 @@ provenance:
   /bioportal/validate-term`, which asks BioPortal on that key whenever the local store does not
   hold the vocabulary.
 
-  A limit rather than a credential is deliberate, and those routes stay anonymous. The embeddable
-  editor calls integrated search, and the embeddable designer calls search and integrated search,
-  from a browser with nothing to send and nowhere in `CeeConfig` to keep a key. A gate would break
-  every host that embeds them, and a key shipped to a browser is not a secret and would stop nobody
-  who wanted to relay through CEDAR. Descendants was opened for OpenView in 2019. No CEDAR client
-  calls integrated retrieve without a key, but every release since 2024 has served it
-  anonymously, and a gate could break callers outside CEDAR.
+  Preserve anonymous browser access when adding limits. Test the legacy Template Editor's
+  class search, the embeddable editor's integrated search and the embeddable designer's
+  integrated search separately. Include OpenView descendants and identify external callers
+  of search and integrated retrieve before tightening access. Never distribute a deployment
+  key to an embedding page.
   `TerminologyServerApplicationSmokeTest.theIntegratedRetrieveRouteIsReachable` asserts
   reachability rather than a status, to match.
 

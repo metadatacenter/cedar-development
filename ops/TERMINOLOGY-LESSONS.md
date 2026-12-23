@@ -282,3 +282,37 @@ supply the missing context of an older extraction.
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
+
+## Replaying a source and moving the store
+
+**Check every asserted successor.** A SKOS concept may have several
+`dcterms:isReplacedBy` objects. A deterministic ordering can change whether the
+selected replacement belongs to the vocabulary. Preserve the alternatives for review
+and require evidence before redirecting saved answers. Compare preferred labels,
+language tags and replacement IRIs independently.
+
+**Check the selected document before changing definition extraction.** Join literal
+annotations to the exact concept IRI. Compare predicate, language and normalized
+text. Count blank literals, comments and imports separately. If the document supplies
+no definitions, identify a source for them before changing the parser.
+
+**Reconcile answers and targets before counting a source as compatible.** A larger
+release can have millions of shared classes while losing most identifiers stored by
+a field. Compare exact IRIs and complete branch expansions. A field that mentions
+several sources can admit the same answer through another operand.
+
+**Separate observations from tag changes.** Rechecking identical content can produce
+a different code map. Verify that the retained file supports the observed mapping.
+Record the reason for a tag change with the change itself. A publication date cannot
+establish when an operator selected the release.
+
+**Check path spelling after transfer.** Read the catalog's relative paths, transfer
+using that list and check the destination one component at a time. A successful
+local restore on a case-insensitive volume says little about portability to a
+case-sensitive server. Check index selections, historical IDs and representative
+search results as well as file digests.
+
+**Verify the actual members before rebinding a legacy value set.** Equal counts can
+hide different members. Conflicting counts can refer to the same domain. Verify
+the canonical domain IRI, public ID, version, defaults and exclusions. Keep a
+retired data element separate from a missing or unsupported domain.
