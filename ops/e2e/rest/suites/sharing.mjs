@@ -238,14 +238,16 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
         'the directory holds both test users, keyed by the @id a grant targets',
         `it held ${ids.size} user(s), not including both test users`);
     const sample = (listed.body?.users ?? []).find(u => u['@id'] === user2.profile['@id']);
-    check(sample?.email !== undefined || sample?.['schema:name'] !== undefined,
-        'and each entry carries something to show a person by (email or name)',
+    check(sample?.['schema:name'] !== undefined, 'and each entry carries a name to show a person by',
         `the entry was ${JSON.stringify(sample)}`);
+    check((listed.body?.users ?? []).every(u => !('email' in u)), 'and no entry carries an email address',
+        'the listing returned an email address');
 
     const fullName = `${sample?.firstName} ${sample?.lastName}`;
     const found = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(fullName.toUpperCase())}`);
-    check(found.status === 200 && (found.body?.users ?? []).some(u => u['@id'] === user2.profile['@id']),
-        'a search finds a user by first and last name whatever the case',
+    check(found.status === 200 && (found.body?.users ?? [])
+        .some(u => u['@id'] === user2.profile['@id'] && !('email' in u)),
+        'a search finds a user by first and last name whatever the case, and shows no email address',
         `searching for ${fullName} answered ${found.status}: ${found.text.slice(0, 200)}`);
     const none = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(`${name} ' " \\ %`)}`);
     check(none.status === 200 && none.body?.totalCount === 0 && none.body?.users?.length === 0,
