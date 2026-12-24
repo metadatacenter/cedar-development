@@ -402,11 +402,66 @@ the listener for its Maven version. Use a single captured train for promotion.
    restore the matched images, configuration, state and pre-upgrade database together. Reconcile
    any subsequent writes before considering recovery from an older snapshot.
 
-On 2026-12-23 isolated MySQL 8.4.11 checks covered an empty database and a copy seeded by
-22.0.4. All six original identities and credential records survived migration. Both paths passed
-the packaged Java lookups, themed form requests, dedicated test-client login, refresh and logout.
-A local receiver counted the listener callback. Run the full deployment gates against the
-selected train to verify actual resource provisioning and cross-application SSO.
+### Full-stack acceptance
+
+Exercise both paths on isolated Docker networks. Use a separate CEDAR home per stack, including
+fresh browser sessions, test identity receipts, locks, secrets and reports. The same loopback URL
+can refer to two distinct Keycloak databases. Keep the development CA private. For an in-network
+runner, point the local hostnames at the runner's loopback proxy to Docker nginx and set
+`CEDAR_MICROSERVICE_HOST` to the gateway for that stack's Java services. Never route fixture
+traffic through a workstation's native services.
+
+- Start one deployment from empty volumes. For the other, initialize the same development realm
+  with 22.0.4, stop it, preserve the original schema and switch to 26.8.2 with the existing
+  MySQL and Keycloak state volumes. Compare identifiers before creating new fixtures.
+- Require all 25 containers healthy, the resource bootstrap completion marker and no callback
+  errors. Run the REST inventory including MCP, the editor and first-save journeys, the full
+  split tier and live search. Run `npm run smoke:frontend-app` with a disposable monitor viewer.
+  Check Workspace and Designer client origins with `npm run smoke:split:hostnames:keycloak`.
+  Run `npm run smoke:split:hostnames` to verify the shells, CEE variant, Designer manifest
+  and lazy scripts, navigation and REST preflight. Exercise the shared theme with
+  `npm run smoke:signin-theme` from `ops/e2e`.
+- In a single browser context, sign in once and open Workspace, Designer, the legacy editor,
+  Monitoring and Bridging. Verify the issuer, stable subject, nonce, session state and user
+  summary before and after refresh across the three client IDs. Log out, verify a refresh is
+  refused and sign in again. Register a disposable Docker user and verify the new profile and
+  readable home folder. Restart Keycloak, compare the full set of user IDs and repeat the
+  five-application SSO check. [Production acceptance](PROD-DEPLOY-RUNBOOK.md#production-acceptance)
+  has separate authorization requirements.
+
+**Local evidence, 2026-12-23.** Both MySQL 8.4.11 paths passed resource bootstrap, registration,
+five-application SSO, refresh, logout and re-entry. Migration retained all six fixture identities
+and credential records. Each stack passed 3,046 REST checks with no skips, 327 split-browser
+checks across 110 test groups, 20 sign-in theme states and 1,812 implemented search checks.
+Both restarts preserved all user IDs and passed the SSO checks again. Search used a scoped
+corpus and excluded native maintenance and unscoped global totals. Keep train promotion
+conditional on the captured images passing their own gates.
+
+**Package selection.** Designer requires the frozen `app/components/page-size.json` inventory,
+which the 2.9.32 package lacks. Local compatibility builds use the 3.0.11 release packages.
+The current sharing tests require newer user pickers, and the category journeys require the
+Categories tab in both embedded designers. For the local acceptance run, layer the matching
+development Template Editor scripts, Workspace sources and Designer host scripts and translations
+over those packages. Build CED and CEVCD against the same TypeScript model as the host and CEE.
+Stage their verified packages in the isolated host build and run `npm run prepare:components`
+to rebuild the shared editor bundle, host scripts and page inventory. Check the size gate in
+the image too. Use the captured frontend packages for a train.
+
+**Account responses.** Check group membership through the public group hostname. The service
+returns `Cache-Control: private, no-store` without an ETag. Docker nginx appends another
+`no-store` on API responses. The account test accepts either spelling and rejects other directives.
+
+**Existing Neo4j data.** A 403 with `permission_value-constraint_read` when OpenView reads
+an open definition can indicate a seeded administrator missing the template creator's grants.
+Rebuilding the image leaves existing profiles unchanged. Count affected accounts first.
+
+```bash
+docker exec server-resource /cedar/app/cedarat.sh userProfile-upgradeValueConstraintPermissions
+```
+
+For a nonzero count follow the [value-constraint migration](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
+with the matching admin tool, including backup, count review, scoped `--apply`, zero-count
+verification and cache refresh. Repeat the anonymous read and download tests.
 
 ## Keycloak Signing Keys
 
@@ -582,8 +637,8 @@ docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
   -w /cedar/cedar-development/ops/e2e \
   -e CEDAR_HOME=/cedar \
   -e CEDAR_RESOURCE_BASE=https://resource.metadatacenter.orgx \
-  -e CEDAR_USER_BASE=http://server-user:9005 \
-  -e CEDAR_GROUP_BASE=http://server-group:9009 \
+  -e CEDAR_USER_BASE=https://user.metadatacenter.orgx \
+  -e CEDAR_GROUP_BASE=https://group.metadatacenter.orgx \
   -e CEDAR_ARTIFACT_BASE=http://server-artifact:9001 \
   -e CEDAR_TERMINOLOGY_BASE=https://terminology.metadatacenter.orgx \
   -e CEDAR_OPENVIEW_BASE=http://server-openview:9013 \
@@ -599,7 +654,7 @@ docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
   node:20-alpine node rest-smoke.mjs --exclude=mcp
 ```
 
-Resource and Terminology go through containerized nginx (covering their published API and Swagger
+Resource, User, Group and Terminology go through containerized nginx (covering their published API and Swagger
 UI routes); Artifact and Worker are addressed directly. Because the MCP suite launches the REST MCP
 server with `java` (absent from `node:20-alpine`), run it from the host in the same shell using
 published ports:
