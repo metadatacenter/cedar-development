@@ -110,9 +110,8 @@ by name in commits.
 
 - **6. Expose the per-field question metadata the library carries.** `skos:prefLabel` holds the
   preferred question text, an alternative phrasing of the field's name that a form shows, distinct
-  from the value-level labels. `skos:altLabel` holds further phrasings, and `language` and
-  `valueRecommendationEnabled` sit beside them. All four survive a round trip and none can be set
-  through a tool.
+  from the value-level labels. `skos:altLabel` holds further phrasings, and `language` sits beside
+  them. All three survive a round trip and none can be set through a tool.
 
 - **7. Expose a template's header and footer.** `TemplateUi` carries display header and footer
   text through `withHeader` and `withFooter`. Both survive a round trip; neither is settable.

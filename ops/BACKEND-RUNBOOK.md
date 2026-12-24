@@ -1604,8 +1604,8 @@ npm run test:concordance
     ordered IRI sets (scalar YAML `instanceType` for one, list for multiple). Both template writers
     always emit canonical optional `_annotations` and its `@nest` context mapping.
   - **Child `_ui`, `header`/`footer`, and cardinality:** `continuePreviousLine`,
-    `valueRecommendationEnabled`, `hidden` and `requiredValue` stay confined to valid container
-    schemas (`ChildLinePlacementTest`); elements preserve `header` and `footer`. Both libraries
+    `hidden` and `requiredValue` stay confined to valid container schemas
+    (`ChildLinePlacementTest`); elements preserve `header` and `footer`. Both libraries
     refuse `maxItems < minItems` and attribute-value `minItems > 0`, and omit legacy `maxItems: 0`.
     Completion fills repeated children to their declared lower bound.
   - **Reserved names & YAML envelope keys:** `ReservedNames` forbids `@`-prefixed names, CEDAR

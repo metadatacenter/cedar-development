@@ -1429,9 +1429,11 @@ provenance:
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **19. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
-  **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
-  them, so it waits for the editor's retirement and for the anonymous search caller to be known.
+- **19. Withdraw the first-generation terminology routes and the value recommendation field when the
+  legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
+  routes breaks any caller still on them, so it waits for the editor's retirement and for the
+  anonymous search caller to be known. Removing the field from the meta-schema invalidates every
+  stored artifact that carries it, so the stored copies are repaired first.
 
   The terminology server carries two generations of API. `GET /bioportal/search` overlaps
   `POST /search`, `GET /bioportal/property-search` overlaps `POST /properties/search`, and
@@ -1449,8 +1451,27 @@ provenance:
   Item 7 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
-  Done when the anonymous caller is known and migrated, and the first-generation search and
-  property routes are gone with the editor.
+  `valueRecommendationEnabled` is a boolean in a field's `_ui`, written `valueRecommendation` in
+  YAML. It requested suggestions from the value recommender server, which no longer exists, so it has
+  no effect and no editor offers it. The meta-schema, both model libraries, the designer and the
+  artifact MCP still accept or carry it. The production snapshot of 2026-11-16 holds it in 1,184
+  artifacts: 370 templates, 399 elements and 415 fields, of which 84 are published. The legacy
+  Template Editor keeps the property on a field that already has it and can save it back, so the
+  repair waits for that editor to retire.
+
+  Retire the field in three steps.
+
+  - Stop both libraries writing it, while their readers still accept and discard it.
+  - Count the stored artifacts again and strip the property from them with a verbatim repair.
+  - Remove it from the meta-schema, both libraries, the designer, the artifact MCP, the artifact
+    server's `TemplateValidationShape` and the shared corpus. The meta-schema's `_ui` definitions
+    refuse an unlisted property, so an artifact imported afterwards with the field is refused. This
+    step changes the CEDAR meta-schema, which re-judges every stored artifact, and needs explicit
+    approval before it starts.
+
+  Done when the anonymous caller is known and migrated, the first-generation search and property
+  routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
+  recommendation field.
 
 - **20. Extend automated verification with identity checks, upgrade rehearsals and real-stack fault
   injection.** **Production consequence:** none at runtime. These checks target the
