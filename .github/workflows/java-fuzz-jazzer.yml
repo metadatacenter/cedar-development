@@ -169,7 +169,7 @@ jobs:
             (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-search-operations-library -am -DskipTests -Djacoco.skip=true install)
           fi
           if [ "$FUZZ_TARGET" = "terminology-search" ]; then
-            (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-server-globals-library -am -DskipTests -Djacoco.skip=true install)
+            (cd cedar-microservice-libraries && ./mvnw --batch-mode --no-transfer-progress -pl cedar-server-rest-library -am -DskipTests -Djacoco.skip=true install)
             (cd cedar-terminology-server && ./mvnw --batch-mode --no-transfer-progress -pl cedar-terminology-server-core -am -DskipTests -Djacoco.skip=true install)
           fi
           if [ "$FUZZ_TARGET" = "terminology-constraints" ]; then
