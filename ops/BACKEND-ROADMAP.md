@@ -555,7 +555,76 @@ provenance:
 
 ## Maintenance
 
-- **11. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
+- **11. Requests for the sysadmin: MySQL backups, the Java 21 selection and the OpenSearch heap.** The
+  first restores the nightly backups on production and staging. The other two put in Puppet the
+  settings CEDAR 3.0.12 needs on its hosts. None of the three interrupts a running service.
+
+  **Nightly MySQL backups.** **Production consequence:** a one-line settings change with no restart.
+  Until it is made, a lost MySQL database can only be restored from an occasional manual dump. That
+  database holds the Keycloak sign-in accounts and the messaging data.
+
+  As of 2026-12-24 the nightly `automysqlbackup` job on `cedr-prd-app-07` has never written a backup
+  on that host. Its configuration sets `CONFIG_mysql_dump_usessl='yes'`, which passes `--ssl` to the
+  MySQL clients. The installed MySQL 8.0 clients reject that option, so the job finds no databases and
+  exits. The schedule still runs each morning, so only the empty backup folders show the failure.
+  Staging's MySQL clients reject the option too, but its job configuration has not been read.
+  Production's nightly MongoDB backups are present and current.
+
+  - Set `CONFIG_mysql_dump_usessl='no'` in `/etc/automysqlbackup/automysqlbackup.conf`. The job
+    connects to MySQL on the same host, so no traffic leaves the machine unencrypted. Puppet runs on
+    production and may own the file, so make the change there as well.
+  - Run the job once and check that each expected database has a complete dump. This also tests the
+    job's MySQL account, which the present failure hides.
+  - Restore a dump into a disposable MySQL and sign in through a Keycloak that uses it.
+  - Alert on a missing or old backup, rather than relying on the job's email.
+  - Confirm that the MySQL and MongoDB backups are copied off the host.
+  - Check the backups of the log store on `cedr-prd-db-01`. This job excludes `cedar_log`.
+
+  **Java 21 selection.** **Production consequence:** after a reboot, CEDAR cannot be started from an
+  ordinary `cedar` login, because that login selects Java 17. The setting takes effect at the next
+  login.
+
+  CEDAR 3.0.12 needs JDK 21, and `/home/cedar/.bash_profile` sets `JAVA_HOME` to
+  JDK 17 on both native hosts. The running services use JDK 21 only because the deployment scripts
+  selected it. The native controller refuses JDK 17 before it stops anything, so an attempted restart
+  leaves the services up. After a reboot nothing starts CEDAR automatically, and a manual start is refused
+  until the operator selects JDK 21.
+
+  An edit on the host does not last. On 2026-12-24 the line was changed to JDK 21 on staging. Within ten
+  minutes, on Puppet's half-hourly schedule, the file was back to its earlier content. Puppet's own record
+  has not been read. The JDK 21 package was still installed on production after two later Puppet runs.
+  `/usr/bin/java` remains 17 on both hosts, and `cedarat` uses it.
+
+  - Set `JAVA_HOME` to `/usr/lib/jvm/java-21-openjdk-amd64` in Puppet's copy of the profile, for both hosts.
+  - Put that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
+  - Declare the `openjdk-21-jdk-headless` package in Puppet, so a rebuilt host has it.
+  - Decide whether CEDAR should start by itself after a reboot.
+
+  Until Puppet has the change, `/home/cedar/.profile.local` can carry the two settings. The profile loads
+  that file last when it exists, and neither host has one. Check that it survives a Puppet run.
+
+  **OpenSearch heap.** **Production consequence:** if the heap setting is lost, a search index rebuild
+  on 3.0.12 can fail. The setting takes effect at the next OpenSearch restart.
+
+  On 2026-12-24 a production rebuild failed with a 512 MB heap, because OpenSearch
+  refused a 45 MB bulk request. It finished with 2 GB. The larger heap is set by hand in
+  `/etc/opensearch/jvm.options.d/zz-cedar-heap.options`, so Puppet or a rebuilt host can drop it. The next
+  OpenSearch restart would then return to 512 MB. Releases after 3.0.12 limit a bulk request to about
+  5 MB, which removes that failure. Keep the larger heap after the upgrade as well: the index holds about
+  305,000 documents.
+
+  - Add the file to Puppet for production.
+  - Choose staging's size, which is still 512 MB.
+  - Record the required size with the other host prerequisites in
+    [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md).
+
+  Done when both hosts write a MySQL dump every night, one has been restored successfully, a missed
+  night raises an alert, and copies exist on another host. The two settings are done when, after a
+  Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and
+  finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
+  2 GB on production after an OpenSearch restart.
+
+- **12. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
   remaining data-store upgrades. Keep Keycloak aligned with the dependency updates below.
@@ -599,7 +668,7 @@ provenance:
   production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
   disagree, the Docker roadmap governs, since it sequences the remaining work.
 
-- **12. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **13. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -697,7 +766,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **13. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **14. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -756,7 +825,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **14. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **15. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -768,7 +837,7 @@ provenance:
   2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
   on their application log and 30 on their second appender.
 
-  Nothing connects these files to the Redis queue of item 13. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 14. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -780,7 +849,7 @@ provenance:
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **15. Choose the response timeouts from the durations the request log now carries, and give a
+- **16. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -838,7 +907,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **16. Take the dependency upgrades that need code changes.** The versions that could move without
+- **17. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
   What stayed behind stayed deliberately, and it separates into work to do, versions that follow
   something else, and versions whose newest release is not a final.
@@ -902,7 +971,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.32 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 11 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5. The Keycloak patch can proceed independently.
@@ -970,7 +1039,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **17. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **18. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1357,7 +1426,7 @@ provenance:
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **18. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **19. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1380,7 +1449,7 @@ provenance:
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **19. Extend automated verification with identity checks, upgrade rehearsals and real-stack fault
+- **20. Extend automated verification with identity checks, upgrade rehearsals and real-stack fault
   injection.** **Production consequence:** none at runtime. These checks target the
   remaining bug classes that empty-volume smoke and ordinary unit/integration suites do not reach.
 
@@ -1405,68 +1474,3 @@ provenance:
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
   [TESTING-RUNBOOK.md](./TESTING-RUNBOOK.md).
-
-- **20. Restore the nightly MySQL backups on production and staging.** **Production consequence:** a
-  one-line settings change with no restart. Until it is made, a lost MySQL database can only be
-  restored from an occasional manual dump. That database holds the Keycloak sign-in accounts and the
-  messaging data.
-
-  As of 2026-12-24 the nightly `automysqlbackup` job on `cedr-prd-app-07` has never written a backup
-  on that host. Its configuration sets `CONFIG_mysql_dump_usessl='yes'`, which passes `--ssl` to the
-  MySQL clients. The installed MySQL 8.0 clients reject that option, so the job finds no databases and
-  exits. The schedule still runs each morning, so only the empty backup folders show the failure.
-  Staging's MySQL clients reject the option too, but its job configuration has not been read.
-  Production's nightly MongoDB backups are present and current.
-
-  - Set `CONFIG_mysql_dump_usessl='no'` in `/etc/automysqlbackup/automysqlbackup.conf`. The job
-    connects to MySQL on the same host, so no traffic leaves the machine unencrypted. Puppet runs on
-    production and may own the file, so make the change there as well.
-  - Run the job once and check that each expected database has a complete dump. This also tests the
-    job's MySQL account, which the present failure hides.
-  - Restore a dump into a disposable MySQL and sign in through a Keycloak that uses it.
-  - Alert on a missing or old backup, rather than relying on the job's email.
-  - Confirm that the MySQL and MongoDB backups are copied off the host.
-  - Check the backups of the log store on `cedr-prd-db-01`. This job excludes `cedar_log`.
-
-  Done when both hosts write a dump every night, one has been restored successfully, a missed night
-  raises an alert, and copies exist on another host.
-
-- **21. Put the Java 21 selection and the OpenSearch heap in Puppet.** **Production consequence:** after a
-  reboot, CEDAR cannot be started from an ordinary `cedar` login, because that login selects Java 17. If
-  the heap setting is lost, a search index rebuild on 3.0.12 can fail. Both settings take effect at the
-  next login or OpenSearch restart, so adding them interrupts nothing.
-
-  **Java 21 selection.** CEDAR 3.0.12 needs JDK 21, and `/home/cedar/.bash_profile` sets `JAVA_HOME` to
-  JDK 17 on both native hosts. The running services use JDK 21 only because the deployment scripts
-  selected it. The native controller refuses JDK 17 before it stops anything, so an attempted restart
-  leaves the services up. After a reboot nothing starts CEDAR automatically, and a manual start is refused
-  until the operator selects JDK 21.
-
-  An edit on the host does not last. On 2026-12-24 the line was changed to JDK 21 on staging. Within ten
-  minutes, on Puppet's half-hourly schedule, the file was back to its earlier content. Puppet's own record
-  has not been read. The JDK 21 package was still installed on production after two later Puppet runs.
-  `/usr/bin/java` remains 17 on both hosts, and `cedarat` uses it.
-
-  - Set `JAVA_HOME` to `/usr/lib/jvm/java-21-openjdk-amd64` in Puppet's copy of the profile, for both hosts.
-  - Put that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
-  - Declare the `openjdk-21-jdk-headless` package in Puppet, so a rebuilt host has it.
-  - Decide whether CEDAR should start by itself after a reboot.
-
-  Until Puppet has the change, `/home/cedar/.profile.local` can carry the two settings. The profile loads
-  that file last when it exists, and neither host has one. Check that it survives a Puppet run.
-
-  **OpenSearch heap.** On 2026-12-24 a production rebuild failed with a 512 MB heap, because OpenSearch
-  refused a 45 MB bulk request. It finished with 2 GB. The larger heap is set by hand in
-  `/etc/opensearch/jvm.options.d/zz-cedar-heap.options`, so Puppet or a rebuilt host can drop it. The next
-  OpenSearch restart would then return to 512 MB. Releases after 3.0.12 limit a bulk request to about
-  5 MB, which removes that failure. Keep the larger heap after the upgrade as well: the index holds about
-  305,000 documents.
-
-  - Add the file to Puppet for production.
-  - Choose staging's size, which is still 512 MB.
-  - Record the required size with the other host prerequisites in
-    [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md).
-
-  Done when, after a Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and
-  finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
-  2 GB on production after an OpenSearch restart.
