@@ -72,6 +72,7 @@
     "smoke:ui-unification": "node ui-unification-smoke.mjs",
     "smoke:inclusion:bubbling": "node inclusion-bubbling-smoke.mjs",
     "smoke:folder-delete": "node recursive-folder-delete-smoke.mjs",
+    "check:rate-limits": "node rate-limit-refusal.mjs",
     "smoke:journey:verify": "node journey-verify.mjs",
     "report:journeys": "node journey-history.mjs"
   },

@@ -393,90 +393,51 @@ provenance:
   rate-limits per key, and a burnt quota surfaces to users as controlled terms silently not existing,
   because the picker latches its empty cache for the life of the page.
 
-- **7. Rate limit the edge in every environment, and turn the authenticated user quotas on.** An
-  anonymous caller can spend the deployment's third-party quota, and only the development host and
-  the Docker nginx image bound how fast. The `/ext-auth/*` routes are the clearest case: they proxy seven registries,
-  three of them on credentials the deployment holds, and they carry none of their own. Four
-  terminology routes answer an anonymous caller and belong in the same limit, since each spends the
-  deployment's BioPortal key: `GET /bioportal/search`, the class-descendants route, `POST
-  /bioportal/integrated-search` and `POST /bioportal/integrated-retrieve`. So does `POST
-  /bioportal/validate-term`, which asks BioPortal on that key whenever the local store does not
-  hold the vocabulary.
+- **7. Put the edge limits on staging and production, and choose which application limits to enforce.**
+  **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
+  RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
+  refused.
 
-  Preserve anonymous browser access when adding limits. Test the legacy Template Editor's
-  class search, the embeddable editor's integrated search and the embeddable designer's
-  integrated search separately. Include OpenView descendants and identify external callers
-  of search and integrated retrieve before tightening access. Never distribute a deployment
-  key to an embedding page.
-  `TerminologyServerApplicationSmokeTest.theIntegratedRetrieveRouteIsReachable` asserts
-  reachability rather than a status, to match.
+  Three limits exist, and [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#anonymous-request-limits) says where each
+  one applies. nginx limits each client address on the native development and Docker hosts. The applications
+  count each user's requests and each deployment credential's anonymous requests, and refuse neither.
 
-  Three things remain. Staging is not covered: only its `sites-enabled` directory is mirrored here,
-  and `limit_req_zone` is valid only in the `http` context, so the zone has to be added on that
-  host. A per-address limit still multiplies for a caller holding many addresses, so a deployment
-  that cares about the quota needs a ceiling on the total as well as on each source. And the five
-  terminology routes named above spend the same kind of credential with no limit at all, and they
-  want the same treatment.
+  **Edge limits on staging and production.** The nginx configuration of those hosts is not kept in this
+  repository.
 
-  **The authenticated half admits requests and refuses none.** A signed-in user's own traffic is
-  bounded by a second mechanism, inside the applications rather than at nginx, and it covers what
-  the edge limit cannot address by source address. Every route on a shared
-  `CedarMicroserviceResource` acquires two token buckets — the user's total, and the bucket for the
-  method's class, reads or writes — in one atomic Lua evaluation against the persistent Redis, keyed
-  by a hash of the user identifier. The check runs where the resource builds its request context
-  from the authenticated user, so an anonymous handler never spends a quota and no header can carry
-  one. A refusal answers 429 with `Retry-After`, now on the CORS exposed-header list, and a body
-  naming the policy. An unreachable Redis fails open for reads and, once enforcement is on, closed
-  for writes. The artifact server marks a verified internal service call exempt, so a proxied hop
-  does not charge the user twice.
+  - Find out how visitors' addresses reach nginx on each host. Behind Cloudflare or a load balancer, set
+    `real_ip` for that proxy first. Without it all visitors share one limit.
+  - Add the two zones, the locations and `inc/rate-limited.conf` from the native configuration.
+  - Before production, list the outside callers of search and integrated retrieve from its access log, and
+    check that none regularly exceeds the limit. Embedding pages must stay anonymous, and none may be given a
+    deployment key.
+  - Send a burst from one outside address to each limited route and confirm the 429.
 
-  Nothing is refused yet, and the numbers are guesses. `cedar-main.yml` ships `mode: observe`, so
-  every decision is counted through the `cedar.rateLimits.*` meters and every request proceeds, and
-  the rates counted against — 720 requests a minute in total, 600 reads and 120 writes — were
-  chosen without traffic to choose them from. So collect those meters from a deployment carrying
-  real traffic and set the rates from what they show. Decide the mode per environment, since
-  `set-env-internal.sh` carries the overrides commented out and no profile sets one. Then prove a
-  refusal end to end: no environment has run under `enforce`, so the 429, its `Retry-After` and the
-  write bucket's closed failure mode have passed their unit tests and nothing else.
+  **User quotas.** The default rates were chosen without traffic. In a local smoke run on 2026-12-24,
+  enforcing them would have refused about 54% of the resource server's reads and 78% of its writes. The run
+  sends requests faster than a person does, so it cannot set the rates either.
 
-  **The same buckets already reach the anonymous terminology routes, and only the key is missing.**
-  `UserRateLimitFeature` registers its admission filter on every resource assignable from
-  `CedarMicroserviceResource`, and `AbstractTerminologyServerResource` is one, so `prepare()` runs on
-  `integrated-search` and `integrated-retrieve` and stashes a bucket the request then never spends.
-  `UserRateLimits.check` has one call site, `CedarMicroserviceResource`, and it passes the
-  authenticated user, which those handlers do not have. `QuotaStore.acquire` takes a string it
-  hashes, so the identity it charges need not be a user.
+  - Collect the `cedar.rateLimits.*` meters from production over at least a week of ordinary use. They reset
+    when a service restarts.
+  - Set the rates so that ordinary use is never refused, then enforce on staging before production.
+  - Decide how the browser applications should behave on a 429. Only the terminology and registry lookups of
+    the embedded components wait and retry now.
 
-  What that buys is a ceiling on the total, which is the half a per-address limit cannot give: one
-  bucket for all anonymous traffic to these routes bounds the deployment's whole BioPortal spend.
-  Keying by client address instead would restate the edge limit inside the application and need a
-  trust decision about forwarded addresses that nothing here makes today. The edge limit stays as
-  the fairness half, because a shared bucket refuses whoever arrives when it is empty rather than
-  whoever emptied it. Three details decide whether such a bucket is safe. Both routes are POST, so
-  `prepare()` files them under writes: the wrong rate, and the wrong failure mode, since a closed
-  failure breaks every page embedding the editor where an open one spends the credential the bucket
-  exists to protect. A constant key applied to every shared resource would pool unrelated anonymous
-  traffic, so it has to be scoped to these routes and `/ext-auth/*`. And `VERIFIED_INTERNAL_SERVICE`
-  already exempts a verified internal hop, which wants confirming for the resource server's own
-  calls into terminology.
+  **The shared anonymous allowance.** It refuses whoever arrives once it is empty, so enforcing it lets one
+  busy caller stop lookups for everyone. The address limit has to be in place first.
 
-  **A request is not a call, so the rate cannot be read off CEDAR's meters alone.** The bucket counts
-  requests to CEDAR; the quota belongs to BioPortal. One `integrated-search` carries a set of value
-  constraints rather than a fixed number of upstream lookups, and `RoutingTerminologyService` answers
-  some ontologies from the local store without reaching BioPortal at all, so the multiplier between
-  what is metered and what is spent varies per ontology. It also shrinks by design as ontologies pass
-  the equivalence gate, which moves the denominator any rate is calibrated against. The deeper limit
-  is that the bucket is open-loop: nothing observes the key's remaining allowance, so a rate tuned by
-  the minute can still pass a cap measured by the day, and the deployment learns that from BioPortal
-  rather than from `cedar.rateLimits.*`. Establish what the BioPortal key is actually allowed, by
-  what period, before choosing a rate; if the binding limit is a daily one, spend accounting is the
-  instrument and a token bucket only bounds the burst. A 429 to a browser with nothing to
-  authenticate also invites a retry loop, so the editor has to honour `Retry-After` for the refusal
-  to reduce spend rather than reshape it.
+  - Ask BioPortal what the key is allowed per second and per day. Refusals past 15 a second were observed, and
+    no longer-period limit is known. A daily limit would need spending to be counted by the day.
+  - Set the rate from that. The default bucket holds 15 and refills 15 a second, so it can admit about 30
+    requests in one second. It also charges a request the local store answers, and charges one integrated
+    search once however many lookups it makes.
+  - Decide whether the artifact and resource servers' own lookups are charged. They serve signed-in users, do
+    not pass through nginx, and would be refused with everyone else. A refused check during a save has to have
+    a defined outcome.
+  - Choose separate rates for ORCID, PubMed and RRID, which now use BioPortal's.
 
-  Done when every environment serving an unauthenticated third-party proxy carries a limit, every
-  environment states the mode and rates its authenticated quotas run at, both are recorded where the
-  deployment is documented rather than only in the config, and a probe shows each taking effect.
+  Done when staging and production refuse a burst from one address, every environment's modes and rates are
+  recorded in the runbook, and a request over each enforced limit has been refused there.
 
 - **8. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
   **Production consequence:** server certificates and client trust have to exist before rollout, and

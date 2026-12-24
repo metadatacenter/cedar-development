@@ -399,7 +399,8 @@ Seven adversarial security and concurrency harnesses complement OpenAPI fuzzing:
   authenticated API/frontend header and `Cache-Control` checks, and `--cee-mcp-url` to verify a live
   `mcp/cedar-cee-mcp` session server (CSP, headers, loopback `Host`, cross-origin submit/WebSocket
   and traversal guards). Static NGINX config drift is additionally gated offline by
-  [test_nginx_security_headers.py](tests/test_nginx_security_headers.py).
+  [test_nginx_security_headers.py](tests/test_nginx_security_headers.py), and the anonymous request
+  limits by [test_nginx_rate_limits.py](tests/test_nginx_rate_limits.py).
 - **[cedar_adversarial_http.py](testing/cedar_adversarial_http.py)** (SSRF, YAML/JSON parser DoS,
   URL smuggling and JWT/API-key forgery across all eleven services): runs 302 probes covering remote
   JSON-LD `@context`/`@import` SSRF against a local ephemeral canary server (asserting zero outbound

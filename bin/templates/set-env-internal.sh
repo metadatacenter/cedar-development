@@ -109,7 +109,8 @@ export CEDAR_CDE_FOLDER_ID="https://repo.metadatacenter.orgx/folders/00000000-11
 # Trusted folders
 export CEDAR_TRUSTED_FOLDERS="{\\\"caDSR\\\":[\\\"https://repo.metadatacenter.orgx/folders/00000000-1111-2222-3333-444444444444\\\"]}"
 
-# Authenticated user quotas share persistent Redis, independently of the work queues.
+# The request limits share persistent Redis, independently of the work queues. The first group bounds each
+# signed-in user. The ANONYMOUS group bounds all callers of one deployment credential together.
 # Leave unset to observe; choose enforcement only after reviewing cedar.rateLimits.* metrics.
 # Values are consumed by cedar-main.yml on microservice startup, not by nginx.
 #export CEDAR_RATE_LIMIT_MODE="observe"           # off | observe | enforce
@@ -124,6 +125,10 @@ export CEDAR_TRUSTED_FOLDERS="{\\\"caDSR\\\":[\\\"https://repo.metadatacenter.or
 #export CEDAR_RATE_LIMIT_TOTAL_FAILURE_MODE="open"
 #export CEDAR_RATE_LIMIT_READS_FAILURE_MODE="open"
 #export CEDAR_RATE_LIMIT_WRITES_FAILURE_MODE="closed"
+#export CEDAR_RATE_LIMIT_ANONYMOUS_MODE="observe" # off | observe | enforce, independent of CEDAR_RATE_LIMIT_MODE
+#export CEDAR_RATE_LIMIT_ANONYMOUS_PER_MINUTE="900"
+#export CEDAR_RATE_LIMIT_ANONYMOUS_BURST="15"
+#export CEDAR_RATE_LIMIT_ANONYMOUS_FAILURE_MODE="open"
 
 # How far an outbound HTTP call is allowed to get, by the kind of call it is: a hop to the next
 # CEDAR service, a job nobody waits on, or a registry CEDAR does not operate. Leave unset to take

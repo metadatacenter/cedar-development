@@ -714,6 +714,82 @@ curl -fsS http://127.0.0.1:9107/metrics |
 
 Backend-free suites default to `MODE=off`; dedicated tests use embedded Redis.
 
+## Anonymous Request Limits
+
+Some routes ask the caller for no credential and spend one the deployment holds. The embeddable editor and
+designer call them from pages that have no credential to give. Two limits bound what those callers spend.
+
+| Routes | Credential |
+|---|---|
+| Terminology `GET /bioportal/search`, `GET /bioportal/ontologies/{acronym}/classes/{id}/descendants`, `POST /bioportal/integrated-search`, `POST /bioportal/integrated-retrieve` and `POST /bioportal/validate-term` | BioPortal key |
+| Bridge `/ext-auth/orcid/*`, `/ext-auth/pmid/*` and `/ext-auth/rrid/*` | ORCID, PubMed and RRID credentials |
+
+**nginx limits each client address.** An address may send 10 requests a second to the five terminology
+routes, with 15 admitted at once, and separately 10 a second to every `/ext-auth/` route, with 21 admitted
+at once. A CORS preflight is not counted. The refusal is a `429` with `Retry-After: 1`, the CORS headers a
+browser needs to read it, and a `CedarError` whose `parameters.policy` is `address`. The zones are in the
+global include, the locations are in `server-terminology.inc.conf` and `server-bridge.inc.conf`, and
+`inc/rate-limited.conf` holds the answer. Calls between CEDAR servers do not pass through nginx, so this
+limit does not see them. Test both the native and the Docker configuration with:
+
+```bash
+python3 -m unittest discover -s ops/tests -p test_nginx_rate_limits.py
+```
+
+A host whose visitors arrive through a proxy or load balancer needs nginx's `real_ip` settings first.
+Without them every visitor has the proxy's address and they all share one limit.
+
+**The application limits all callers of one credential together.** Each request to a route in the table takes
+a token from that credential's bucket in persistent Redis. A bridge request that is answered without asking
+the registry takes none. Every caller is charged, signed in or not. So are the artifact server's checks
+while it saves an artifact and the resource server's evaluation of a value constraint.
+
+| Variable suffix (after `CEDAR_RATE_LIMIT_ANONYMOUS_`) | Default | Meaning |
+|---|---|---|
+| `MODE` | `observe` | As for the user quotas, and independent of them |
+| `PER_MINUTE`, `BURST` | `900`, `15` | Refill rate and capacity of each credential's bucket |
+| `FAILURE_MODE` | `open` | Whether `enforce` serves or refuses callers when Redis is unavailable |
+
+The default follows BioPortal's own limit. Of 21 searches sent at once on the workstation's key on 2026-12-24,
+BioPortal answered 15 and refused 6 with 429. CEDAR reports such a refusal as a `502` with
+`parameters.upstreamStatusCode` 429. A daily limit, if there is one, is not known. ORCID, PubMed and RRID use
+the same setting, which was not chosen for them.
+
+An enforced refusal is the same `429` as a user quota's, with `parameters.policy` set to `anonymous`. The
+meters are `cedar.rateLimits.anonymous.<credential>.*`, where the credential is `bioportal` on terminology and
+`orcid`, `pmid` or `rrid` on bridge. A meter appears after the first request that uses it.
+
+The embeddable editor, the embeddable designer and the term picker wait for `Retry-After` and send the
+request again. They wait longer after each further refusal, and report the failure once another wait would
+pass 30 seconds. The legacy Template Editor reports a refusal at once.
+
+### Which Limits Apply Where
+
+| Environment | nginx limits | User quotas | Shared anonymous allowance |
+|---|---|---|---|
+| Native development | On | Counting | Counting |
+| Docker | On, in the nginx image | Counting | Counting |
+| Staging and production | Not installed | Counting | Counting once a release carries it |
+
+No profile sets a mode, so every environment runs the defaults. Record a change here when a deployment sets
+its own.
+
+### Proving a Refusal
+
+No environment enforces the application limits, so a running stack never shows one. With the local stack up,
+this starts private copies of the user and terminology servers with the limits enforced at low rates, and
+checks what a caller over each limit receives:
+
+```bash
+export CEDAR_HOME=~/CEDAR CEDAR_PROFILE=develop JAVA_HOME=$(/usr/libexec/java_home -v 21)
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-native.sh"
+cd "$CEDAR_HOME/cedar-development/ops/e2e" && npm run check:rate-limits
+```
+
+It covers a user's read and write quotas, the wait `Retry-After` states, a second user left unaffected, writes
+refused with `503` while Redis is unreachable, and the shared anonymous allowance. The running services and
+their counts are not touched. The copies use free ports, their own logs and a Redis prefix of their own.
+
 ## Bounding Outbound Calls
 
 Every outbound HTTP call is bounded by three timeouts and a class-scoped connection pool defined in
