@@ -922,25 +922,10 @@ provenance:
   pins 3.9.14 and `cedar-images-base.sh` pins 3.9.11), so the move is one change across all of them,
   gated on the full build and a train dry run and made just after a release.
 
-  Logback 1.6 belongs here rather than among the upgrades to make. SLF4J does not hold it back,
-  since the newest 1.6 release, 1.6.10, builds against slf4j 2.0.19 and the estate carries 2.0.20.
-  Dropwizard holds it back. Raising logback to 1.6 fails before a test runs —
-  `LogbackAccessRequestLayout` reads
-  `DEFAULT_CONVERTER_MAP`, which logback 1.6 removed, so every Dropwizard-booting suite dies in a
-  class initializer. `mvn test -Dlogback.version=1.6.3` in a server module reproduces it, and an
-  enforcer rule in `cedar-parent` now fails the build there rather than inside a test JVM, where
-  the error names a logback-access class for a field that lives in logback-classic.
-
-  Upstream now calls the 1.5 line legacy. Track the fixes arriving on 1.6 while resolving the
-  Dropwizard API incompatibility; raising the version ceiling alone does not resolve it.
-  logback-access is held by its own builds rather than by that rule. Its 2.0.13 release is the last
-  built against logback-core 1.5, and 2.0.14 is the first built against 1.6 (`2.0.16` is the latest).
-  Both wait on Dropwizard shipping a line built against 1.6.
-
-  Dropwizard also holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.18.Final, Jersey
+  Dropwizard holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.18.Final, Jersey
   3.1.12 to 4.0.3 and RESTEasy 6.2.21.Final to 7.0.7.Final have finals, as do the Jakarta
   Persistence 3.2.0, Servlet 6.1.0, Validation 3.1.1, RESTful Web Services 4.0.0 and Annotations
-  3.0.0 APIs, against the 3.1.0, 6.0.0, 3.0.2, 3.1.0 and 2.1.1 the parent manages. Dropwizard 5.0.2
+  3.0.0 APIs, against the 3.1.0, 6.0.0, 3.0.2, 3.1.0 and 2.1.1 the parent manages. Dropwizard 5.0.3
   pins the Jakarta EE 10 line of every one of them, so they move together when Dropwizard ships a
   line built on EE 11. Raising one alone would put two generations on one classpath.
 

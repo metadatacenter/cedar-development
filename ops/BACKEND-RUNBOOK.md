@@ -1857,7 +1857,7 @@ effect in hosted Renovate after the next release merges to `main`.
 - **Control points & holds:** Backend repos extend `local>metadatacenter/cedar-parent:renovate-backend`
   (review-only PRs, 14-day release age, majors and `mvnw` behind approval, Nexus proxy lookups,
   Java 21 hold). `cedar-parent` groups Dropwizard/Metrics/Jetty/Jersey/Hibernate, holds Jakarta EE
-  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Logback `<1.6`, `logback-access <2.0.14`, Netty 4.1, Spring `<7.0`,
+  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Netty 4.1, Spring `<7.0`,
   Shiro `<4.0`, and OpenSearch client 2.19, excludes Byte Buddy `-jdk5` artifacts, and disables
   coupled pins (Lucene, reactor-core, hk2-locator, protobuf-java, RDF4J, MariaDB4j platform
   binaries). `cedar-docker-build` watches locked server vars in `bin/cedar-images-base.sh`.
@@ -2019,10 +2019,10 @@ npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/ev
 
 ### Java Framework, Dependency Alignment and Runtime Rules
 
-- **Baseline (Jakarta EE 10, Java 21):** Dropwizard 5.0.2, Jetty 12.1.16, Jersey 3.1.12, Hibernate
+- **Baseline (Jakarta EE 10, Java 21):** Dropwizard 5.0.3, Jetty 12.1.16, Jersey 3.1.12, Hibernate
   6.6.59.Final, Servlet 6, Persistence 3.1, Jackson 2.23.1, Jedis 5.2, Apache HttpClient 5
   (OpenSearch REST client and Keycloak listener keep HttpClient 4 for API compatibility), SLF4J 2.0 /
-  Logback 1.5, Swagger-Core v3 (OpenAPI 3), MySQL Connector/J 9.7, Log4j 2.26, Mockito 5.25.0 +
+  Logback 1.6, Swagger-Core v3 (OpenAPI 3), MySQL Connector/J 9.7, Log4j 2.26, Mockito 5.25.0 +
   paired `byte-buddy`/`byte-buddy-agent` 1.18.17. `dropwizard-sundial` is retired (worker uses
   plain `Managed` poll loops); no service accepts multipart uploads.
 - **BOM & enforcer alignment:** `cedar-parent` imports `jetty-bom` + `jetty-ee10-bom`
