@@ -18,6 +18,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Run a routine staging or production release | [Staging and production checklist](DEPLOYMENT-RUNBOOK.md) |
 | Review active release-specific prerequisites | [Release-specific prerequisites](#the-sequence) |
 | Deploy standalone value constraints and backfill references | [Standalone value constraints](#first-deployment-with-standalone-value-constraints), [reference backfill](#backfill-value-constraint-references) |
+| Move NCI caDSR under the CDE category | [CDE category](#nest-nci-cadsr-under-the-cde-category) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -64,6 +65,9 @@ Neo4j 5.26 and OpenSearch 2.19 run on Java 17 or 21 and need no change for this 
 `kc.sh build` on JDK 21, so start Keycloak on JDK 21 as well. Starting that build on Java 17 is
 untested. If Keycloak's service unit sets its own `JAVA_HOME`, change it there.
 
+`cedarat` runs the `java` on `PATH` and ignores `JAVA_HOME`. Where the system `java` is still 17, run
+`export PATH="$JAVA_HOME/bin:$PATH"` in the shell before any `cedarat` command.
+
 Rolling back to a release built for Java 17 also needs `JAVA_HOME` moved back.
 
 ### First deployment with standalone value constraints
@@ -106,6 +110,27 @@ reference lists.
 3. Repeat the report and confirm both counts are zero. Retry after an interrupted run or concurrent
    updates. Inspect server logs for unreadable references and repair affected artifacts separately
    (they stay on the full-document lookup path; deletion still uses the authoritative scan).
+
+### Nest NCI caDSR Under the CDE Category
+
+From 3.0.12, CEDAR groups Common Data Element classifications under a top-level `CDE` category, and
+`NCI caDSR` belongs beneath it. Deploying the release does not move an existing `NCI caDSR` category.
+Categories keep working in the old position, so make this change after the deployment, with the
+services running. Use the admin tool from the deployed release, as `cedar`, on JDK 21.
+
+1. Check whether the top level already has a category named `CDE`. The task adopts that category and
+   stops people attaching artifacts to it, so review it with its owner first.
+2. Run `cedarat graphDb-createCaDSRObjects`. It creates `CDE` if needed and moves `NCI caDSR` under
+   it, keeping that category's identifier and subcategories. It also completes the `cadsr-admin`
+   account's CEDAR user record, home folder and manager role. The realm must hold a `cadsr-admin`
+   user. Without one the task prints an error and changes nothing. Read the output for `ERROR` as
+   well as the exit status, because one account failure still exits with 0. A second run changes
+   nothing.
+3. Open the category tree and confirm that `NCI caDSR` is under `CDE`.
+4. Run `cedarat search-regenerateIndex`. The index stores each artifact with every category above it,
+   so until the rebuild a filter by `CDE` misses artifacts filed under `NCI caDSR` before the move.
+   The command returns once the resource server has queued the rebuild. When the rebuild has
+   finished, filter by `CDE` and confirm that those artifacts appear.
 
 ### Provision the Artifact Service Key Before the Backend Deployment
 
