@@ -38,7 +38,7 @@ export async function collectCategoryWorkflows(session,record){
     };
     await page.setViewportSize(size(width));
     await r('categories-page',async()=>{
-      await page.goto(session.base+'/categories');await item('All categories').waitFor();
+      await page.goto(session.base+'/categories');await item(top.name).waitFor();
     },'The Categories page before a category is selected. The tree is the whole deployment\'s.');
     await r('category-selected',()=>select(top.name),'A category the review account manages, with one beneath it.');
     await r('category-everyone',async()=>{
@@ -60,7 +60,7 @@ export async function collectCategoryWorkflows(session,record){
       }finally{session.expectedNetworkFailures.clear();}
     },'The server\'s refusal to delete a category that holds another. Nothing was deleted.');
     await r('category-subcategory',async()=>{
-      await page.goto(session.base+'/categories');await item('All categories').waitFor();
+      await page.goto(session.base+'/categories');await item(top.name).waitFor();
       await select(child.name);await find.scrollIntoViewIfNeeded();
     },'A category beneath another, found by search and shown under the one that holds it.');
     await r('category-read-only',async()=>{
