@@ -1380,8 +1380,8 @@ provenance:
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **19. Extend automated verification with upgrade rehearsals, real-stack fault injection, and
-  property coverage.** **Production consequence:** none at runtime. These checks target the
+- **19. Extend automated verification with identity checks, upgrade rehearsals and real-stack fault
+  injection.** **Production consequence:** none at runtime. These checks target the
   remaining bug classes that empty-volume smoke and ordinary unit/integration suites do not reach.
 
   - **Identity checks.** Add wrong-issuer and external identity provider cases in an isolated
@@ -1401,9 +1401,6 @@ provenance:
     `artifact-server` or `opensearch` for 5–10 seconds during live writes and deletes) that resumes
     the dependency and asserts outbox relays converge with zero Neo4j/Mongo split-brain or stuck
     jobs.
-  - **Java property tests.** Add seeded shrinking property tests (`CEDAR_FUZZ_SEED` /
-    `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML round-trip invariants; evaluate
-    `jqwik` for JUnit 6.
 
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in

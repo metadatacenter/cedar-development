@@ -303,7 +303,8 @@ profile and state coverage before capture.
 ## Generated Histories and Fuzzing
 
 Bounded, repeatable histories already run in ordinary gates for CED, CEE, Workspace, the term
-picker, the TypeScript model and the Java validation library (`CedarValidatorPropertyTest`). They explore edit/serialization sequences, nested occurrences,
+picker, the TypeScript model, the Java validation library (`CedarValidatorPropertyTest`) and the Java
+artifact library (`ArtifactRoundTripPropertyTest`). They explore edit/serialization sequences, nested occurrences,
 host assignments, delayed terminology replies, save acknowledgements, validation invariants and ownership/isolation.
 Independent reference models and explicit invariants check the result.
 
@@ -312,6 +313,28 @@ For a larger investigation, follow [seeded history commands](FRONTEND-RUNBOOK.md
 reduced command sequence; preserve that seed and turn the useful small case into a regression.
 Shrinking is a debugging aid, not a proof of a globally minimal reproduction. Preview-answer carry
 tests retain their own `CARRY_FUZZ_RUNS`/`CARRY_FUZZ_RUN` controls.
+
+`ArtifactRoundTripPropertyTest` generates whole templates, elements, fields, template instances and
+element instances. They cover every field type and its settings, and names that a serialization could
+misread. Each artifact is written as JSON, YAML, fully quoted YAML and compact YAML, then read back. It
+must equal the original and be written the same way again. Compact YAML leaves out what a repository
+records, so there only the document must match. YAML must also preserve the JSON the artifact renders,
+and `CedarValidator` must accept every generated template, element and field. Fields bound to a
+published value constraint are not generated.
+
+Each property runs 200 seeds in the ordinary build, which takes about three seconds. A failure prints
+its seed and a reduced artifact. From `cedar-artifact-library`, replay a seed with:
+
+```bash
+CEDAR_FUZZ_SEED=9 ./mvnw test -Dtest=ArtifactRoundTripPropertyTest
+```
+
+Set `CEDAR_FUZZ_RUNS` instead to try more seeds. Raise it after changing a reader, a renderer or a
+model record. A seed builds the same artifact only while the generator is unchanged, so keep the reduced
+artifact as a named regression test and not the seed. When a field type gains a setting, add it to
+`SchemaGenerator`. The generator's comments list what it leaves out and why. In the TypeScript library,
+`SchemaSerializationFuzz.spec.ts` and `InstanceSerializationFuzz.spec.ts` generate artifacts in the same
+way, over a smaller set of field types and settings.
 
 Generated histories use controlled time and simulated responses. Live concurrency, browser
 rendering and service behavior still need their integration/journey checks.
