@@ -187,6 +187,11 @@ This contract does not require a release, production deployment, or Git commit/p
   installing Monitoring with `--legacy-peer-deps`, as the reactor does, leaves it out. The unit tests
   then fail to compile with `Cannot find module 'vite/module-runner'`. Keep Playwright at the version
   in `toolchain.json`, which `cedarcli check toolchain` compares with every lock.
+- **Angular updates:** Template Designer refuses a CEE, CED or CEVCD package built with a different
+  version of Angular, the CDK, Material or the model library. After any of these moves, its CI fails
+  with `requires the same … runtime it was built with` until rebuilt component packages are published
+  and its pins move to them. A local reactor run passes, because it supplies the components it has
+  just built.
 - **Optional-dependency recovery:** If npm silently drops an optional platform binary (producing
   esbuild `Unknown system error -88` or rolldown `Cannot find native binding`), an isolated build
   retries the install once; a second drop fails the install and names the package (recorded under
