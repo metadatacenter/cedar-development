@@ -6,6 +6,7 @@ import {withBrowserAuthentication} from '../auth-activity.mjs';
 import {fixtureAt} from '../journey-fixtures.mjs';
 import {ReviewKeys} from './key-fixtures.mjs';
 import {ReviewGroups} from './group-fixtures.mjs';
+import {ReviewCategories} from './category-fixtures.mjs';
 import {FixtureLedger} from './lifecycle.mjs';
 import {browserDiagnostics} from './diagnostics.mjs';
 import {captureState} from './evidence.mjs';
@@ -13,7 +14,7 @@ import {renderedComponents, ScriptCoverageAccumulator} from './ui-coverage.mjs';
 import {hash} from './contract.mjs';
 import {regions, scenarios, profile as browserProfile} from './catalog.mjs';
 
-import {requireLocal,readOnlyResourcePost,ownedDraftFixture} from './guards.mjs';
+import {requireLocal,readOnlyResourcePost,ownedCategoryWrite,ownedDraftFixture} from './guards.mjs';
 export async function openBrowserSession(directory, app, {profile='chromium'}={}) {
   const {engine,context:contextOptions,defaultFontSize}=browserProfile(profile);
   const base=['designer','field-designer'].includes(app) ? process.env.CEDAR_DESIGNER_BASE||`https://designer.${HOST}`
@@ -31,7 +32,7 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     }
     await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app,directory,startedAt:new Date().toISOString()}));
   }
-  let browser,ledger,groups,keys,closed,diagnostics,coveragePage=null,codeCoverage=null;
+  let browser,ledger,groups,categories,keys,closed,diagnostics,coveragePage=null,codeCoverage=null;
   const census={};
   const scriptSamples=new ScriptCoverageAccumulator();
   async function drainCoverage(restart=false){
@@ -50,7 +51,7 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
   const startedAt=new Date().toISOString();
   let checkpoint=Promise.resolve();
   const flush=()=>{const content=JSON.stringify({schemaVersion:1,app,startedAt,actions,states,
-    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],keyFixtures:keys?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
+    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],categoryFixtures:categories?.items??[],keyFixtures:keys?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
     runtimeErrors,cleanupErrors,consoleMessages,networkFailures:diagnostics?.networkFailures??[],navigations:diagnostics?.navigations??[],pageErrors:diagnostics?.pageErrors??[]},null,2)+'\n';
     checkpoint=checkpoint.catch(()=>{}).then(async()=>{await writeFile(join(directory,'session.json.tmp'),content);await rename(join(directory,'session.json.tmp'),join(directory,'session.json'));});
     return checkpoint;
@@ -69,6 +70,9 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       if(groups)cleanupErrors.push(...groups.cleanupErrors);
       try{await ledger?.close();}catch(e){cleanupErrors.push('Fixture cleanup: '+e.message);}
       if(ledger)cleanupErrors.push(...ledger.cleanupErrors);
+      // A category in use cannot be deleted, so the artifacts carrying one go first.
+      try{await categories?.close();}catch(e){cleanupErrors.push('Category cleanup: '+e.message);}
+      if(categories)cleanupErrors.push(...categories.cleanupErrors);
       try {await flush();} finally {process.off('SIGINT',onInterrupt);process.off('SIGTERM',onTerminate);await releaseLocks(locks);}
     })();return closed;
   }
@@ -76,12 +80,18 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
   const onInterrupt=()=>void interrupt(130),onTerminate=()=>void interrupt(143);
   process.once('SIGINT',onInterrupt);process.once('SIGTERM',onTerminate);
   try {
-    const {user1:user,user2:otherUser}=await actors();
+    const {user1:user,user2:otherUser,admin}=await actors();
     const request=(...args)=>call(user.auth,...args);
     // A read as an anonymous visitor of OpenView's server, with no CEDAR credential.
     const anonymousRead=path=>call(null,'GET',path,undefined,{base:OPENVIEW});
     ledger=new FixtureLedger({request,persist:flush,mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER});
     if(app==='workspace'){groups=new ReviewGroups(request,flush);keys=new ReviewKeys(request,flush,'/users/'+enc(user.profile['@id'].split('/').at(-1)));}
+    if(['workspace','designer','field-designer'].includes(app)){
+      categories=new ReviewCategories((...args)=>{
+        if(!admin)throw new Error('Category captures need the administrator API key in CEDAR_ADMIN_USER_API_KEY');
+        return call(admin.auth,...args);
+      },flush,user.profile['@id']);
+    }
     // The session must drain coverage before closing the browser, then restore the account.
     // Playwright's own signal handlers can close the page or exit before that work finishes.
     browser=await {chromium,webkit}[engine].launch({headless:true,handleSIGINT:false,handleSIGTERM:false});
@@ -109,7 +119,8 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       const req=route.request();
       const address=new URL(req.url());
       const readOnlyValidation=readOnlyResourcePost(req.method(),address.pathname);
-      if(address.origin===new URL(RESOURCE).origin&&!['GET','HEAD','OPTIONS'].includes(req.method())&&!readOnlyValidation) {
+      const categoryWrite=()=>/categories/.test(address.pathname)&&ownedCategoryWrite(req.method(),address.pathname,req.method()==='POST'?req.postDataJSON():undefined,categories,ledger.fixtures);
+      if(address.origin===new URL(RESOURCE).origin&&!['GET','HEAD','OPTIONS'].includes(req.method())&&!readOnlyValidation&&!categoryWrite()) {
         // Permissions and publication changes address a subresource of a review-owned artifact.
         const subresource=/\/(permissions|publication|annotations)$/.test(address.pathname);
         let item=fixtureAt(subresource?req.url().replace(/\/(permissions|publication|annotations)(?=$|\?)/,''):req.url());
@@ -194,6 +205,6 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       return {verified:verified.sort((a,b)=>a.file.localeCompare(b.file)),browser:browser.version()};
     }
     await flush();
-    return {page,context,base,user,otherUser,ledger,groups,keys,browser,directory,pendingCrops,profile,census,codeCoverage:()=>codeCoverage,engine:browser.browserType().name(),touch:!!contextOptions.hasTouch,expectedNetworkFailures,put:ledger.put.bind(ledger),request,anonymousRead,defaultFontSize:!!defaultFontSize,setDefaultFontSize,states,actions,runtimeErrors,cleanupErrors,action,capture,close,login,servedEvidence,flush};
+    return {page,context,base,user,otherUser,ledger,groups,categories,keys,browser,directory,pendingCrops,profile,census,codeCoverage:()=>codeCoverage,engine:browser.browserType().name(),touch:!!contextOptions.hasTouch,expectedNetworkFailures,put:ledger.put.bind(ledger),request,anonymousRead,defaultFontSize:!!defaultFontSize,setDefaultFontSize,states,actions,runtimeErrors,cleanupErrors,action,capture,close,login,servedEvidence,flush};
   } catch(error){await close();throw error;}
 }

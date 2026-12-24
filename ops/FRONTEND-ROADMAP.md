@@ -151,11 +151,39 @@ Agree its interaction before implementation; this proposal does not authorize a 
 diagnostic or recovery button, banner or file picker on ordinary editing screens. Any confirmed
 defect should lead to a generation or validation fix and a regression test.
 
+<a id="categories"></a>
+
+### 6. Close the Gaps in Category Management
+
+- **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
+  no subcategories and no attached artifacts (retiring an in-use category sets `attachable: false`
+  so it stays visible on existing artifacts and in category listings while rejecting new attachments). Decide
+  whether a whole branch should ever be deletable in one step and how an administrator should clear
+  a category blocked by artifacts they cannot read.
+- **Moving a category to a different parent.** Neither the Categories page nor the REST API can
+  change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
+  uses. Add a move that requires it on the category and the right to add subcategories to the new
+  parent. Refuse a move beneath the category itself or to a parent that already has a child of the
+  same name. Because roles are inherited, a move can change who may tag with every category in the
+  branch. The search index stores each artifact's categories with their ancestors, so a move must
+  also reindex the artifacts in the branch. Agree how the page offers the move and explains the
+  change in roles before adding the control.
+- **Recording who added a category to an artifact, and when.** The stored link between a category
+  and an artifact carries neither the user nor the time. Store both when a category is added. Decide
+  what a new draft records for the categories it takes from the published version, and how links
+  made before the change are reported, since their user and time are unknown. Agree whether the
+  Categories tab shows this information.
+- **Publishing the category documentation.** The user guide's Categories page and the related
+  corrections wait on the `category-features` branch of `cedar-mkdocs`, because a push to `main`
+  publishes at once. When a release carrying the category screens reaches production, retake the
+  screenshots with `runner/manual-run-categories.mjs`, so that they show the released version, and
+  merge the branch.
+
 ## Testing
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 6. Calibrate Browser Performance Gates
+### 7. Calibrate Browser Performance Gates
 
 - Decide whether Designer blocking time and CLS become budgets, as the
   [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
@@ -167,7 +195,7 @@ defect should lead to a generation or validation fix and a regression test.
 
 <a id="accessibility"></a>
 
-### 7. Complete Accessibility Verification
+### 8. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -217,7 +245,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 8. Agree the Remaining Presentation Choices
+### 9. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -246,7 +274,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 9. Extend Meaningful State Coverage and Reviewer Calibration
+### 10. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
   any CEF setting that uses it. The OpenView capture records six console errors because that key
@@ -280,7 +308,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 10. Finish Frontend Cache Delivery
+### 11. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -366,24 +394,24 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 11. Take the Held Frontend Dependency Upgrades
+### 12. Take the Held Frontend Dependency Upgrades
 
-Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
-dependency is at its newest release except the ones below. Most of them wait on an upstream
+The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
+releases as they appear, and the upgrades below are held. Most of them wait on an upstream
 release, one is held by a design decision, one failed its trial and the Keycloak realm
-compatibility shims wait on retiring the legacy Template Editor and rolling out Keycloak 26.8.2.
-The upstream figures were measured on 2026-12-18.
+compatibility shims wait on retiring the legacy Template Editor.
+The upstream figures were measured on 2026-12-23.
 
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
   compiler, ts-jest and typescript-eslint are all built on that API. None accepted TypeScript 7 on
-  2026-12-18.
+  2026-12-23.
   - Angular's compiler 22.3.4, `@angular/build` 22.3.2 and ng-packagr 22.3.0 accept only
     `>=6.0 <6.1`. Every Angular project builds with them.
   - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.76.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
+  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release
@@ -392,21 +420,31 @@ The upstream figures were measured on 2026-12-18.
   that uses the 7.1 API for type-checking, and has named no release for it. The post expects
   breaking changes, so the likely release is Angular 23, listed for about June 2027. The model
   library can move once ts-jest and typescript-eslint each release against the 7.1 API, and neither
-  has announced one. Measure the three ranges again before acting on any of these dates.
+  has announced one. The library's webpack build uses ts-loader 9. Version 10 accepts only
+  TypeScript 7.1.2 or later, so it moves with TypeScript. Measure the three ranges again before
+  acting on any of these dates.
+- **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, and Vite 8.4.6 accepts only
+  `^1.70.0`. The design tokens and OpenView declare Sass themselves and stay on 1.x, so that the
+  tokens are tested with the major version that compiles them. Under Sass 2.3.0 every stylesheet
+  in the tokens' `css`, `scss` and `surfaces` directories compiled to the same CSS as under
+  1.109.0, apart from the spaces around a slash. The applications' own stylesheets were not all
+  tried. Move when Angular's build tool accepts Sass 2.
 - **`@types/node` 26.** The types follow the supported runtime's major, and the projects target Node 24.
 - **ESLint 10 and Babel 8 in the Ember demo.** The two move together. The demo's lint
   configuration parses JavaScript with `@babel/eslint-parser`, whose 7.x releases accept nothing
   newer than ESLint 9 and whose 8.x releases require `@babel/core` 8. The newest releases of
-  ember-cli-babel (8.3.2), `@rollup/plugin-babel` (7.1.0) and Embroider's core and compat packages
+  ember-cli-babel (8.3.2), `@rollup/plugin-babel` (7.2.1) and Embroider's core and compat packages
   accept only Babel 7, so both upgrades wait until those accept Babel 8. `@eslint/js` 10 moves with
   ESLint, and `@babel/plugin-proposal-decorators` and `@babel/plugin-transform-runtime` 8 move with
   Babel.
 
 **Held by design.**
 
-- **lucide-static past 1.69.0** in the design tokens, which pin 1.69.0 exactly. Of the 99 icons
-  the registry draws, only `help` (`circle-help`) changed between 1.69.0 and 1.80.0. Release 1.72.0
-  redrew its question mark as a wider, flatter arc whose tail drops more steeply into the stem. The
+- **lucide-static past 1.69.0** in the design tokens, which pin 1.69.0 exactly. Between
+  1.69.0 and 1.96.0, three of the icons the registry draws were redrawn: `help` (`circle-help`),
+  `field-link` (`link`) and `move` (`folder-input`). Seven others have rewritten paths that trace
+  almost the same shape. Release 1.72.0 redrew the question mark of `help` as a wider, flatter arc
+  whose tail drops more steeply into the stem. The
   release notes do not mention the change, which arrived with
   [lucide-icons/lucide#5184](https://github.com/lucide-icons/lucide/pull/5184), a pull request that
   adds new question-mark icons. The redraw rewrites 49 of CEE's pixel baselines, and on 2026-11-25
@@ -434,7 +472,18 @@ The upstream figures were measured on 2026-12-18.
   frontend (Workspace, Template Designer, Bridging and Monitoring) now ships keycloak-js 26 with
   S256 PKCE, leaving only the legacy Template Editor's vendored `app/scripts/keycloak/keycloak.min.js`.
   Once the legacy Template Editor is retired, remove the nonce/session-state compatibility mappers
-  and `exclude.issuer.from.auth.response` from the realm seeds and existing clients, then verify
+  and `exclude.issuer.from.auth.response` from the realm seeds, Docker initializer and existing clients, then verify
   silent sign-in, login, logout and refresh in Chromium, Firefox and WebKit. The issuer-response
-  exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Coordinate
-  its removal with the server rollout in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
+  exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Update the
+  [existing realm clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes) on staging
+  first, then repeat the browser checks in production.
+
+### 13. Deprecate the Standalone Term Picker Package on npm
+
+The term picker now ships inside `cedar-embeddable-value-constraint-designer`, and the standalone
+`cedar-embeddable-term-picker` package receives no further releases. Its last release, 1.0.12, has
+no deprecation notice on npm, so installing it gives no warning. Run
+`npm deprecate cedar-embeddable-term-picker "<message>"` with a message that identifies the
+replacement package. The command covers every published version and needs a sign-in to the npm
+account that owns the package. Confirm the result with
+`npm view cedar-embeddable-term-picker deprecated`.

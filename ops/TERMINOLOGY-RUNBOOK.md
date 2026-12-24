@@ -3,10 +3,9 @@
 Operating CEDAR's terminology platform: the local content-addressed store, multi-authority ingestion,
 searchable-release refresh and promotion, ontology ranking signal refresh and shadow telemetry, the
 terminology server that serves it, and `cedar-embeddable-value-constraint-designer` (CEVCD, shipping
-`<cedar-embeddable-value-constraint-designer>` and `<cedar-embeddable-term-picker>`). Open work,
-design models, and API contracts live in [TERMINOLOGY-ROADMAP.md](./TERMINOLOGY-ROADMAP.md) —
-including [The Model](./TERMINOLOGY-ROADMAP.md#the-model) and
-[The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api). Prior research decisions and evidence
+`<cedar-embeddable-value-constraint-designer>` and `<cedar-embeddable-term-picker>`). See the
+[roadmap](TERMINOLOGY-ROADMAP.md) for open work and the [reference](TERMINOLOGY-REFERENCE.md)
+for the model, search API and picker design. Prior research decisions and evidence
 limits live in [TERMINOLOGY-LESSONS.md](./TERMINOLOGY-LESSONS.md).
 
 Sibling runbooks:
@@ -147,9 +146,9 @@ Exact release-pin resolution, `codeMapping` replay, archive-verified raw backfil
 `--verify --deep`, identical-content refresh preservation, `CEDAR-content-v2`, document-base rules,
 import archiving, extraction provenance, and `--freeze-snapshot-identities` **shipped in CEDAR
 `3.0.10`** and await the [pre-release store cutover](#pre-release-content-form-cutover) and rollout
-onto staging and production. The OWLAPI 5.5.1 / RDF4J 5.0.2 extraction updates (`label-choice-2`,
-`owl-properties-2`) and the read-only source-ownership review behavior are **post-`3.0.10`
-development changes in `3.0.11-SNAPSHOT`** and are not yet released.
+onto staging and production. CEDAR `3.0.11` includes OWLAPI 5.5.1 and RDF4J 5.0.2
+(`label-choice-2`, `owl-properties-2`) and the read-only source-ownership review.
+A server upgrade alone leaves previously selected releases in their stored form.
 
 **A pin resolves exactly.** A stored `version.id` names one release of one source. Search,
 retrieval, hierarchy, descriptions, properties, membership, expansion, code verification, and
@@ -183,8 +182,9 @@ archives among the failures. A fresh ingest records every marker as current, so 
 A backfill re-extracts the download under the document base the snapshot recorded, with the imports
 its ingest archived. A snapshot from before import manifests whose document imports something it
 does not bundle is refused and counted under `unarchivedImports`, because its ingest fetched that
-import and the result could differ. `--legacy-live-imports` fetches such imports again; that gives
-an answer, not a reproduction, so use it only when re-ingesting is impossible.
+import and the result could differ. `--legacy-live-imports` fetches those imports again.
+Use that option only on an isolated comparison copy when re-ingesting is impossible.
+For explicit code assertions follow the [separate mapping procedure](#qualifying-codes-when-original-imports-are-missing).
 
 **Deep verification covers every release.** `IngestJob CATALOG SNAPSHOTS --verify --deep` recomputes
 the identity of every snapshot that holds concepts or properties, using the same rule ingest
@@ -192,10 +192,46 @@ applies, in the canonical form the snapshot names. It reports property-only rele
 counts the snapshots identified in the length-prefixed form. It also reports any notation map whose
 rows no longer give its recorded digest.
 
+Use `--verify` on an existing catalog and snapshot directory, separately from
+write operations. The verifier opens the catalog read-only. A historical
+`bioportal` source may omit its `latest` tag only if it has retained snapshots
+and the approved `bioportal-current` source with the same acronym has a
+selected snapshot containing concepts that passes the requested checks.
+All historical files are checked individually. A dangling tag always fails.
+The 3.0.11 verifier reports the deliberately absent tags for GAZ and HHEARVS
+as errors. Use the corrected verifier to check this configuration. Restoring
+those tags would redirect floating requests to the historical releases.
+
 **A refresh of identical content keeps the served snapshot.** When a candidate's identity equals the
 served release, activation keeps the retained file and builds the index from it. A clean index
 rebuild then reproduces the activated index. The FHIR package ingester likewise never replaces a
 held file.
+
+**Observation bindings on development builds.** Rebuild older staged candidates that
+lack an explicit `ingest_event_mapping` row. Even an observation without codes needs the
+digest of its empty map. Do not manufacture a binding from another release or change a
+historical default. Verify the rows in the file that will serve the observation. An
+equal-content refresh can reuse a file whose archived notations differ from the candidate.
+
+**Development builds after 3.0.11.** When activating a refresh, check each new observation’s
+notation map against the exact file that will serve it. Activation refuses a missing or
+damaged map before moving the tag. Prepare a reviewed copy containing the required archived
+map and repeat the checks. Preserve the observation’s mapping when transferring the event.
+
+For `bioportal:NCIT`, notation revision 2 recognizes the two exact predicates
+`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#NHC0` and
+`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#code`. Other sources keep their existing
+revision, even if they import NCIT. On an isolated copy, scope a trial to
+`--backfill-notations-from-raw bioportal:NCIT`. Record all refusals. A failed run can have
+completed other releases. Repeat to confirm that completed releases stay unchanged.
+Recompute identities with `--verify --deep`, rebuild affected index slices, and test
+current, content ID and declared-version requests in both FHIR directions. Replay saved
+`codeMapping` IDs and objects. A declared version bound to a prior map keeps that binding.
+
+When choosing a ZIP document, the development importer excludes a paired AppleDouble v2
+metadata file under `__MACOSX/` only after checking its header and entry bounds. Supply
+`masterFileName` for an archive containing multiple real ontology documents. An unarchived
+import still blocks offline replay.
 
 **New snapshots are identified in the length-prefixed form.** Every ingest, refresh, FHIR
 extraction, and property enrichment names `CEDAR-content-v2` in `meta['content_hash_format']` before
@@ -237,7 +273,7 @@ now freezes the earlier releases first.
 hashes of successful ingest events, and prints, per ontology, the number of releases, raw
 identities, stored identities, structure-only and full recomputations, merges, and drift.
 
-**Post-`3.0.10` (`3.0.11-SNAPSHOT`) parser and ownership changes (not yet released):**
+**Parser and ownership changes in `3.0.11`**
 
 - Development ingest uses OWLAPI 5.5.1 and RDF4J 5.0.2. Build the matching `cedar-parent` before
   `cedar-terminology-server`. Label policy `label-choice-2` uses Unicode code-point order for tied
@@ -257,6 +293,127 @@ identities, stored identities, structure-only and full recomputations, merges, a
 - Review source ownership before freezing a fresh capture using the
   [source review procedure](#reviewing-source-identifiers) on all retained submissions before
   filtering the catalog. A freeze copies the catalog's binding, including any error in it.
+
+#### Checking class pins at publication
+
+Install the terminology update before the resource server update. The old
+terminology endpoint rejects a request containing both a source acronym and
+a term IRI. A new resource server will then stop publication of a template
+with an unpinned class. Reverse the service order on rollback.
+
+Use `GET /versions/current` with `source_system`, `source_acronym` and
+`term_iri` together. URL-encode each value separately. The source defaults
+to BioPortal when `source_system` is omitted. Verify the following on staging.
+
+- Select a class present in two different sources. Confirm that each request
+  returns the release ID of the selected source and the exact class occurs in
+  that release. Check the stored pin after publishing a disposable template.
+- For a negative control, select a source missing the class. Expect 404 from
+  the combined lookup and a refused publication with the draft unchanged.
+  Use CCONT with `EFO_0001794` and NDDO with `OGMS_0000024` where the
+  selected sources are still unavailable. A successful term-only lookup
+  does not qualify either source.
+- Reopen an exact historical pin under its original source. Check an explicitly
+  unversioned selection separately. The two reviewed distributions remain
+  unpinned. Check bound constraints and the standalone class publication rules.
+
+Count stored mismatches separately from what a new publication would produce.
+Compare the complete template before proposing any repair. Verify the source
+selection and catalog on the target host because a different selection changes
+the set of affected templates.
+
+### Reviewing parser error replacements
+
+Use a development ingest build that contains `ParserErrorRepairJob` and a
+quiescent copy. Supply the exact release of one source and an unused output path.
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.ParserErrorRepairJob \
+  "$COPY/catalog.sqlite" "bioportal:$ACRONYM" "$CONTENT_ID" "$REVIEW/new.sqlite"
+```
+
+Retain the original snapshot for pin resolution. The job checks the old content
+ID and notation maps, removes only OWLAPI error concepts on a copy and computes
+a new content ID. It refuses a change to genuine transitive relationships, the
+reachable classes (including the active-only walk), or declared codes. It
+does not register a release. Check affected roots and publisher assertions
+before assembling a separate catalog. Test the active index and pinned
+snapshot paths, browse the new roots, then restore the old catalog and rebuild
+the index from that selection. Verify rollback with the same queries.
+
+### Reviewing constraint IRIs
+
+Use a development build containing the `--selected` and `--output` options,
+including the matching store registry. Work on an independent catalog copy
+with the selected files and matching retained downloads beside each snapshot.
+Use a new output path. Do not filter the review by acronym.
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.DeriveOntologyIriBackfill \
+  "$COPY/catalog.sqlite" --selected --output "$REVIEW/identities.json"
+python3 cedar-development/ops/artifacts/cedar_artifact_patch.py \
+  --items 31 --catalog "$COPY/catalog.sqlite" --source-review "$REVIEW/identities.json" \
+  --local-ontologies "$LOCAL_KEYS" --tree "$ARTIFACT_DIRECTORY"
+```
+
+Set `LOCAL_KEYS` to the target service’s effective comma-separated local source
+keys. Keep reports private. Check the complete refusal list and publisher
+evidence, including declarations the reader could not parse. The selected
+review retains failures, unlike the strict single-release capture review.
+Rule 31 checks the authority, case-sensitive acronym, content ID and download
+hash. Floating references need agreement with the current catalog. An exact
+pin requires its own reviewed release and matching frozen IRI. Preserve
+declared `.owl` suffixes. Leave current-only sources, bound caches, value
+sets, conflicting keys and shared IRIs untouched. Recount after any change
+to a release, identity, artifact or local source list. Review the diff,
+round-trip validation and rollback separately before authorizing writes.
+
+### Qualifying codes when original imports are missing
+
+Keep the ordinary offline backfill blocked for each affected snapshot. A later
+capture of the same import IRI can serve as a comparison input only. Keep the
+following experiment in a separate directory on independent copies.
+
+1. Verify the root file hash, archive entry point, source key and document base.
+   Record the selected release, the original mapping and the default lookup verdicts.
+2. Enumerate explicit RDF literals for the source’s approved notation predicates.
+   Compare the triples with OWLAPI offline, first with external imports refused
+   and then with a separately identified set of verified comparison inputs.
+   Record every import request. Investigate any difference before using a map.
+3. Restrict subjects to concept IRIs present in the release. Report missing codes,
+   multiple codes for one concept and codes shared by concepts. Keep ambiguous
+   cases out of automatic conversion.
+4. For BioPortal NCIT, ICD10CM and LOINC, run the development ingest tool
+   below on an isolated catalog copy. The verified download must match the
+   snapshot. NCIT uses its explicit `code` or `NHC0` literals in RDF/XML.
+   ICD10CM and LOINC use `skos:notation` in Turtle. The only expected omitted
+   import is Protégé for NCIT or SKOS for the other two. Check every map
+   digest against the independent extraction. The new file retains the
+   current mapping and records a separate map with the original file hash
+   and omitted import. The command leaves the catalog unchanged.
+
+   ```bash
+   java -cp "$CP" org.metadatacenter.terms.ingest.DeclaredCodeMapJob \
+     "$COPY/catalog.sqlite" "bioportal:$ACRONYM" "$CONTENT_ID" "$RAW" "$REVIEW/new.sqlite"
+   ```
+
+5. In a disposable test catalog, serve the new file for that exact content
+   ID and call `POST /code-systems/resolve`. In `cedarToFhir` send the
+   source system, acronym, `versionId` and `includeCodeMappings: true`
+   without a term. Inspect `availableCodeMappings`, the row count, `current`
+   and the origin `root-assertions-v1`. Record the returned mapping and its ID.
+   For reverse conversion send the same source, `versionId`, `termIri` and
+   `codeMapping` as either the ID or complete object. For an exact code lookup
+   send `system`, `version`, `code` and `codeMapping` in `fhirToCedar`.
+   Verify the term, notation and returned mapping in both directions.
+   Ordinary text search uses the default index. It does not search an
+   alternate code map. Compare default requests before and after, then test
+   a wrong release, missing map, ambiguous code and unheld source.
+
+This procedure qualifies a candidate for review. Do not attach the comparison
+manifest to a historical observation, change a default mapping, or move a tag
+as part of the experiment. For a proposed replacement release, compare removed
+IRIs, membership, labels and obsolete flags against saved constraints and answers.
 
 ### Pre-Release Content-Form Cutover
 
@@ -493,7 +650,15 @@ tested services on staging, confirm binary versions, and validate the migrated c
    notation map on an isolated staging fixture, and show the saved mapping still reproduces the
    original verdict. Test both ID and complete object. Require a negative control with a mapping the
    server does not hold.
-4. Repeat the rollout checks in the [roadmap's rollout item](TERMINOLOGY-ROADMAP.md#release-and-rollout).
+4. On each target, verify catalog and index compatibility with the installed binaries.
+   Run `--verify --deep` on an isolated consistent copy. Compare the selected manifest,
+   source systems, index health and existing pinned `version_id` lookups. Verify AgroPortal,
+   EcoPortal and EPA under their own source keys. Check that the local allowlist covers
+   the FHIR CodeSystems being served.
+5. Test exact notation lookup for `E11.9`, `LA10-4` and `CHEBI:102166` in the intended
+   releases. Check `/search/hierarchy`, `GET /code-systems` and `POST /code-systems/resolve`.
+   Require a missing 64-character ID to remain unavailable. Compare with the
+   [target store](#moving-the-store-to-another-host) before changing any production selection.
 
 Keep production gated until all staging checks pass with zero unexplained discrepancies.
 
@@ -709,6 +874,16 @@ Every chemical keeps its canonical CompTox page as its IRI (for example
 read-only view and through the link-out button while editing. Search accepts names, retained
 aliases, CAS numbers, and DTXSIDs within the selected set. Deleted CompTox synonyms, CompTox's
 lower-quality `other` group, and inactive SRS names are excluded.
+
+**Bridge registry on development builds.** For persistence set `compToxCacheFile`
+in the bridge configuration to a private, writable file path outside the checkout.
+Set `compToxRefreshHours` to a positive number for scheduled refreshes. Zero disables
+scheduling and a positive interval requires the cache file. Test a successful load,
+an unavailable provider, a restart with a verified cache and a failed refresh. Inspect
+the CompTox health details independently of process health. Expect `ready` and
+`servedFrom` (`live`, `cache` or `none`). Use `retrievedAt` for cache age. EPA supplies
+no publication date through this mechanism. Bridge refreshes do not activate new
+EPA-PFAS snapshots in the terminology catalog.
 
 EPA's APIs serve current data rather than retrievable immutable releases. Each import archives the
 exact key-free API response bodies and retrieval time under the usual raw content hash. The
@@ -966,7 +1141,7 @@ digest, rechecks file hashes, and counts losses before carrying forward recorded
 Missing or mismatched evidence yields an unverified row and exits non-zero. The report never
 approves a release.
 
-**Staging.** Build the current Java modules with `cedarcli build java`. With Java 17 and the native
+**Staging.** Build the current Java modules with `cedarcli build java`. With Java 21 and the native
 profile loaded, generate an absolute classpath file for the isolated worker (must come from the same
 build as the server) and verify it offline with `RefreshLifecycleGate.java`:
 
@@ -1053,6 +1228,18 @@ extraction correctness on its own.
 
 `ops/terminology/cedar_refresh_batch.py` runs batch refreshes in three phases (source the native
 profile before running scripts outside `cedarcli`):
+
+Work only on a disposable copy of the entire store. A separate candidate catalog
+shares its snapshot directory with the local baseline. Reobserving held content
+can archive a new notation map in that directory. Preserve the untouched original
+and compare every reused file, event mapping and import before promotion.
+
+In the development tools, the freshness audit uses bare and `bioportal:` selections
+and binds each tag and event to the BioPortal source. The batch plan records only
+an acronym. A foreign or shared acronym is held as `ambiguous_source_system`, even
+with `--include-reviewed`. Recheck older plans before resuming or bundling. Keep the
+current distributions and EPA in their own refresh paths. The bundle compares
+latest tags across all authorities, including newly added tags.
 
 1. **`plan`** — reads a `cedar_catalog_freshness.py` searchable-release audit, records exact
    submission IDs and baseline snapshot identities/hashes, and lists excluded sources.
@@ -1202,8 +1389,7 @@ pin impact before changing allowlists.
 
 ### Reviewing source identifiers
 
-The read-only `DeriveOntologyIriBackfill` review flow below describes the post-`3.0.10` development
-build (`3.0.11-SNAPSHOT`). **The `3.0.10` `DeriveOntologyIriBackfill` writes to its input** —
+The read-only `DeriveOntologyIriBackfill` review flow below requires `3.0.11` or later. **The `3.0.10` `DeriveOntologyIriBackfill` writes to its input** —
 confirm the jar revision before running. Keep capture, candidate, and served stores separate, and
 never serve a capture catalog directly.
 
@@ -1489,6 +1675,15 @@ an outdated index sits on a read-only mount and cannot be migrated, the server s
 serves without corpus-wide search: the `search-index` health check remains healthy (named-source
 searches still work) while its message — visible in Monitoring — names the index and error.
 
+On development builds after 3.0.11, check both `terminology-store` and `search-index`
+in the health report. A configured catalog must supply a readable, nonempty release for
+a selected source. The index must offer usable search content for a release in that
+catalog. An unavailable catalog fails health when `terminologyStore.localOnly=true`.
+Otherwise the diagnostic records the failure while eligible BioPortal operations remain
+available. The index check is informational. These checks stop at the first usable source.
+Run the offline deep verifier and compare all expected current IDs and index slices
+before switching a store.
+
 ### The Fresh Docker Stack's Store
 
 A fresh Docker stack starts with an empty `cedar-term`, so the whole-stack smoke installs a compact
@@ -1526,6 +1721,14 @@ on a data volume with headroom for snapshot growth plus at least one extra full 
 `search-index.sqlite` during atomic `rsync` replacement (plan for at least 75+ GB free for a ~60 GB
 serving set; never use a small system partition such as `/var`).
 
+On development builds, use the catalog spelling of every path. A case-insensitive
+volume can put files for `FBbi` and `FBBI` in one directory. Copying the directory tree
+can then strand one spelling on Linux. The source check reports spelling differences
+and emits a file list using the catalog names. It refuses missing files, symlinks,
+duplicated files, unsafe paths, SQLite sidecars, dangling tags and an index whose
+selected releases differ from the catalog. Require exact names at the destination.
+Keep the receiving directory inactive until every check passes.
+
 Prepare the file list and checksum manifest while no ingest or index job is running. The store uses
 rollback journaling, so an unfinished or interrupted write leaves `.sqlite-journal` (never `-wal`);
 resolve any hot journal before copying (ignore private `.sqlite.tmp-journal` files, which are never
@@ -1539,7 +1742,7 @@ sqlite3 -readonly search-index.sqlite \
   "SELECT (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'definition')
         + (SELECT count(*) FROM pragma_table_info('term') WHERE name = 'notation')
         + (SELECT count(*) FROM pragma_table_info('name') WHERE name = 'ont');"
-sqlite3 -readonly catalog.sqlite "SELECT file_path FROM snapshot" > serving-snapshots.txt
+python3 "$CEDAR_HOME/cedar-development/ops/terminology/cedar_serving_paths.py" --source . > serving-snapshots.txt || exit 1
 { cat serving-snapshots.txt; echo catalog.sqlite; echo search-index.sqlite; } |
   tr '\n' '\0' | xargs -0 shasum -a 256 > serving-manifest.sha256
 ```
@@ -1554,10 +1757,11 @@ rsync -a --partial-dir=.rsync-partial --files-from=serving-snapshots.txt . <host
 rsync -a --partial-dir=.rsync-partial catalog.sqlite search-index.sqlite serving-manifest.sha256 <host>:<store>/
 ```
 
-Verify every file on the destination host before enabling the store (prints nothing on success):
+Verify every file on the destination before enabling the store. With the same revision of the\nchecker available on that host, run without `--source` to require exact names.
 
 ```bash
 cd <store>
+python3 "$CEDAR_HOME/cedar-development/ops/terminology/cedar_serving_paths.py" . || exit 1
 sha256sum --quiet -c serving-manifest.sha256
 ```
 
@@ -1631,7 +1835,7 @@ The two local read paths differ in matching, ranking, and totals:
 | Behavior | Cross-snapshot index | Snapshot |
 | --- | --- | --- |
 | Matching | Whole-token prefixes | Every query word anywhere in one preferred label or captured name |
-| Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier, hidden labels last | Exact preferred labels, then whole-word matches, then word parts; synonym-only matches last |
+| Ranking | Exact names, then whole-word matches, then prefixes; preferred names lead within each tier, hidden labels last | Exact preferred label, exact name, whole words, label prefix, word prefixes, word parts, then other names |
 | Obsolete terms | After all active text matches, except exact identifiers | After all active text matches, except exact identifiers |
 | Large totals | Capped (for example 10,000 on broad MESH queries) | Exact |
 
@@ -1697,9 +1901,12 @@ verification as well.
 Explicit `version` pins on retrieval sources (ontologies, branches, value sets, and enumerated
 classes) resolve only that local snapshot; a missing release, unavailable local backend, or backend
 unable to honor pins returns HTTP 422 `pinnedVersionUnavailable` and never substitutes `latest`.
-Pinned explicit classes absent from their release are omitted. Unpinned sources keep their existing
-backend, and mixed pinned/unpinned requests preserve source order, overlaps, depth limits, and
-global offset/count semantics.
+Pinned explicit classes absent from their release are omitted. On the development build,
+ordinary unpinned BioPortal requests still use BioPortal. An explicit different authority
+requires its exact local source. Test a listed GAZ class with `sourceSystem=bioportal-current`
+for `mode=unversioned`, a warning and no version. An unserved `agroportal:GAZ` returns 422.
+Mixed retrieval preserves order, overlaps, depth limits and global offsets and counts.
+Retrieval rejects delete actions with 400. A stored move has no effect on unordered retrieval.
 
 ### Term Identifiers in JSON and Transport
 
@@ -1892,7 +2099,7 @@ word separator in `SnapshotStore.WORD_SEPARATORS`.
 
 For locally served ontologies, the store captures every language variant of every name and every
 synonym at ingest (and via label backfill; see
-[Multilingual labels](TERMINOLOGY-ROADMAP.md#10-multilingual-labels)). The read path serves them:
+[Multilingual labels](TERMINOLOGY-REFERENCE.md#10-multilingual-labels)). The read path serves them:
 
 - **Search recall:** queries match labels in any captured language or synonym, not only the served
   `pref_label` (empty-query browsing is unchanged).
@@ -1931,7 +2138,7 @@ and priors offline using `$CP` built as in [Ingesting](#ingesting) (add
 uninstalled module builds), verify integrity and evaluation benchmarks, then swap atomically:
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 STORE="${CEDAR_HOME}/cedar-term"
 set -eo pipefail
 umask 077
@@ -2102,7 +2309,7 @@ python3 "$CEDAR_HOME/cedar-development/ops/terminology/cedar_term_bench.py" 30
   with fixed query file, index, catalog, folding script, and JAR. Use
   `identifier_paths.py STORE RESPONSES --require-first` for regression gating (fails on missing or
   repeated target, wrong source/release, lower rank, or misleading match explanation). Branch and
-  class [identifier matching](TERMINOLOGY-ROADMAP.md#class--a-specific-term) uses existing IRI and
+  class [identifier matching](TERMINOLOGY-REFERENCE.md#class--a-specific-term) uses existing IRI and
   name indexes without requiring a store rebuild.
 
 **Index vs snapshot latency crossover.** An ontology-constrained `integrated-search` answers either
@@ -2287,7 +2494,7 @@ parameter binding. Open optimization work lives in [TERMINOLOGY-ROADMAP.md](TERM
 Component bundle registering both `<cedar-embeddable-value-constraint-designer>` and
 `<cedar-embeddable-term-picker>`. Development lands on `develop`; GitHub's default branch is `main`,
 which receives `develop` only via release PRs (so Dependabot alerts on `main` stay open until the
-next release). Node is pinned by `.nvmrc` (`24.22.1`).
+next release). Node is pinned by `.nvmrc` (`24.24.0`).
 
 For component-internal APIs, host callbacks (`searchValueConstraints`, `loadValueConstraint`,
 `openValueConstraint`), coordinated host builds (`integration.mjs`), and portable Vitest/Stryker
@@ -2327,7 +2534,7 @@ never overwrite newer state.
 
 **What the picker reads.** `POST /search` answers all constraint types at once (current or pinned
 release) and describes every searched source; `GET /search/hierarchy` returns ancestry for one term
-(full schemas live in [The Search API](./TERMINOLOGY-ROADMAP.md#the-search-api)):
+(full schemas live in [The Search API](./TERMINOLOGY-REFERENCE.md#the-search-api)):
 
 ```bash
 curl -s -X POST http://localhost:9004/search -H 'Content-Type: application/json' \
@@ -2440,6 +2647,34 @@ preserved investigation findings.
 Keep public repositories limited to methods, source code, and synthetic-example tests. Keep raw
 captures, instance rows, credentials, and machine registrations outside Git.
 
+### Checking public resource references
+
+From `cedar-development` run `python3 ops/terminology/resource_reference_contract.py --check`
+with the model, terminology and browser repositories beside it. This derives the reduced
+reference from the shared constraint schema, checks the API definition and runs the
+browser type check. Keep the endpoint’s URI restrictions and explicit aliases when
+comparing the shapes. Run the editor’s resource reference round trips for JSON and YAML,
+including pins, then the coordinator suite for retry, tab visibility and account changes.
+Measure request and response bytes independently when evaluating conditional requests.
+
+### Inventory of legacy value sets
+
+Run `python3 ops/terminology/cedar_legacy_value_sets.py /path/to/SNAPSHOT.tar.zst` from
+`cedar-development` on a trusted local snapshot. Keep the aggregate JSON with the private
+audit. The inventory reads available templates, elements and fields, including inline
+constraints, cached rules and other references to the legacy collections. Independently
+check standalone definitions and saved answers. Exit 0 means the scan found no gaps,
+1 indicates incomplete coverage and 2 means the archive could not be read. A successful
+scan can still find dependencies. Compare the actual members and revisions whenever
+counts disagree and before treating equal counts as equal choices.
+
+For caDSR reconciliation, append `--plan /private/plan.json --review /private/NEW.json`.
+Keep the review file private. It contains individual field locations and must be a new
+file. Compare conflicting counts with the matching public ID and version. Check the
+domain IRI, members and defaults even if one stored count matches. Review retired CDEs
+separately from unsupported domains. An unreadable child schema leaves coverage
+incomplete even when the parent was read. Resolve those locations before removal.
+
 ### FHIR ValueSet corpus
 
 For the terminology store, ingest the five pinned packages into a fresh candidate in order:
@@ -2480,7 +2715,7 @@ licensed and authenticated collections such as VSAC separate from the public dow
 
 ### FHIR coverage experiment
 
-After verifying the corpus, use the built Java 17 artifact library with dependencies, validator
+After verifying the corpus, use the built Java 21 artifact library with dependencies, validator
 classes, terminology application JAR, and TypeScript CommonJS distribution from `$CEDAR_HOME` with
 Python 3.10+ and Node, writing each run to a fresh output directory:
 
@@ -2505,3 +2740,36 @@ compares actual members to a published expansion, while the local column uses th
 for both computations. See the
 [research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md) for
 cohort limits.
+
+## Planning refreshes
+
+On development builds, generate a read-only due report before scheduling any provider
+requests. Use an idle copy of `catalog.sqlite` and the matching `catalog.sqlite.refresh/`
+directory with its `state.sqlite`. Run from `cedar-development` with a new output path.
+These example intervals make publisher file checks less frequent than version list checks.
+Choose intervals separately for the deployment and check quotas first.
+
+```bash
+python3 ops/terminology/cedar_catalog_freshness.py \
+  --catalog /private/copy/catalog.sqlite --output /private/NEW.json \
+  --due-at 2026-12-23T04:42:00Z --version-list-interval 1d --single-file-interval 30d \
+  --publisher-files ../cedar-terminology-server/cedar-terminology-server-core/src/main/resources/refresh-sources.properties
+```
+
+The due report does not contact a provider or move a tag. Inspect excluded sources
+and use the existing review and activation procedures for any refresh.
+
+Check tag movements on the copy with the following query. A catalog that predates
+the first recorded movement can lack `version_tag_event`. Do not create the table
+during an audit or infer earlier activation dates from snapshot dates.
+
+```sql
+SELECT id, source_system, acronym, tag, previous_version_id, version_id, reason, recorded_at
+FROM version_tag_event ORDER BY id;
+```
+
+An initial selection has no previous version. Removal has no new version. Compare
+the history and final selections before and after each operation. Record each move in
+the transaction that changes the tag. A repeated observation of identical content
+can leave the tag unchanged. Use `recorded_at` for the operation and the publisher's
+release metadata for publication dates.

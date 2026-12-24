@@ -8,7 +8,7 @@
 #   record  Re-record the BioPortal goldens from a BioPortal-proxy server (drift refresh). Slow.
 #
 # The equivalence bar and per-atom logic live in cedar_termdiff.py; this just wires up the instance,
-# ports, and paths. Requires the CEDAR profile sourced (CEDAR_HOME, CEDAR_VERSION, JAVA_HOME 17, the
+# ports, and paths. Requires the CEDAR profile sourced (CEDAR_HOME, CEDAR_VERSION, JAVA_HOME 21, the
 # BioPortal/admin API keys) and a built terminology application jar.
 set -euo pipefail
 

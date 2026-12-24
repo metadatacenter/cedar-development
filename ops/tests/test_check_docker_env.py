@@ -93,7 +93,7 @@ def server_dockerfile(name, ports, extra=""):
     return f"""ARG CEDAR_IMAGE_PREFIX=metadatacenter
 ARG CEDAR_DOCKER_VERSION
 FROM ${{CEDAR_IMAGE_PREFIX}}/cedar-microservice:${{CEDAR_DOCKER_VERSION}} AS cedar-runtime
-FROM maven:3.9.11-eclipse-temurin-17 AS jarfetch
+FROM maven:3.9.11-eclipse-temurin-21 AS jarfetch
 ENV CEDAR_SERVER_NAME={name}
 ENV CEDAR_BUILD_STAGE_ONLY=1
 RUN ${{CEDAR_HOME}}/install_deps.sh

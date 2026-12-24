@@ -676,7 +676,7 @@
     {
       "suite": "freeze",
       "section": "freeze: publishing pins every served controlled-term constraint to its current version",
-      "name": "the DOID class constraints are pinned (resolved by class IRI → owning ontology)",
+      "name": "the DOID class constraints are pinned (resolved by class IRI \u2192 owning ontology)",
       "reason": "Renamed when the term-search, freeze and validation suites moved from DOID to ISSVA, whose small, unchanging release fits the fresh Docker stack's fixture. The same check runs against ISSVA under the matching name."
     },
     {
@@ -858,6 +858,42 @@
       "section": "sharing: value constraint access while definition writes are off",
       "name": "value constraint: the access of an identity nobody created is not disclosed",
       "reason": "Value-constraint definition and binding writes now default to true; replaced by write-enabled value-constraint access, references privacy, and OpenView checks in the sharing suite."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the ISSVA class constraints are pinned (resolved by class IRI \u2192 owning ontology)",
+      "reason": "The same ISSVA pin assertion now names the selected source. A class IRI alone cannot determine the source of an imported term."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: the user directory a share dialog picks from",
+      "name": "a search finds a user by first and last name whatever the case",
+      "reason": "The replacement check still searches by the uppercased full name and verifies the same user ID. It also requires the matching entry to omit the email address."
+    },
+    {
+      "suite": "sharing",
+      "section": "sharing: the user directory a share dialog picks from",
+      "name": "and each entry carries something to show a person by (email or name)",
+      "reason": "The directory check now requires schema:name on the sampled user and separately checks every listed user for an email address. An email alone no longer satisfies the display requirement."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "attaching the same category twice succeeds",
+      "reason": "Duplicate category attachment on the same artifact is now refused with 409 Conflict (categoryHierarchyConflict); replaced by explicit 409 duplicate and ancestor-conflict checks."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "and does not attach it a second time",
+      "reason": "Duplicate category attachment is now refused with 409 Conflict rather than silently succeeding; replaced by 409 duplicate refusal and auto-replacement checks."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "several categories can be attached at once",
+      "reason": "Attaching a category together with its subcategory in one batch is now refused with 400 Bad Request; replaced by the 400 overlap-batch check and multi-category attachment of independent categories."
     }
   ]
 }

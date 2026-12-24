@@ -148,38 +148,186 @@ export async function run({ user1, user2, admin, folderId }) {
           'the report did not mention it');
     }
 
-    // Attaching twice must neither fail nor attach the category a second time. The graph write
-    // merges the relation (CypherQueryBuilderCategory.attachCategoriesToArtifact), so the repeat
-    // answers 200, and the report names the category as often as it did after the first attach.
+    // Attaching an already-attached category is refused with 409 Conflict.
     const again = await call(auth, 'POST', '/command/attach-categories',
         { artifactId: artId, categoryIds: [id] });
-    if (checkStatus(again, 200, 'attaching the same category twice succeeds') && attachedReport !== undefined) {
-      const report = JSON.stringify((await call(auth, 'GET', `/templates/${enc(artId)}/report`)).body ?? {});
-      const mentions = text => text.split(id).length - 1;
-      check(mentions(report) === mentions(attachedReport), 'and does not attach it a second time',
-          `the report names it ${mentions(report)} times, where it named it ${mentions(attachedReport)}`);
+    checkStatus(again, 409, 'attaching the same category twice is refused with 409');
+    check(again.body?.errorKey === 'categoryHierarchyConflict',
+        'the duplicate refusal reports categoryHierarchyConflict',
+        `errorKey was ${again.body?.errorKey}`);
+
+    // Attaching a more specific descendant replaces its already-attached ancestor automatically,
+    // and then attempting to re-attach the ancestor is refused with 409 Conflict.
+    if (childId) {
+      const replace = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [childId] });
+      if (checkStatus(replace, [200, 201, 204], 'attaching a subcategory replaces its attached ancestor')) {
+        const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
+        const attachedLeaves = (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']);
+        check(attachedLeaves.includes(childId) && !attachedLeaves.includes(id),
+            'the report carries only the subcategory after auto-replacement',
+            `attached leaves were ${JSON.stringify(attachedLeaves)}`);
+      }
+      const ancestorAttempt = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [id] });
+      checkStatus(ancestorAttempt, 409, 'attaching an ancestor of an already-attached category is refused with 409');
+      check(ancestorAttempt.body?.errorKey === 'categoryHierarchyConflict',
+          'the ancestor conflict reports categoryHierarchyConflict',
+          `errorKey was ${ancestorAttempt.body?.errorKey}`);
     }
 
+    const detachTarget = childId ?? id;
     const detach = await call(auth, 'POST', '/command/detach-categories',
-        { artifactId: artId, categoryIds: [id] });
+        { artifactId: artId, categoryIds: [detachTarget] });
     if (checkStatus(detach, [200, 201, 204], 'and can detach it again')) {
       const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-      check(report.status === 200 && !JSON.stringify(report.body ?? {}).includes(id),
+      check(report.status === 200 && !JSON.stringify(report.body ?? {}).includes(detachTarget),
           'the report no longer names it',
           report.status === 200 ? 'the report still mentions the category' : `the report answered ${report.status}`);
     }
 
-    // The category and its child, attached in one request. The Classifier grant on the category
-    // reaches the child below it.
-    const several = [id, childId].filter(Boolean);
+    // A batch containing both a category and its child is refused with 400 Bad Request.
+    if (childId) {
+      const overlapBatch = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [id, childId] });
+      checkStatus(overlapBatch, 400, 'a batch containing both a category and its subcategory is refused with 400');
+      check(overlapBatch.body?.errorKey === 'categoryHierarchyConflict',
+          'the overlapping batch reports categoryHierarchyConflict',
+          `errorKey was ${overlapBatch.body?.errorKey}`);
+    }
+
+    // Two independent categories (a sibling and the child) can be attached in a single batch.
+    const siblingLabel = `${label} sibling`;
+    const sibling = await call(adm, 'POST', '/categories', {
+      'schema:name': siblingLabel,
+      'schema:description': 'Independent sibling for multi-category test',
+      parentCategoryId: rootId,
+      'schema:identifier': `rest-suites-sibling-${RUN}`,
+    });
+    let siblingId;
+    if (checkStatus(sibling, 201, 'independent sibling category created')) {
+      siblingId = sibling.body['@id'];
+      cleanup('category', `/categories/${enc(siblingId)}`, siblingLabel, adm);
+      checkStatus(await mutate(adm, 'PUT', `/categories/${enc(siblingId)}/permissions`, {
+        userPermissions: [{ user: { '@id': user1.profile['@id'] }, role: 'classifier' }],
+        groupPermissions: [],
+      }), 200, 'Classifier granted on sibling category');
+    }
+    const several = [childId ?? id, siblingId].filter(Boolean);
     if (checkStatus(await call(auth, 'POST', '/command/attach-categories',
         { artifactId: artId, categoryIds: several }), [200, 201, 204],
-    'several categories can be attached at once')) {
+    'several independent categories can be attached at once')) {
       const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-      const text = JSON.stringify(report.body ?? {});
-      check(report.status === 200 && several.length === 2 && several.every(category => text.includes(category)),
+      const attachedLeaves = (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']);
+      check(report.status === 200 && several.length === 2 && several.every(c => attachedLeaves.includes(c)),
           'and the report names each of them',
-          `the report answered ${report.status} naming ${several.filter(category => text.includes(category)).length} of ${several.length}`);
+          `attached leaves were ${JSON.stringify(attachedLeaves)}`);
+    }
+
+    // Grouping-only categories (attachable: false) refuse attachment, and retiring an in-use category
+    // blocks new attachments while leaving existing attachments intact and detachable.
+    const groupingLabel = `${label} grouping`;
+    const grouping = await call(adm, 'POST', '/categories', {
+      'schema:name': groupingLabel,
+      'schema:description': 'Non-attachable container',
+      parentCategoryId: rootId,
+      attachable: false,
+      'schema:identifier': `rest-suites-grouping-${RUN}`,
+    });
+    if (checkStatus(grouping, 201, 'grouping-only category created with attachable: false')) {
+      const groupingId = grouping.body['@id'];
+      cleanup('category', `/categories/${enc(groupingId)}`, groupingLabel, adm);
+      check(grouping.body?.attachable === false, 'the grouping category reports attachable: false',
+          `attachable was ${grouping.body?.attachable}`);
+      const refuseGroup = await call(adm, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [groupingId] });
+      checkStatus(refuseGroup, 400, 'a grouping-only category cannot be attached even by an administrator');
+      check(refuseGroup.body?.errorKey === 'categoryNotAttachable',
+          'the refusal reports categoryNotAttachable',
+          `errorKey was ${refuseGroup.body?.errorKey}`);
+    }
+    if (siblingId) {
+      const retired = await mutate(adm, 'PATCH', `/categories/${enc(siblingId)}`, { attachable: false }, { contentType: 'application/merge-patch+json' });
+      checkStatus(retired, 200, 'an in-use category can be retired via PATCH attachable: false');
+      check(retired.body?.attachable === false, 'the retired category reports attachable: false',
+          `attachable was ${retired.body?.attachable}`);
+      const secondArt = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`,
+          artifactBody('template', `Retired Target ${RUN}`));
+      if (checkStatus(secondArt, 201, 'second template created to verify retired refusal')) {
+        const secondId = secondArt.body['@id'];
+        cleanup('template', `/templates/${enc(secondId)}`, `Retired Target ${RUN}`);
+        const refuseRetired = await call(auth, 'POST', '/command/attach-categories',
+            { artifactId: secondId, categoryIds: [siblingId] });
+        checkStatus(refuseRetired, 400, 'a retired category cannot be attached to new artifacts');
+        check(refuseRetired.body?.errorKey === 'categoryNotAttachable',
+            'the retired refusal reports categoryNotAttachable',
+            `errorKey was ${refuseRetired.body?.errorKey}`);
+      }
+      checkStatus(await call(auth, 'POST', '/command/detach-categories',
+          { artifactId: artId, categoryIds: [siblingId] }), 200,
+          'an already-attached retired category can still be detached');
+    }
+  }
+
+  suite('categories: open categories, and what the tree says a reader may do');
+
+  // Classifier for Everyone opens one category, and what is beneath it, to every user. The root
+  // cannot be opened, since that would open every category at once.
+  const inTree = (node, wanted) => node?.['@id'] === wanted ? node
+    : (node?.children ?? []).map(child => inTree(child, wanted)).find(Boolean);
+  const mayAttach = async (as, wanted) => {
+    const tree = await call(as, 'GET', '/categories/tree');
+    return inTree(tree.body, wanted)?.currentUserPermissions?.capabilities?.includes('attachCategory');
+  };
+  const everyone = await everybodyGroup(auth);
+  const forEveryone = role => ({ userPermissions: [], groupPermissions: [{ group: { '@id': everyone['@id'] }, role }] });
+  checkStatus(await mutate(adm, 'PUT', `/categories/${enc(rootId)}/permissions`, forEveryone('classifier')), 400,
+      'the root category cannot be opened to everyone');
+  const theirs = await call(user2.auth, 'POST', `/templates?folder_id=${enc(user2.profile.homeFolderId)}`,
+      artifactBody('template', `Openly Categorised ${RUN}`));
+  if (childId && checkStatus(theirs, 201, 'a second user creates a template to categorise')) {
+    const theirId = theirs.body['@id'];
+    cleanup('template', `/templates/${enc(theirId)}`, `Openly Categorised ${RUN}`, user2.auth);
+    const tag = target => call(user2.auth, 'POST', '/command/attach-categories',
+        { artifactId: target, categoryIds: [childId] });
+    check(await mayAttach(user2.auth, childId) === false, 'the tree says a second user may not attach the category',
+        'the tree offered it, or omitted the rights');
+    checkStatus(await tag(theirId), 403, 'and attaching it is refused');
+    if (checkStatus(await mutate(adm, 'PUT', `${at}/permissions`, {
+      userPermissions: [{ user: { '@id': user1.profile['@id'] }, role: 'classifier' }],
+      groupPermissions: forEveryone('classifier').groupPermissions,
+    }), 200, 'the administrator opens the category to everyone')) {
+      check(await mayAttach(user2.auth, childId) === true, 'the tree now says they may attach the category beneath it',
+          'the tree did not offer it');
+      checkStatus(await tag(theirId), 200, 'and they can attach it to their own template');
+      if (art.status === 201)
+        checkStatus(await tag(art.body['@id']), 403, 'but not to a template they may not edit');
+
+      // A copy is a new artifact that its owner classifies afresh. A draft continues the one published.
+      const copyLabel = `Openly Categorised ${RUN} copy`;
+      const copied = await call(user2.auth, 'POST', '/command/copy-artifact-to-folder',
+          { '@id': theirId, targetFolderId: user2.profile.homeFolderId, nameTemplate: copyLabel });
+      if (checkStatus(copied, [200, 201], 'the categorised template is copied')) {
+        const copyId = copied.body['@id'];
+        cleanup('template', `/templates/${enc(copyId)}`, copyLabel, user2.auth);
+        const report = await call(user2.auth, 'GET', `/templates/${enc(copyId)}/report`);
+        check(report.status === 200 && (report.body?.categories ?? []).length === 0, 'the copy has no category',
+            `the report answered ${report.status} with ${JSON.stringify(report.body?.categories)}`);
+      }
+
+      const published = await call(user2.auth, 'PATCH', publicationPath(theirId), { newVersion: '1.0.0' },
+          { headers: { 'If-Match': '*' } });
+      if (checkStatus(published, [200, 201], 'the categorised template is published')) {
+        const drafted = await call(user2.auth, 'POST', '/command/create-draft-artifact',
+            { '@id': theirId, folderId: user2.profile.homeFolderId, newVersion: '1.0.1', propagateSharing: false });
+        if (checkStatus(drafted, [200, 201], 'and a draft of its next version is created')) {
+          const draftId = drafted.body['@id'];
+          cleanup('template', `/templates/${enc(draftId)}`, `Openly Categorised ${RUN} draft`, user2.auth);
+          const report = await call(user2.auth, 'GET', `/templates/${enc(draftId)}/report`);
+          check((report.body?.categories ?? []).some(path => path.at(-1)?.['@id'] === childId),
+              'the draft keeps the category of the published version', `its categories were ${JSON.stringify(report.body?.categories)}`);
+        }
+      }
     }
   }
 
@@ -212,6 +360,62 @@ export async function run({ user1, user2, admin, folderId }) {
         }
       }
     }
+  }
+
+  suite('categories: the contents of a folder narrow to a category');
+
+  // The listing answers from the graph, so it needs no wait for the index. The folder is this suite's
+  // own, and holds one artifact in the category, one in the category beneath it, one in neither, and
+  // a folder, which no category can hold.
+  const listed = await call(auth, 'POST', '/folders', {
+    folderId, 'schema:name': `Categorised contents ${RUN}`, 'schema:description': 'Created by the REST suites',
+  });
+  if (childId && checkStatus(listed, 201, 'a folder is created to list')) {
+    const listedId = listed.body['@id'];
+    cleanup('folder', `/folders/${enc(listedId)}`, `Categorised contents ${RUN}`);
+    const make = async (kind, collection, suffix, category) => {
+      const title = `${suffix} ${RUN}`;
+      const made = kind === 'folder'
+        ? await call(auth, 'POST', '/folders', { folderId: listedId, 'schema:name': title, 'schema:description': 'inner' })
+        : await call(auth, 'POST', `/${collection}?folder_id=${enc(listedId)}`, artifactBody(kind, title));
+      checkStatus(made, 201, `${suffix} is created in it`);
+      const madeId = made.body?.['@id'];
+      if (madeId) cleanup(kind, `/${collection}/${enc(madeId)}`, title);
+      if (category) checkStatus(await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: madeId, categoryIds: [category] }), 200, `${suffix} is categorised`);
+      return madeId;
+    };
+    const inside = await make('template', 'templates', 'In the category', id);
+    const beneath = await make('field', 'template-fields', 'Beneath the category', childId);
+    const outside = await make('template', 'templates', 'In no category');
+    const inner = await make('folder', 'folders', 'Inner folder');
+    const same = (page, ids, total = ids.length) => page.status === 200 && page.body?.totalCount === total
+        && JSON.stringify((page.body.resources ?? []).map(r => r['@id']).sort()) === JSON.stringify([...ids].sort());
+    const seen = page => `status ${page.status}, count ${page.body?.totalCount}, ${page.body?.resources?.length} listed`;
+    for (const endpoint of ['contents', 'contents-extract']) {
+      const list = query => call(auth, 'GET', `/folders/${enc(listedId)}/${endpoint}${query}`);
+      const expect = async (query, ids, what) => {
+        const page = await list(query);
+        check(same(page, ids), `${endpoint}: ${what}`, seen(page));
+      };
+      await expect('', [inside, beneath, outside, inner], 'without a category it lists everything');
+      await expect(`?category_id=${enc(id)}`, [inside, beneath], 'a category lists what is in it and beneath it, and no folder');
+      await expect(`?category_id=${enc(childId)}`, [beneath], 'the category beneath lists only its own');
+      await expect(`?category_id=${enc(id)}&resource_types=template`, [inside], 'a category and a type narrow it together');
+      await expect(`?category_id=${enc(id)}&resource_types=folder`, [], 'a category lists no folder, even when folders are asked for');
+      await expect(`?category_id=${enc(id + '-missing')}`, [], 'an unknown category lists nothing');
+      checkStatus(await list('?category_id=%20'), 400, `${endpoint}: a blank category is refused`);
+      const first = await list(`?category_id=${enc(id)}&limit=1`);
+      const next = first.body?.paging?.next ? new URL(first.body.paging.next) : undefined;
+      check(next?.searchParams.get('category_id') === id, `${endpoint}: the link to the next page keeps the category`,
+          `it was ${next}`);
+      const second = next && await list(next.search);
+      check(!!second && first.body.totalCount === 2 && second.body?.totalCount === 2
+          && same({ status: second.status, body: { totalCount: 2, resources: [...first.body.resources, ...(second.body.resources ?? [])] } },
+              [inside, beneath]), `${endpoint}: and the two pages hold both artifacts`, second ? seen(second) : 'no second page');
+    }
+    const special = await call(auth, 'GET', `/search?mode=special-folders&category_id=${enc(id)}`);
+    check(same(special, []), 'the special folders of a category are none', seen(special));
   }
 
   suite('categories: the rules');
@@ -254,4 +458,9 @@ export async function run({ user1, user2, admin, folderId }) {
   }
 
   return { rootId, categoryId: id };
+}
+
+function publicationPath(id) {
+  const parts = String(id).split('/');
+  return '/' + parts.at(-2) + '/' + encodeURIComponent(parts.at(-1)) + '/publication';
 }

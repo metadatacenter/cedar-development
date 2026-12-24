@@ -19,7 +19,7 @@
 #   --refresh-list    re-download the OLS ontology list (otherwise a cached copy is reused)
 #   --rebuild         force a Maven rebuild of the ingest module before harvesting
 #
-# Requires: Java 17, Maven, curl, python3, sqlite3, and the cedar-terminology-server repo checkout.
+# Requires: Java 21, Maven, curl, python3, sqlite3, and the cedar-terminology-server repo checkout.
 # The terminology server is found at $CEDAR_HOME/cedar-terminology-server, or ../../cedar-terminology-server
 # relative to this script, or $TS_DIR if set.
 
@@ -43,12 +43,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# --- locate the terminology server + Java 17 ---
+# --- locate the terminology server + Java 21 ---
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TS_DIR=${TS_DIR:-${CEDAR_HOME:+$CEDAR_HOME/cedar-terminology-server}}
 [ -n "${TS_DIR:-}" ] && [ -d "$TS_DIR" ] || TS_DIR="$SCRIPT_DIR/../../../cedar-terminology-server"
 [ -d "$TS_DIR/cedar-terminology-server-ingest" ] || die "cedar-terminology-server not found (set TS_DIR or CEDAR_HOME)"
-export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null)}
+export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null)}
 
 WORK="${TMPDIR:-/tmp}/ols-harvest"; mkdir -p "$WORK"
 CP_FILE="$WORK/classpath.txt"; DEPS="$WORK/deps.txt"; LIST="$WORK/ols_ontologies.json"

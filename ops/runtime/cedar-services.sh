@@ -60,12 +60,14 @@ java_major_version() {
   echo "$release"
 }
 if [ "${CEDAR_SERVICES_INSPECT_ONLY:-false}" != true ]; then
-  # JDK 17 comes from the caller. cedarcli resolves it per platform; a login shell exports it.
+  # The JDK comes from the caller. cedarcli resolves it per platform; a login shell exports it.
+  # The major is the one cedar-cli's toolchain.json declares.
+  CEDAR_REQUIRED_JAVA=21
   if [ -z "${JAVA_HOME:-}" ] && [ -x /usr/libexec/java_home ]; then
-    export JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null)"
+    export JAVA_HOME="$(/usr/libexec/java_home -v "$CEDAR_REQUIRED_JAVA" 2>/dev/null)"
   fi
   if [ -z "${JAVA_HOME:-}" ]; then
-    echo "JAVA_HOME is not set, and CEDAR needs JDK 17" >&2
+    echo "JAVA_HOME is not set, and CEDAR needs JDK $CEDAR_REQUIRED_JAVA" >&2
     exit 1
   fi
   # Hold the value to what the message above promises. Only $JAVA_HOME/bin joins PATH below, so a
@@ -73,12 +75,12 @@ if [ "${CEDAR_SERVICES_INSPECT_ONLY:-false}" != true ]; then
   # service runs on a JDK nobody chose. Keycloak and OpenSearch do not survive the newer ones, and
   # that failure arrives later as strange behaviour rather than here as a refusal to start.
   if [ ! -x "$JAVA_HOME/bin/java" ]; then
-    echo "JAVA_HOME has no java to run, and CEDAR needs JDK 17: $JAVA_HOME" >&2
+    echo "JAVA_HOME has no java to run, and CEDAR needs JDK $CEDAR_REQUIRED_JAVA: $JAVA_HOME" >&2
     exit 1
   fi
   CEDAR_JAVA_MAJOR=$(java_major_version "$JAVA_HOME/bin/java")
-  if [ "$CEDAR_JAVA_MAJOR" != 17 ]; then
-    echo "CEDAR needs JDK 17, and $JAVA_HOME reports ${CEDAR_JAVA_MAJOR:-no version this can read}" >&2
+  if [ "$CEDAR_JAVA_MAJOR" != "$CEDAR_REQUIRED_JAVA" ]; then
+    echo "CEDAR needs JDK $CEDAR_REQUIRED_JAVA, and $JAVA_HOME reports ${CEDAR_JAVA_MAJOR:-no version this can read}" >&2
     exit 1
   fi
 fi
@@ -1311,7 +1313,7 @@ fi
 cmd="${1:-status}"; shift 2>/dev/null
 case "$cmd" in
   run-one) run_one_foreground "$1" ;;
-  start)   echo "Starting CEDAR app tier (JDK 17)..."; failed=0; launched=()
+  start)   echo "Starting CEDAR app tier (JDK $CEDAR_REQUIRED_JAVA)..."; failed=0; launched=()
            while read -r n; do
              if start_one "$n"; then launched+=("$n"); else failed=1; fi
              sleep 3

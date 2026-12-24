@@ -22,7 +22,7 @@ failed, and the complete list of their identifiers is written beside the records
       --server https://resource.metadatacenter.org \\
       --out production-yaml-conversion.jsonl
 
-Requires JDK 17 with ``cedar-artifact-library`` and ``cedar-model-validation-library`` built, and
+Requires JDK 21 with ``cedar-artifact-library`` and ``cedar-model-validation-library`` built, and
 Node with the TypeScript library's ``dist`` built (``npm run build``). No third-party Python
 packages are required.
 """

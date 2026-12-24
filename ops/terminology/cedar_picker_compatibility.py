@@ -90,7 +90,7 @@ def run(base, key, output):
         data = integrated(branch(iri, 'descendant-of'), status=expected)
         if expected == 200:
             assert data['totalCount'] == 0 and data['collection'] == [], 'Known leaf must remain empty'
-        # Unpinned integrated-retrieve deliberately uses BioPortal. A pin selects the local path.
+        # Ordinary unpinned BioPortal retrieval uses BioPortal. Pins and other authorities require local data.
         pinned = branch(iri, 'descendant-of')
         pinned['branches'][0]['version'] = UBERON_VERSION
         data = request('retrieve pinned branch ' + iri, '/bioportal/integrated-retrieve',

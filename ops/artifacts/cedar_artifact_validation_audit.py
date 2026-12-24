@@ -28,7 +28,7 @@ server refuses on write what that reader refuses, and every editor and viewer op
 through it or its TypeScript twin, so the summary's ``reader.validButUnreadable`` counts the stored
 artifacts the validator accepts and nothing can open.
 
-Requires JDK 17, a built ``cedar-model-validation-library`` and a ``cedar-artifact-library`` checkout;
+Requires JDK 21, a built ``cedar-model-validation-library`` and a ``cedar-artifact-library`` checkout;
 ``cedar_validate.sh`` resolves the first two, and the artifact library's classpath is built on first
 use. No third-party Python packages are required.
 """

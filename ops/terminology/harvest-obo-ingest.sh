@@ -19,7 +19,7 @@
 #   --heap G             -Xmx for each ingest (default: 24g; the giants — NCBITaxon, PR, NCIT — need room)
 #   --rebuild            force a Maven rebuild of the ingest module first
 #
-# Requires: Java 17, Maven, curl, python3, sqlite3, the cedar-terminology-server checkout, and
+# Requires: Java 21, Maven, curl, python3, sqlite3, the cedar-terminology-server checkout, and
 # BIOPORTAL_API_KEY is NOT needed (PURLs are public).
 
 set -uo pipefail
@@ -43,7 +43,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TS_DIR=${TS_DIR:-${CEDAR_HOME:+$CEDAR_HOME/cedar-terminology-server}}
 [ -n "${TS_DIR:-}" ] && [ -d "$TS_DIR" ] || TS_DIR="$SCRIPT_DIR/../../../cedar-terminology-server"
 [ -d "$TS_DIR/cedar-terminology-server-ingest" ] || die "cedar-terminology-server not found (set TS_DIR or CEDAR_HOME)"
-export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null)}
+export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null)}
 
 WORK="${TMPDIR:-/tmp}/obo-harvest"; mkdir -p "$WORK"
 DEPS="$WORK/deps.txt"; REG="$WORK/obofoundry.json"

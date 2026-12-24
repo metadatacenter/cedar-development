@@ -3,12 +3,11 @@
 //
 // This is the one behavior that spans the whole versioning stack — the artifact-library freeze walk,
 // the resource-server publish hook + terminology-backed resolver, and the terminology server's
-// resolve-current / class-IRI / vs-collection endpoints — and none of it was covered at the REST
+// current release lookups by source, class and value set — and none of it was covered at the REST
 // layer. It also guards a real cross-service failure mode: a stale validation-library in the artifact
 // server silently dropped the injected `version` field on the publish PUT, which no test caught.
 //
-// Use one entirely resolvable template and one with a deliberately unavailable collection.
-// The second must stay an unchanged draft, even when the first few lookups succeeded.
+// A failed lookup must preserve the entire draft, even when earlier lookups succeeded.
 import { isDeepStrictEqual } from 'node:util';
 import { suite, check, checkStatus, skip, call, artifact, cleanup, enc, RUN, TERMINOLOGY } from '../lib.mjs';
 import fs from 'node:fs';
@@ -60,10 +59,12 @@ export async function run({ user1, folderId }) {
       'it publishes (the injected version fields pass validation)',
       'the ISSVA ontology constraint is pinned to ISSVA\'s current version',
       'the ISSVA branch constraint is pinned (resolved by acronym)',
-      'the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)',
+      'the ISSVA class constraints are pinned to the selected source after exact IRI lookup',
       'the CEDARVS value-set constraint is pinned to the collection\'s current version',
       'an unserved value-set constraint is left unpinned',
       'an unavailable collection blocks publication and preserves the complete draft',
+      'a known ISSVA class cannot be pinned under an unavailable source and publication preserves the draft',
+      'a class absent from the selected ISSVA release blocks publication and preserves the draft',
     ]) skip(what, reason);
     return;
   }
@@ -95,12 +96,33 @@ export async function run({ user1, folderId }) {
       'the ISSVA ontology constraint is pinned to ISSVA\'s current version', JSON.stringify(of('ontologies')));
   check(of('branches').length > 0 && of('branches').every(e => e.versionId === issva.id),
       'the ISSVA branch constraint is pinned (resolved by acronym)', JSON.stringify(of('branches')));
-  check(of('classes').length > 0 && of('classes').every(e => e.versionId === issva.id),
-      'the ISSVA class constraints are pinned (resolved by class IRI → owning ontology)', JSON.stringify(of('classes')));
+  const selected = template.properties['Classes Value Field']._valueConstraints.classes;
+  check(selected.length > 0 && of('classes').length === selected.length
+      && selected.every(c => of('classes').some(e => e.key === c.uri && e.versionId === issva.id)),
+      'the ISSVA class constraints are pinned to the selected source after exact IRI lookup', JSON.stringify(of('classes')));
   check(of('valueSets').some(e => e.key === 'CEDARVS' && e.versionId === cedarvs.id),
       'the CEDARVS value-set constraint is pinned to the collection\'s current version', JSON.stringify(of('valueSets')));
 
-  unavailable['schema:name'] = `Freeze refused ${RUN}`;
+  await checkRefused(auth, folderId, unavailable, 'collection',
+      'an unavailable collection blocks publication and preserves the complete draft');
+
+  // Keep a real class IRI whose namespace resolves to ISSVA, but select another source.
+  // A term-only resolver would silently pin ISSVA here.
+  const foreign = structuredClone(template);
+  foreign.properties['Classes Value Field']._valueConstraints.classes[0].source = 'ZZNOCLASS';
+  await checkRefused(auth, folderId, foreign, 'source',
+      'a known ISSVA class cannot be pinned under an unavailable source and publication preserves the draft');
+
+  // An acronym-only resolver would issue a valid ISSVA release ID for this missing class.
+  const missing = structuredClone(template);
+  missing.properties['Classes Value Field']._valueConstraints.classes[0].uri =
+      'http://purl.bioontology.org/ontology/ISSVA/ISSVA_CEDAR_MISSING';
+  await checkRefused(auth, folderId, missing, 'class',
+      'a class absent from the selected ISSVA release blocks publication and preserves the draft');
+}
+
+async function checkRefused(auth, folderId, unavailable, reason, name) {
+  unavailable['schema:name'] = `Freeze refused ${reason} ${RUN}`;
   const draft = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, unavailable);
   if (draft.status !== 201 || !draft.body?.['@id']) throw new Error(`Cannot create refusal fixture: HTTP ${draft.status}`);
   const id = draft.body['@id'];
@@ -109,13 +131,14 @@ export async function run({ user1, folderId }) {
   const before = await artifact(auth, 'GET', at);
   const refusal = await call(auth, 'PATCH', publicationPath(id), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
   const after = await artifact(auth, 'GET', at);
-  const unserved = constraints(after.body).find(e => e.kind === 'valueSets' && e.key === 'ZZVS');
-  check(!!unserved && unserved.versionId === null,
-      'an unserved value-set constraint is left unpinned', JSON.stringify(unserved));
+  if (reason === 'collection') {
+    const unserved = constraints(after.body).find(e => e.kind === 'valueSets' && e.key === 'ZZVS');
+    check(!!unserved && unserved.versionId === null,
+        'an unserved value-set constraint is left unpinned', JSON.stringify(unserved));
+  }
   check(refusal.status === 503 && refusal.body?.errorKey === 'pinnedVersionUnavailable'
       && before.status === 200 && after.status === 200 && before.body?.['bibo:status'] === 'bibo:draft'
-      && isDeepStrictEqual(before.body, after.body),
-      'an unavailable collection blocks publication and preserves the complete draft',
+      && isDeepStrictEqual(before.body, after.body), name,
       `publish HTTP ${refusal.status}, error ${refusal.body?.errorKey}, reads ${before.status}/${after.status}`);
 }
 

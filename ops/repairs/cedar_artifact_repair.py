@@ -35,7 +35,7 @@ Dry run is the default and issues no writes. ``--apply`` needs the WRITE_ARTIFAC
 permission, which the ``artifactPrivilegedAdministrator`` role carries. Every artifact's stored body
 is saved before it is written, so any write can be undone from the pre-image.
 
-Requires JDK 17 and a built cedar-model-validation-library; ops/artifacts/cedar_validate.sh resolves both.
+Requires JDK 21 and a built cedar-model-validation-library; ops/artifacts/cedar_validate.sh resolves both.
 """
 
 from __future__ import annotations

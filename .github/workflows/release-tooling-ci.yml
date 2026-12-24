@@ -186,11 +186,11 @@ jobs:
             artifacts/templates
             contracts/fhir
 
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v6
@@ -200,10 +200,10 @@ jobs:
       # The frontend train suite shells out to node and npm. Both happen to be present on the
       # hosted runners, so the suite passed without asking for them, and would have started failing
       # on whichever runner image dropped them first.
-      - name: Set up Node 24.22.1
+      - name: Set up Node 24.24.0
         uses: actions/setup-node@v4
         with:
-          node-version: 24.22.1
+          node-version: 24.24.0
 
       # REST contracts are checked against each service's committed OpenAPI, as on a workstation,
       # without building or starting the services. The backend port policy in ops/tests scans the
@@ -326,9 +326,9 @@ jobs:
         working-directory: cedar-development/ops/e2e
         run: npm run test:frontend-performance
 
-      - name: Test UI review evidence capture against static pages
+      - name: Test UI review evidence capture and XSS browser harness against static pages
         working-directory: cedar-development/ops/e2e
-        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ui-review/*.browser-test.mjs
+        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-workflow-$$.xml ui-review/*.browser-test.mjs security/*.test.mjs
 
       # Python suites live with artifact/check tooling, in ops/tests and in ops/repairs. They mock publication and service
       # operations, stand in for the deployment and the library bridges, and never start a CEDAR
@@ -366,6 +366,11 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: cedar-development
         run: python ops/testing/run_unittest.py discover -v -s ops/repairs -t ops/repairs -p 'test_*.py'
+
+      - name: Run the testing harnesses suite
+        if: ${{ !cancelled() }}
+        working-directory: cedar-development
+        run: python ops/testing/run_unittest.py discover -v -s ops/testing -t ops/testing -p 'test_*.py'
 
       - name: Run the frontend performance suite
         if: ${{ !cancelled() }}
@@ -433,11 +438,11 @@ jobs:
           ref: develop
           path: cedar-test-artifacts
 
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Restore the Maven repository
         uses: actions/cache@v6
@@ -460,10 +465,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up Node 24.22.1
+      - name: Set up Node 24.24.0
         uses: actions/setup-node@v4
         with:
-          node-version: 24.22.1
+          node-version: 24.24.0
 
       - name: Build the TypeScript model library
         working-directory: cedar-model-typescript-library

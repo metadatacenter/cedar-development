@@ -10,20 +10,20 @@ export const name = 'deletion';
 const COLLECTION = { template: '/templates', element: '/template-elements', field: '/template-fields' };
 
 // Each shape is a version history, oldest first, and where each version lives: the folder being
-// deleted, a folder nested in it, or outside it in the home folder.
+// deleted, a folder nested in it, or outside it in the suite's working folder.
 const SHAPES = [
   { title: 'a published version and its draft', versions: [['1.0.0', 'root'], ['1.0.1', 'root']] },
   { title: 'three versions across nested folders',
     versions: [['1.0.0', 'nested'], ['2.0.0', 'root'], ['2.0.1', 'nested']] },
-  { title: 'the oldest version outside the folder', versions: [['1.0.0', 'home'], ['1.0.1', 'root']] },
-  { title: 'the newest version outside the folder', versions: [['1.0.0', 'root'], ['1.0.1', 'home']] },
+  { title: 'the oldest version outside the folder', versions: [['1.0.0', 'outside'], ['1.0.1', 'root']] },
+  { title: 'the newest version outside the folder', versions: [['1.0.0', 'root'], ['1.0.1', 'outside']] },
 ];
 
 export async function run({ user1, user2, homeFolderId, folderId }) {
   const auth = user1.auth;
   for (const kind of ['template', 'element', 'field'])
-    for (const shape of SHAPES) await deleteChain(auth, homeFolderId, kind, shape);
-  await deleteTemplateWithInstances(auth, homeFolderId);
+    for (const shape of SHAPES) await deleteChain(auth, folderId, kind, shape);
+  await deleteTemplateWithInstances(auth, folderId);
   // Deletion of standalone value constraints, which a default deployment refuses.
   await valueConstraintCases(name, { user1, user2, homeFolderId, folderId });
   return {};
@@ -60,17 +60,18 @@ async function buildChain(auth, kind, versions, places, label) {
   return ids;
 }
 
-async function deleteChain(auth, homeFolderId, kind, shape) {
+async function deleteChain(auth, suiteFolderId, kind, shape) {
   suite(`deletion: a folder holding ${shape.title}, as ${kind}s`);
-  // Names carry the shape: a version left outside the folder stays in the home folder until teardown.
+  // Keep the surviving version outside the deletion subtree but inside this suite.
+  // A browser journey can list Home just before teardown removes that version.
   const label = `Deletion ${kind} ${shape.title}`;
-  const root = await folder(auth, homeFolderId, `${label} root`);
+  const root = await folder(auth, suiteFolderId, `${label} root`);
   const nested = root && await folder(auth, root, `${label} nested`);
   if (!check(!!(root && nested), 'the folders are created', 'folder creation failed')) return;
-  const places = { root, nested, home: homeFolderId };
+  const places = { root, nested, outside: suiteFolderId };
   const ids = await buildChain(auth, kind, shape.versions, places, label);
   if (!check(!!ids, 'the version chain is created', 'create, publish or draft failed')) return;
-  const outside = ids.filter((_, i) => shape.versions[i][1] === 'home');
+  const outside = ids.filter((_, i) => shape.versions[i][1] === 'outside');
   const inside = ids.filter(id => !outside.includes(id));
   const etags = {};
   for (const id of outside) etags[id] = (await call(auth, 'GET', `${COLLECTION[kind]}/${enc(id)}`)).headers?.get?.('etag');
@@ -99,9 +100,9 @@ async function deleteChain(auth, homeFolderId, kind, shape) {
   }
 }
 
-async function deleteTemplateWithInstances(auth, homeFolderId) {
+async function deleteTemplateWithInstances(auth, suiteFolderId) {
   suite('deletion: a folder holding a template chain and instances of every version');
-  const root = await folder(auth, homeFolderId, 'Deletion instances root');
+  const root = await folder(auth, suiteFolderId, 'Deletion instances root');
   const nested = root && await folder(auth, root, 'Deletion instances nested');
   if (!check(!!(root && nested), 'the folders are created', 'folder creation failed')) return;
   const ids = await buildChain(auth, 'template', [['1.0.0', 'root'], ['2.0.0', 'nested'], ['2.0.1', 'root']],

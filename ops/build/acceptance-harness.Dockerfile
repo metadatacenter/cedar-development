@@ -6,12 +6,12 @@ FROM mcr.microsoft.com/playwright:v1.66.0-noble
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.24.0
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    JAVA_HOME=/usr/lib/jvm/java-17-openjdk-${TARGETARCH} \
+    JAVA_HOME=/usr/lib/jvm/java-21-openjdk-${TARGETARCH} \
     PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     NPM_CONFIG_STRICT_ALLOW_SCRIPTS=true
 
@@ -25,7 +25,7 @@ RUN set -euo pipefail; \
       gnupg \
       jq \
       maven \
-      openjdk-17-jdk-headless \
+      openjdk-21-jdk-headless \
       openssl \
       python3 \
       python3-pip \
@@ -42,10 +42,10 @@ RUN set -euo pipefail; \
       docker-ce-cli \
       docker-compose-plugin; \
     rm -rf /var/lib/apt/lists/*; \
-    ln -sfn /usr/lib/jvm/java-17-openjdk-$(dpkg --print-architecture) /usr/lib/jvm/java-17-openjdk
+    ln -sfn /usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture) /usr/lib/jvm/java-21-openjdk
 
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk \
-    PATH=/opt/node/bin:/usr/lib/jvm/java-17-openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk \
+    PATH=/opt/node/bin:/usr/lib/jvm/java-21-openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 RUN set -euo pipefail; \
     arch="$(dpkg --print-architecture)"; \

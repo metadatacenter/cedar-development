@@ -54,6 +54,7 @@ async function expectText(label, url, marker, minimumBytes = 0) {
     fail(`${label}: response did not contain ${JSON.stringify(marker)}`);
   }
   console.log(`  ok  ${label}`);
+  return body;
 }
 
 async function readConfig(label, base, file = 'url-service.conf.json') {
@@ -173,17 +174,36 @@ await expectText('Designer create shell', `${designer}/templates/create`, '<main
 await expectText('Designer CED host', `${designer}/scripts/host.mjs`, 'cedar-embeddable-designer');
 const manifest = await (await fetchOk('Designer component manifest', `${designer}/components/manifest.json`)).json();
 const deliveries = new Map();
-for (const name of ['cedar-embeddable-designer', 'cedar-embeddable-editor', 'cedar-embeddable-value-constraint-designer']) {
-  const entry = manifest[name], file = entry?.delivery?.file ?? `${name}.js`;
-  const digest = entry?.delivery?.sha256 ?? entry?.sha256;
-  if (!/^[\w-]+\.js$/.test(file) || !/^[0-9a-f]{64}$/.test(digest ?? '')) fail(`Designer ${name}: invalid component delivery`);
+async function verifiedScript(file, digest, size) {
+  if (!/^[\w-]+\.js$/.test(file) || !/^[0-9a-f]{64}$/.test(digest ?? '')) {
+    fail(`Designer ${file}: invalid component delivery`);
+  }
   if (!deliveries.has(file)) {
     const response = await fetchOk(`Designer ${file}`, `${designer}/components/${file}?v=${digest}`);
-    deliveries.set(file, Buffer.from(await response.arrayBuffer()));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    deliveries.set(file, { bytes, sha256: createHash('sha256').update(bytes).digest('hex') });
   }
-  const bytes = deliveries.get(file);
-  if (bytes.length < 100_000 || !bytes.toString().includes(name)
-      || createHash('sha256').update(bytes).digest('hex') !== digest) fail(`Designer ${name}: served bundle differs from its manifest`);
+  const script = deliveries.get(file);
+  if (script.sha256 !== digest || (size !== undefined && script.bytes.length !== size)) {
+    fail(`Designer ${file}: served script differs from its manifest`);
+  }
+  return script.bytes;
+}
+
+for (const name of ['cedar-embeddable-designer', 'cedar-embeddable-editor', 'cedar-embeddable-value-constraint-designer']) {
+  const entry = manifest[name];
+  const delivery = entry?.delivery ?? entry;
+  const file = delivery?.file ?? `${name}.js`;
+  const main = await verifiedScript(file, delivery?.sha256, delivery?.bytes);
+  if (main.length < 100_000) fail(`Designer ${file}: bundle is too small`);
+  // The shared editor loads the value constraint designer in its terminology chunk.
+  let found = main.includes(name);
+  for (const [asset, info] of Object.entries(delivery.assets ?? {})) {
+    if (!main.includes(asset)) fail(`Designer ${file}: missing reference to ${asset}`);
+    const chunk = await verifiedScript(asset, info.sha256, info.bytes);
+    if (chunk.includes(name)) found = true;
+  }
+  if (!found) fail(`Designer ${name}: missing from the verified scripts`);
   console.log(`  ok  Designer ${name} (${file})`);
 }
 await expectText('Designer auth origin', `${designer}/config/version.js`,

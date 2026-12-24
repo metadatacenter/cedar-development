@@ -1,6 +1,7 @@
 import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
 import {collectDesignerGaps} from './designer-gaps.mjs';
 import {collectRootElements} from './root-elements.mjs';
+import {collectDesignerCategories} from './category-workflows.mjs';
 import {collectImportWorkflows} from './import-workflows.mjs';
 import {captureJourney} from './journeys.mjs';
 import assert from 'node:assert/strict';
@@ -640,6 +641,7 @@ export async function collectDesigner(session, record, options={}) {
     });
     });
     await collectRootElements(session, record);
+    await collectDesignerCategories(session, record, 'template');
     await collectImportWorkflows(session, record);
     await collectDesignerGaps(session, record);
   await collectRecoveryWorkflows(session,record,'designer',options);

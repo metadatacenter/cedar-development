@@ -134,6 +134,13 @@ and old children against each candidate. Count newly allowed choices as well as
 losses. For a narrower rule, verify both the permitted and excluded terms against
 an exact version. Keep such changes separate from admitting the source.
 
+**Compare the preferred label and replacement IRI separately.** A complete
+match on label assertions can hide a change in the preferred spelling or
+language. A source can also assert several `dcterms:isReplacedBy` values.
+A deterministic choice among them does not establish publisher preference.
+Compare the individual values by IRI and test the projected columns separately
+on a disposable copy before approving a replacement.
+
 **Compare parser upgrades at two boundaries.** Recompute historical IDs from their archived
 rows and separately re-extract the same source bytes under each parser. Even a changed property
 label can change the identifier while every class and edge stays the same. Check projections
@@ -168,6 +175,144 @@ Rehearse interrupted recovery on the actual database engine as well as an export
 A catalog restore alone cannot undo in-place enrichment. Restore the original files and compare
 the rebuilt index against the baseline.
 
+## Current distributions and historical releases
+
+**Established for the two reviewed sources.** Check the tag row, its target and
+the retained files separately. Joining tags to snapshots hides a dangling
+reference. A missing ordinary latest tag can be intentional when an explicitly
+approved current distribution serves new requests. Verify the selected
+distribution and test old pins under their original source key.
+
+Count distinct IRIs, fields and instances before changing a hierarchy. An
+explicit class alongside a branch can preserve the field's intended scope
+when many answers use one class. A partial branch can still make the whole
+rule unverifiable. Replay the full field with positive and negative examples
+and obtain the owner's interpretation before changing what the field permits.
+
+**Verify the source of a new pin.** A term IRI can appear in several ontologies.
+The release found by looking up that IRI alone may belong to another ontology.
+Check the exact ID under the selected source and confirm the term there before
+attaching it. Include imported classes in publication tests and verify the
+result again under the original source. Exercise explicit unversioned rules
+separately, including mixed fields, unavailable sources and old pins.
+
+**Separate stored pins from republication risk.** Count published templates,
+explicit class entries and distinct source and term pairs separately. A floating
+entry can have no stored error and still receive an incorrect ID on its next
+publication. Replay the whole template because another unresolved entry may
+stop publication first. Compare results under the actual source configuration.
+
+## Qualifying a store and its callers
+
+- **Preserve identity at each lookup.** A class constraint can carry a full ontology
+  URL in `source`. Extract the acronym while retaining `sourceSystem`. Check both orders
+  of an ordinary release and a current distribution sharing an acronym. A warning belongs
+  only to the current distribution.
+- **Check the relationship between a release and its codes.** NCIT has used two IRIs
+  for its local code predicate. A predicate on a property can describe the property
+  itself. Count codes on actual concepts and check the source of imported classes.
+  A changed notation table can leave the content ID unchanged. Test the declared
+  version, content ID and saved mapping independently.
+- **Treat missing imports as missing evidence.** A later capture of a SKOS dependency
+  can support a new release. It cannot establish the exact graph seen by an older
+  extraction. A ZIP metadata companion that happens to end in `.owl` needs format
+  and pairing checks before it can be excluded from document selection.
+- **A startup check proves only that the server has something usable.** Compare the
+  selected catalog with search and property slices. Test historical IDs and absent
+  latest tags. Account separately for sources outside the serving selection.
+- **Inventory more than the list field.** Look for classes, branches and cached rules
+  that still mention a legacy collection. A disagreement in stored term counts is a
+  reason to compare members. Equal counts alone also leave membership unresolved.
+- **Exercise dismissal from the host.** Escape inside a picker and Escape from a
+  surrounding dialog's header can take different paths. Test both before treating
+  unsaved table edits as protected.
+
+## Parser placeholders in a retained hierarchy
+
+A retained snapshot can contain classes in the OWLAPI error namespace and still
+pass the deep identity check. Search the original concept rows and the selected
+index for `http://org.semanticweb.owlapi/error#*`. Keep those releases out of new
+admissions. Test a replacement on a copy with a new identity. Compare the
+complete sets of reachable concepts before and after removing placeholders,
+including a second pass that omits obsolete classes. Preserve existing roots
+and add a browse root only for a previously reachable, active class that lost
+its last parent. QUDT explicitly describes `qudt:Concept` as its root class.
+Adding it to the browse roots requires no new `rdfs:subClassOf` assertion.
+Making every parentless class a root can expose previously hidden branches.
+Check reachability, immediate edges and transitive closure independently.
+
+Inspect the publisher file before attributing a placeholder to the local
+parser. EMI explicitly declares an OWLAPI error IRI as a class and uses it as
+the domain of a datatype property. Excluding the IRI from a picker cannot tell
+us which class the publisher intended.
+
+## Codes in an incomplete archive
+
+An RDF literal asserted in a verified root document can establish a code even
+when the historical import closure is unknown. Compare the exact subject,
+predicate and literal with a second extraction. Restrict the result to concept
+IRIs held by that release. A property can carry its own code. Test the resulting
+[separate mapping](TERMINOLOGY-RUNBOOK.md#qualifying-codes-when-original-imports-are-missing)
+against the default and every saved mapping before considering use. A later
+copy of an import cannot establish what the original parser read.
+
+An ontology can reuse many NCIT class IRIs without declaring the NCIT ontology
+IRI. Resolve each ontology declaration under the document base, check competing
+claims and keep disputed IRIs unassigned. Test unpinned conversion separately
+from a request that already names the right release.
+
+## Verifying the identity of the root document
+
+Check the ontology IRI declared by the root against the IRI chosen by the
+OWL parser. In QUDT 2.1.8 the ontology has an `rdfs:isDefinedBy` annotation
+whose value is its own IRI. OWLAPI 5 can exclude this IRI when choosing among
+the root and the targets of `owl:imports`. The result can be a collision
+with an imported ontology, even if the import contains no axioms. Disabling
+the import can hide the exception while leaving the wrong ontology IRI.
+Test the IRI, version IRI, annotation and import set independently. Any parser
+workaround needs its own scope, provenance and replay tests. Keep the normal
+admission checks for missing imports and generated terms.
+
+An archive can hold several legitimate entry points. A small utility ontology
+may reproduce one historical release exactly while the main ontology describes
+a different graph. Compare exact sets of class IRIs per release. A matching
+count alone cannot establish the root, and a current distribution cannot
+supply the missing context of an older extraction.
+
 ## Keeping the record useful
 
 Preserve negative results and the reason to revisit them. Update the relevant decision when new evidence changes it, linking the earlier and later findings in the private notebook. Keep this page useful without private access. It contains general methods and conclusions only. See [research procedures and data boundaries](TERMINOLOGY-RUNBOOK.md#research-and-analytics).
+
+## Replaying a source and moving the store
+
+**Check every asserted successor.** A SKOS concept may have several
+`dcterms:isReplacedBy` objects. A deterministic ordering can change whether the
+selected replacement belongs to the vocabulary. Preserve the alternatives for review
+and require evidence before redirecting saved answers. Compare preferred labels,
+language tags and replacement IRIs independently.
+
+**Check the selected document before changing definition extraction.** Join literal
+annotations to the exact concept IRI. Compare predicate, language and normalized
+text. Count blank literals, comments and imports separately. If the document supplies
+no definitions, identify a source for them before changing the parser.
+
+**Reconcile answers and targets before counting a source as compatible.** A larger
+release can have millions of shared classes while losing most identifiers stored by
+a field. Compare exact IRIs and complete branch expansions. A field that mentions
+several sources can admit the same answer through another operand.
+
+**Separate observations from tag changes.** Rechecking identical content can produce
+a different code map. Verify that the retained file supports the observed mapping.
+Record the reason for a tag change with the change itself. A publication date cannot
+establish when an operator selected the release.
+
+**Check path spelling after transfer.** Read the catalog's relative paths, transfer
+using that list and check the destination one component at a time. A successful
+local restore on a case-insensitive volume says little about portability to a
+case-sensitive server. Check index selections, historical IDs and representative
+search results as well as file digests.
+
+**Verify the actual members before rebinding a legacy value set.** Equal counts can
+hide different members. Conflicting counts can refer to the same domain. Verify
+the canonical domain IRI, public ID, version, defaults and exclusions. Keep a
+retired data element separate from a missing or unsupported domain.

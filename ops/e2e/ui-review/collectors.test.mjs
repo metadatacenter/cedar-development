@@ -35,6 +35,8 @@ async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt
     otherUser: {profile: {firstName: 'Test', lastName: 'User 2'}},
     groups:{create:async()=>({id:'https://repo.test/groups/owned',name:'Temporary group'}),call:async()=>({status:200,body:{}})},
     keys:{create:async()=>({description:'Temporary key'})},
+    categories:{create:async label=>({id:'https://repo.test/categories/owned',name:label})},
+    ledger:{mint:collection=>`https://repo.test/${collection}/${++minted}`,register:async()=>{}},
     actions: [], expectedNetworkFailures: new Set(), states: capturedStates,
     flush: async () => {}, login: async () => {}, openNew: async () => {}, ready: async () => {},
     addField: async () => {}, action: async () => {}, capture: async () => {},

@@ -20,7 +20,8 @@ and any required database backups available for rollback.
 | Restart microservices and verify the deployment | [Restart and verify](#restart-and-verify) |
 | Reload nginx after routing or TLS changes | [When to reload nginx](#when-to-reload-nginx) |
 | Create and register personal macOS SSH keys | [Personal SSH key setup on macOS](#personal-ssh-key-setup-on-macos) |
-| Run release migrations, Keycloak upgrade or split cutover | [Production deploy migrations and cutovers](PROD-DEPLOY-RUNBOOK.md#the-sequence) |
+| Confirm the active Keycloak schema and realm keys | [Native Keycloak baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) |
+| Run release migrations, a Keycloak upgrade or split cutover | [Production deploy migrations and cutovers](PROD-DEPLOY-RUNBOOK.md#the-sequence) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
 
@@ -242,13 +243,16 @@ cedarcli build java --skip-tests
 cedarcli dev copy-keycloak-listener
 ```
 
-`copy-keycloak-listener` installs the provider into Keycloak and runs `kc.sh build`. Restarting
-microservices does not restart Keycloak. The command refuses when the installed Keycloak is a
-different major release than the listener's built target (for example, Keycloak 22.0.4 while the
-listener targets 26.8.2): in that case Keycloak keeps its installed listener and the deploy
-continues. Plan listener activation or review the
-[Keycloak upgrade procedure](PROD-DEPLOY-RUNBOOK.md#keycloak-22-to-2682) when Keycloak itself
-changes.
+`copy-keycloak-listener` installs the provider and runs `kc.sh build`. A major-version mismatch
+makes the command refuse the copy. The automated deploy records the mismatch and keeps the installed
+listener. Neither copying the listener nor restarting microservices activates a new listener in a
+running Keycloak process. Schedule a Keycloak restart for activation and verify the loaded version.
+
+Both native servers use Keycloak 26.8.2. Preserve the host's explicit `db-url-database` in
+`keycloak.conf` during rebuilds and configuration updates. Check it against the
+[active schema](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before any restart.
+Keep provider changes separate from application deployment. A successful release receipt
+does not verify the current realm keys.
 
 Exit the single-window tmux session (`exit`) and open a fresh one (`tmux new -s cedar-deploy`) from
 the outer `cedar` login shell so the updated profile, aliases and any `set-env-internal.sh` edits

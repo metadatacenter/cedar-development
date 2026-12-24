@@ -272,14 +272,11 @@ and its sibling `<cedar-embeddable-term-picker>`):
 - [TERMINOLOGY-RUNBOOK.md](ops/TERMINOLOGY-RUNBOOK.md) — running it: the store on disk, ingesting
   and rebuilding the index, refreshing ranking signals and shadow telemetry, serving the store from
   the terminology server, and building, testing and running the picker.
-- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — the versioning model and rationale
-  (content-hash identity, the constraint shape,
-  freeze-on-publish, multilingual labels), the numbered items still open across the store, ingest,
-  search and ranking, the designer and value constraints, the request and response shapes of
-  `POST /search`, `POST /search/selections` and `GET /search/hierarchy`, and the term picker's
-  agreed design. The investigations behind the model (the BioPortal reconciliation log, the
-  ingestion tracker and the survey of other repositories) are a finding in the private research
-  notebook. A finished item leaves the document; the numbers are not stable handles.
+- [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — open decisions and work across
+  source admission, the store, value constraints, ranking, the picker and resource links.
+- [TERMINOLOGY-REFERENCE.md](ops/TERMINOLOGY-REFERENCE.md) — the versioning model, constraint
+  shape, multilingual labels, search and hierarchy contracts, picker design and comparison
+  inventories. The private research notebook records the underlying investigations.
 
 The MCP servers under `$CEDAR_HOME/mcp` — the four that let a language model author, look at,
 resolve terms for and store CEDAR artifacts:
@@ -311,10 +308,10 @@ The rest:
    serves every native host, and `CEDAR_PROFILE` selects `develop` for a workstation or `server` for a
    staging or production host. Source it yourself only when running `mvn`, `npm` or a script outside the
    CLI, and export `CEDAR_HOME` and `CEDAR_PROFILE` before you do or its variables come out empty.
-2. **Use Java 17.** `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`. Newer JDKs (23/25) crash
-   Keycloak (`getSubject … security manager`). The zsh shell already pins 17; bash pins 21 (avoid).
-3. **OpenSearch** fails to start under Homebrew's JDK 25 → point it at 17:
-   `launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 17)"; brew services restart opensearch`.
+2. **Use Java 21.** `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`. The build refuses any other
+   major version, and OpenSearch 2.19 and Neo4j 5.26 support nothing newer.
+3. **OpenSearch** fails to start under Homebrew's current JDK → point it at 21:
+   `launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 21)"; brew services restart opensearch`.
 4. **Login shows a browser cert error but `curl -sk` works** → the local `.orgx` TLS **leaves expired**
    (~824-day life; the CEDAR CA is fine). Re-issue them with `cedarcli cert domains`, then
    `sudo nginx -s reload` — full sequence in `cedar-development/ops/BACKEND-RUNBOOK.md` ("Browser blocks login with a cert error"). Check with:
@@ -409,7 +406,7 @@ See [The Reactor](ops/FRONTEND-RUNBOOK.md#the-reactor) for the completion and fa
 
 ## Version locks and framework state
 
-- **Locked: Java 17, and the persistence/infra server versions** (Mongo, MySQL, Neo4j, Redis,
+- **Locked: Java 21, and the persistence/infra server versions** (Mongo, MySQL, Neo4j, Redis,
   OpenSearch, Keycloak). Client libraries may move; those servers may not.
 - Current framework baseline (Dropwizard version, namespace, what's migrated) lives in the runbook —
   `cedar-development/ops/BACKEND-RUNBOOK.md`, "Dependency and Framework State". Don't restate it here.

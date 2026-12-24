@@ -16,12 +16,13 @@ export class FixtureLedger {
     this.fixtures.push({collection,id,registeredAt:new Date().toISOString()});
     await this.persist(); // Before the request: an unanswered write still has a known cleanup identity.
   }
-  put(collection, body, folderId) {
+  /** Stores a JSON body, or the text a function makes for the minted identity, as `options.contentType`. */
+  put(collection, body, folderId, options) {
     if(this.closing)throw new Error('Fixture session is closing');
     const operation=(async()=>{
     const id = this.mint(collection);
     await this.register(collection,id);
-    const result = await this.request('PUT', `/${collection}/${encodeURIComponent(id)}${folderId?'?folder_id='+encodeURIComponent(folderId):''}`, {...body,'@id':id});
+    const result = await this.request('PUT', `/${collection}/${encodeURIComponent(id)}${folderId?'?folder_id='+encodeURIComponent(folderId):''}`, typeof body==='function'?body(id):{...body,'@id':id},options);
     if (result.status !== 201) throw new Error(`Fixture ${collection} create returned ${result.status}: ${JSON.stringify(result.body)}`);
     return id;
     })();

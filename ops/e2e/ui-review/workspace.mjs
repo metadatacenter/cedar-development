@@ -1,6 +1,7 @@
 import {collectResourceBoundaries} from './resource-boundaries.mjs';
 import {collectKeyConfirmations} from './account-workflows.mjs';
 import {collectGroupWorkflows} from './group-workflows.mjs';
+import {collectCategoryWorkflows} from './category-workflows.mjs';
 import {collectPublicationWorkflows,collectPublicationFailures} from './publication-workflows.mjs';
 import assert from 'node:assert/strict';
 import {captureJourney} from './journeys.mjs';
@@ -353,6 +354,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     });
   }
   await collectGroupWorkflows(session,record);
+  await collectCategoryWorkflows(session,record);
   await collectKeyConfirmations(session,record);
   await collectResourceBoundaries(session,record);
   await collectPublicationWorkflows(session,record);

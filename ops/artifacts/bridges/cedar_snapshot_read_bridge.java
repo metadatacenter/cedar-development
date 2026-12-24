@@ -211,13 +211,15 @@ public class CedarSnapshotReadBridge {
   private ObjectNode render(Artifact model, long started, boolean crossYaml) {
     ObjectNode verdict = MAPPER.createObjectNode();
     renderOne(verdict, "json", () -> {
-      if (model instanceof TemplateSchemaArtifact template) return renderer.renderTemplateSchemaArtifact(template);
-      if (model instanceof ElementSchemaArtifact element) return renderer.renderElementSchemaArtifact(element);
-      if (model instanceof ValueConstraintArtifact constraint)
-        return new JsonValueConstraintRenderer().renderValueConstraintArtifact(constraint);
-      if (model instanceof FieldSchemaArtifact field) return renderer.renderFieldSchemaArtifact(field);
-      if (model instanceof TemplateInstanceArtifact instance) return renderer.renderTemplateInstanceArtifact(instance);
-      throw new IllegalArgumentException("no renderer for " + model.getClass().getName());
+      return switch (model) {
+        case TemplateSchemaArtifact template -> renderer.renderTemplateSchemaArtifact(template);
+        case ElementSchemaArtifact element -> renderer.renderElementSchemaArtifact(element);
+        case ValueConstraintArtifact constraint ->
+            new JsonValueConstraintRenderer().renderValueConstraintArtifact(constraint);
+        case FieldSchemaArtifact field -> renderer.renderFieldSchemaArtifact(field);
+        case TemplateInstanceArtifact instance -> renderer.renderTemplateInstanceArtifact(instance);
+        default -> throw new IllegalArgumentException("no renderer for " + model.getClass().getName());
+      };
     });
     String[] yaml = new String[1];
     renderOne(verdict, "yaml", () -> yaml[0] = YamlSerializer.getYAML(model, false, true));

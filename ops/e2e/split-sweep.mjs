@@ -26,9 +26,9 @@ import { restore } from "./user-state.mjs";
 
 // Instances before the templates they are based on, templates before the elements and fields they
 // embed, value constraints after every artifact that may bind them, folders after their contents.
-// Groups stand apart from all of it.
+// Categories come after folders, whose removal takes the artifacts that carry them. Groups stand apart.
 export const ORDER = Object.freeze(["template-instances", "templates", "template-elements", "template-fields",
-  "value-constraints", "folders", "groups"]);
+  "value-constraints", "folders", "categories", "groups"]);
 const COLLECTION_OF = {
   folder: "folders", template: "templates", element: "template-elements", field: "template-fields",
   instance: "template-instances", "value-constraint": "value-constraints",

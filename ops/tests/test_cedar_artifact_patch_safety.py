@@ -220,6 +220,7 @@ class ArtifactPatchMongoSafetyTest(unittest.TestCase):
             limit=None,
             samples=10,
             catalog="/catalog/that/does/not/exist",
+            source_review=None, local_ontologies=None,
             json=None,
         )
         report = PATCHER.Report(conflicts=["templates/one: changed before replace"])

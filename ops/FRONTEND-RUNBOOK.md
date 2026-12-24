@@ -11,18 +11,19 @@ the component sections below own their detailed verification procedures. Use
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components and the main
 browser applications.
 
-> **Toolchain baseline (read once):** All modern frontend repositories run **Node 24.22.1** and
-> **Angular 22.3.0** (CLI, core, CDK, Material; Vite 8.3.8). `cedarcli` provisions Node 24.22.1
+> **Toolchain baseline (read once):** All modern frontend repositories run **Node 24.24.0** and
+> **Angular 22.3** (framework 22.3.4, CLI and build tool 22.3.2 with Vite 8.3.8, CDK and
+> Material 22.3.5). `cedarcli` provisions Node 24.24.0
 > automatically under `$CEDAR_HOME/.cedar/toolchains` (verified by SHA-256) and puts it on `PATH`
 > for builds and native frontend starts. When running `npm` or `ng` directly outside `cedarcli`,
 > prepend it yourself (use `darwin-x64`, `linux-x64` or `linux-arm64` on other platforms):
 >
 > ```bash
-> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
+> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.24.0-darwin-arm64/bin:$PATH"
 > ```
 >
 > Verify with `node -v` before blaming anything else. Nothing in ordinary frontend work requires
-> Java except canonical model validation and CED authoring conformance, which require **JDK 17**.
+> Java except canonical model validation and CED authoring conformance, which require **JDK 21**.
 
 ## Find the Procedure
 
@@ -181,6 +182,16 @@ This contract does not require a release, production deployment, or Git commit/p
   traces on any engine. Workspace and CEE Chromium disable partial rasterization
   (`--disable-partial-raster`) so partially painted tiles cannot retain stray pixels when selection
   clears; keep this flag across Playwright upgrades.
+- **Lock refreshes:** `npm update` moves two packages that must stay where they are. Keep Vite at the
+  version `@angular/build` pins. Otherwise the lock holds a second Vite for Vitest alone, and
+  installing Monitoring with `--legacy-peer-deps`, as the reactor does, leaves it out. The unit tests
+  then fail to compile with `Cannot find module 'vite/module-runner'`. Keep Playwright at the version
+  in `toolchain.json`, which `cedarcli check toolchain` compares with every lock.
+- **Angular updates:** Template Designer refuses a CEE, CED or CEVCD package built with a different
+  version of Angular, the CDK, Material or the model library. After any of these moves, its CI fails
+  with `requires the same … runtime it was built with` until rebuilt component packages are published
+  and its pins move to them. A local reactor run passes, because it supplies the components it has
+  just built.
 - **Optional-dependency recovery:** If npm silently drops an optional platform binary (producing
   esbuild `Unknown system error -88` or rolldown `Cannot find native binding`), an isolated build
   retries the install once; a second drop fails the install and names the package (recorded under
@@ -347,27 +358,34 @@ Workspace and the combined Template Editor use CEE exclusively for creating and 
 are removed). The split Template Designer hosts CED/CEFD for template, element and field authoring.
 
 In the combined Template Editor, the Permissions dialog reads its resource report, existing grants
-and principal directory independently, resolving existing grant principals from the loaded grant
+and group directory independently, resolving existing grant principals from the loaded grant
 without blocking on the directory response so enabled role controls always send their permissions
-`PUT`.
+`PUT`. Its picker and the Groups page find users with `GET /users?q=` as a name is typed.
 
 ## Modern Split Workspace
 
 `cedar-workspace` serves a standalone Angular 22 application on `/`, `/dashboard`,
-`/instances/create/:templateId`, `/instances/edit/:id`, `/profile`, `/settings`, `/groups` and
-`/privacy`. AngularJS, Bower vendors, RequireJS, Gulp, Karma and Messaging are removed; unknown and
+`/instances/create/:templateId`, `/instances/edit/:id`, `/profile`, `/settings`, `/groups`,
+`/categories` and `/privacy`. AngularJS, Bower vendors, RequireJS, Gulp, Karma and Messaging are removed; unknown and
 retired URLs return to the dashboard.
 
 ### Capabilities and UI contracts
 
 - **Dashboard & navigation:** Table/grid resource listing, search, folder navigation, collapsible
-  side panels and Info/Version tabs (category, latest-version and type filters are intentionally
-  absent). Lifecycle actions come from resource reports, not listing summaries. Returning from an
-  editor reselects the resource via `?selected=`.
+  side panels and Info/Version/Categories tabs. Lifecycle actions come from resource reports, not
+  listing summaries. Returning from an editor reselects the resource via `?selected=`.
+- **Listing filters:** Type, Last modified, Category and version narrow a folder, a search and the
+  shared views. The profile keeps each choice except the category, which only the address carries: a
+  category can be deleted, and the next visit would then open on nothing. A category lists the
+  artifacts in it or beneath it. A folder has no category, so none is listed while one is chosen.
+- **Categories:** Every artifact has the Categories tab, and folders do not. It saves each addition
+  and removal as it is made, creates no new version, and offers only the categories the reader can
+  attach. After a refused change it reads the tree and the artifact's report again before another.
 - **Version, Publish & Create Draft:** The Details tab shows derivation and template version/status;
   the Version tab shows latest/next/previous chains with copy buttons. Publish and Create Draft
   validate versions (`>= 0.0.1`; Create Draft strictly later than the published version), confirm
-  with Ok without a discard prompt, and preserve the published version's sharing on new drafts.
+  with Ok without a discard prompt, and preserve the published version's sharing and categories on
+  new drafts.
 - **Selection deletion & drag-to-bin:** The icon-only bin button retains accessible name
   `Delete (N)`. Dropping onto the bin opens the confirmation dialog (never deletes on drop).
   Selections without folders open a compact confirmation; selections with folders show recursive
@@ -384,6 +402,15 @@ retired URLs return to the dashboard.
   gated by `transferOwnership`. Writes use permissions ETags; stale writes display the failure and
   require explicit reload. Capabilities refresh after writes (including self-demotion); ownership
   transfer closes the dialog and refreshes the workspace.
+- **User pickers:** The Permissions dialog, the Groups page and the Categories page read every group
+  and no users when they open. The picker searches `GET /users?q=` once typing pauses, cancels a
+  superseded search and reads further pages when the people already present leave too few to list.
+  "No matches" appears only after the search has answered, and a failed search shows an alert.
+- **Categories page:** Reached from the actions menu. It shows the whole category tree to every user
+  and offers only what the reader's capabilities on the selected category allow: its details,
+  deletion, a category beneath it, its roles and its owner. The role choices are Classifier, Editor
+  and Manager, and only Classifier for Everyone. A Viewer role already stored is shown and kept. Only
+  administrators can add a top-level category, by selecting All categories.
 - **Account pages:** Profile (masked API-key create/regenerate/delete), Settings (date preference),
   Groups (standalone Manage/Create layout with independent group and membership ETags, last-admin
   protection, and `GET /groups/{id}/membership/me` fallback leaving status unknown rather than
@@ -428,7 +455,7 @@ with content ETags and preserve the mounted editor across saves.
 
 ```bash
 cedarcli native start frontend workspace     # native stack server
-# Direct build commands in cedar-workspace (with native profile / Node 24.22.1):
+# Direct build commands in cedar-workspace (with native profile / Node 24.24.0):
 npm run build                                # Angular production build
 npm run build:deployment                     # configure + assemble native server payload
 npm run copy:cee                             # refresh only the staged CEE bundle
@@ -534,7 +561,7 @@ to scale or replay explorations.
 | `cedar-workspace` | Metadata create/edit histories comparing draft, acknowledged baseline, revision and recovery requirements against a plain reference model. |
 | `cedar-embeddable-value-constraint-designer` | Search and hierarchy histories mixing response order, paging, release selection, source/endpoint changes, constraint replacement, selection and recreation. |
 
-Run extended explorations from the owning repository (with the native profile / Node 24.22.1):
+Run extended explorations from the owning repository (with the native profile / Node 24.24.0):
 
 ```bash
 # CED: editing histories & manually scheduled terminology replies
@@ -568,6 +595,88 @@ run diff-scoped or targeted Stryker for TypeScript or PIT for Java in an isolate
 Java details are in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#mutation-testing)). Stryker is outside
 normal build, CI and release gates, and no repository declares it as a dependency.
 
+### Angular Repositories
+
+Workspace, CED, CEVCD, OpenView, Monitoring and Bridging run their unit suites through `ng test`,
+which compiles the specs and starts Angular's test environment. Stryker's Vitest runner does neither, so `cedarcli test mutate`
+gives Stryker the `ng test` command to run for each mutant. Stryker then learns only whether the
+command passed, and cannot choose the tests that cover a mutant.
+
+The command chooses the specs instead. By default each mutant runs every spec that imports a target
+directly. When no spec imports one of the targets, each mutant runs the whole suite, which takes far
+longer. `--plan` lists the specs, and `--spec` replaces them:
+
+```bash
+cedarcli test mutate cedar-workspace --target src/app/listing-filters.ts --plan
+cedarcli test mutate cedar-workspace --target src/app/resource-filters.ts:38-48
+cedarcli test mutate cedar-workspace --target src/app/category-tree.ts --spec 'src/app/categor*.spec.ts'
+```
+
+A score from chosen specs is a lower bound, since a spec outside the list could catch a survivor.
+Each mutant costs a build and a test run, about seven seconds for one Workspace spec, so target the
+lines under study.
+
+OpenView, Monitoring and Bridging run their specs in headless Chromium. A page cannot read the
+environment variable in which Stryker names the active mutant, so the command puts it in the page
+through a Vitest configuration of its own. Name these repositories as usual and give targets relative
+to their `-src` directory:
+
+```bash
+cedarcli test mutate cedar-monitoring --target src/app/resource-address.ts
+```
+
+A run that catches no mutant exits non-zero as inconclusive. Either the specs check nothing in the
+targets, or they never ran the changed code.
+
+### Specs That Render No Component
+
+An Angular spec that renders no component can run in plain Vitest, where Stryker sees which tests
+cover each mutant and runs only those. On CED's `core/model` code, a run of 1,517 mutants
+took about eight minutes that way, against an estimated ninety through `ng test`. Work in a
+[scratch copy](#running-stryker-manually-in-a-scratch-copy), install
+`@stryker-mutator/vitest-runner@10.1.1`, and give Stryker a Vitest configuration that lists the
+specs:
+
+```js
+// vitest.plain.mjs
+export default {
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: ['plain-setup.ts', 'src/test-setup.ts'],
+    include: ['src/app/core/model/**/*.spec.ts', 'src/app/core/services/template.service.spec.ts'],
+    maxWorkers: 4,
+  },
+};
+```
+
+```ts
+// plain-setup.ts starts the test environment that `ng test` starts itself.
+import '@angular/compiler';
+import { getTestBed } from '@angular/core/testing';
+import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
+getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+```
+
+CEVCD has no `src/test-setup.ts`, so leave that entry out there. A spec that renders a component
+fails with "is not resolved", because plain Vitest does not load its template and styles. Leave such
+a spec out, and before treating a survivor as a gap, check whether a spec you left out covers the
+file.
+
+### CEE's Two Suites
+
+CEE tests its logic in the unit suite and in the domain harness, and `cedarcli test mutate` runs only
+the unit suite. Mutate the serializer, the deserializer, carried answers and validation in a scratch
+copy with both, and count a mutant as caught when either suite catches it. Three details make the
+harness run there:
+
+- Name the scratch directory `cedar-embeddable-editor`, since the harness configuration matches paths
+  on that name.
+- Set `"inPlace": true` in `stryker.config.json`, and `"vitest": { "configFile":
+  "harness/vitest.config.ts" }` for the harness run.
+- Link `harness/node_modules/vitest` to `../../node_modules/vitest`, so that the runner and the specs
+  load one copy of Vitest.
+
 ### Running Stryker Manually in a Scratch Copy
 
 When you need custom `stryker.config.json` tuning outside `cedarcli test mutate`, archive a clean
@@ -579,7 +688,8 @@ git -C "$CEDAR_HOME/cedar-model-typescript-library" archive HEAD | tar -x -C "$S
 cd "$SCRATCH"
 npm ci
 npm install --no-save @stryker-mutator/core@10.1.1 @stryker-mutator/jest-runner@10.1.1
-# For Vitest repos (CEE domain harness, CED), use @stryker-mutator/vitest-runner@10.1.1.
+# For CEE's domain harness, use @stryker-mutator/vitest-runner@10.1.1.
+# Angular repositories take no runner package.
 ```
 
 Write `stryker.config.json` targeting the specific files under study:
@@ -625,8 +735,8 @@ Run `npx stryker run > stryker.log 2>&1`. Reports land in `reports/mutation/` (`
 ## Embeddable Editor (CEE/CEF)
 
 Build, run and test **CEE** (`cedar-embeddable-editor`) locally. CEE is a standalone Angular web
-component and does **not** require the CEDAR stack running (commands below run on Node 24.22.1;
-only canonical Java validation requires JDK 17). Verify any deployed CEE copy by its served
+component and does **not** require the CEDAR stack running (commands below run on Node 24.24.0;
+only canonical Java validation requires JDK 21). Verify any deployed CEE copy by its served
 bundle's SHA-256 rather than its displayed version label. See
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#cee) for open CEE work and
 [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md) for running the full local stack.
@@ -884,7 +994,7 @@ A CEDAR template *is* a Draft-04 JSON Schema for its instances, and
 arbiter (see [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#comparing-the-two-model-libraries) for the
 full cross-library concordance workflow).
 
-**Canonical Java check on one artifact (JDK 17):**
+**Canonical Java check on one artifact (JDK 21):**
 
 ```bash
 ops/artifacts/cedar_validate.sh instance path/to/template.json path/to/instance.jsonld
@@ -892,7 +1002,7 @@ ops/artifacts/cedar_validate.sh template path/to/template.json   # also: element
 ```
 
 `cedar_validate.sh` locates `cedar-model-validation-library` via `$CEDAR_HOME`, then
-`CEDAR_VALIDATION_LIB`, then the sibling checkout (auto-discovering JDK 17 if `JAVA_HOME` is unset),
+`CEDAR_VALIDATION_LIB`, then the sibling checkout (auto-discovering JDK 21 if `JAVA_HOME` is unset),
 recompiles automatically when `src/main` or the POM is newer, caches the classpath under `target/`
 (~0.3s/check after first run), and re-derives exit codes reliably (`0` valid, `1` invalid, `2`
 could not run—the Java mains exit `0` even when invalid; ignore `scripts/validate-*.sh` inside
@@ -903,7 +1013,7 @@ Instance is invalid. Found 1 error(s)
 [ERROR]: object has missing required properties (['@id']), location: /
 ```
 
-To run the Java library's own suite: `cd ../cedar-model-validation-library && export JAVA_HOME=$(/usr/libexec/java_home -v 17) && ./mvnw test`.
+To run the Java library's own suite: `cd ../cedar-model-validation-library && export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./mvnw test`.
 
 **Dual-validator harness check (runs in `test:domain` and `test:ci`):**
 
@@ -1017,7 +1127,7 @@ report problems render in `app-cedar-field-problems`; add any new problem code t
 ### Troubleshooting
 
 - **`ng` refuses to run or `npm install` fails with engine errors:** Check `node -v`; CEE requires
-  Node 24.22.1.
+  Node 24.24.0.
 - **Harness `SyntaxError: Invalid or unexpected token` on line 1 of a CEE file:** Check `oxc`
   decorator settings (`decorator.legacy`, `assumptions.setPublicClassFields`,
   `typescript.removeClassFieldsWithoutInitializer`) and `TRANSFORM` patterns in
@@ -1138,8 +1248,11 @@ cedarcli test ui-review-coverage --capture DIR [--capture DIR ...] [--output rep
 ### Fixtures, Lock and Cleanup
 
 Collectors use the local test account under `$CEDAR_HOME/.cedar/locks/ui-review-user1` (keep other
-sessions off that account during capture). Every fixture identity (and unique group/API-key name)
-is verified absent and journalled **before** creation so lost replies still clean up cleanly;
+sessions off that account during capture). Every fixture identity (and unique group, category or
+API-key name) is verified absent and journalled **before** creation so lost replies still clean up
+cleanly. Category fixtures sit beneath the root, so the administrator creates them with
+`CEDAR_ADMIN_USER_API_KEY` and hands them to the review account. The page itself can change only
+those categories, and tag only artifacts the review made.
 Designer supplemental writes require the `UI review pilot <suffix>` naming prefix and refuse
 unowned writes. Cleanup deletes fixtures in reverse order with conditional ETags, verifies 404,
 and restores/reads back account preferences; any cleanup failure blocks acceptance.
@@ -1443,7 +1556,7 @@ Each directory's `review-result.html` or assessment page records what was review
 ## TypeScript Model Library
 
 The development [reactor](#the-reactor) builds `cedar-model-typescript-library` from current local
-sources and supplies its exact package to all consumers. For focused library work (Node 24.22.1):
+sources and supplies its exact package to all consumers. For focused library work (Node 24.24.0):
 
 ```bash
 npm ci
@@ -1531,9 +1644,9 @@ reusable-field storage and preference storage. CED imports
 
 ### Requirements, Running and Building
 
-CED runs on Node 24.22.1 and requires BMIR Nexus reachability for
+CED runs on Node 24.24.0 and requires BMIR Nexus reachability for
 `@org.metadatacenter/cedar-model-typescript-library` on `npm install` (no local CEDAR stack needed
-except for live controlled-term search; `npm run test:conformance` requires JDK 17 and Maven).
+except for live controlled-term search; `npm run test:conformance` requires JDK 21 and Maven).
 
 ```shell
 npm install
@@ -1581,6 +1694,16 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
   npm run smoke:journey -- pull-versions reusable-publication version-source-access version-source-deletion reusable-changed-draft
   npm run smoke:rest -- pull-versions
   ```
+- **Categories of the artifact being edited:** CED, CEFD and CEVCD show a Categories tab beside
+  Version when the host supplies `categorySource` (see each component's README). It covers the
+  artifact being edited, never a nested child. A change is saved as it is made. It leaves the
+  document, its edited state and its version alone. An artifact that was never saved has nothing to
+  tag, so the tab asks for the first save. The Designer host supplies the source. Verify the live
+  flows in `ops/e2e` with:
+  ```bash
+  npm run smoke:journey -- category-tagging category-kinds category-filter
+  npm run smoke:rest -- categories
+  ```
 
 <a id="ced-testing"></a>
 
@@ -1592,7 +1715,7 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
 | `npm run test:boundaries` | Import-boundary rules (`ced-public-api.ts` import-free, acyclic `cedar-model/` adapter, `autocomplete="off"`) |
 | `npm run test:packaging` | Publish-channel rules (`node --test`) |
 | `npm run format:check` | Prettier check |
-| `npm run test:conformance` | Java 17 + Maven validator/reader and TypeScript strict authoring conformance |
+| `npm run test:conformance` | Java 21 + Maven validator/reader and TypeScript strict authoring conformance |
 | `npm run test:browser` | Builds distribution, then drives hermetic Playwright suite in Chromium, Firefox and WebKit (`npm run test:browser:prebuilt` refuses stale `dist-bundle/` via `check:fresh`) |
 | `npm run test:browser:flake-hunt` | Repeats browser suite 20× (or `RUNS=n`) |
 | `npm run test:visual` | Zero-tolerance screenshot baselines in pinned Linux ARM64 Playwright container (`browser/run-in-container.sh`) |

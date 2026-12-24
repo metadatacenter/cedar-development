@@ -1,7 +1,7 @@
 # CEDAR Production Deploy Runbook
 
-Release-specific prerequisites, database migrations, post-deploy verification, the pending Keycloak
-upgrade, split-frontend cutover/rollback and host gotchas for native staging and production servers.
+Release-specific prerequisites, database migrations, post-deploy verification, Keycloak
+maintenance, split-frontend cutover/rollback and host gotchas for native staging and production servers.
 
 For the routine staging and production deployment sequence (automated `cedarcli deploy` or manual
 pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut releases first using
@@ -21,7 +21,8 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
-| Upgrade Keycloak from 22 to 26.8.2 | [Keycloak 22 to 26.8.2](#keycloak-22-to-2682) |
+| Check the active database or rotate CEDAR keys | [Native Keycloak baseline](#native-keycloak-baseline) |
+| Recover or migrate a retained 22 installation | [Keycloak 22 to 26.8.2](#keycloak-22-to-2682) |
 | Switch or roll back split-frontend routing | [Split frontend cutover and rollback](#split-frontend-cutover-and-rollback-migration-only) |
 | Check host-specific caveats | [Gotchas](#gotchas) |
 
@@ -44,6 +45,26 @@ while the worker consumer is paused.
 
 Review every applicable section below before running the
 [deployment checklist](DEPLOYMENT-RUNBOOK.md).
+
+### Install JDK 21 Before the First Java 21 Deployment
+
+CEDAR services compiled for Java 21 do not start on Java 17. Each native host therefore needs JDK 21
+before its first deployment of a release built for it. Java 17 can stay installed beside it.
+
+1. Install a headless JDK 21, for example `openjdk-21-jdk-headless` on Ubuntu 24.04.
+2. Point the `cedar` user's `JAVA_HOME` at it in `~cedar/.bash_profile`. The CLI takes that value as
+   the host's choice, and the native controller refuses a value that is not JDK 21. Change the line
+   in Puppet where Puppet manages the file.
+3. Confirm that the new truststore holds the issuer of the host's Keycloak certificate. A private
+   authority imported into the Java 17 truststore is absent from the new one.
+4. Start a new login shell and run `cedarcli check toolchain`.
+
+Neo4j 5.26 and OpenSearch 2.19 run on Java 17 or 21 and need no change for this deployment. Keycloak
+26.8.2 runs on either too, and the CEDAR event listener is compiled for Java 8. The deployment runs
+`kc.sh build` on JDK 21, so start Keycloak on JDK 21 as well. Starting that build on Java 17 is
+untested. If Keycloak's service unit sets its own `JAVA_HOME`, change it there.
+
+Rolling back to a release built for Java 17 also needs `JAVA_HOME` moved back.
 
 ### First deployment with standalone value constraints
 
@@ -252,11 +273,10 @@ Run after [restarting microservices](DEPLOYMENT-RUNBOOK.md#restart-and-verify):
 - Confirm `CEDAR_MYSQL_SCHEMA_ACTION` is absent or `validate`.
 - Confirm `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS` is absent or `false`. Never enable the dev bypass on a
   server; install the issuer CA in the JVM truststore and fix the hostname instead.
-- Confirm Keycloak realm key providers postdate 2026-08-26 (Admin Console → Realm settings → Keys,
-  or `kcadm.sh get keys`); see [Keycloak Signing Keys](DOCKER-RUNBOOK.md#keycloak-signing-keys) if
-  any pre-2026-08-26 seeded key remains.
+- Check CEDAR provider selection, certificate validity and the private rotation record against
+  [Realm key rotation](#realm-key-rotation). Key metadata alone cannot establish provenance.
 - With signing-key caches cold, sign in through `cedar-angular-app` as a designated non-admin
-  acceptance user and call that user's `/users/{id}/summary` with the fresh bearer token (200
+  acceptance user and call that user's `/users/me/summary` with the fresh bearer token (200
   proves both JWKS verification and the Keycloak admin-client lookup).
 - Confirm the same login triggers one matching provisioning callback and inspect Keycloak logs for
   the test interval: any `CEDAR user provisioning callback failed` line or callback transport error
@@ -264,7 +284,61 @@ Run after [restarting microservices](DEPLOYMENT-RUNBOOK.md#restart-and-verify):
 - Load the monolith and (while migration is active) Workspace in fresh incognito sessions; confirm
   both serve the intended CEE hash and can create/edit a disposable instance.
 
+## Native Keycloak baseline
+
+On 2026-12-23 both native deployments moved directly from 22.0.4 to 26.8.2 on Java 17 and
+MySQL 8.0.46. CEDAR stayed on 3.0.11. Registration is open on both. Check the selected
+installation, its `conf/keycloak.conf` setting `db-url-database`, the running server's database
+connection and the schema's migration version before backup, restore or restart. The profile
+alone can still identify the old database.
+
+| Environment | Active schema | Time to start on the migrated copy | Browser coverage |
+| --- | --- | --- | --- |
+| Staging | `cedar_keycloak_2682_stg` | 12.6 s | Five applications in Chromium, Firefox and WebKit |
+| Production | `cedar_keycloak_2682_prod` | 14.7 s | Five applications in two Chromium sessions |
+
+Production took 26.9 s from stop to discovery. User identifiers and user, credential and
+federated-link counts matched on both copies. The isolated production rehearsal passed with
+an existing account and its copy was removed. Staging exercised a disposable registration
+and disabled the account afterwards. Production checked the form only by operator choice.
+Keep untested cases separate from these results in the [backend roadmap](BACKEND-ROADMAP.md).
+
+**Recovery.** Each host retains the original `cedar_keycloak` schema and the 22.0.4 installation
+with its matching listener and final SQL dump under the protected upgrade directory. Restrict
+the dump to its owner (0600) and keep it outside Git. Prefer repair on 26. Before recovery from
+22, stop writes, account for all subsequent registrations, credential changes and identity links,
+and review the earlier keys. Restoring that snapshot can reintroduce retired providers. Never
+start 22 against a schema opened by 26. Routine deployments must preserve the schema selection.
+
+### Realm key rotation
+
+The December rotation applied to **CEDAR** on each host. Each has one active RS256 signer with
+a certificate valid through December 2036. The expired signing certificates were retired.
+The inherited HS256 and AES providers differed from the July 2023 export, but their generation
+after the August 2026 seed cleanup could not be established. Both were replaced on each host.
+HS512 was absent from the stopped 22 snapshots and was retained. The master realm was unchanged.
+
+1. Confirm the target realm and protect a current recovery copy. Inspect active and passive
+   providers in Realm settings → Keys or with `kcadm.sh get keys -r CEDAR`. Compare selection
+   and provider history with the last trusted inventory. Public JWKS exposes asymmetric public
+   keys only. Check the signing certificate's validity separately from nginx TLS.
+2. For each affected algorithm, create a generated provider at higher priority. Verify a
+   distinct key is active for the intended use. Check RS256 against discovery, JWKS and a
+   newly issued, verified token. Check symmetric selection through authenticated realm metadata.
+   Never export secrets to prove rotation. Keep identifiers and evidence in protected records.
+3. Plan for reauthentication. For routine rollover allow valid tokens to age out before removing
+   their verification keys. Retire expired or exposed providers promptly after proving the
+   replacement. Recheck selection and the absence of retired providers, including passive ones.
+4. Run `cedarcli native restart microservices` to clear cached signing keys and admin sessions.
+   The health probe alone leaves verifier caches intact. Run [Verify](#verify) across all eleven
+   services. Check fresh login, provisioning callback, summary, refresh, logout and re-entry.
+   Save and reopen a disposable instance in Workspace and the legacy editor. Track the returned
+   identifier for PUT or POST, delete with the current ETag in `If-Match` and verify a 404.
+
 ## Keycloak 22 to 26.8.2
+
+This procedure is for a retained 22 installation. Do not repeat the cutover or production
+rehearsal on the [current deployments](#native-keycloak-baseline).
 
 Use one direct upgrade; the [upgrading guide](https://www.keycloak.org/docs/latest/upgrading/index.html)
 requires no intermediate release. Java 17 remains supported. Expect existing users to sign in again.
@@ -298,6 +372,25 @@ user identifiers before and after. Have designated owners of long-standing accou
 sign-in; do not collect their passwords. Account-console login suffices for the password-format
 check. This is the single data rehearsal; local integration tests and staging smoke are ordinary
 software verification, not repeated production-data migrations.
+
+### Mixed MySQL collations on a 22 copy
+
+The first staging attempt rolled back at `FK_GROUP_ORGANIZATION`. On both sources 91 of 92
+tables used `latin1_swedish_ci` despite a database default of `utf8mb3_general_ci`. The new
+`KEYCLOAK_GROUP.ORG_ID` inherited a different collation from `ORG.ID`. Staging also had nine
+MyISAM tables, so a transactional dump alone could not ensure consistency. Stop writers first.
+
+For this exact inventory, work on a fresh restored copy only. Preserve database defaults, engines,
+column types, defaults, nullability and indexes. Set the table **default** on `KEYCLOAK_GROUP`
+to `utf8mb3_general_ci` for new columns. Apply that character set and collation to these
+existing columns only after checking the source definitions.
+
+- `USER_ENTITY.ID`, `IDENTITY_PROVIDER.INTERNAL_ID`, `IDENTITY_PROVIDER_CONFIG.IDENTITY_PROVIDER_ID`
+- `USER_ID` in `CREDENTIAL`, `FEDERATED_IDENTITY`, `USER_ATTRIBUTE`, `USER_CONSENT`,
+  `USER_GROUP_MEMBERSHIP`, `USER_REQUIRED_ACTION` and `USER_ROLE_MAPPING`
+
+Compare the sorted hexadecimal identifier values before and after. Stop on any difference.
+Avoid a schema-wide conversion. Discard a partially migrated copy before retrying.
 
 ### Existing-realm and server changes
 
@@ -371,7 +464,7 @@ logs for migration, authentication, admin-client and provisioning failures.
 
 Do not reopen registration with a failed acceptance check. Back out while the original data remains
 authoritative if an existing account cannot sign in or its identifier differs; resolve other failed
-checks before accepting the deployment. Once these checks pass, reopen registration and verify one
+checks before accepting the deployment. Once these checks pass, reopen registration and, with explicit approval, verify one
 designated new account's login, CEDAR profile and usable home folder. Record the account's fixture
 disposition, accepted build/database identities, migration duration and results. A failure after new
 accounts have been provisioned requires repair on 26 rather than returning to the old database.
@@ -380,8 +473,9 @@ accounts have been provisioned requires repair on 26 rather than returning to th
 
 1. Pass [staging acceptance](#staging-acceptance) and the isolated production-data migration check.
 2. Stop Keycloak with `cedarcli native stop keycloak`, take the final dump and copy the database
-   into a new schema with the original character set/collation. Retain the original schema and
-   installation. Point the new installation's `keycloak.conf` `db-url-database` at that copy (or
+   into a new schema with the original character set/collation. Check
+   [mixed collations](#mixed-mysql-collations-on-a-22-copy) before first start. Retain the
+   original schema and installation. Point the new installation's `keycloak.conf` `db-url-database` at that copy (or
    select the database through the established deployment profile); do not temporarily export a
    variable that the CLI will replace when it loads its profile.
 3. Keep self-registration disabled during the verification window. Select the new installation,
@@ -393,7 +487,7 @@ accounts have been provisioned requires repair on 26 rather than returning to th
 4. Back out during this window if existing accounts cannot sign in or identifiers differ: stop 26,
    select the untouched 22 installation and original database, and start it. Password/profile
    changes made during the window are lost; no restore into the migrated schema is attempted.
-5. After acceptance, reopen registration, verify a disposable registration end to end, and record
+5. After acceptance, reopen registration, record the authorized registration checks, and record
    the accepted installation, database and build identities. Once new accounts have been provisioned
    in CEDAR, returning to the old database would orphan them: repair subsequent defects on 26.
 

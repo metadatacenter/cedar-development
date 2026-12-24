@@ -25,13 +25,13 @@ def a_jdk_reporting(directory, first_line):
 
 class NativeProcessSafetyTest(unittest.TestCase):
 
-    # The controller requires a JDK 17, so the suite carries one rather than borrowing whatever the
+    # The controller requires a JDK 21, so the suite carries one rather than borrowing whatever the
     # machine happens to have. Without this the tests pass only where a JDK is already installed and
     # exported, which is a CI runner and a developer's own workstation, and nowhere else.
     @classmethod
     def setUpClass(cls):
         cls._java_home = tempfile.TemporaryDirectory()
-        cls.java_home = a_jdk_reporting(cls._java_home.name, 'openjdk version "17.0.9" 2023-10-17')
+        cls.java_home = a_jdk_reporting(cls._java_home.name, 'openjdk version "21.0.2" 2024-01-16')
 
     @classmethod
     def tearDownClass(cls):
@@ -74,12 +74,12 @@ class NativeProcessSafetyTest(unittest.TestCase):
 
     def test_a_java_home_on_the_wrong_jdk_is_refused_by_version(self):
         with tempfile.TemporaryDirectory() as directory:
-            home = self.a_jdk_reporting(directory, 'openjdk version "21.0.2" 2024-01-16')
+            home = self.a_jdk_reporting(directory, 'openjdk version "17.0.9" 2023-10-17')
             result = self.run_library("true", JAVA_HOME=home)
 
             self.assertNotEqual(0, result.returncode)
-            self.assertIn("CEDAR needs JDK 17", result.stderr)
-            self.assertIn("reports 21", result.stderr)
+            self.assertIn("CEDAR needs JDK 21", result.stderr)
+            self.assertIn("reports 17", result.stderr)
 
     def test_a_java_home_that_reports_no_version_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -89,9 +89,9 @@ class NativeProcessSafetyTest(unittest.TestCase):
             self.assertNotEqual(0, result.returncode)
             self.assertIn("no version this can read", result.stderr)
 
-    def test_a_java_home_on_jdk_17_is_accepted(self):
+    def test_a_java_home_on_jdk_21_is_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
-            home = self.a_jdk_reporting(directory, 'openjdk version "17.0.9" 2023-10-17')
+            home = self.a_jdk_reporting(directory, 'openjdk version "21.0.2" 2024-01-16')
             result = self.run_library("echo controller loaded", JAVA_HOME=home)
 
             self.assertEqual(0, result.returncode, result.stderr)
@@ -500,7 +500,7 @@ class NativeProcessSafetyTest(unittest.TestCase):
             binaries.mkdir()
             java = binaries / "java"
             java.write_text("#!/bin/bash\n"
-                            "printf '%s\\n' 'openjdk version \"17.0.9\" 2023-10-17' >&2\n"
+                            "printf '%s\\n' 'openjdk version \"21.0.2\" 2024-01-16' >&2\n"
                             'echo "ARGS: $*"\n')
             java.chmod(0o755)
             result = self.run_library(
@@ -518,7 +518,7 @@ class NativeProcessSafetyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             java = Path(directory) / "bin" / "java"
             java.parent.mkdir()
-            java.write_text("""#!/bin/bash\necho 'openjdk version "17.0.9"' >&2\nprintf '%s\\n' "$@"\n""")
+            java.write_text("""#!/bin/bash\necho 'openjdk version "21.0.2"' >&2\nprintf '%s\\n' "$@"\n""")
             java.chmod(0o755)
             policy = Path(directory) / "cedar-terminology.yml"
             policy.touch()

@@ -12,7 +12,7 @@ by the change and the requested build or release. A focused pass establishes onl
 
 | Change or question | Verification and completion | Detailed procedure |
 | --- | --- | --- |
-| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix) |
+| Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). Run `ops/testing/cedar_bola_replay.py` against a live stack when changing authorization or multi-tenant boundaries. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix), [adversarial checks](#generated-histories-and-fuzzing) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
 | Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
@@ -64,7 +64,7 @@ measurements in a runbook.
 ## Run the Right Sources
 
 Use `cedarcli` first. It resolves the selected environment; `cedarcli env status` identifies its
-mode, profile and host. Use Java 17 and the repository-pinned Node/toolchain versions. Direct
+mode, profile and host. Use Java 21 and the repository-pinned Node/toolchain versions. Direct
 commands that need CEDAR variables follow the [environment procedure](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first).
 The ordinary Java test suites supply their own test environment and need no sourced profile.
 
@@ -178,7 +178,7 @@ For a disputed artifact, use the [canonical Java validation check](FRONTEND-RUNB
 CED also runs `npm run test:conformance` inside its ordinary gate. It feeds authored artifacts
 and negative controls to the real Java validator/reader and TypeScript validators/readers, and
 checks schema digests. Its [Java oracle](../../cedar-model-typescript-library/tools/conformance/java-oracle.mjs)
-requires Java 17 and Maven dependency resolution; it needs no running CEDAR service. This checks
+requires Java 21 and Maven dependency resolution; it needs no running CEDAR service. This checks
 actual authoring outputs in addition to the shared model corpus.
 
 Validation changes must pass both the corpus gate and
@@ -303,7 +303,8 @@ profile and state coverage before capture.
 ## Generated Histories and Fuzzing
 
 Bounded, repeatable histories already run in ordinary gates for CED, CEE, Workspace, the term
-picker, the TypeScript model and the Java validation library (`CedarValidatorPropertyTest`). They explore edit/serialization sequences, nested occurrences,
+picker, the TypeScript model, the Java validation library (`CedarValidatorPropertyTest`) and the Java
+artifact library (`ArtifactRoundTripPropertyTest`). They explore edit/serialization sequences, nested occurrences,
 host assignments, delayed terminology replies, save acknowledgements, validation invariants and ownership/isolation.
 Independent reference models and explicit invariants check the result.
 
@@ -313,24 +314,138 @@ reduced command sequence; preserve that seed and turn the useful small case into
 Shrinking is a debugging aid, not a proof of a globally minimal reproduction. Preview-answer carry
 tests retain their own `CARRY_FUZZ_RUNS`/`CARRY_FUZZ_RUN` controls.
 
+`ArtifactRoundTripPropertyTest` generates whole templates, elements, fields, template instances and
+element instances. They cover every field type and its settings, and names that a serialization could
+misread. Each artifact is written as JSON, YAML, fully quoted YAML and compact YAML, then read back. It
+must equal the original and be written the same way again. Compact YAML leaves out what a repository
+records, so there only the document must match. YAML must also preserve the JSON the artifact renders,
+and `CedarValidator` must accept every generated template, element and field. Fields bound to a
+published value constraint are not generated.
+
+Each property runs 200 seeds in the ordinary build, which takes about three seconds. A failure prints
+its seed and a reduced artifact. From `cedar-artifact-library`, replay a seed with:
+
+```bash
+CEDAR_FUZZ_SEED=9 ./mvnw test -Dtest=ArtifactRoundTripPropertyTest
+```
+
+Set `CEDAR_FUZZ_RUNS` instead to try more seeds. Raise it after changing a reader, a renderer or a
+model record. A seed builds the same artifact only while the generator is unchanged, so keep the reduced
+artifact as a named regression test and not the seed. When a field type gains a setting, add it to
+`SchemaGenerator`. The generator's comments list what it leaves out and why.
+
+In the TypeScript library, `SchemaSerializationFuzz.spec.ts` generates templates that hold every field
+type and its settings. It checks each stated setting against the document written, then the same round
+trips and validity. `test/support/schema-generator.ts` is its generator, and a new setting belongs there
+too. `InstanceSerializationFuzz.spec.ts` generates instances over a smaller set of field types.
+
 Generated histories use controlled time and simulated responses. Live concurrency, browser
 rendering and service behavior still need their integration/journey checks.
 
 Two standalone fuzzing harnesses extend coverage beyond fixed corpora without adding permanent
 dependencies to product builds: [cedar_openapi_fuzz.py](testing/cedar_openapi_fuzz.py) drives
 Schemathesis OpenAPI contract fuzzing against local service specs/endpoints, and
-[cedar_java_fuzz.py](testing/cedar_java_fuzz.py) runs coverage-guided Jazzer fuzzing against the
-Java YAML/JSON readers and validators in a disposable scratch harness. The corpus includes a
-standalone definition and a deliberately invalid datatype. A leading byte selects the target
-before the rest of each document is decoded as UTF-8. Turn any reproducible crash
-or contract failure into a deterministic unit or integration regression.
+[cedar_java_fuzz.py](testing/cedar_java_fuzz.py) runs coverage-guided Jazzer fuzzing against ten
+Java parser, validator and query-builder targets in a disposable scratch harness (`yaml-reader`,
+`json-reader`, `validator`, `jsonld-rdf`, `terminology-constraints`, `terminology-search`,
+`log-query`, `yaml-excel-roundtrip`, `rest-parsers`, and `search-parsers`). On the TypeScript side,
+`cedar-model-typescript-library/test/security/AdversarialParserFuzz.spec.ts` and
+`ReaderCrashRegressions.spec.ts` run deterministic seeded JSON/YAML mutation fuzzing, prototype-pollution,
+alias-amplification, nesting-depth, and hostile round-trip checks on every `npm test`. The corpus
+includes shared artifacts from `cedar-test-artifacts` (including standalone value-constraint
+definitions and invalid datatypes) plus target-specific seeds. Turn any reproducible crash or
+contract failure into a deterministic unit or integration regression.
 
-Because the artifact server requires the installation's service key on its business routes, pass
+`cedar_openapi_fuzz.py` defaults to read-only methods (`GET`/`HEAD`/`OPTIONS`). Against a
+disposable stack (never against a stack holding data you want to keep), pass `--include-mutations`
+to also fuzz `POST`/`PUT`/`PATCH`/`DELETE` across Schemathesis's `examples`, `coverage`, `fuzzing`
+and `stateful` phases (or override with `--phases`), where identifiers returned by earlier responses
+are chained into follow-up requests. Pass `--exclude-bioportal` (with `--mode positive`) to fuzz all
+local-store routes on `cedar-terminology-server` without calling BioPortal, or `--exclude-path-regex`
+for custom skips. Run with both an ordinary user key and `CEDAR_ADMIN_USER_API_KEY` so admin-only
+commands and `/logs/*` routes are exercised; run an advisory pass with
+`--checks status_code_conformance,response_schema_conformance` to catch OpenAPI spec drift. Because
+the artifact server requires the installation's service key on its business routes, pass
 `--artifact-service-key-file "$CEDAR_HOME/.cedar/secrets/artifact-service.sh"` (created by
-`cedarcli env artifact-key init`) when running `cedar_openapi_fuzz.py`; the harness sends the key
-only to the artifact server and redacts it from plans and output. CI installs pinned, hash-verified
-Schemathesis/Hypothesis packages from [schemathesis-requirements.txt](build/schemathesis-requirements.txt);
-update versions using the command in that file's header.
+`cedarcli env artifact-key init`); the harness sends the key only to the artifact server and redacts
+it from plans and output. CI installs pinned, hash-verified Schemathesis/Hypothesis packages from
+[schemathesis-requirements.txt](build/schemathesis-requirements.txt); update versions using the
+command in that file's header.
+
+Seven adversarial security and concurrency harnesses complement OpenAPI fuzzing:
+
+- **[cedar_bola_replay.py](testing/cedar_bola_replay.py)** (cross-tenant BOLA/IDOR, privilege
+  escalation, group revocation and MCP replay): mints disposable private User 1 fixtures (folder,
+  field, element, template, instance, value constraint, group, API key, message) with current ETags
+  plus a dedicated `viewer` (read-only)-shared set and a group-revocation set, replays
+  object-addressed and privileged routes across all eleven microservices — including indirect
+  private-template instantiation/validation, VIEWER→EDITOR escalation probes, cross-tenant
+  value-constraint reference/binding probes, group-membership revocation, and direct artifact-server
+  boundary checks — as User 2 and anonymously, and deletes all fixtures afterward. Pass
+  `--check-mcp` (and optional `--mcp-jar`) to also drive `mcp/cedar-artifact-rest-mcp` over stdio
+  JSON-RPC as User 2 against User 1's private and viewer-shared resources. Any 2xx to an
+  unauthorized caller fails as a BOLA finding, any secret-marker disclosure fails as a `leak`, and
+  any 5xx fails as a server error. Use `--insecure-tls` against local `.orgx` certificates or
+  `--plan` to inspect the probe inventory offline.
+- **[cedar_zap_baseline.py](testing/cedar_zap_baseline.py)** (OWASP ZAP passive baseline, NGINX edge
+  and `cedar-cee-mcp` checks): combines deterministic HTTP checks across the seven frontend vhosts,
+  ten API vhosts, `auth`, and the closed `artifact` vhost (HSTS, `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, API `Cache-Control: no-store`,
+  frontend `Content-Security-Policy` including `frame-ancestors`/`form-action`, `server_tokens off`,
+  blocked dotfiles such as `/.git/HEAD` and `/api/.git/HEAD`, and path-normalization edge cases)
+  with `ghcr.io/zaproxy/zaproxy:stable` `zap-baseline.py` governed by
+  [zap-baseline-rules.tsv](testing/zap-baseline-rules.tsv). Pass `--include-auth-zap` to also scan
+  Keycloak (`auth.<host>`), `--auth-user` (with `CEDAR_AUTH_PASSWORD` and optional `--auth-zap`) for
+  authenticated API/frontend header and `Cache-Control` checks, and `--cee-mcp-url` to verify a live
+  `mcp/cedar-cee-mcp` session server (CSP, headers, loopback `Host`, cross-origin submit/WebSocket
+  and traversal guards). Static NGINX config drift is additionally gated offline by
+  [test_nginx_security_headers.py](tests/test_nginx_security_headers.py).
+- **[cedar_adversarial_http.py](testing/cedar_adversarial_http.py)** (SSRF, YAML/JSON parser DoS,
+  URL smuggling and JWT/API-key forgery across all eleven services): runs 302 probes covering remote
+  JSON-LD `@context`/`@import` SSRF against a local ephemeral canary server (asserting zero outbound
+  hits), YAML 8^8 alias bombs, 1,100-level deep JSON nesting, and 24 MiB oversized strings (asserting
+  bounded refusal within 10s), proxy/outbound URL smuggling (`../`, `%2e%2e`, `?`, `#`, `@`, `%0d%0a`),
+  and a full authentication-forgery matrix (`alg:none`, `alg:NONE`, HS256-with-realm-pubkey confusion,
+  tampered signature/payload, stripped signature, expired token, scheme confusion, and API-key
+  mint → use → revoke → replay across all eleven services, verifying sub-second invalidation via
+  the Redis `cedar:auth:api-key-cache:invalidate` pub/sub bus with default `--revocation-wait 1.0`).
+  Use `--insecure-tls` against local `.orgx` certificates, `--plan` offline, and
+  `--canary-bind`/`--canary-host` against a Docker stack.
+- **[xss-browser.mjs](e2e/security/xss-browser.mjs)** (Playwright real-browser stored and DOM XSS):
+  stores six script/markup/URI vectors across disposable folder, template (text, link, rich-text
+  fields, labels, help text) and instance fixtures, opens Workspace (listing, info panels, search),
+  Designer, Metadata Editor/CEE, anonymous OpenView, and (with `--cee-mcp-jar`) `cedar-cee-mcp`
+  session pages in Chromium, and asserts every page renders expected text with zero script execution,
+  zero dialogs, zero payload-induced CSP violations, and zero live handler/script/`javascript:` DOM
+  or shadow-DOM sinks.
+- **[xss-extended.mjs](e2e/security/xss-extended.mjs)** (extended Monitoring, Bridging, CEVCD/term-picker
+  XSS and Bridge SSRF/smuggling): seeds hostile request paths and `CEDAR-Global-Request-Id` headers
+  and verifies escaping in Monitoring's Live Log Explorer, request trace, and Resource Info; drives
+  101 SSRF/URL-smuggling/header-injection probes against `cedar-bridge-server` (`/ext-auth/*` and
+  `/datacite/*`) with a local canary listener; renders intercepted untrusted external-authority
+  payloads and `javascript:` IRIs in Bridging; and exercises CEVCD and `<cedar-embeddable-term-picker>`
+  (including Shadow DOM) with rewritten/synthetic hostile terminology responses without requiring live
+  BioPortal access. Use `--allow-upstream-5xx` in CI when external registries may return WAF 403/502
+  or transient 5xx responses, and `--only <part>` to target a single surface.
+- **[cedar_etag_race.py](testing/cedar_etag_race.py)** (concurrent optimistic-locking and
+  publish-race stress): verifies `428` missing-`If-Match` and `412` stale-`If-Match` enforcement
+  across ten conditional-write endpoints, barrier-synchronized N-way concurrent `PUT` races across
+  folders, fields, elements, templates, instances, value constraints, permissions, groups and group
+  memberships (asserting exactly one `200`, `N-1` `412`s, zero `5xx` and stored-state consistency),
+  staggered `PATCH /*/publication` vs `PUT` races (both orderings plus post-publish immutability),
+  double-publish races, and `DELETE` vs `PUT` races.
+- **[cedar_multi_race.py](testing/cedar_multi_race.py)** (multi-resource & two-store concurrency
+  race stress): verifies refusal of self-move and descendant-move commands (`400`), barrier-synchronized
+  `move(A→B)` vs `move(B→A)` folder-cycle races (asserting zero cycles in Neo4j), `DELETE folder` vs
+  concurrent `POST` child-creation and `move-into-folder` races (asserting zero orphaned children and
+  zero `5xx`), and 4-way competing moves of the same artifact (asserting exactly one `200` and three
+  `412`s).
+
+All four MCP servers under `mcp/` also carry dedicated adversarial security suites in their own
+CI workflows (`cedar-artifact-mcp`: `ArtifactFileSecurityTest`, `StdioGuardTest`, `ToolSafetyNetTest`,
+`ToolArgumentRobustnessTest`; `cedar-artifact-rest-mcp`: `CedarRestSecurityTest`; `bioportal-term-mcp`:
+`tests/test_security.py`; `cedar-cee-mcp`: host/origin/CSP/traversal checks plus `--cee-mcp-url`
+and `--cee-mcp-jar` live probes).
 
 ## Coverage and Assertion Strength
 
@@ -356,8 +471,10 @@ Java uses [PIT](BACKEND-RUNBOOK.md#mutation-testing); TypeScript uses
 [Stryker](FRONTEND-RUNBOOK.md#mutation-testing). Both are deliberate investigations, outside normal
 build, CI and release gates. `cedarcli test mutate` runs diff-scoped PIT or Stryker against a
 scratch copy of a repository (supports `--plan`, `--target` and `--since`), leaving the checkout's
-dependencies and POMs unchanged. Follow the language-specific procedures for runner versions,
-targets, coverage selection and reports; do not introduce permanent dependencies to perform a run.
+dependencies and POMs unchanged. In an Angular repository it runs chosen specs for each mutant, so
+read its score with [that list](FRONTEND-RUNBOOK.md#angular-repositories). Follow the
+language-specific procedures for runner versions, targets, coverage selection and reports; do not
+introduce permanent dependencies to perform a run.
 
 PIT's child JVMs need the documented integration-suite properties and store lifecycle handling.
 Inspect leftover embedded stores with `cedarcli test status`; `cedarcli test cleanup` removes
@@ -418,11 +535,11 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Snapshot freshness](../.github/workflows/snapshot-freshness.yml) | Compares published Java snapshots with source heads; catches delivery lag independently of green tests. |
 | [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
-| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus a bounded read-only Schemathesis OpenAPI fuzzing pass (`not_a_server_error`) against the current completed Docker train; a failure fails this standalone workflow. |
+| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus expanded cross-tenant BOLA/IDOR + MCP replay (`cedar_bola_replay.py --check-mcp`), OWASP ZAP baseline + Keycloak + authenticated API/frontend edge checks (`cedar_zap_baseline.py --include-auth-zap --auth-user`), adversarial HTTP checks (`cedar_adversarial_http.py`), concurrent ETag/publish-race stress (`cedar_etag_race.py`), multi-resource folder-cycle/delete/move race stress (`cedar_multi_race.py`), Playwright real-browser stored/DOM XSS (`ops/e2e/security/xss-browser.mjs`) and extended Monitoring/Bridging/CEVCD XSS + Bridge SSRF checks (`ops/e2e/security/xss-extended.mjs --allow-upstream-5xx`), regular-user and admin stateful mutation Schemathesis fuzzing across all eleven services (`cedar_openapi_fuzz.py --include-mutations --exclude-bioportal`, `not_a_server_error`), and an advisory OpenAPI conformance report against the current completed Docker train; a failure in the blocking checks fails this standalone workflow. |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
 | [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Daily full-reactor `-Perror-prone` compile across all 22 Java repositories (20 blocking bug classes) plus `-Pnullaway` compile-time null-safety on `cedar-model-library`, `cedar-core-library`, `cedar-config-library`, `cedar-model-validation-library`, `cedar-artifact-library`, `cedar-microservice-libraries`, all eleven microservices and the Keycloak event listener. A push to a sibling repository does not run it, so `cedarcli check ci` requires a run that started after every sibling head was pushed; see [Create a Train](BUILD-RUNBOOK.md#create-a-train). The three Java MCP servers run the same check in their own CI. |
-| [Java Parser Fuzzing](../.github/workflows/java-fuzz-jazzer.yml) | Weekly bounded Jazzer coverage-guided fuzzing of `YamlArtifactReader`, `JsonArtifactReader` and `CedarValidator`, seeded from `cedar-test-artifacts`. |
+| [Java Parser Fuzzing](../.github/workflows/java-fuzz-jazzer.yml) | Weekly bounded Jazzer coverage-guided fuzzing across ten targets (`yaml-reader`, `json-reader`, `validator`, `jsonld-rdf`, `terminology-constraints`, `terminology-search`, `log-query`, `yaml-excel-roundtrip`, `rest-parsers`, `search-parsers`), seeded from `cedar-test-artifacts` and target-specific corpora. |
 | [CEDAR Semgrep SAST](../.github/workflows/sast-semgrep.yml) | Weekly custom CEDAR Java and frontend security ruleset scan across repositories; rule fixtures are checked by `ops/checks/test_semgrep_rules.py`. |
 | [Secret scanning](../.github/workflows/secret-scan.yml) | Weekly `gitleaks` estate scan with CEDAR allowlists (`ops/checks/gitleaks.toml`), complementing GitHub native Secret Scanning and Push Protection on public repositories. |
 | [Docker image CVE scan](../../cedar-docker-build/.github/workflows/trivy-scan.yml) | Weekly and Dockerfile-change Trivy misconfiguration and base-image vulnerability scan. |

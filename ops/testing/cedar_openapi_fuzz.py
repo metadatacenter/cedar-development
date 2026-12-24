@@ -73,6 +73,9 @@ SERVICE_BY_NAME: dict[str, ServiceSpec] = {s.name: s for s in SERVICES}
 READ_ONLY_METHODS = ("GET", "HEAD", "OPTIONS")
 ALL_METHODS = ("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE")
 DEFAULT_CHECKS = "not_a_server_error,response_schema_conformance"
+DEFAULT_MUTATION_PHASES = "examples,coverage,fuzzing,stateful"
+PINNED_SCHEMATHESIS_VERSION = "4.35.3"
+BIOPORTAL_EXCLUDE_REGEX = r"^/bioportal(/|$)"
 ARTIFACT_SERVICE_HEADER = "X-CEDAR-Artifact-Service-Key"
 # The file `cedarcli env artifact-key init` writes, and the key form it accepts.
 ARTIFACT_SERVICE_KEY_LINE = re.compile(r'export CEDAR_ARTIFACT_SERVICE_API_KEY="([A-Za-z0-9_-]{43})"')
@@ -89,13 +92,13 @@ def resolve_runner(preferred: str = "auto") -> list[str]:
         uvx = shutil.which("uvx")
         if not uvx:
             raise ValueError("uvx is not on PATH; install uv or schemathesis.")
-        return [uvx, "schemathesis"]
+        return [uvx, "--from", f"schemathesis=={PINNED_SCHEMATHESIS_VERSION}", "schemathesis"]
     if preferred == "auto":
         if exe := shutil.which("schemathesis"):
             return [exe]
         if uvx := shutil.which("uvx"):
-            return [uvx, "schemathesis"]
-        return ["uvx", "schemathesis"]
+            return [uvx, "--from", f"schemathesis=={PINNED_SCHEMATHESIS_VERSION}", "schemathesis"]
+        return ["uvx", "--from", f"schemathesis=={PINNED_SCHEMATHESIS_VERSION}", "schemathesis"]
     raise ValueError(f"Unsupported runner {preferred!r}; choose auto, schemathesis, or uvx.")
 
 
@@ -126,6 +129,9 @@ def build_schemathesis_command(
     api_key: Optional[str] = None,
     artifact_service_key: Optional[str] = None,
     tls_verify: bool = True,
+    phases: Optional[str] = None,
+    exclude_path_regexes: tuple[str, ...] = (),
+    mode: Optional[str] = None,
 ) -> list[str]:
     cmd = [
         *runner_prefix,
@@ -142,6 +148,12 @@ def build_schemathesis_command(
         "--wait-for-schema",
         "5",
     ]
+    if phases:
+        cmd.extend(["--phases", phases])
+    if mode:
+        cmd.extend(["--mode", mode])
+    for pattern in exclude_path_regexes:
+        cmd.extend(["--exclude-path-regex", pattern])
     for method in methods:
         cmd.extend(["--include-method", method])
     if seed is not None:
@@ -201,7 +213,30 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                         help="The installation's artifact service key file, as cedarcli env artifact-key writes it "
                              "under .cedar/secrets; sent only to the artifact server, never logged or printed.")
     parser.add_argument("--include-mutations", action="store_true", help="Also fuzz POST, PUT, PATCH, and DELETE endpoints.")
+    parser.add_argument(
+        "--phases",
+        default=None,
+        help="Comma-separated Schemathesis phases (e.g. examples,coverage,fuzzing,stateful). "
+        "Defaults to all four phases including stateful when --include-mutations is set.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("positive", "negative", "all"),
+        default=None,
+        help="Schemathesis data generation mode (default: Schemathesis default 'all').",
+    )
     parser.add_argument("--checks", default=DEFAULT_CHECKS, help="Comma-separated Schemathesis checks (or 'all').")
+    parser.add_argument(
+        "--exclude-path-regex",
+        action="append",
+        default=[],
+        help="Regex of OpenAPI paths to skip (repeatable; forwarded to Schemathesis --exclude-path-regex).",
+    )
+    parser.add_argument(
+        "--exclude-bioportal",
+        action="store_true",
+        help="Exclude /bioportal/* proxy routes when fuzzing terminology so only the local store is exercised.",
+    )
     parser.add_argument("--max-examples", type=int, default=25, help="Max generated examples per OpenAPI operation.")
     parser.add_argument("--seed", type=int, default=None, help="Reproducible Hypothesis seed.")
     parser.add_argument("--insecure-tls", action="store_true", help="Pass --tls-verify false for local .orgx self-signed certs.")
@@ -219,6 +254,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
 
     methods = ALL_METHODS if args.include_mutations else READ_ONLY_METHODS
+    phases = args.phases if args.phases is not None else (DEFAULT_MUTATION_PHASES if args.include_mutations else None)
     api_key = read_api_key(args.api_key_file)
     artifact_service_key = read_artifact_service_key(args.artifact_service_key_file)
     runner_prefix = resolve_runner(args.runner)
@@ -233,6 +269,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 2
         base_url = args.base_url.rstrip("/") if args.base_url else svc.default_base_url(dict(os.environ))
         junit_path = report_dir / f"junit-{svc.name}.xml"
+        svc_excludes = list(args.exclude_path_regex)
+        if args.exclude_bioportal and svc.name == "terminology" and BIOPORTAL_EXCLUDE_REGEX not in svc_excludes:
+            svc_excludes.append(BIOPORTAL_EXCLUDE_REGEX)
         cmd = build_schemathesis_command(
             runner_prefix,
             spec_path,
@@ -245,12 +284,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             api_key=api_key,
             artifact_service_key=artifact_service_key if svc.name == "artifact" else None,
             tls_verify=not args.insecure_tls,
+            phases=phases,
+            exclude_path_regexes=tuple(svc_excludes),
+            mode=args.mode,
         )
         entries.append((svc, spec_path, base_url, junit_path, cmd))
 
     plan_doc = {
         "cedarHome": str(args.cedar_home),
         "methods": list(methods),
+        "phases": phases,
         "checks": args.checks,
         "maxExamples": args.max_examples,
         "seed": args.seed,

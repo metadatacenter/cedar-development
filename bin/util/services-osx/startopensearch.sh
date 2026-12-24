@@ -63,7 +63,7 @@ echo "brew services did not bring OpenSearch up; falling back to launching the b
 # JAVA_HOME=/opt/homebrew/opt/openjdk, which tracks Homebrew's latest openjdk
 # (currently Java 26). OpenSearch 2.18 needs the Java Security Manager, which
 # newer JDKs no longer allow, so the wrapper crashes on startup. Calling the
-# libexec launcher directly lets OpenSearch inherit the ambient (jenv) JDK 17 --
+# libexec launcher directly lets OpenSearch inherit the ambient (jenv) JDK 21 --
 # this is exactly what a manual `.../libexec/bin/opensearch &` launch does.
 OS_BIN=""
 if command -v brew > /dev/null 2>&1; then
@@ -85,8 +85,8 @@ fi
 
 # The libexec launcher does not fall back to the `java` on PATH -- it needs a
 # JDK via OPENSEARCH_JAVA_HOME / JAVA_HOME. Resolve one that actually works with
-# OpenSearch 2.18 (JDK 17), preferring whatever the caller already set, then the
-# active jenv JDK, then a JDK 17 located via java_home.
+# OpenSearch 2.18 (JDK 21), preferring whatever the caller already set, then the
+# active jenv JDK, then a JDK 21 located via java_home.
 is_usable_jdk() {
   [ -n "$1" ] && [ -x "$1/bin/java" ]
 }
@@ -97,8 +97,8 @@ elif is_usable_jdk "${JAVA_HOME}"; then
   export OPENSEARCH_JAVA_HOME="${JAVA_HOME}"
 elif command -v jenv > /dev/null 2>&1 && is_usable_jdk "$(jenv javahome 2>/dev/null)"; then
   export OPENSEARCH_JAVA_HOME="$(jenv javahome 2>/dev/null)"
-elif [ -x /usr/libexec/java_home ] && is_usable_jdk "$(/usr/libexec/java_home -v 17 2>/dev/null)"; then
-  export OPENSEARCH_JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null)"
+elif [ -x /usr/libexec/java_home ] && is_usable_jdk "$(/usr/libexec/java_home -v 21 2>/dev/null)"; then
+  export OPENSEARCH_JAVA_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null)"
 fi
 
 if is_usable_jdk "${OPENSEARCH_JAVA_HOME}"; then

@@ -11,11 +11,11 @@ class CedarOpensearch < Formula
 
   def install
     # Take only the portable JVM distribution and shell scripts. Omit the Linux
-    # JDK and systemd module. Use the same macOS Java 17 as the CEDAR services.
+    # JDK and systemd module. Use the same macOS Java 21 as the CEDAR services.
     libexec.install "lib", "bin"
     (libexec/"modules").install Dir["modules/*"] - ["modules/systemd"]
     inreplace libexec/"bin/opensearch-env", "OPENSEARCH_BUNDLED_JDK=true", "OPENSEARCH_BUNDLED_JDK=false"
-    java = Utils.safe_popen_read("/usr/libexec/java_home", "-v", "17").strip
+    java = Utils.safe_popen_read("/usr/libexec/java_home", "-v", "21").strip
     %w[opensearch opensearch-keystore opensearch-plugin opensearch-shard].each do |tool|
       (bin/tool).write_env_script libexec/"bin"/tool, OPENSEARCH_JAVA_HOME: java
     end

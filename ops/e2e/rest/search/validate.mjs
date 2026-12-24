@@ -10,14 +10,14 @@ import { definitions, materialize } from './corpus.mjs';
 export function validateArtifacts({ home = fileURLToPath(new URL('../../../../../', import.meta.url)), java, jar } = {}) {
   if (!java) {
     if (process.platform === 'darwin') {
-      const result = spawnSync('/usr/libexec/java_home', ['-v', '17'], { encoding: 'utf8' });
+      const result = spawnSync('/usr/libexec/java_home', ['-v', '21'], { encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       java = resolve(result.stdout.trim(), 'bin/java');
     } else java = process.env.JAVA_HOME ? resolve(process.env.JAVA_HOME, 'bin/java') : 'java';
   }
   const version = spawnSync(java, ['-version'], { encoding: 'utf8' });
-  assert.equal(version.status, 0, 'Java 17 must already be installed');
-  assert.match(version.stderr, /version "17\./, 'Use Java 17 for the offline validator');
+  assert.equal(version.status, 0, 'Java 21 must already be installed');
+  assert.match(version.stderr, /version "21\./, 'Use Java 21 for the offline validator');
   if (!jar) {
     const target = resolve(home, 'cedar-artifact-server/cedar-artifact-server-application/target');
     assert.ok(existsSync(target), 'Build the artifact-server jar separately; this command never builds');

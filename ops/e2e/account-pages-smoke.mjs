@@ -216,7 +216,8 @@ try {
       const ownStatus = await call(user2.auth, "GET", path + "/membership/me", undefined, { base: GROUP_SERVER });
       assert.equal(ownStatus.status, 200);
       assert.deepEqual(ownStatus.body, { member, administrator: false });
-      assert.equal(ownStatus.headers.get("cache-control"), "private, no-store");
+      // Docker nginx appends no-store to the group service's private, no-store policy.
+      assert.match(ownStatus.headers.get("cache-control") ?? "", /^private, no-store(?:, no-store)?$/i);
       assert.equal(ownStatus.headers.get("etag"), null);
       const roster = await call(user2.auth, "GET", path + "/users", undefined, { base: GROUP_SERVER });
       assert.equal(roster.status, 403);

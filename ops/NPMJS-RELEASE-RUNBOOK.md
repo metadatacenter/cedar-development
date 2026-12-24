@@ -68,8 +68,8 @@ token changes) and plan again. Build trains enforce token-first ordering automat
 
 ## Prerequisites
 
-The route needs Node 24.22.1 and Java 17 (for model parity checks); `cedarcli` resolves both onto
-`PATH` automatically (provisioning Node 24.22.1 from nodejs.org when absent).
+The route needs Node 24.24.0 and Java 21 (for model parity checks); `cedarcli` resolves both onto
+`PATH` automatically (provisioning Node 24.24.0 from nodejs.org when absent).
 
 `npm whoami --registry=https://registry.npmjs.org/` must answer `metadatacenter`. Use a granular
 access token from `metadatacenter` with read/write permission on all packages and 2FA bypass,

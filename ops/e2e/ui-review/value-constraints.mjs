@@ -8,6 +8,7 @@ import {PAIRED_WIDTHS} from './catalog.mjs';
 import {makeOpen} from './fixtures.mjs';
 import {folderPage, selectWorkspaceRow} from './interactions.mjs';
 import {captureJourney} from './journeys.mjs';
+import {collectDesignerCategories} from './category-workflows.mjs';
 
 const expect = (what, response, status) => {
   assert.equal(response.status, status, what + ' returned ' + response.status + ' ' + (response.body?.message ?? ''));
@@ -158,4 +159,5 @@ export async function collectValueConstraints(app, session, record, prepare = fi
       await collect(session, (id, operation) => record(id + '-' + width, operation), fixture);
     });
   }
+  if (app === 'designer') await collectDesignerCategories(session, record, 'value-constraint');
 }

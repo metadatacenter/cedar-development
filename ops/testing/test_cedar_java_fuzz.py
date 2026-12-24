@@ -53,6 +53,26 @@ class CedarJavaFuzzTest(unittest.TestCase):
         self.assertEqual("15s", doc["duration"])
         self.assertIn("cedar-artifact-library:", doc["artifact"])
 
+    def test_new_targets_render_valid_scratch_projects_and_custom_seeds(self):
+        for name in (
+            "jsonld-rdf",
+            "terminology-constraints",
+            "terminology-search",
+            "log-query",
+            "yaml-excel-roundtrip",
+            "rest-parsers",
+            "search-parsers",
+        ):
+            with self.subTest(target=name), tempfile.TemporaryDirectory() as tmp:
+                scratch = Path(tmp) / "scratch"
+                corpus = Path(tmp) / "corpus"
+                target = jfuzz.TARGETS[name]
+                test_file = jfuzz.write_scratch_project(scratch, target, "3.0.12-SNAPSHOT", "20s")
+                self.assertIn(f"<artifactId>{target.artifact_id}</artifactId>", (scratch / "pom.xml").read_text())
+                self.assertIn('@FuzzTest(maxDuration = "20s")', test_file.read_text())
+                seeded = jfuzz.seed_corpus(Path(tmp), target, corpus)
+                self.assertGreaterEqual(seeded, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

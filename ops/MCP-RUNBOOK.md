@@ -23,14 +23,14 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 | Repository | Language | What it does | Credentials |
 |---|---|---|---|
 | `bioportal-term-mcp` | Python 3.14, `uv` | Resolves BioPortal ontologies, classes and value sets to canonical IRI tuples, by identifier or free-text search | `BIOPORTAL_API_KEY` |
-| `cedar-artifact-mcp` | Java 17, Maven | Builds, edits, validates and renders templates, elements, fields and instances in memory | none |
-| `cedar-cee-mcp` | Java 17, Maven | Renders a template or instance as a form in the browser, and collects what a person fills in | none |
-| `cedar-artifact-rest-mcp` | Java 17, Maven | Creates, fetches, updates, deletes and validates artifacts on a live CEDAR server | `CEDAR_API_KEY`, `CEDAR_BASE_URL` |
+| `cedar-artifact-mcp` | Java 21, Maven | Builds, edits, validates and renders templates, elements, fields and instances in memory | none |
+| `cedar-cee-mcp` | Java 21, Maven | Renders a template or instance as a form in the browser, and collects what a person fills in | none |
+| `cedar-artifact-rest-mcp` | Java 21, Maven | Creates, fetches, updates, deletes and validates artifacts on a live CEDAR server | `CEDAR_API_KEY`, `CEDAR_BASE_URL` |
 
 ## Build
 
 The MCP repositories are outside `cedarcli build java`; build them directly. Run the Maven
-commands with Java 17, as described in the [native environment setup](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first).
+commands with Java 21, as described in the [native environment setup](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first).
 `cedarcli git status`, `fetch`, `pull`, `branch` and `remote` include each of the four that is
 cloned under `$CEDAR_HOME/mcp`, so a pull of the estate also brings them current. `cedarcli git
 checkout` leaves them alone, because they track `main`. A pull does not rebuild them, so build any

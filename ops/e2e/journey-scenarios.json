@@ -1092,5 +1092,45 @@
       "id": "editor-coded-suggestions",
       "promise": "Metadata Editor honours the bound constraint's branch scope, depth, picked term, exclusion and inactive policy in live suggestions, saves and reopens an admitted term, and server validation admits it while refusing the excluded term"
     }
+  ],
+  "category-tagging": [
+    {
+      "id": "add-subcategory",
+      "promise": "A category's manager finds it on the Categories page and adds a category beneath it, which they own"
+    },
+    {
+      "id": "closed-category",
+      "promise": "A category nobody opened to a person is not offered in the Category panel of their own template"
+    },
+    {
+      "id": "open-category",
+      "promise": "Giving Everyone the Classifier role lets a second person find the category and add it to their own template"
+    },
+    {
+      "id": "viewer-reads",
+      "promise": "Someone who may only view an artifact sees its categories and no control to change them"
+    },
+    {
+      "id": "designer-tab",
+      "promise": "Designer's Categories tab removes and adds a category at once, leaving the template unmodified and unsaved"
+    },
+    {
+      "id": "close-category",
+      "promise": "Closing a category keeps it on artifacts that have it, refuses a change from an open Designer with the reason, and offers none after Retry"
+    },
+    {
+      "id": "delete-category",
+      "promise": "A category that artifacts carry is refused deletion with the reason, and is deleted once none does"
+    }
+  ],
+  "category-kinds": [
+    {
+      "id": "workspace-kinds",
+      "promise": "Workspace's Category panel tags a template, element, field, metadata and value constraint, and a folder has none"
+    },
+    {
+      "id": "designer-kinds",
+      "promise": "The template, element, field and value constraint designers each list and remove a category without editing the artifact"
+    }
   ]
 }

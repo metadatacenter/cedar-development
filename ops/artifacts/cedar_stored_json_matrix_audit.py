@@ -26,7 +26,7 @@ Fetching is read-only: the HTTP client supports GET and nothing is written back.
       --library "$CEDAR_HOME/cedar-model-typescript-library/dist/index.js" \\
       --records stored-json-matrix.jsonl
 
-Requires JDK 17 with cedar-artifact-library built, and Node with the TypeScript library's dist
+Requires JDK 21 with cedar-artifact-library built, and Node with the TypeScript library's dist
 built (``npm run build``).
 """
 from __future__ import annotations

@@ -6,19 +6,21 @@ import { principalCollection } from './rest/lib.mjs';
 // `[type, name, id]` triples it deletes exactly those, which is what to reach for when a run named
 // its own casualties.
 //
-// Discovery keys on the run stamp every suite puts in the names it creates — `2026-08-19T04-27-53`,
-// which is UTC. A folder carrying one is a run's working folder, so everything below it belongs to
-// that run whether or not its own name is stamped; the fixtures a person left in the home folder
-// carry no stamp and are never touched. Categories are found the same way, and they matter because
-// they live outside the folder tree: two stray ones sat in the shared vocabulary through a cleanup
-// that walked only folders and reported itself complete. Both test users' homes are walked: some
-// suites act as the second user, and what they leave sits in that user's home.
+// Discovery keys on the run stamp every suite puts in the names it creates, which is UTC and takes
+// the forms rest/leftover-stamps.mjs holds. A folder carrying one is a run's working folder, so
+// everything below it belongs to that run whether or not its own name is stamped; the fixtures a
+// person left in the home folder carry no stamp and are never touched. Categories are found the same
+// way, and they matter because they live outside the folder tree: two stray ones sat in the shared
+// vocabulary through a cleanup that walked only folders and reported itself complete. Both test
+// users' homes are walked: some suites act as the second user, and what they leave sits in that
+// user's home.
 //
 //   node cleanup-smoke-leftovers.mjs                        # report
 //   node cleanup-smoke-leftovers.mjs --apply                # report, then delete
 //   node cleanup-smoke-leftovers.mjs --apply --min-age=0    # include a run still in flight
 //   node cleanup-smoke-leftovers.mjs '[["folder","x","https://…"]]'   # delete exactly these
 import { actors, call, mutate, enc, GROUP_SERVER } from './rest/lib.mjs';
+import { ageMinutes, stampOf } from './rest/leftover-stamps.mjs';
 
 const PATHS = {
   instance: '/template-instances',
@@ -35,12 +37,6 @@ const PATHS = {
 // a folder still holding one cannot be removed, so every folder above it survived too. Categories
 // are independent of all of it and go at the end.
 const ORDER = ['instance', 'template', 'element', 'field', 'folder', 'category', 'group'];
-const STAMP = /\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}/;
-// The split tier and the focused journeys name a working folder "Focused journey <epoch milliseconds>",
-// with a lane after it (split-lanes.mjs), and carry no stamp of the other form. Their leftovers went
-// unfound until this matched them too.
-const JOURNEY_STAMP = /^Focused journey (\d{13})(?: |$)/;
-const stampOf = name => name.match(STAMP)?.[0] ?? name.match(JOURNEY_STAMP)?.[1] ?? null;
 
 const argv = process.argv.slice(2);
 const apply = argv.includes('--apply');
@@ -61,15 +57,6 @@ const kindOf = n => {
   if (t === 'field' || t.includes('template-field')) return 'field';
   return 'template';
 };
-
-/** Minutes since the stamp in a name, or null when it carries none. */
-function ageMinutes(stamp) {
-  if (!stamp) return null;
-  if (/^\d{13}$/.test(stamp)) return (Date.now() - Number(stamp)) / 60000;
-  const [date, time] = stamp.split('T');
-  const at = Date.parse(`${date}T${time.replace(/-/g, ':')}Z`);
-  return Number.isNaN(at) ? null : (Date.now() - at) / 60000;
-}
 
 async function deleteOne({ kind, name, id, auth, otherAuth }) {
   const base = kind === 'group' ? GROUP_SERVER : undefined;

@@ -5,7 +5,7 @@ stubs them proves nothing worth knowing. A local HTTP server stands in for the r
 serves the YAML in ``cedar-test-artifacts``; everything after the fetch — the JVM, Node, the
 validator, the records, the summary and the report — is the real thing.
 
-The suite skips when a toolchain it cannot build is absent, which is what a machine without JDK 17
+The suite skips when a toolchain it cannot build is absent, which is what a machine without JDK 21
 or without the TypeScript library's ``dist`` sees. Release tooling CI builds the toolchain in a job
 of its own and sets ``CEDAR_REQUIRE_CONVERSION_TOOLCHAIN=1``, which turns that skip into a failure.
 """
@@ -155,8 +155,8 @@ def toolchain_available() -> tuple[bool, str]:
         return False, "node is not on PATH"
     try:
         java = conversion.audit.run_validate_sh("java", 60)
-    except Exception as error:  # noqa: BLE001 - any failure here means the gate cannot resolve JDK 17
-        return False, f"cedar_validate.sh cannot resolve JDK 17: {error}"
+    except Exception as error:  # noqa: BLE001 - any failure here means the gate cannot resolve JDK 21
+        return False, f"cedar_validate.sh cannot resolve JDK 21: {error}"
     if not Path(java).is_file():
         return False, f"java not found at {java}"
     return True, ""

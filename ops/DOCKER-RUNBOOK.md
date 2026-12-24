@@ -13,6 +13,7 @@ is covered in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md), build-train publication 
 | Obtain images and initialize data | [Build or Obtain the Images](#build-or-obtain-the-images), [One-Time Docker Setup](#one-time-docker-setup) |
 | Start and verify | [Start the Docker Deployment](#start-the-docker-deployment), [Health Gate](#health-gate), [REST Acceptance Gate](#rest-acceptance-gate), [Browser Acceptance Gate](#browser-acceptance-gate) |
 | Use native frontend development servers | [Optional Hybrid](#optional-hybrid-native-frontends-through-docker-nginx) |
+| Upgrade Keycloak or verify a new realm | [Keycloak in Docker](#keycloak-in-docker) |
 | Rotate authentication keys | [Keycloak Signing Keys](#keycloak-signing-keys) |
 | Stop, restart or migrate stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
 | Swap individual data stores for diagnostics | [Legacy Diagnostic Split](#legacy-diagnostic-split-native-servers-against-containerized-infrastructure) |
@@ -59,7 +60,7 @@ down` retains named volumes and therefore preserves Docker data.
   Hybrid mode additionally needs all seven frontend source repositories and their native Node
   toolchains.
 - `$CEDAR_HOME/set-env-external.sh` and `set-env-internal.sh` configured for the installation.
-- JDK 17 only when compiling Java; pulling and running a published train does not require it.
+- JDK 21 only when compiling Java; pulling and running a published train does not require it.
 - Certificate identity and CA password values in `set-env-internal.sh`. First-time setup creates a
   local CA and leaves under `$CEDAR_HOME/CEDAR_CA` when absent; it reuses complete custom
   certificate pairs and refuses partial state.
@@ -111,7 +112,7 @@ docker start frontend-main frontend-workspace frontend-template-designer fronten
 
 `cedarcli mode` selects one persistent topology (`native`, `hybrid`, or `docker`) before any native
 or Docker runtime operation is allowed. It starts nothing: it validates the profile and all four
-Compose projects (`docker`/`hybrid`), pins Java 17 for native commands, and records the choice in
+Compose projects (`docker`/`hybrid`), pins Java 21 for native commands, and records the choice in
 `$CEDAR_HOME/.cedar/mode.json` so later commands work from a bare shell without mutating calling
 shell variables.
 
@@ -366,6 +367,102 @@ cedarcli docker stop admin
 Treat `healthy` as readiness only, not acceptance: it does not prove token verification or
 cross-store Resource writes.
 
+## Keycloak in Docker
+
+The source build pins Keycloak 26.8.2 and verifies the distribution SHA-256 against the
+shared manifest. Deploy the matching infrastructure Compose file, Keycloak image **and resource
+image** together. A previous train can still carry 22. Check the selected image and listener
+before startup. When building from source, build Java first, then use
+`cedarcli docker build --local keycloak` and `cedarcli docker build --local microservice resource`.
+The resource build stages the local admin tool alongside the server. The Keycloak build fetches
+the listener for its Maven version. Use a single captured train for promotion.
+
+1. **Preserve the previous deployment.** Stop writers, record image digests and configuration,
+   back up the MySQL database and state volumes, and verify a restore into an isolated copy.
+   Use separate database users for parallel copies. The entrypoint recreates its configured
+   MySQL user. Never let the 22 image open a database touched by 26.
+2. **Initialize once.** On first 26 startup a loopback server migrates the database. Supply
+   working master admin credentials through the deployment's secret settings. Bootstrap
+   credentials cannot reset an existing admin password. The initializer imports the development
+   seed only for an absent CEDAR realm with no previous import marker. It checks the two service
+   identities, sets issuer exclusion and adds missing nonce and session-state mappers on the
+   [three browser clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes). A failed
+   check leaves `cedar-keycloak-26.done` unwritten. Check the database selection, permissions and
+   client inventory before restarting. Keep the state volume paired with its database.
+3. **Check readiness and identity.** The final server exposes readiness inside the container
+   at `http://127.0.0.1:9000/health/ready`. Keep the management port unpublished. Confirm
+   discovery advertises `https://auth.<host>/realms/CEDAR` even over internal HTTP. Compare
+   user IDs, credentials and federated links with the stopped copy. Email registration can
+   make the Admin API return an email in `username`. Require one exact server-side username
+   match for each of `cedar-admin` and `cadsr-admin` and use the returned ID. Keep email
+   registration enabled on fresh installations.
+4. **Accept or recover.** Check resource initialization, the caDSR category and user homes.
+   Exercise the REST and browser gates above, including actual provisioning, refresh and logout.
+   Verify a restart preserves the realm. If reverting before accepting writes, stop 26 and
+   restore the matched images, configuration, state and pre-upgrade database together. Reconcile
+   any subsequent writes before considering recovery from an older snapshot.
+
+### Full-stack acceptance
+
+Exercise both paths on isolated Docker networks. Use a separate CEDAR home per stack, including
+fresh browser sessions, test identity receipts, locks, secrets and reports. The same loopback URL
+can refer to two distinct Keycloak databases. Keep the development CA private. For an in-network
+runner, point the local hostnames at the runner's loopback proxy to Docker nginx and set
+`CEDAR_MICROSERVICE_HOST` to the gateway for that stack's Java services. Never route fixture
+traffic through a workstation's native services.
+
+- Start one deployment from empty volumes. For the other, initialize the same development realm
+  with 22.0.4, stop it, preserve the original schema and switch to 26.8.2 with the existing
+  MySQL and Keycloak state volumes. Compare identifiers before creating new fixtures.
+- Require all 25 containers healthy, the resource bootstrap completion marker and no callback
+  errors. Run the REST inventory including MCP, the editor and first-save journeys, the full
+  split tier and live search. Run `npm run smoke:frontend-app` with a disposable monitor viewer.
+  Check Workspace and Designer client origins with `npm run smoke:split:hostnames:keycloak`.
+  Run `npm run smoke:split:hostnames` to verify the shells, CEE variant, Designer manifest
+  and lazy scripts, navigation and REST preflight. Exercise the shared theme with
+  `npm run smoke:signin-theme` from `ops/e2e`.
+- In a single browser context, sign in once and open Workspace, Designer, the legacy editor,
+  Monitoring and Bridging. Verify the issuer, stable subject, nonce, session state and user
+  summary before and after refresh across the three client IDs. Log out, verify a refresh is
+  refused and sign in again. Register a disposable Docker user and verify the new profile and
+  readable home folder. Restart Keycloak, compare the full set of user IDs and repeat the
+  five-application SSO check. [Production acceptance](PROD-DEPLOY-RUNBOOK.md#production-acceptance)
+  has separate authorization requirements.
+
+**Local evidence, 2026-12-23.** Both MySQL 8.4.11 paths passed resource bootstrap, registration,
+five-application SSO, refresh, logout and re-entry. Migration retained all six fixture identities
+and credential records. Each stack passed 3,046 REST checks with no skips, 327 split-browser
+checks across 110 test groups, 20 sign-in theme states and 1,812 implemented search checks.
+Both restarts preserved all user IDs and passed the SSO checks again. Search used a scoped
+corpus and excluded native maintenance and unscoped global totals. Keep train promotion
+conditional on the captured images passing their own gates.
+
+**Package selection.** Designer requires the frozen `app/components/page-size.json` inventory,
+which the 2.9.32 package lacks. Local compatibility builds use the 3.0.11 release packages.
+The current sharing tests require newer user pickers, and the category journeys require the
+Categories tab in both embedded designers. For the local acceptance run, layer the matching
+development Template Editor scripts, Workspace sources and Designer host scripts and translations
+over those packages. Build CED and CEVCD against the same TypeScript model as the host and CEE.
+Stage their verified packages in the isolated host build and run `npm run prepare:components`
+to rebuild the shared editor bundle, host scripts and page inventory. Check the size gate in
+the image too. Use the captured frontend packages for a train.
+
+**Account responses.** Check group membership through the public group hostname. The service
+returns `Cache-Control: private, no-store` without an ETag. Docker nginx appends another
+`no-store` on API responses. The account test accepts either spelling and rejects other directives.
+
+**Existing Neo4j data.** A 403 with `permission_value-constraint_read` when OpenView reads
+an open definition can indicate a seeded administrator missing the template creator's grants.
+Rebuilding the image leaves existing profiles unchanged. Count affected accounts first.
+
+```bash
+docker exec server-resource /cedar/app/cedarat.sh userProfile-upgradeValueConstraintPermissions
+```
+
+For a nonzero count follow the [value-constraint migration](PROD-DEPLOY-RUNBOOK.md#first-deployment-with-standalone-value-constraints)
+with the matching admin tool, including backup, count review, scoped `--apply`, zero-count
+verification and cache refresh. Repeat the anonymous read and download tests.
+
 ## Keycloak Signing Keys
 
 The development realm seed contains realm settings and test accounts, but no signing, encryption,
@@ -373,14 +470,12 @@ HMAC, or AES key provider material. Keycloak generates unique providers on first
 exported provider material out of both the Keycloak image source and the native `os-mirror` copy;
 repository tests reject it in both locations.
 
-Rebuilding the image does not rotate an existing realm because Keycloak stores its providers in
-MySQL. That matters beyond copied databases: the seed shipped before 2026-08-26 carried its RSA
-signing key, HMAC secret and AES secret in public git history, so **every realm that ever imported
-that seed — production, staging, and long-lived local stacks alike — is running on publicly known
-keys until its providers are rotated**, and a token such a realm verifies proves nothing. In each
-affected realm, create fresh providers, remove the imported ones, and only then treat the
-installation as trusted. Rotating providers invalidates tokens signed with the previous key, so
-users must sign in again. The strip alone is not the fix; the keys remain recoverable from history.
+Rebuilding the image leaves existing providers in MySQL. The seed distributed before 2026-08-26
+contained RSA, HMAC and AES material in public history. Check each long-lived realm against
+protected inventory and rotation records. Replace any exposed provider or one whose origin
+cannot be established. Follow [Realm key rotation](PROD-DEPLOY-RUNBOOK.md#realm-key-rotation),
+restarting the containerized services to invalidate caches. Allow for users to sign in again.
+Never copy keys from staging or production into a development realm.
 
 ## Optional Hybrid: Native Frontends Through Docker nginx
 
@@ -501,12 +596,12 @@ native servers (`CEDAR_NET_GATEWAY=127.0.0.1`) once each native store stops.
   `docker run --rm -v neo4j_data:/data -v /tmp/neodump:/dump --entrypoint sh
   ${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION} -c 'neo4j-admin database load
   neo4j --from-path=/dump --overwrite-destination=true'`, then `docker compose up -d neo4j`.
-- **MySQL (`8.4` LTS) and Keycloak:** Migrate together (`cedar_keycloak`). Dump
-  `cedar_keycloak cedar_messaging` (`--single-transaction`) and `--no-data` `cedar_log` (strip
-  `GTID_PURGED`; handle log rows per retention policy). Stop native with `brew services stop
-  mysql@8.4` (`mysqladmin shutdown` lets launchd respawn and steal 3306), start `docker compose up
-  -d mysql keycloak`, import dumps, manually create `@'%'` DBs/users/grants for `cedar_log` and
-  `cedar_messaging` (native servers skip `wait-and-init-mysql.py`), and confirm `SELECT VERSION()`.
+- **MySQL 8.4 LTS and Keycloak.** Identify the active local schema from Keycloak configuration.
+  Stop writers and dump that schema and `cedar_messaging`, with `--no-data` for `cedar_log`
+  subject to retention policy. Omit GTID state. Stop native MySQL with `brew services stop mysql@8.4`
+  so launchd cannot reclaim port 3306. Start container MySQL alone, verify its version, restore
+  into the configured databases and provision grants for messaging and logging. Only then start
+  the compatible [Keycloak image](#keycloak-in-docker). Keep the original data for recovery.
 - **Routing gotchas:** Set `CEDAR_AUTH_HOST_TARGET` to `host-gateway` (native nginx on 443) or
   `${CEDAR_NGINX_HOST}` (`infra-nginx`); mismatch breaks `keycloak-signing-keys`
   (`NoRouteToHostException`) and turns valid tokens into HTTP 500 while invalid ones return 401.
@@ -542,8 +637,8 @@ docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
   -w /cedar/cedar-development/ops/e2e \
   -e CEDAR_HOME=/cedar \
   -e CEDAR_RESOURCE_BASE=https://resource.metadatacenter.orgx \
-  -e CEDAR_USER_BASE=http://server-user:9005 \
-  -e CEDAR_GROUP_BASE=http://server-group:9009 \
+  -e CEDAR_USER_BASE=https://user.metadatacenter.orgx \
+  -e CEDAR_GROUP_BASE=https://group.metadatacenter.orgx \
   -e CEDAR_ARTIFACT_BASE=http://server-artifact:9001 \
   -e CEDAR_TERMINOLOGY_BASE=https://terminology.metadatacenter.orgx \
   -e CEDAR_OPENVIEW_BASE=http://server-openview:9013 \
@@ -559,7 +654,7 @@ docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
   node:20-alpine node rest-smoke.mjs --exclude=mcp
 ```
 
-Resource and Terminology go through containerized nginx (covering their published API and Swagger
+Resource, User, Group and Terminology go through containerized nginx (covering their published API and Swagger
 UI routes); Artifact and Worker are addressed directly. Because the MCP suite launches the REST MCP
 server with `java` (absent from `node:20-alpine`), run it from the host in the same shell using
 published ports:
