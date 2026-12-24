@@ -750,10 +750,16 @@ while it saves an artifact and the resource server's evaluation of a value const
 | `PER_MINUTE`, `BURST` | `900`, `15` | Refill rate and capacity of each credential's bucket |
 | `FAILURE_MODE` | `open` | Whether `enforce` serves or refuses callers when Redis is unavailable |
 
-The default follows BioPortal's own limit. Of 21 searches sent at once on the workstation's key on 2026-12-24,
-BioPortal answered 15 and refused 6 with 429. CEDAR reports such a refusal as a `502` with
-`parameters.upstreamStatusCode` 429. A daily limit, if there is one, is not known. ORCID, PubMed and RRID use
-the same setting, which was not chosen for them.
+The default follows BioPortal's own limit. Of 21 searches sent at once from the workstation on 2026-12-24,
+BioPortal answered 15 and refused 6 with 429. Its
+[limiter](https://github.com/ncbo/ontologies_api/blob/master/config/rack_attack.rb) counts requests from one
+address in windows of one second, and defines no longer window. ORCID, PubMed and RRID use the same setting,
+which was not chosen for them.
+
+When BioPortal itself refuses a request, the terminology server answers `429` with `Retry-After: 1`, whatever
+the mode. The body has `errorKey: rateLimitExceeded` and `parameters.upstreamService` set to `BioPortal`, and
+no `policy`. A term or value-set lookup BioPortal refused stops there. It does not go on to the provisional
+lookup, whose 404 would report an existing term as missing. Term verification answers `unavailable` instead.
 
 An enforced refusal is the same `429` as a user quota's, with `parameters.policy` set to `anonymous`. The
 meters are `cedar.rateLimits.anonymous.<credential>.*`, where the credential is `bioportal` on terminology and
@@ -864,10 +870,17 @@ idle upstream connections before Jetty closes them (NGINX 1.29.7+ enables 60 s u
 default, which otherwise races Jetty's 30 s close and causes 502 EOF on mutating POSTs — never
 retry POST to mask this). Existing native hosts must copy those two directives from
 `os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/domains/server-*.inc.conf` and reload
-nginx (`sudo nginx -t && sudo nginx -s reload`). Verify with:
+nginx (`sudo nginx -t && sudo nginx -s reload`). Check the files a host serves, rather than the
+repository's copy, by naming one of them:
 
 ```bash
-python3 -m unittest discover -s ops/tests -p test_nginx_upstream_idle.py
+CEDAR_NGINX_TEST_CONFIG=/opt/homebrew/etc/nginx/cedar/domains/server-terminology.inc.conf python3 -m unittest discover -s ops/tests -p test_nginx_upstream_idle.py
+```
+
+List every other difference between a workstation's files and the repository's copy, apart from paths:
+
+```bash
+(cd os-mirror/development-macos/opt/homebrew/etc/nginx/cedar && for f in *.conf inc/*.conf domains/*.conf; do sed "s#/Users/cedar-dev/CEDAR#$CEDAR_HOME#g" "$f" | diff - "/opt/homebrew/etc/nginx/cedar/$f"; done)
 ```
 
 ### Where the Durations Are Recorded
@@ -912,9 +925,8 @@ first failure, but does not retry explicit transactions (such as a projection's 
 lifecycle lock, which leaves its job for the relay). Combined with the restore relay's 30 s
 deadline, a blocked save fails cleanly with 500 and restores its document within ~90 s instead of
 hanging indefinitely. Ensure workstation nginx carries `proxy_connect_timeout 10s`,
-`proxy_read_timeout 180s` and `proxy_send_timeout 180s` (copied from
-`cedar-docker-build/cedar-infra-nginx/config/config-cedar-global.inc.conf`) so nginx does not cut
-in with a 504 at 60 s.
+`proxy_read_timeout 180s` and `proxy_send_timeout 180s`, as `os-mirror` and the Docker image do, so
+nginx does not cut in with a 504 at 60 s.
 
 ### Graph Transaction Time Limits
 
