@@ -134,6 +134,25 @@ services running. Use the admin tool from the deployed release, as `cedar`, on J
    The command returns once the resource server has queued the rebuild. When the rebuild has
    finished, filter by `CDE` and confirm that those artifacts appear.
 
+### Seed the Default Category Hierarchy
+
+Fresh installations create the six-root default category hierarchy (`CDE`, `Curation & Collections`,
+`Domain`, `Metadata Scope`, `Programs & Consortia`, and `Standards & Frameworks`) during
+`cedarat graphDb-createGlobalObjects`. Upgrading an existing deployment does not add new categories
+automatically. To populate them on a running deployment, use the admin tool from the deployed
+release, as `cedar`, on JDK 21:
+
+1. Run `cedarat graphDb-seedDefaultCategories`. It creates only missing categories from the
+   packaged catalog (`cedar-default-categories.yml`) and grants `Everyone` the Classifier role on
+   newly created level-2 open categories (`Domain`, `Metadata Scope`, and `Standards & Frameworks`),
+   while leaving level-1 roots and curated branches Viewer-only for `Everyone`. Existing categories
+   (including `CDE` and `NCI caDSR`) keep their names, descriptions, owners and permissions. A
+   second run reports `0 created` and changes nothing.
+2. To add deployment-specific branches (for example consortia under `Programs & Consortia`), pass
+   `cedarat graphDb-seedDefaultCategories --file <path>` with a custom YAML catalog.
+3. Open Workspace's **Categories** page and confirm the six top-level roots appear with the
+   expected roles. Because no existing artifact attachments change, no OpenSearch reindex is needed.
+
 ### Before an Index Rebuild on 3.0.12
 
 Two faults in 3.0.12 can stop a search index rebuild. Both are corrected on `develop` for the next
