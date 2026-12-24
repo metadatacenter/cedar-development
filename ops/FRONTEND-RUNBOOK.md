@@ -374,17 +374,15 @@ retired URLs return to the dashboard.
 - **Dashboard & navigation:** Table/grid resource listing, search, folder navigation, collapsible
   side panels and Info/Version/Categories tabs. Lifecycle actions come from resource reports, not
   listing summaries. Returning from an editor reselects the resource via `?selected=`.
-- **Listing filters:** Type, Last modified, Category and version narrow a folder, a search and the
-  shared views. The profile keeps each choice except the category, which only the address carries: a
-  category can be deleted, and the next visit would then open on nothing. A category lists the
-  artifacts in it or beneath it. A folder has no category, so none is listed while one is chosen.
+- **Listing filters:** Type, Last modified and version narrow a folder, a search and the shared
+  views. The profile keeps each choice.
 - **Categories:** Every artifact has the Categories tab, and folders do not. It saves each addition
   and removal as it is made, creates no new version, and offers only the categories the reader can
   attach. After a refused change it reads the tree and the artifact's report again before another.
   A category belongs to the stored artifact and not to its definition, so no designer shows it.
   Verify the live flows in `ops/e2e` with:
   ```bash
-  npm run smoke:journey -- category-tagging category-kinds category-filter
+  npm run smoke:journey -- category-tagging category-kinds
   npm run smoke:rest -- categories
   ```
 - **Version, Publish & Create Draft:** The Details tab shows derivation and template version/status;
