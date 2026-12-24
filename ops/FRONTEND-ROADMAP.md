@@ -470,13 +470,3 @@ The upstream figures were measured on 2026-12-23.
   exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Update the
   [existing realm clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes) on staging
   first, then repeat the browser checks in production.
-
-### 13. Deprecate the Standalone Term Picker Package on npm
-
-The term picker now ships inside `cedar-embeddable-value-constraint-designer`, and the standalone
-`cedar-embeddable-term-picker` package receives no further releases. Its last release, 1.0.12, has
-no deprecation notice on npm, so installing it gives no warning. Run
-`npm deprecate cedar-embeddable-term-picker "<message>"` with a message that identifies the
-replacement package. The command covers every published version and needs a sign-in to the npm
-account that owns the package. Confirm the result with
-`npm view cedar-embeddable-term-picker deprecated`.
