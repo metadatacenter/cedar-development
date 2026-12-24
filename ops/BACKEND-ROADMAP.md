@@ -1457,28 +1457,11 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **20. Extend automated verification with identity checks, upgrade rehearsals and real-stack fault
-  injection.** **Production consequence:** none at runtime. These checks target the
-  remaining bug classes that empty-volume smoke and ordinary unit/integration suites do not reach.
+- **20. Approve the sign-in page baselines.** **Production consequence:** none. The
+  [identity rehearsal](TESTING-RUNBOOK.md#identity) captures the sign-in and registration pages, with
+  and without a refusal, at desktop and phone sizes. No approved images exist to compare them with, so
+  its page checks fail. Review the eight captures and commit the approved ones under
+  `ops/e2e/rehearsal/baselines`.
 
-  - **Identity checks.** Add wrong-issuer and external identity provider cases in an isolated
-    environment and compare the login and registration pages with approved visual baselines.
-    Include real sign-in, refresh, SSO, logout and provisioning in automated
-    [Docker migration rehearsals](DOCKER-RUNBOOK.md#keycloak-in-docker).
-
-  - **In-place upgrade and migration rehearsal.** Every hosted Docker smoke run boots from empty
-    volumes, and embedded persistence does not exercise real-engine migrations. Add an automated
-    Docker rehearsal (pre-release or scheduled) that boots release *N-1*, seeds representative
-    state (users, groups, folders, templates, instances, shares, categories and version chains),
-    upgrades containers in place to *N* while preserving volumes, applies real-engine DDL/index
-    migrations, and verifies existing data alongside `cedarcli test e2e`.
-  - **Real-stack fault injection.** In-process forced-interleaving tests and search `--maintenance`
-    do not test real multi-container outages. Add a lightweight fault-injection script on the
-    ephemeral Docker stack (`docker pause` / `docker kill` against dependencies such as
-    `artifact-server` or `opensearch` for 5–10 seconds during live writes and deletes) that resumes
-    the dependency and asserts outbox relays converge with zero Neo4j/Mongo split-brain or stuck
-    jobs.
-
-  Done when each adopted check runs reproducibly against disposable environments or CI without
-  bloating ordinary inner-loop builds, and its entry point is recorded in
-  [TESTING-RUNBOOK.md](./TESTING-RUNBOOK.md).
+  Done when the weekly [stack rehearsal](../.github/workflows/stack-rehearsal.yml) passes its page
+  checks.

@@ -302,6 +302,10 @@ jobs:
         working-directory: cedar-development/ops/e2e
         run: npm run test:rest-harness
 
+      - name: Check the stack rehearsals' decisions without a stack
+        working-directory: cedar-development/ops/e2e
+        run: npm run test:stack-rehearsal
+
       - name: Check the search matrix harness without a stack
         working-directory: cedar-development/ops/e2e
         run: npm run test:search-harness

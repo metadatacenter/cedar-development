@@ -404,6 +404,11 @@ the listener for its Maven version. Use a single captured train for promotion.
 
 ### Full-stack acceptance
 
+The [upgrade rehearsal](TESTING-RUNBOOK.md#rehearsals-on-a-disposable-stack) automates the retained-volume
+path. It moves a seeded installation from the previous release's train to the current one, compares
+every account and credential, and signs in with an old account, a new registration and an external
+account. The procedure here adds the five-application check and the restarts.
+
 Exercise both paths on isolated Docker networks. Use a separate CEDAR home per stack, including
 fresh browser sessions, test identity receipts, locks, secrets and reports. The same loopback URL
 can refer to two distinct Keycloak databases. Keep the development CA private. For an in-network
