@@ -611,7 +611,9 @@ Both exchanges use the private Nexus raw repository
   results from runner `test-reports/` directories before disposable workspaces vanish (JUnit XML
   for Java, Node test runner, pytest and Ember/Testem; Playwright JSON; incremental JSONL for
   Vitest, Jest, Karma and Python unittest), plus `ops/e2e/reports/smoke-gate/` and journey
-  history. Keep vendored reporters identical to `ops/testing/reporters/vitest.mjs`
+  history. Java results are labelled unit or integration from the `integration` tag in the
+  sources. Records made before that labelling take the label of the class's newest labelled run.
+  Keep vendored reporters identical to `ops/testing/reporters/vitest.mjs`
   (`scripts/test-monitor-vitest.mjs` in consumers) and `ops/testing/run_unittest.py`. Failure
   counts use up to 20 recorded first attempts (linked retries stay visible without inflating the
   denominator); historical failure-only bundles and mixed sources cannot establish an unbiased
