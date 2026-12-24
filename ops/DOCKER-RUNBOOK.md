@@ -439,8 +439,7 @@ conditional on the captured images passing their own gates.
 
 **Package selection.** Designer requires the frozen `app/components/page-size.json` inventory,
 which the 2.9.32 package lacks. Local compatibility builds use the 3.0.11 release packages.
-The current sharing tests require newer user pickers, and the category journeys require the
-Categories tab in both embedded designers. For the local acceptance run, layer the matching
+The current sharing tests require newer user pickers. For the local acceptance run, layer the matching
 development Template Editor scripts, Workspace sources and Designer host scripts and translations
 over those packages. Build CED and CEVCD against the same TypeScript model as the host and CEE.
 Stage their verified packages in the isolated host build and run `npm run prepare:components`

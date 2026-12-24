@@ -86,7 +86,7 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
     const anonymousRead=path=>call(null,'GET',path,undefined,{base:OPENVIEW});
     ledger=new FixtureLedger({request,persist:flush,mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER});
     if(app==='workspace'){groups=new ReviewGroups(request,flush);keys=new ReviewKeys(request,flush,'/users/'+enc(user.profile['@id'].split('/').at(-1)));}
-    if(['workspace','designer','field-designer'].includes(app)){
+    if(app==='workspace'){
       categories=new ReviewCategories((...args)=>{
         if(!admin)throw new Error('Category captures need the administrator API key in CEDAR_ADMIN_USER_API_KEY');
         return call(admin.auth,...args);

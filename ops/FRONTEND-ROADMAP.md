@@ -169,8 +169,8 @@ defect should lead to a generation or validation fix and a regression test.
 - **Recording who added a category to an artifact, and when.** The stored link between a category
   and an artifact carries neither the user nor the time. Store both when a category is added. Decide
   what a new draft records for the categories it takes from the published version, and how links
-  made before the change are reported, since their user and time are unknown. Agree whether the
-  Categories tab shows this information.
+  made before the change are reported, since their user and time are unknown. Agree whether
+  Workspace's Categories tab shows this information.
 - **Publishing the category documentation.** The user guide's Categories page and the related
   corrections wait on the `category-features` branch of `cedar-mkdocs`, because a push to `main`
   publishes at once. When a release carrying the category screens reaches production, retake the

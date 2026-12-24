@@ -381,6 +381,12 @@ retired URLs return to the dashboard.
 - **Categories:** Every artifact has the Categories tab, and folders do not. It saves each addition
   and removal as it is made, creates no new version, and offers only the categories the reader can
   attach. After a refused change it reads the tree and the artifact's report again before another.
+  A category belongs to the stored artifact and not to its definition, so no designer shows it.
+  Verify the live flows in `ops/e2e` with:
+  ```bash
+  npm run smoke:journey -- category-tagging category-kinds category-filter
+  npm run smoke:rest -- categories
+  ```
 - **Version, Publish & Create Draft:** The Details tab shows derivation and template version/status;
   the Version tab shows latest/next/previous chains with copy buttons. Publish and Create Draft
   validate versions (`>= 0.0.1`; Create Draft strictly later than the published version), confirm
@@ -1693,16 +1699,6 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
   ```bash
   npm run smoke:journey -- pull-versions reusable-publication version-source-access version-source-deletion reusable-changed-draft
   npm run smoke:rest -- pull-versions
-  ```
-- **Categories of the artifact being edited:** CED, CEFD and CEVCD show a Categories tab beside
-  Version when the host supplies `categorySource` (see each component's README). It covers the
-  artifact being edited, never a nested child. A change is saved as it is made. It leaves the
-  document, its edited state and its version alone. An artifact that was never saved has nothing to
-  tag, so the tab asks for the first save. The Designer host supplies the source. Verify the live
-  flows in `ops/e2e` with:
-  ```bash
-  npm run smoke:journey -- category-tagging category-kinds category-filter
-  npm run smoke:rest -- categories
   ```
 
 <a id="ced-testing"></a>

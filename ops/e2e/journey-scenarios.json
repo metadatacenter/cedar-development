@@ -1111,12 +1111,12 @@
       "promise": "Someone who may only view an artifact sees its categories and no control to change them"
     },
     {
-      "id": "designer-tab",
-      "promise": "Designer's Categories tab removes and adds a category at once, leaving the template unmodified and unsaved"
+      "id": "change-category",
+      "promise": "The Category panel removes and adds a category at once, leaving the stored template and its revision unchanged"
     },
     {
       "id": "close-category",
-      "promise": "Closing a category keeps it on artifacts that have it, refuses a change from an open Designer with the reason, and offers none after Retry"
+      "promise": "Closing a category keeps it on artifacts that have it, refuses a change from an open Category panel with the reason, and offers none after Retry"
     },
     {
       "id": "delete-category",
@@ -1126,11 +1126,7 @@
   "category-kinds": [
     {
       "id": "workspace-kinds",
-      "promise": "Workspace's Category panel tags a template, element, field, metadata and value constraint, and a folder has none"
-    },
-    {
-      "id": "designer-kinds",
-      "promise": "The template, element, field and value constraint designers each list and remove a category without editing the artifact"
+      "promise": "Workspace's Category panel adds a category to a template, element, field, metadata and value constraint and removes it, changing none of them, and a folder has no such panel"
     }
   ]
 }
