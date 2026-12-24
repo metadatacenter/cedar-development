@@ -52,6 +52,15 @@ def initialize(home, candidate_state=None):
         volumes = subprocess.check_output(['docker', 'volume', 'ls', '-q'], text=True).strip()
         if containers or volumes:
             raise ValueError('Fresh-stack acceptance requires no existing containers or volumes')
+    prepare_installation(home, train, candidate=candidate_state is not None)
+
+
+def prepare_installation(home, train, candidate=True):
+    """Write the settings, secrets and resource ceilings of a new disposable installation.
+
+    The caller has established that this host is disposable. A candidate installation runs the
+    train's images as published; the pinned benchmark train needs the two files its images omit.
+    """
     hidden = {}
     for name in ('set-env-internal.sh', 'set-env-external.sh'):
         text = (home/'cedar-development/bin/templates'/name).read_text()
@@ -78,7 +87,7 @@ def initialize(home, candidate_state=None):
     micro = (deploy/'cedar-microservices/docker-compose.yml').read_text()
     services = re.findall(r'^  (server-[a-z]+):$', micro, re.M)
     override = {'services': {name: {'mem_limit':'768m','environment':{'JAVA_TOOL_OPTIONS':'-Xms64m -Xmx512m -XX:ActiveProcessorCount=2'}} for name in services}}
-    if candidate_state is None:
+    if not candidate:
         # This completed train's resource image omitted its fresh-database bootstrap JAR. Supply
         # the exact matching published artifact; do not rebuild or retag immutable train images.
         admin_url = f'https://nexus.bmir.stanford.edu/repository/cedar-maven-dev/org/metadatacenter/cedar-admin-tool/{TRAIN}/cedar-admin-tool-{TRAIN}.jar'
