@@ -118,8 +118,8 @@ From 3.0.12, CEDAR groups Common Data Element classifications under a top-level 
 Categories keep working in the old position, so make this change after the deployment, with the
 services running. Use the admin tool from the deployed release, as `cedar`, on JDK 21.
 
-1. Check whether the top level already has a category named `CDE`. The task adopts that category and
-   stops people attaching artifacts to it, so review it with its owner first.
+1. Check whether the top level already has a category named `CDE`. The task adopts that category as
+   the parent of `NCI caDSR`, so review it with its owner first.
 2. Run `cedarat graphDb-createCaDSRObjects`. It creates `CDE` if needed and moves `NCI caDSR` under
    it, keeping that category's identifier and subcategories. It also completes the `cadsr-admin`
    account's CEDAR user record, home folder and manager role. The realm must hold a `cadsr-admin`

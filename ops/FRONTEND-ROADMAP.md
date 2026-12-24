@@ -156,10 +156,8 @@ defect should lead to a generation or validation fix and a regression test.
 ### 6. Close the Gaps in Category Management
 
 - **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
-  no subcategories and no attached artifacts (retiring an in-use category sets `attachable: false`
-  so it stays visible on existing artifacts and in category listings while rejecting new attachments). Decide
-  whether a whole branch should ever be deletable in one step and how an administrator should clear
-  a category blocked by artifacts they cannot read.
+  no subcategories and no attached artifacts. Decide whether a whole branch should ever be deletable
+  in one step and how an administrator should clear a category blocked by artifacts they cannot read.
 - **Moving a category to a different parent.** Neither the Categories page nor the REST API can
   change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
   uses. Add a move that requires it on the category and the right to add subcategories to the new

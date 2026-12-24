@@ -223,50 +223,6 @@ export async function run({ user1, user2, admin, folderId }) {
           'and the report names each of them',
           `attached leaves were ${JSON.stringify(attachedLeaves)}`);
     }
-
-    // Grouping-only categories (attachable: false) refuse attachment, and retiring an in-use category
-    // blocks new attachments while leaving existing attachments intact and detachable.
-    const groupingLabel = `${label} grouping`;
-    const grouping = await call(adm, 'POST', '/categories', {
-      'schema:name': groupingLabel,
-      'schema:description': 'Non-attachable container',
-      parentCategoryId: rootId,
-      attachable: false,
-      'schema:identifier': `rest-suites-grouping-${RUN}`,
-    });
-    if (checkStatus(grouping, 201, 'grouping-only category created with attachable: false')) {
-      const groupingId = grouping.body['@id'];
-      cleanup('category', `/categories/${enc(groupingId)}`, groupingLabel, adm);
-      check(grouping.body?.attachable === false, 'the grouping category reports attachable: false',
-          `attachable was ${grouping.body?.attachable}`);
-      const refuseGroup = await call(adm, 'POST', '/command/attach-categories',
-          { artifactId: artId, categoryIds: [groupingId] });
-      checkStatus(refuseGroup, 400, 'a grouping-only category cannot be attached even by an administrator');
-      check(refuseGroup.body?.errorKey === 'categoryNotAttachable',
-          'the refusal reports categoryNotAttachable',
-          `errorKey was ${refuseGroup.body?.errorKey}`);
-    }
-    if (siblingId) {
-      const retired = await mutate(adm, 'PATCH', `/categories/${enc(siblingId)}`, { attachable: false }, { contentType: 'application/merge-patch+json' });
-      checkStatus(retired, 200, 'an in-use category can be retired via PATCH attachable: false');
-      check(retired.body?.attachable === false, 'the retired category reports attachable: false',
-          `attachable was ${retired.body?.attachable}`);
-      const secondArt = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`,
-          artifactBody('template', `Retired Target ${RUN}`));
-      if (checkStatus(secondArt, 201, 'second template created to verify retired refusal')) {
-        const secondId = secondArt.body['@id'];
-        cleanup('template', `/templates/${enc(secondId)}`, `Retired Target ${RUN}`);
-        const refuseRetired = await call(auth, 'POST', '/command/attach-categories',
-            { artifactId: secondId, categoryIds: [siblingId] });
-        checkStatus(refuseRetired, 400, 'a retired category cannot be attached to new artifacts');
-        check(refuseRetired.body?.errorKey === 'categoryNotAttachable',
-            'the retired refusal reports categoryNotAttachable',
-            `errorKey was ${refuseRetired.body?.errorKey}`);
-      }
-      checkStatus(await call(auth, 'POST', '/command/detach-categories',
-          { artifactId: artId, categoryIds: [siblingId] }), 200,
-          'an already-attached retired category can still be detached');
-    }
   }
 
   suite('categories: open categories, and what the tree says a reader may do');
