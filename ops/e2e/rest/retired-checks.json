@@ -894,6 +894,66 @@
       "section": "categories: attaching artifacts, and the grant it needs",
       "name": "several categories can be attached at once",
       "reason": "Attaching a category together with its subcategory in one batch is now refused with 400 Bad Request; replaced by the 400 overlap-batch check and multi-category attachment of independent categories."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "grouping-only category created with attachable: false",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "the grouping category reports attachable: false",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "a grouping-only category cannot be attached even by an administrator",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "the refusal reports categoryNotAttachable",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "an in-use category can be retired via PATCH attachable: false",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "the retired category reports attachable: false",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "second template created to verify retired refusal",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "a retired category cannot be attached to new artifacts",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "the retired refusal reports categoryNotAttachable",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "an already-attached retired category can still be detached",
+      "reason": "The category attachable flag was removed, so no category can be marked as grouping-only or retired. Any category except the internal root can be attached."
     }
   ]
 }
