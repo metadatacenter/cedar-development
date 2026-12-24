@@ -290,11 +290,10 @@ provenance:
 
 ## Security
 
-- **5. Deploy Keycloak 26.8.2 (or 26.8.4 once aged) to staging and production.** Read the actual production Keycloak
-  and MySQL versions, realm settings, `keycloak.conf` and auth nginx vhost before scheduling the
-  change. Check production's redirect URIs, password-grant clients, brute-force protection and
-  exposure of admin, broker and registration endpoints rather than assuming the development seed
-  describes that realm. Use the [upgrade procedure](./PROD-DEPLOY-RUNBOOK.md#keycloak-22-to-2682).
+- **5. Patch Keycloak, review realm policy and verify the next Docker train.**
+  Review the next patch against the listener platform and test it on staging before production.
+  Use the [native deployment checks](./PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline)
+  to verify the active schema, provider selection and application behavior.
 
   **Advisory note (`26.8.4`, released 2026-12-21):** Keycloak 26.8.2 ships Guava `33.6.0-jre`,
   which carries `CVE-2026-102554` / `GHSA-xxph-c9ww-hj94` (HIGH, affecting Keycloak's runtime and
@@ -302,7 +301,8 @@ provenance:
   Keycloak `26.8.4` updates Guava to `33.7.2-jre` and moves four `keycloak-provider` properties
   (`guava:33.7.2-jre`, `commons-codec:1.23.0`, `jackson:2.21.8`, `netty:4.1.140.Final`). Once
   `26.8.4` clears the 14-day release-age window (`2027-01-04`), advance the locked target in
-  `toolchain.json`, `cedar-parent` and the native installation before staging/production cutover.
+  `toolchain.json`, `cedar-parent`, the Docker pin and digest, and the native installations together.
+  Rebuild the listener and verify its complete provided dependency graph against the selected release.
 
   `26.8.4` does not clear every listener advisory. Dependabot also reports `opentelemetry-api`
   through `1.66.0` (`CVE-2026-118259`, moderate, fixed in `1.67.0`) against
@@ -313,36 +313,18 @@ provenance:
   `keycloak-provider` profile would fail the listener's platform gate, which requires the provided
   graph to match Keycloak's.
 
-  - **Run one production-data migration check.** Upgrade an isolated copy of `cedar_keycloak`
-    directly from 22 to 26.8.2, preserving its database character set and collation and disabling
-    SMTP and live CEDAR callbacks before starting. Compare users, credentials, identity-provider
-    links and every user identifier, and have designated owners verify long-standing accounts.
-    Record migration duration and errors, then delete the protected rehearsal copy. Intermediate
-    release hops and a second production-data rehearsal are not required.
-  - **Pass staging acceptance.** Deploy the adapter-free services against 22 first, then the new
-    server, listener, theme and proxy configuration. Add nonce/session-state compatibility mappers
-    and exclude the authentication-response issuer on the three existing browser clients; restart
-    the services to discard cached pre-upgrade admin tokens. Follow the
-    [staging acceptance checks](./PROD-DEPLOY-RUNBOOK.md#staging-acceptance): exercise every frontend
-    in Chromium, Firefox and WebKit, including fresh and silent sign-in, logout, expired-session
-    recovery without losing edits, and the admin lookup. Check the public HTTPS issuer on browser
-    and internal tokens, unchanged login/registration screens, new-account provisioning and an
-    artifact save/reopen; record the exact builds and results before promoting them.
-  - **Cut over production with the original data retained.** Stop 22, copy its database into a new
-    schema and start 26 against that copy. Keep the original installation and schema untouched,
-    disable registration during acceptance and agree the backout criteria before the window. Pass
-    the [production acceptance checks](./PROD-DEPLOY-RUNBOOK.md#production-acceptance): compare account
-    counts and identifiers before new registrations, verify existing accounts through the public
-    frontends, check the admin lookup and listener callback, and save/reopen an acceptance artifact.
-    Require healthy microservices and valid TLS before reopening registration, then verify one
-    designated new account and its CEDAR home. Subsequent defects must be repaired on 26 because a
-    backout would orphan accounts already provisioned in CEDAR.
-  - **Deliver the matching image.** Build and exercise the pinned 26.8.2 Keycloak image with the
-    listener from the same captured Maven source, including both existing-realm migration and a
-    fresh seed import, before promoting it through the Docker delivery route. The Docker image was
-    reverted to 22.0.4 on 2026-11-28: a fresh seed import on 26.8.2 stores `cedar-admin` and
-    `cadsr-admin` under their email addresses, because the realm sets `registrationEmailAsUsername`,
-    and the resource server's bootstrap then fails. Fix the seed before building the image again.
+  - **Review realm policy.** Audit production redirect URIs, direct grants, brute-force protection,
+    admin, broker and registration exposure, and access-token, authorization-code and action-link
+    lifetimes. Agree on limits with client owners and test the changes on staging.
+  - **Close the gaps in [acceptance](./PROD-DEPLOY-RUNBOOK.md#staging-acceptance).** Exercise
+    session expiry with unsaved edits, rejected signatures and issuers, and external identity
+    providers outside production. Check the issuer on an authorized internal token and compare
+    login and registration screens with approved baselines. When a production registration test
+    is authorized, verify email, profile and home provisioning with a designated new account.
+  - **Verify the next [Docker train](./DOCKER-RUNBOOK.md#keycloak-in-docker).** Use the captured
+    listener, resource image and admin tool together. Exercise resource bootstrap, provisioning,
+    cross-application SSO and the REST and browser gates on a fresh stack and an upgraded volume
+    before promotion.
 
 - **6. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-three repositories, so a commit can land there without ever reaching a
@@ -414,32 +396,12 @@ provenance:
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **7. Rotate the exposed Keycloak keys, confirm Keycloak TLS, and take the BioPortal key out of
-  source.**
-
-  **Replace the expired staging realm signing certificate.** The staging realm publishes a
-  single RS256 signing certificate in its JSON Web Key Set (JWKS). It was valid from 13 April
-  2016 to 13 April 2026. Inspect the realm's key providers before the next deployment. The
-  certificate dates alone cannot establish whether this key came from the exposed seed.
-  Renewing the HTTPS certificate would leave the token-signing key unchanged.
-
-  **Rotate old Keycloak providers.** The 5 July 2023 development realm export exposed its RSA
-  signing key, HS256 secret and AES secret in public Git history. Check staging, production and
-  long-lived development realms individually. Keycloak persists providers in MySQL, so updating
-  the seed leaves existing providers intact. Follow the [rotation procedure](./DOCKER-RUNBOOK.md#keycloak-signing-keys)
-  to replace old providers and remove the imported ones. Schedule a sign-in interruption because
-  existing tokens will become invalid.
-
-  **Verify the replacement.** Confirm that every deployed realm's providers postdate 26 August
-  2026. Check that the JWKS publishes a valid certificate for the new signing key and no longer
-  lists the retired key. With cold signing-key caches, follow the [deployment checks](./PROD-DEPLOY-RUNBOOK.md#verify)
-  using a non-admin account. Require a successful user summary, one matching provisioning
-  callback with no errors, and a disposable instance saved, reopened and cleaned up in both
-  Workspace and the legacy editor.
-
-  **Keycloak TLS.** Confirm that staging and production leave `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS`
-  absent or `false`, trust the Keycloak issuer CA, and pass both a JWKS-backed token verification and
-  a read-only admin operation. Never solve a failed trust check by enabling the development flag.
+- **7. Check long-lived development realms and move the BioPortal service key out of source.**
+  Inspect each persistent development realm for RSA, HMAC and AES providers inherited from the
+  July 2023 export. Use the [provider checks](./PROD-DEPLOY-RUNBOOK.md#realm-key-rotation)
+  to establish provenance after 26 August 2026. Replace exposed or undated inherited providers,
+  verify the public signing certificate and TLS, and exercise the user summary, callback and
+  both editors after clearing caches. Apply the same checks to restored realms.
 
   **BioPortal service credential.** `Constants.BP_PUBLIC_API_KEY` in
   `cedar-terminology-server` holds a literal BioPortal key, and `Cache` sends it on every call that
@@ -626,16 +588,15 @@ provenance:
 - **12. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
   build manifest, while the client libraries have moved on. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
-  remaining server upgrades except Keycloak's, which item 5 owns. Order them by risk, lowest first.
+  remaining data-store upgrades. Item 5 covers Keycloak patching and image qualification.
+  Order upgrades by risk, lowest first.
   Rehearse each upgrade on a copy of production data and gate on the end-to-end smoke.
 
   Containerizing the production data stores needs each image pin moved up to at least the version
   already running, because an older engine cannot open existing data files, so this item unblocks
   the persistence migration tracked in the Docker roadmap.
 
-  Production and the image pins disagree. On 2026-12-09 production (`cedr-prd-app-07`, Ubuntu
-  24.04.5, kernel 6.8.0) ran the servers below, the same versions as on 2026-11-22, and staging
-  also needs the MySQL and Redis upgrades. The pins are those in
+  Staging and production both need the MySQL and Redis upgrades. The pins are those in
   `cedar-docker-build/bin/cedar-images-base.sh`. MongoDB 8.0.38 and Neo4j 5.26.32 are absent because
   their pins match production. nginx is absent because it holds no data: production runs 1.30.8,
   one patch ahead of its 1.30.7 pin.
@@ -644,7 +605,6 @@ provenance:
   |------------|------------|-----------|----------------------------|
   | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
   | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
-  | Keycloak   | 22.0.4     | 22.0.4    | Item 5                     |
 
   MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
   sequences behave, which breaks the tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and
@@ -792,7 +752,7 @@ provenance:
 
   Moving to 21 touches all four, so it is the natural moment to make them agree rather than merely
   move together: pin the enforcer and CI to the same exact version the runtime image ships, and give
-  Keycloak's JVM the same treatment when its own upgrade lands. Maven is not part of this problem:
+  Keycloak's JVM the same treatment when updating the image. Maven is not part of this problem:
   repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
   builder image that never enters the runtime.
 
@@ -980,7 +940,7 @@ provenance:
   against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
-  Dropwizard 5; the Keycloak server rollout in item 5 does not require that framework move.
+  Dropwizard 5. The Keycloak patch in item 5 can proceed independently.
 
   Two more major lines are blocked by the Java 17 lock: `titanium-json-ld` 1.7.0 to 2.0.1 compiles
   to Java 21 bytecode, and RDF4J 6.1.0 compiles to Java 25 (in addition to RDF4J staying at 5.0.2

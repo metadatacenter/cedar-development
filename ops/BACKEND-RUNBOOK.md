@@ -1894,9 +1894,9 @@ upgrading Neo4j.
 Two baselines are locked and must not move without explicit approval: **Java 17** and the **six
 infrastructure servers** — MongoDB 8.0.38, MySQL 8.4 LTS, Neo4j 5.26.32, Redis 7.2.7, OpenSearch
 2.19.9 (Docker pin updated alongside CLI/workflow/large-store declarations; client 2.19.9) and
-Keycloak 26.8.2 (Docker image remains on 22.0.4 until promoted; see
-[DOCKER-RUNBOOK.md](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80) for Mongo 5.0 → 8.0 Docker
-volume migration).
+Keycloak 26.8.2, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
+See the [MongoDB volume procedure](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80)
+for Docker upgrades from 5.0 to 8.0.
 
 ### Infrastructure Version Checks
 
@@ -1916,7 +1916,8 @@ for installed binaries):
 
 The check scans train repos for stray image pins, formula selectors, server version assignments and
 managed Maven overrides (add a rule + test whenever introducing a new selector). Intentional
-exceptions live in `dockerImages.differences` (Docker Keycloak) and `testDifferences` (large-store
+image exceptions belong in `dockerImages.differences`, currently empty. Keep the Keycloak image
+aligned with the native version. Test exceptions live in `testDifferences` (large-store
 Mongo/Neo4j volumes and embedded test providers). To inspect resolved embedded server binaries when
 bumping test wrappers:
 
@@ -1965,15 +1966,19 @@ cedarcli check toolchain
 
 ### Keycloak 26.8.2 and Theme Deployment
 
-Keycloak runs 26.8.2 on Java 17 (`keycloak-core`/SPIs 26.8.2, `keycloak-admin-client` 26.0.13).
-`KeycloakTokenVerifier` uses `TokenVerifier` and rotating RSA JWKS (preserving the subject check
-removed from Keycloak 26 defaults; retired Java adapter is absent). Pin
-`hostname=https://auth.${CEDAR_HOST}` and `proxy-headers=xforwarded` (replacing removed
-`proxy=reencrypt`); `cedarcli native status` probes the master-realm discovery endpoint rather than
-`/` (which Keycloak 26 redirects). Native realm seeds retain `nonce`/`session_state` and suppress
-`iss` for legacy JS adapters until those adapters retire (do not switch the theme to `keycloak.v2`;
-see [Keycloak 22 → 26.8.2 upgrade](PROD-DEPLOY-RUNBOOK.md#keycloak-22-to-2682) for existing realms
-and production rollout).
+Native development, staging and production use Keycloak 26.8.2 on Java 17
+(`keycloak-core`/SPIs 26.8.2, `keycloak-admin-client` 26.0.13). Check the
+[native deployment baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before selecting
+a database for backup or recovery. The two servers use separate upgraded schemas.
+
+`KeycloakTokenVerifier` requires a subject and verifies tokens against the realm's public RSA
+keys. It can cache known keys for a day. The signing-key health probe fetches the current JWKS
+without replacing that cache. Follow the [rotation checks](PROD-DEPLOY-RUNBOOK.md#realm-key-rotation)
+when changing providers. Pin `hostname=https://auth.${CEDAR_HOST}` and `proxy-headers=xforwarded`.
+`cedarcli native status` probes master-realm discovery. Verify CEDAR discovery over HTTPS separately.
+
+Keep the classic theme and the [existing client settings](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes)
+for nonce, session state and issuer response handling until the legacy Template Editor retires.
 
 Verify the event listener's complete provided dependency graph against Keycloak 26.8.2 (also run
 in CI):
@@ -1982,10 +1987,11 @@ in CI):
 python3 cedar-keycloak-event-listener/scripts/check_keycloak_platform.py   # from $CEDAR_HOME with profile loaded
 ```
 
-**Deploying a `cedar-03` theme edit:** Theme sources live in both platform mirrors at
-`os-mirror/{development-macos,virtualbox-ubuntu}/CEDAR_HOME/keycloak/themes/cedar-03/login` (keep
-both mirrors and their stylesheet query revisions identical; `register.ftl` preserves classic field
-order). To deploy locally:
+**Deploying a `cedar-03` theme edit.** Use the complete tree under
+`os-mirror/development-macos/CEDAR_HOME/keycloak/themes/cedar-03` on either native server.
+The `virtualbox-ubuntu` mirror lacks `login/register.ftl` and has different login templates.
+Check the whole theme, including classic registration field order, before copying it.
+For a local deployment follow these steps.
 
 1. Stop Keycloak: `cedarcli native stop keycloak`.
 2. Copy the changed theme files into `$CEDAR_HOME/keycloak/themes/cedar-03/login`.

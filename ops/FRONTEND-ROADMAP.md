@@ -407,7 +407,7 @@ routing without inventing one.
 Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
 dependency is at its newest release except the ones below. Most of them wait on an upstream
 release, one is held by a design decision, one failed its trial and the Keycloak realm
-compatibility shims wait on retiring the legacy Template Editor and rolling out Keycloak 26.8.2.
+compatibility shims wait on retiring the legacy Template Editor.
 The upstream figures were measured on 2026-12-18.
 
 **Waiting on upstream.**
@@ -470,10 +470,11 @@ The upstream figures were measured on 2026-12-18.
   frontend (Workspace, Template Designer, Bridging and Monitoring) now ships keycloak-js 26 with
   S256 PKCE, leaving only the legacy Template Editor's vendored `app/scripts/keycloak/keycloak.min.js`.
   Once the legacy Template Editor is retired, remove the nonce/session-state compatibility mappers
-  and `exclude.issuer.from.auth.response` from the realm seeds and existing clients, then verify
+  and `exclude.issuer.from.auth.response` from the realm seeds, Docker initializer and existing clients, then verify
   silent sign-in, login, logout and refresh in Chromium, Firefox and WebKit. The issuer-response
-  exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Coordinate
-  its removal with the server rollout in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
+  exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Update the
+  [existing realm clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes) on staging
+  first, then repeat the browser checks in production.
 
 ### 13. Deprecate the Standalone Term Picker Package on npm
 

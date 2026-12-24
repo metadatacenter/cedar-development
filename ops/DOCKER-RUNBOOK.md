@@ -13,6 +13,7 @@ is covered in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md), build-train publication 
 | Obtain images and initialize data | [Build or Obtain the Images](#build-or-obtain-the-images), [One-Time Docker Setup](#one-time-docker-setup) |
 | Start and verify | [Start the Docker Deployment](#start-the-docker-deployment), [Health Gate](#health-gate), [REST Acceptance Gate](#rest-acceptance-gate), [Browser Acceptance Gate](#browser-acceptance-gate) |
 | Use native frontend development servers | [Optional Hybrid](#optional-hybrid-native-frontends-through-docker-nginx) |
+| Upgrade Keycloak or verify a new realm | [Keycloak in Docker](#keycloak-in-docker) |
 | Rotate authentication keys | [Keycloak Signing Keys](#keycloak-signing-keys) |
 | Stop, restart or migrate stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
 | Swap individual data stores for diagnostics | [Legacy Diagnostic Split](#legacy-diagnostic-split-native-servers-against-containerized-infrastructure) |
@@ -366,6 +367,47 @@ cedarcli docker stop admin
 Treat `healthy` as readiness only, not acceptance: it does not prove token verification or
 cross-store Resource writes.
 
+## Keycloak in Docker
+
+The source build pins Keycloak 26.8.2 and verifies the distribution SHA-256 against the
+shared manifest. Deploy the matching infrastructure Compose file, Keycloak image **and resource
+image** together. A previous train can still carry 22. Check the selected image and listener
+before startup. When building from source, build Java first, then use
+`cedarcli docker build --local keycloak` and `cedarcli docker build --local microservice resource`.
+The resource build stages the local admin tool alongside the server. The Keycloak build fetches
+the listener for its Maven version. Use a single captured train for promotion.
+
+1. **Preserve the previous deployment.** Stop writers, record image digests and configuration,
+   back up the MySQL database and state volumes, and verify a restore into an isolated copy.
+   Use separate database users for parallel copies. The entrypoint recreates its configured
+   MySQL user. Never let the 22 image open a database touched by 26.
+2. **Initialize once.** On first 26 startup a loopback server migrates the database. Supply
+   working master admin credentials through the deployment's secret settings. Bootstrap
+   credentials cannot reset an existing admin password. The initializer imports the development
+   seed only for an absent CEDAR realm with no previous import marker. It checks the two service
+   identities, sets issuer exclusion and adds missing nonce and session-state mappers on the
+   [three browser clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes). A failed
+   check leaves `cedar-keycloak-26.done` unwritten. Check the database selection, permissions and
+   client inventory before restarting. Keep the state volume paired with its database.
+3. **Check readiness and identity.** The final server exposes readiness inside the container
+   at `http://127.0.0.1:9000/health/ready`. Keep the management port unpublished. Confirm
+   discovery advertises `https://auth.<host>/realms/CEDAR` even over internal HTTP. Compare
+   user IDs, credentials and federated links with the stopped copy. Email registration can
+   make the Admin API return an email in `username`. Require one exact server-side username
+   match for each of `cedar-admin` and `cadsr-admin` and use the returned ID. Keep email
+   registration enabled on fresh installations.
+4. **Accept or recover.** Check resource initialization, the caDSR category and user homes.
+   Exercise the REST and browser gates above, including actual provisioning, refresh and logout.
+   Verify a restart preserves the realm. If reverting before accepting writes, stop 26 and
+   restore the matched images, configuration, state and pre-upgrade database together. Reconcile
+   any subsequent writes before considering recovery from an older snapshot.
+
+On 2026-12-23 isolated MySQL 8.4.11 checks covered an empty database and a copy seeded by
+22.0.4. All six original identities and credential records survived migration. Both paths passed
+the packaged Java lookups, themed form requests, dedicated test-client login, refresh and logout.
+A local receiver counted the listener callback. Run the full deployment gates against the
+selected train to verify actual resource provisioning and cross-application SSO.
+
 ## Keycloak Signing Keys
 
 The development realm seed contains realm settings and test accounts, but no signing, encryption,
@@ -373,14 +415,12 @@ HMAC, or AES key provider material. Keycloak generates unique providers on first
 exported provider material out of both the Keycloak image source and the native `os-mirror` copy;
 repository tests reject it in both locations.
 
-Rebuilding the image does not rotate an existing realm because Keycloak stores its providers in
-MySQL. That matters beyond copied databases: the seed shipped before 2026-08-26 carried its RSA
-signing key, HMAC secret and AES secret in public git history, so **every realm that ever imported
-that seed — production, staging, and long-lived local stacks alike — is running on publicly known
-keys until its providers are rotated**, and a token such a realm verifies proves nothing. In each
-affected realm, create fresh providers, remove the imported ones, and only then treat the
-installation as trusted. Rotating providers invalidates tokens signed with the previous key, so
-users must sign in again. The strip alone is not the fix; the keys remain recoverable from history.
+Rebuilding the image leaves existing providers in MySQL. The seed distributed before 2026-08-26
+contained RSA, HMAC and AES material in public history. Check each long-lived realm against
+protected inventory and rotation records. Replace any exposed provider or one whose origin
+cannot be established. Follow [Realm key rotation](PROD-DEPLOY-RUNBOOK.md#realm-key-rotation),
+restarting the containerized services to invalidate caches. Allow for users to sign in again.
+Never copy keys from staging or production into a development realm.
 
 ## Optional Hybrid: Native Frontends Through Docker nginx
 
@@ -501,12 +541,12 @@ native servers (`CEDAR_NET_GATEWAY=127.0.0.1`) once each native store stops.
   `docker run --rm -v neo4j_data:/data -v /tmp/neodump:/dump --entrypoint sh
   ${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION} -c 'neo4j-admin database load
   neo4j --from-path=/dump --overwrite-destination=true'`, then `docker compose up -d neo4j`.
-- **MySQL (`8.4` LTS) and Keycloak:** Migrate together (`cedar_keycloak`). Dump
-  `cedar_keycloak cedar_messaging` (`--single-transaction`) and `--no-data` `cedar_log` (strip
-  `GTID_PURGED`; handle log rows per retention policy). Stop native with `brew services stop
-  mysql@8.4` (`mysqladmin shutdown` lets launchd respawn and steal 3306), start `docker compose up
-  -d mysql keycloak`, import dumps, manually create `@'%'` DBs/users/grants for `cedar_log` and
-  `cedar_messaging` (native servers skip `wait-and-init-mysql.py`), and confirm `SELECT VERSION()`.
+- **MySQL 8.4 LTS and Keycloak.** Identify the active local schema from Keycloak configuration.
+  Stop writers and dump that schema and `cedar_messaging`, with `--no-data` for `cedar_log`
+  subject to retention policy. Omit GTID state. Stop native MySQL with `brew services stop mysql@8.4`
+  so launchd cannot reclaim port 3306. Start container MySQL alone, verify its version, restore
+  into the configured databases and provision grants for messaging and logging. Only then start
+  the compatible [Keycloak image](#keycloak-in-docker). Keep the original data for recovery.
 - **Routing gotchas:** Set `CEDAR_AUTH_HOST_TARGET` to `host-gateway` (native nginx on 443) or
   `${CEDAR_NGINX_HOST}` (`infra-nginx`); mismatch breaks `keycloak-signing-keys`
   (`NoRouteToHostException`) and turns valid tokens into HTTP 500 while invalid ones return 401.
