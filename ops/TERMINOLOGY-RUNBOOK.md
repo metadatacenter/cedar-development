@@ -1141,7 +1141,7 @@ digest, rechecks file hashes, and counts losses before carrying forward recorded
 Missing or mismatched evidence yields an unverified row and exits non-zero. The report never
 approves a release.
 
-**Staging.** Build the current Java modules with `cedarcli build java`. With Java 17 and the native
+**Staging.** Build the current Java modules with `cedarcli build java`. With Java 21 and the native
 profile loaded, generate an absolute classpath file for the isolated worker (must come from the same
 build as the server) and verify it offline with `RefreshLifecycleGate.java`:
 
@@ -2138,7 +2138,7 @@ and priors offline using `$CP` built as in [Ingesting](#ingesting) (add
 uninstalled module builds), verify integrity and evaluation benchmarks, then swap atomically:
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 STORE="${CEDAR_HOME}/cedar-term"
 set -eo pipefail
 umask 077
@@ -2715,7 +2715,7 @@ licensed and authenticated collections such as VSAC separate from the public dow
 
 ### FHIR coverage experiment
 
-After verifying the corpus, use the built Java 17 artifact library with dependencies, validator
+After verifying the corpus, use the built Java 21 artifact library with dependencies, validator
 classes, terminology application JAR, and TypeScript CommonJS distribution from `$CEDAR_HOME` with
 Python 3.10+ and Node, writing each run to a fresh output directory:
 

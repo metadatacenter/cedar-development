@@ -46,6 +46,26 @@ while the worker consumer is paused.
 Review every applicable section below before running the
 [deployment checklist](DEPLOYMENT-RUNBOOK.md).
 
+### Install JDK 21 Before the First Java 21 Deployment
+
+CEDAR services compiled for Java 21 do not start on Java 17. Each native host therefore needs JDK 21
+before its first deployment of a release built for it. Java 17 can stay installed beside it.
+
+1. Install a headless JDK 21, for example `openjdk-21-jdk-headless` on Ubuntu 24.04.
+2. Point the `cedar` user's `JAVA_HOME` at it in `~cedar/.bash_profile`. The CLI takes that value as
+   the host's choice, and the native controller refuses a value that is not JDK 21. Change the line
+   in Puppet where Puppet manages the file.
+3. Confirm that the new truststore holds the issuer of the host's Keycloak certificate. A private
+   authority imported into the Java 17 truststore is absent from the new one.
+4. Start a new login shell and run `cedarcli check toolchain`.
+
+Neo4j 5.26 and OpenSearch 2.19 run on Java 17 or 21 and need no change for this deployment. Keycloak
+26.8.2 runs on either too, and the CEDAR event listener is compiled for Java 8. The deployment runs
+`kc.sh build` on JDK 21, so start Keycloak on JDK 21 as well. Starting that build on Java 17 is
+untested. If Keycloak's service unit sets its own `JAVA_HOME`, change it there.
+
+Rolling back to a release built for Java 17 also needs `JAVA_HOME` moved back.
+
 ### First deployment with standalone value constraints
 
 Existing users have permissions stored on their profiles. Updating the application alone leaves

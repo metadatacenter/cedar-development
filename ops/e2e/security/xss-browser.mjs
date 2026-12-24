@@ -577,11 +577,11 @@ export async function probeSurface(context, surface, owners, { outputDir, waitMs
 
 // ── cedar-cee-mcp ───────────────────────────────────────────────────────────
 
-/** The Java runtime for the MCP server: JAVA_HOME's, else Java 17 on macOS, else `java` on PATH. */
+/** The Java runtime for the MCP server: JAVA_HOME's, else Java 21 on macOS, else `java` on PATH. */
 export function resolveJava(environment = process.env) {
   if (environment.JAVA_HOME) return join(environment.JAVA_HOME, "bin", "java");
   if (process.platform === "darwin") {
-    const home = spawnSync("/usr/libexec/java_home", ["-v", "17"], { encoding: "utf8" });
+    const home = spawnSync("/usr/libexec/java_home", ["-v", "21"], { encoding: "utf8" });
     if (home.status === 0 && home.stdout.trim()) return join(home.stdout.trim(), "bin", "java");
   }
   return "java";

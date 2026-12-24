@@ -64,7 +64,7 @@ measurements in a runbook.
 ## Run the Right Sources
 
 Use `cedarcli` first. It resolves the selected environment; `cedarcli env status` identifies its
-mode, profile and host. Use Java 17 and the repository-pinned Node/toolchain versions. Direct
+mode, profile and host. Use Java 21 and the repository-pinned Node/toolchain versions. Direct
 commands that need CEDAR variables follow the [environment procedure](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first).
 The ordinary Java test suites supply their own test environment and need no sourced profile.
 
@@ -178,7 +178,7 @@ For a disputed artifact, use the [canonical Java validation check](FRONTEND-RUNB
 CED also runs `npm run test:conformance` inside its ordinary gate. It feeds authored artifacts
 and negative controls to the real Java validator/reader and TypeScript validators/readers, and
 checks schema digests. Its [Java oracle](../../cedar-model-typescript-library/tools/conformance/java-oracle.mjs)
-requires Java 17 and Maven dependency resolution; it needs no running CEDAR service. This checks
+requires Java 21 and Maven dependency resolution; it needs no running CEDAR service. This checks
 actual authoring outputs in addition to the shared model corpus.
 
 Validation changes must pass both the corpus gate and

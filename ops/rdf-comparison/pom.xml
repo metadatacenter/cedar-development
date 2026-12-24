@@ -5,7 +5,7 @@
   <artifactId>cedar-rdf-comparison</artifactId>
   <version>1.0.0-SNAPSHOT</version>
   <!-- Test harness for the local converter library; never deploys or writes artifacts. -->
-  <properties><maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
+  <properties><maven.compiler.release>21</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
   <dependencies>
     <!-- The library the local build installed. The native profile exports CEDAR_VERSION, and the release
          tooling advances it, so this follows the checked-out estate rather than a pinned snapshot. -->

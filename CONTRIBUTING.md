@@ -28,7 +28,7 @@ Follow the developer install guide in order:
 [frontends](https://metadatacenter.readthedocs.io/en/latest/install-developer/frontends/).
 
 Three things in it are version locks rather than preferences, and getting them wrong costs an afternoon.
-Java 17 is required: newer JDKs crash Keycloak at startup. The persistence and infrastructure servers are
+Java 21 is required, because OpenSearch and Neo4j support nothing newer. The persistence and infrastructure servers are
 pinned too, so Mongo, MySQL, Neo4j, Redis, OpenSearch and Keycloak stay where they are declared even when
 their client libraries move. And every repository is checked out as a sibling under one directory, which is
 `CEDAR_HOME`.

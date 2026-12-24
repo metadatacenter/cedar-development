@@ -34,7 +34,7 @@
 # request per ontology is enough for the release list, so the anonymous limit covers a plan of any
 # size a night can ingest anyway.
 #
-# Requires: Java 17, curl, python3, sqlite3, and the cedar-terminology-server checkout.
+# Requires: Java 21, curl, python3, sqlite3, and the cedar-terminology-server checkout.
 
 set -uo pipefail
 
@@ -61,7 +61,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TS_DIR=${TS_DIR:-${CEDAR_HOME:+$CEDAR_HOME/cedar-terminology-server}}
 [ -n "${TS_DIR:-}" ] && [ -d "$TS_DIR" ] || TS_DIR="$SCRIPT_DIR/../../../cedar-terminology-server"
 [ -d "$TS_DIR/cedar-terminology-server-ingest" ] || die "cedar-terminology-server not found (set TS_DIR or CEDAR_HOME)"
-export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null)}
+export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null)}
 
 # The runtime classpath, kept beside the store rather than in /tmp, which is swept. A missing file
 # leaves only the classes directory and every ingest then dies on NoClassDefFoundError in under a

@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Install the control CLI
         run: |
           python -m venv "$CEDAR_HOME/cedar-cli/.venv"

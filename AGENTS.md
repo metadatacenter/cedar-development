@@ -308,10 +308,10 @@ The rest:
    serves every native host, and `CEDAR_PROFILE` selects `develop` for a workstation or `server` for a
    staging or production host. Source it yourself only when running `mvn`, `npm` or a script outside the
    CLI, and export `CEDAR_HOME` and `CEDAR_PROFILE` before you do or its variables come out empty.
-2. **Use Java 17.** `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`. Newer JDKs (23/25) crash
-   Keycloak (`getSubject … security manager`). The zsh shell already pins 17; bash pins 21 (avoid).
-3. **OpenSearch** fails to start under Homebrew's JDK 25 → point it at 17:
-   `launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 17)"; brew services restart opensearch`.
+2. **Use Java 21.** `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`. The build refuses any other
+   major version, and OpenSearch 2.19 and Neo4j 5.26 support nothing newer.
+3. **OpenSearch** fails to start under Homebrew's current JDK → point it at 21:
+   `launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 21)"; brew services restart opensearch`.
 4. **Login shows a browser cert error but `curl -sk` works** → the local `.orgx` TLS **leaves expired**
    (~824-day life; the CEDAR CA is fine). Re-issue them with `cedarcli cert domains`, then
    `sudo nginx -s reload` — full sequence in `cedar-development/ops/BACKEND-RUNBOOK.md` ("Browser blocks login with a cert error"). Check with:
@@ -406,7 +406,7 @@ See [The Reactor](ops/FRONTEND-RUNBOOK.md#the-reactor) for the completion and fa
 
 ## Version locks and framework state
 
-- **Locked: Java 17, and the persistence/infra server versions** (Mongo, MySQL, Neo4j, Redis,
+- **Locked: Java 21, and the persistence/infra server versions** (Mongo, MySQL, Neo4j, Redis,
   OpenSearch, Keycloak). Client libraries may move; those servers may not.
 - Current framework baseline (Dropwizard version, namespace, what's migrated) lives in the runbook —
   `cedar-development/ops/BACKEND-RUNBOOK.md`, "Dependency and Framework State". Don't restate it here.

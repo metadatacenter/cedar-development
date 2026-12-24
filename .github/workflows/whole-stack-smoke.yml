@@ -118,9 +118,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/mcp-maven-repository
-          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
+          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.mcp-head.outputs.value }}
           restore-keys: |
-            train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-
+            train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java21-
 
       - name: Check out the sources the smoke tiers read beside the stack
         run: |
@@ -132,7 +132,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/mcp-maven-repository
-          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.mcp-head.outputs.value }}
+          key: train-mcp-maven-v1-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.mcp-head.outputs.value }}
 
       - name: Run every whole-stack smoke tier against the train
         run: |

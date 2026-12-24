@@ -22,7 +22,7 @@ browser applications.
 > ```
 >
 > Verify with `node -v` before blaming anything else. Nothing in ordinary frontend work requires
-> Java except canonical model validation and CED authoring conformance, which require **JDK 17**.
+> Java except canonical model validation and CED authoring conformance, which require **JDK 21**.
 
 ## Find the Procedure
 
@@ -725,7 +725,7 @@ Run `npx stryker run > stryker.log 2>&1`. Reports land in `reports/mutation/` (`
 
 Build, run and test **CEE** (`cedar-embeddable-editor`) locally. CEE is a standalone Angular web
 component and does **not** require the CEDAR stack running (commands below run on Node 24.22.1;
-only canonical Java validation requires JDK 17). Verify any deployed CEE copy by its served
+only canonical Java validation requires JDK 21). Verify any deployed CEE copy by its served
 bundle's SHA-256 rather than its displayed version label. See
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#cee) for open CEE work and
 [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md) for running the full local stack.
@@ -983,7 +983,7 @@ A CEDAR template *is* a Draft-04 JSON Schema for its instances, and
 arbiter (see [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#comparing-the-two-model-libraries) for the
 full cross-library concordance workflow).
 
-**Canonical Java check on one artifact (JDK 17):**
+**Canonical Java check on one artifact (JDK 21):**
 
 ```bash
 ops/artifacts/cedar_validate.sh instance path/to/template.json path/to/instance.jsonld
@@ -991,7 +991,7 @@ ops/artifacts/cedar_validate.sh template path/to/template.json   # also: element
 ```
 
 `cedar_validate.sh` locates `cedar-model-validation-library` via `$CEDAR_HOME`, then
-`CEDAR_VALIDATION_LIB`, then the sibling checkout (auto-discovering JDK 17 if `JAVA_HOME` is unset),
+`CEDAR_VALIDATION_LIB`, then the sibling checkout (auto-discovering JDK 21 if `JAVA_HOME` is unset),
 recompiles automatically when `src/main` or the POM is newer, caches the classpath under `target/`
 (~0.3s/check after first run), and re-derives exit codes reliably (`0` valid, `1` invalid, `2`
 could not run—the Java mains exit `0` even when invalid; ignore `scripts/validate-*.sh` inside
@@ -1002,7 +1002,7 @@ Instance is invalid. Found 1 error(s)
 [ERROR]: object has missing required properties (['@id']), location: /
 ```
 
-To run the Java library's own suite: `cd ../cedar-model-validation-library && export JAVA_HOME=$(/usr/libexec/java_home -v 17) && ./mvnw test`.
+To run the Java library's own suite: `cd ../cedar-model-validation-library && export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./mvnw test`.
 
 **Dual-validator harness check (runs in `test:domain` and `test:ci`):**
 
@@ -1635,7 +1635,7 @@ reusable-field storage and preference storage. CED imports
 
 CED runs on Node 24.22.1 and requires BMIR Nexus reachability for
 `@org.metadatacenter/cedar-model-typescript-library` on `npm install` (no local CEDAR stack needed
-except for live controlled-term search; `npm run test:conformance` requires JDK 17 and Maven).
+except for live controlled-term search; `npm run test:conformance` requires JDK 21 and Maven).
 
 ```shell
 npm install
@@ -1704,7 +1704,7 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
 | `npm run test:boundaries` | Import-boundary rules (`ced-public-api.ts` import-free, acyclic `cedar-model/` adapter, `autocomplete="off"`) |
 | `npm run test:packaging` | Publish-channel rules (`node --test`) |
 | `npm run format:check` | Prettier check |
-| `npm run test:conformance` | Java 17 + Maven validator/reader and TypeScript strict authoring conformance |
+| `npm run test:conformance` | Java 21 + Maven validator/reader and TypeScript strict authoring conformance |
 | `npm run test:browser` | Builds distribution, then drives hermetic Playwright suite in Chromium, Firefox and WebKit (`npm run test:browser:prebuilt` refuses stale `dist-bundle/` via `check:fresh`) |
 | `npm run test:browser:flake-hunt` | Repeats browser suite 20× (or `RUNS=n`) |
 | `npm run test:visual` | Zero-tolerance screenshot baselines in pinned Linux ARM64 Playwright container (`browser/run-in-container.sh`) |

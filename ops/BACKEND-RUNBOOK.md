@@ -48,7 +48,7 @@ Three tiers:
 ## Environment: Select the Native Mode First
 
 Begin by checking which topology owns the machine. If no mode is selected, select `native` once.
-That loads and validates the native profile internally, pins Java 17 for its child processes, and
+That loads and validates the native profile internally, pins Java 21 for its child processes, and
 records the selection without starting anything. Later native commands work from a bare shell;
 direct shell scripts still require the profile to be sourced explicitly.
 
@@ -93,15 +93,14 @@ source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-native.sh"
 This prepares the shell without changing the CLI's persisted mode. CLI commands need only
 `CEDAR_HOME` and load the selected profile themselves.
 
-Use JDK 17 for direct Java or Keycloak commands outside `cedarcli`. Newer default JDKs (23/25)
-can crash Keycloak with `Failed to start caches … getSubject is supported only if a security
-manager is allowed`. On macOS:
+Use JDK 21 for direct Java or Keycloak commands outside `cedarcli`. The build refuses any other
+major version. OpenSearch 2.19 and Neo4j 5.26 support nothing newer than 21. On macOS:
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ```
 
-The native controller and `cedarcli` select JDK 17 for managed processes.
+The native controller and `cedarcli` select JDK 21 for managed processes.
 
 **Keycloak TLS verification is secure by default.** Both the bearer-token client that fetches realm
 JWKS and the admin client that sends the CEDAR administrator password use the JVM truststore and
@@ -232,7 +231,7 @@ Check named-source and unrestricted search independently.
 `cedarcli native` manages the 11 microservices and seven frontends as background processes
 (non-restarting submitted `launchd` jobs on macOS; `nohup` children elsewhere), never opening iTerm
 or Terminal windows. Each process logs to `$CEDAR_HOME/log/` with its PID in
-`$CEDAR_HOME/log/run/`. The controller resolves `JAVA_HOME` to JDK 17 (refusing any other JDK),
+`$CEDAR_HOME/log/run/`. The controller resolves `JAVA_HOME` to JDK 21 (refusing any other JDK),
 adds `/opt/homebrew/bin` to `PATH`, and sources the selected profile itself.
 
 `ops/runtime/cedar-services.sh` is the implementation behind `cedarcli native`; call the CLI for
@@ -241,7 +240,7 @@ deployment, whole-stack smoke and UI capture). Conflicting operations print the 
 wait; reactor calls are reentrant; `status`, `health`, `watch` and `logs` never wait.
 
 When the shell alias is unavailable, invoke the CLI headlessly via its shell entry point (which
-activates its virtualenv, loads the persisted mode/profile and pins JDK 17):
+activates its virtualenv, loads the persisted mode/profile and pins JDK 21):
 
 ```bash
 export CEDAR_HOME=$HOME/CEDAR
@@ -432,18 +431,18 @@ every archive before emptying either store so it refuses such an export untouche
   ```
 
 - **Keycloak won't start, or `UnitOfWorkAwareProxyFactory` fails in non-interactive shells** → wrong
-  JDK (machine default JDK 23/25 instead of 17). Symptom: `Failed to start caches … getSubject is
+  JDK (machine default JDK instead of 21). Symptom: `Failed to start caches … getSubject is
   supported only if a security manager is allowed`. Export
-  `JAVA_HOME=$(/usr/libexec/java_home -v 17)` in scripts and background commands outside `cedarcli`.
+  `JAVA_HOME=$(/usr/libexec/java_home -v 21)` in scripts and background commands outside `cedarcli`.
   For Keycloak startup errors, inspect `$CEDAR_KEYCLOAK_HOME/log/cedar-console.log` (the launcher
   detaches stdin/stdout there so CLI cancellation cannot kill a healthy Keycloak).
 
-- **Legacy core OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew's `openjdk` 25
-  breaks OpenSearch 2.19 (`JvmErgonomics` parse failure). Point launchd at JDK 17 (or move to the
+- **Legacy core OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew's `openjdk`
+  breaks OpenSearch 2.19 (`JvmErgonomics` parse failure). Point launchd at JDK 21 (or move to the
   locked `cedar-opensearch` formula under [Native Infrastructure Pinning](#native-infrastructure-pinning-opensearch-mongodb-mysql)):
 
   ```bash
-  launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 17)"
+  launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 21)"
   brew services restart opensearch
   # verify: nc -z 127.0.0.1 9200 && curl -s localhost:9200/_cluster/health
   ```
@@ -1568,7 +1567,7 @@ npm run verify:java-defaults
   changes:
 
 ```bash
-# In cedar-artifact-library (Java 17):
+# In cedar-artifact-library (Java 21):
 ./mvnw -Dtest=FieldConcordanceMatrixTest -DupdateFieldConcordance=true test
 ./mvnw -Dtest=InstanceValueConcordanceMatrixTest -DupdateInstanceValueConcordance=true test
 ./mvnw -Dtest=MultiplicityConcordanceMatrixTest -DupdateMultiplicityConcordance=true test
@@ -1620,8 +1619,9 @@ npm run test:concordance
     U+00A0) without percent-encoding them; Java's `FieldInstanceArtifact.jsonLdIdIri()` and
     `withIriValue(String)` keep exact lexical spelling while `jsonLdId()` stays a `URI` view.
     Artifact and element-occurrence IDs retain stricter rules.
-  - **Numeric formatting & `$schema`:** Both libraries follow Java 17 decimal selection
-    (differential-checked across 208,072 finite bit patterns + 1,658 retained signed fixtures).
+  - **Numeric formatting & `$schema`:** Both libraries write a double with the fewest
+    digits that identify it, as Java has since 19 and JavaScript always has. A retained fixture
+    holds both to the same spellings.
     Both readers require the canonical draft-04 `$schema` at artifact roots while allowing nested
     legacy fields/elements to omit it on input and restoring it on write (artifact server requires
     it on all wire writes).
@@ -1686,7 +1686,7 @@ source-parsing parity across retained offline audit caches without contacting an
 python3 ops/artifacts/cedar_policy_replay.py extract --schema-db <corpus.sqlite> --instances <sources> --output <dir>
 python3 ops/artifacts/cedar_policy_replay.py sample --schema-db <corpus.sqlite> --instances <sources> --output <values.jsonl>
 
-# Compile adjacent Java bridge and evaluate both freshly built libraries (Java 17)
+# Compile adjacent Java bridge and evaluate both freshly built libraries (Java 21)
 python3 ops/artifacts/cedar_policy_replay.py run --values <values.jsonl> --output <dir> \
   --java-classpath <classpath> --typescript-library <model-library/dist/index.js>
 
@@ -1703,7 +1703,7 @@ The source lane checks each library against the original body so identical loss 
 order across three Maven processes (`cedar-parent`, then libraries + servers together via
 `cedar-project`'s `-Plibraries` reactor profile, then `cedar-clients`). Build a single repository
 with `cedarcli build this --wd "$PWD"`, or individual reactors with `cedarcli build libraries`,
-`cedarcli build project` and `cedarcli build all`. The CLI loads the selected profile, pins JDK 17
+`cedarcli build project` and `cedarcli build all`. The CLI loads the selected profile, pins JDK 21
 (enforcer requires Java `[17,18)`), and surrounds each Maven process with embedded-Mongo orphan
 guards.
 
@@ -1755,7 +1755,7 @@ fi
 ## Continuous Integration
 
 Every Java repository builds in GitHub Actions (`.github/workflows/ci.yml`) on push/PR to `develop`
-and manual dispatch using Temurin Java 17, Maven cache (falling back to the newest prior cache
+and manual dispatch using Temurin Java 21, Maven cache (falling back to the newest prior cache
 across release version bumps), `BMIR_NEXUS_USERNAME`/`BMIR_NEXUS_PASSWORD`,
 `./mvnw --update-snapshots verify`, and uploaded `surefire-reports` + `coverage-reports` artifacts.
 `cedar-microservice-libraries` and `cedar-resource-server` also run `-Popensearch-it` against a
@@ -1802,7 +1802,7 @@ cedarcli ci status --post                               # publish cedar/local-ci
 ```
 
 - **Execution model:** Reads `.github/workflows/*.yml` directly at the target commit (applying
-  branch/path filters and matrix legs) into clean workspaces with pinned Java 17, Node 24.22.1,
+  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 24.22.1,
   Python 3.10/3.12 (`uv python install 3.10 3.12` on macOS if Homebrew lacks them) and an isolated
   Maven repo (`~/.cedar/local-ci/maven`) so working-tree installs never mask Nexus snapshots.
   OpenSearch jobs serialize via `$CEDAR_HOME/.cedar/locks`. `ops/checks/local-ci.json` records
@@ -1856,9 +1856,8 @@ effect in hosted Renovate after the next release merges to `main`.
 
 - **Control points & holds:** Backend repos extend `local>metadatacenter/cedar-parent:renovate-backend`
   (review-only PRs, 14-day release age, majors and `mvnw` behind approval, Nexus proxy lookups,
-  Java 17 hold). `cedar-parent` groups Dropwizard/Metrics/Jetty/Jersey/Hibernate, holds Jakarta EE
-  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Error Prone `<2.43`,
-  Titanium JSON-LD `<2.0`, Logback `<1.6`, `logback-access <2.0.14`, Netty 4.1, Spring `<7.0`,
+  Java 21 hold). `cedar-parent` groups Dropwizard/Metrics/Jetty/Jersey/Hibernate, holds Jakarta EE
+  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Logback `<1.6`, `logback-access <2.0.14`, Netty 4.1, Spring `<7.0`,
   Shiro `<4.0`, and OpenSearch client 2.19, excludes Byte Buddy `-jdk5` artifacts, and disables
   coupled pins (Lucene, reactor-core, hk2-locator, protobuf-java, RDF4J, MariaDB4j platform
   binaries). `cedar-docker-build` watches locked server vars in `bin/cedar-images-base.sh`.
@@ -1900,7 +1899,7 @@ upgrading Neo4j.
 
 ## Dependency and Framework State
 
-Two baselines are locked and must not move without explicit approval: **Java 17** and the **six
+Two baselines are locked and must not move without explicit approval: **Java 21** and the **six
 infrastructure servers** — MongoDB 8.0.38, MySQL 8.4 LTS, Neo4j 5.26.32, Redis 7.2.7, OpenSearch
 2.19.9 (Docker pin updated alongside CLI/workflow/large-store declarations; client 2.19.9) and
 Keycloak 26.8.2, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
@@ -1941,7 +1940,7 @@ Pin Homebrew infrastructure formulas (`mongodb-community@8.0` with data in
 check `brew list --pinned` before running `brew upgrade`.
 
 - **OpenSearch 2.19.9 on Apple Silicon (`ops/runtime/cedar-opensearch.rb`):** Uses the checksum-pinned
-  minimal portable archive with the Mac's JDK 17 while keeping existing `etc/opensearch` and
+  minimal portable archive with the Mac's JDK 21 while keeping existing `etc/opensearch` and
   `var/lib/opensearch` under `$(brew --prefix)`. Fresh install from `cedar-development`:
 
 ```bash
@@ -1975,8 +1974,10 @@ cedarcli check toolchain
 
 ### Keycloak 26.8.2 and Theme Deployment
 
-Native development, staging and production use Keycloak 26.8.2 on Java 17
-(`keycloak-core`/SPIs 26.8.2, `keycloak-admin-client` 26.0.13). Check the
+Native development, staging and production use Keycloak 26.8.2 (`keycloak-core`/SPIs 26.8.2,
+`keycloak-admin-client` 26.0.13). Development runs it on Java 21. Staging and production run it on
+Java 17 until each host
+[moves to JDK 21](PROD-DEPLOY-RUNBOOK.md#install-jdk-21-before-the-first-java-21-deployment). Check the
 [native deployment baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before selecting
 a database for backup or recovery. The two servers use separate upgraded schemas.
 
@@ -2018,7 +2019,7 @@ npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/ev
 
 ### Java Framework, Dependency Alignment and Runtime Rules
 
-- **Baseline (Jakarta EE 10, Java 17):** Dropwizard 5.0.2, Jetty 12.1.16, Jersey 3.1.12, Hibernate
+- **Baseline (Jakarta EE 10, Java 21):** Dropwizard 5.0.2, Jetty 12.1.16, Jersey 3.1.12, Hibernate
   6.6.59.Final, Servlet 6, Persistence 3.1, Jackson 2.23.1, Jedis 5.2, Apache HttpClient 5
   (OpenSearch REST client and Keycloak listener keep HttpClient 4 for API compatibility), SLF4J 2.0 /
   Logback 1.5, Swagger-Core v3 (OpenAPI 3), MySQL Connector/J 9.7, Log4j 2.26, Mockito 5.25.0 +
@@ -2516,7 +2517,7 @@ cedarcli test mutate <repo> --target org.metadatacenter.model.validation.*
 `org.pitest:pitest-junit5-plugin:1.2.3` to the scratch POM, and run
 `./mvnw -B -Djacoco.skip=true test-compile org.pitest:pitest-maven:mutationCoverage > pit.log 2>&1`
 (reports land in `target/pit-reports/{index.html,mutations.xml}`). For server/integration suites
-running outside `cedarcli`, source the `develop` profile + JDK 17 and mirror `cedar-parent`'s
+running outside `cedarcli`, source the `develop` profile + JDK 21 and mirror `cedar-parent`'s
 Surefire settings into PIT's `<configuration>` (including `keepAcrossSessions=true` so PIT's
 per-unit JUnit sessions do not stop shared embedded stores after the first unit):
 
@@ -2813,7 +2814,7 @@ missing-child-required templates).
 
 ## Validating Every Stored Artifact with the Library
 
-`ops/artifacts/cedar_artifact_validation_audit.py` runs one persistent Java 17 JVM
+`ops/artifacts/cedar_artifact_validation_audit.py` runs one persistent Java 21 JVM
 (`ops/artifacts/bridges/cedar_validation_bridge.java`, classpath via `cedar_validate.sh`) over a
 GET-only walk to report `cedar-model-validation-library` verdicts (instances against their
 `schema:isBasedOn` templates), `cedar-artifact-library` readability, and legacy-shape counts split
@@ -2913,7 +2914,7 @@ instance: (1) whether the library reproduces the deployment's served YAML, (2) w
 and (3) whether a YAML write of the instance would actually be stored:
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 python3 ops/artifacts/cedar_instance_roundtrip_audit.py \
   --classpath "$CEDAR_HOME/cedar-artifact-library/target/classes:$(cat classpath.txt)" \
   --records instance-roundtrip.jsonl [--resume] [--limit N] [--page-size N] [--fetch-workers N] [--timeout S]
@@ -2967,7 +2968,7 @@ refusal disagreements, and every Turtle output matches its N-Quads.
 
 ### Running the RDF Comparison
 
-After `cedarcli build java` (native profile + Java 17):
+After `cedarcli build java` (native profile + Java 21):
 
 ```bash
 # 1. Build Java comparison classpath
@@ -3053,7 +3054,7 @@ python3 -m venv /tmp/cedar-patch && /tmp/cedar-patch/bin/pip install pymongo
 
 `ops/repairs/cedar_artifact_repair.py` applies schema-validated conditional verbatim REST repairs
 (`PUT ?verbatim=true` with strong `If-Match`, requiring `WRITE_ARTIFACT_VERBATIM`; dry-run by
-default; JDK 17 + validation classpath via `cedar_validate.sh` or `--classpath`):
+default; JDK 21 + validation classpath via `cedar_validate.sh` or `--classpath`):
 
 ```bash
 export CEDAR_API_KEY=…

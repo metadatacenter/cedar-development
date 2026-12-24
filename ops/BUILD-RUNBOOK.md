@@ -182,7 +182,7 @@ and CEVCD promotion proofs early. Ordinary development trains need none of these
 `--dry-run` to dispatch after the checks pass.
 
 The release target must match the train base, and `--next-version` must advance. As `release plan`
-does, the check activates Java 17 and Node 24 on `PATH` when the shell offers other versions
+does, the check activates Java 21 and Node 24 on `PATH` when the shell offers other versions
 (printing a `Toolchain:` line for each substitution), and validates release credentials, target
 refs, registry occupancy, toolchain and source contracts before dispatch.
 

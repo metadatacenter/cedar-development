@@ -48,7 +48,7 @@ TS_DIR=${TS_DIR:-${CEDAR_HOME:+$CEDAR_HOME/cedar-terminology-server}}
 [ -n "${TS_DIR:-}" ] && [ -d "$TS_DIR/cedar-terminology-server-ingest" ] || TS_DIR="$SCRIPT_DIR/../../../cedar-terminology-server"
 [ -d "$TS_DIR/cedar-terminology-server-ingest" ] || die "cedar-terminology-server not found (set TS_DIR or CEDAR_HOME)"
 SVC="$SCRIPT_DIR/../runtime/cedar-services.sh"
-export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null)}
+export JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null)}
 
 WORK="${TMPDIR:-/tmp}/label-raw-backfill"; mkdir -p "$WORK"; DEPS="$WORK/deps.txt"
 CLASSES="$TS_DIR/cedar-terminology-server-ingest/target/classes"

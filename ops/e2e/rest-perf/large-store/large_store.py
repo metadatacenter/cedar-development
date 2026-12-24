@@ -451,7 +451,7 @@ def profile_environment() -> dict[str, str]:
               f'source "{profile}" >/dev/null 2>&1; env -0')
     output = subprocess.run(["bash", "-c", script], check=True, capture_output=True).stdout
     env = dict(item.split("=", 1) for item in output.decode().split("\0") if "=" in item)
-    env["JAVA_HOME"] = subprocess.run(["/usr/libexec/java_home", "-v", "17"], check=True,
+    env["JAVA_HOME"] = subprocess.run(["/usr/libexec/java_home", "-v", "21"], check=True,
                                       capture_output=True, text=True).stdout.strip()
     return env
 

@@ -60,7 +60,7 @@ down` retains named volumes and therefore preserves Docker data.
   Hybrid mode additionally needs all seven frontend source repositories and their native Node
   toolchains.
 - `$CEDAR_HOME/set-env-external.sh` and `set-env-internal.sh` configured for the installation.
-- JDK 17 only when compiling Java; pulling and running a published train does not require it.
+- JDK 21 only when compiling Java; pulling and running a published train does not require it.
 - Certificate identity and CA password values in `set-env-internal.sh`. First-time setup creates a
   local CA and leaves under `$CEDAR_HOME/CEDAR_CA` when absent; it reuses complete custom
   certificate pairs and refuses partial state.
@@ -112,7 +112,7 @@ docker start frontend-main frontend-workspace frontend-template-designer fronten
 
 `cedarcli mode` selects one persistent topology (`native`, `hybrid`, or `docker`) before any native
 or Docker runtime operation is allowed. It starts nothing: it validates the profile and all four
-Compose projects (`docker`/`hybrid`), pins Java 17 for native commands, and records the choice in
+Compose projects (`docker`/`hybrid`), pins Java 21 for native commands, and records the choice in
 `$CEDAR_HOME/.cedar/mode.json` so later commands work from a bare shell without mutating calling
 shell variables.
 

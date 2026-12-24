@@ -127,7 +127,7 @@ release pushes remain ordered). Neither a release nor a train requires
 
 The plan settles four groups of checks:
 
-- **Machine and toolchain.** Java 17 and Node 24.22.1 are active, `git`, `mvn` and `npm` are on
+- **Machine and toolchain.** Java 21 and Node 24.22.1 are active, `git`, `mvn` and `npm` are on
   `PATH`, Git author name/email and the CEDAR profile are set, and free disk covers the
   manifest-derived estimate for clean checkouts, release/next builds, caches and logs plus
   headroom. When the shell offers another Java or Node, the CLI resolves `/usr/libexec/java_home -v

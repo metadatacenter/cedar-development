@@ -697,36 +697,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **13. Move the build and runtime to Java 21.** The stack is locked to Java 17 — the zsh profile pins it
-  and the build enforces it. 21 is the next LTS and the natural target, but the lock exists for a
-  reason: newer JDKs (23/25) crash Keycloak (`getSubject … security manager`) and OpenSearch will not
-  start under them. So this is not a blind bump — verify Keycloak and OpenSearch run on 21 first, then
-  move the toolchain, the profile pins, and the build enforcement together, gated on the end-to-end
-  smoke. Low urgency while 17 is supported.
-
-  **Tighten the pins as part of it, because there are four of them and they disagree.** The estate
-  pins Java in four places at three different strengths, and nothing compares them:
-
-  - the **build JVM**, `[17,18)` in `cedar-parent`'s enforcer — major only;
-  - **CI**, `distribution: temurin` with `java-version: "17"` — major only, so whatever 17 the
-    runner has that week;
-  - the **CEDAR runtime JRE**, `eclipse-temurin:17.0.20_8-jre-ubi9-minimal` — exact, to the build
-    number, and the most precisely pinned thing in the estate;
-  - **Keycloak's own JVM**, `dnf install java-17-openjdk-headless` in its image — major only, and a
-    different vendor from everything else.
-
-  So the thing that runs the servers is pinned harder than the thing that compiles them, which is
-  backwards. Measured 2026-10-19: the build JVM on the development workstation is **Oracle
-  17.0.14** against a runtime image on **Temurin 17.0.20_8** — a different vendor, six patches
-  apart, and both are "17" as far as every check in the estate is concerned.
-
-  Moving to 21 touches all four, so it is the natural moment to make them agree rather than merely
-  move together: pin the enforcer and CI to the same exact version the runtime image ships, and give
-  Keycloak's JVM the same treatment when updating the image. Maven is not part of this problem:
-  repository builds use the wrapper, while container jar-fetch stages use a separately pinned Maven
-  builder image that never enters the runtime.
-
-- **14. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **13. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -785,7 +756,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **15. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **14. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -797,7 +768,7 @@ provenance:
   2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
   on their application log and 30 on their second appender.
 
-  Nothing connects these files to the Redis queue of item 14. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 13. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -809,7 +780,7 @@ provenance:
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **16. Choose the response timeouts from the durations the request log now carries, and give a
+- **15. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -867,7 +838,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **17. Take the dependency upgrades that need code changes.** The versions that could move without
+- **16. Take the dependency upgrades that need code changes.** The versions that could move without
   consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
   What stayed behind stayed deliberately, and it separates into work to do, versions that follow
   something else, and versions whose newest release is not a final.
@@ -889,7 +860,7 @@ provenance:
     changed formula-cell formatting defaults need the Excel and TSV renderers checked against
     representative workbooks before the major moves.
 
-  - **`git-commit-id-maven-plugin` 9.2.0 to 10.1.1.** Compatible with Java 17 and Maven 3.9.0+,
+  - **`git-commit-id-maven-plugin` 9.2.0 to 10.1.1.** Compatible with Java 21 and Maven 3.9.0+,
     and the only managed Maven plugin with a newer stable Maven 3.x release; review major v10
     configuration changes before adopting.
 
@@ -929,9 +900,8 @@ provenance:
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5. The Keycloak patch can proceed independently.
 
-  Two more major lines are blocked by the Java 17 lock: `titanium-json-ld` 1.7.0 to 2.0.1 compiles
-  to Java 21 bytecode, and RDF4J 6.1.0 compiles to Java 25 (in addition to RDF4J staying at 5.0.2
-  with OWLAPI 5.5.1).
+  RDF4J 6.1.0 compiles to Java 25, which the Java 21 lock excludes, and RDF4J stays at 5.0.2 with
+  OWLAPI 5.5.1 regardless.
 
   HttpClient 5.7 (final shipped `2026-12-13`) and HttpCore 5.5.1 follow Dropwizard's Metrics.
   HttpClient 5.7 removed the
@@ -1008,7 +978,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **18. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **17. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1395,7 +1365,7 @@ provenance:
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **19. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
+- **18. Withdraw the first-generation terminology routes when the legacy Template Editor retires.**
   **Production consequence:** none while the routes stay. Withdrawing them breaks any caller still on
   them, so it waits for the editor's retirement and for the anonymous search caller to be known.
 
@@ -1418,7 +1388,7 @@ provenance:
   Done when the anonymous caller is known and migrated, and the first-generation search and
   property routes are gone with the editor.
 
-- **20. Extend automated verification with upgrade rehearsals, real-stack fault injection, and
+- **19. Extend automated verification with upgrade rehearsals, real-stack fault injection, and
   property coverage.** **Production consequence:** none at runtime. These checks target the
   remaining bug classes that empty-volume smoke and ordinary unit/integration suites do not reach.
 
@@ -1441,7 +1411,7 @@ provenance:
     jobs.
   - **Java property tests.** Add seeded shrinking property tests (`CEDAR_FUZZ_SEED` /
     `CEDAR_FUZZ_RUNS`) for `cedar-artifact-library` JSON/YAML round-trip invariants; evaluate
-    `jqwik` for JUnit 6 once item 13 moves the build to Java 21.
+    `jqwik` for JUnit 6.
 
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in

@@ -5,7 +5,7 @@
 #   template <template.json>                     Validate a template
 #   element  <element.json>                      Validate a template element
 #   field    <field.json>                        Validate a template field
-#   java                                         Print the JDK 17 java binary this uses
+#   java                                         Print the JDK 21 java binary this uses
 #   classpath                                    Print the library classpath, building it if needed
 #
 # The last two exist for callers that keep one JVM alive across many documents,
@@ -17,7 +17,7 @@
 #
 # The library already ships runnable entry points under
 # `org.metadatacenter.model.validation.exec`, so nothing here adds Java; it only
-# resolves JDK 17, caches the dependency classpath, and dispatches. The
+# resolves JDK 21, caches the dependency classpath, and dispatches. The
 # `scripts/validate-*.sh` wrappers inside the library do NOT work — they call
 # `python` rather than `python3`, want an uninstalled `jsonschema` module, and
 # point at a generated-but-uncommitted `template-schema.json`. Use this instead.
@@ -26,7 +26,7 @@
 # mains always exit 0 and say "Instance is invalid" on stdout, which is useless in
 # a pipeline, so the verdict is re-derived from the output here.
 #
-# Requires JDK 17 (the POM enforces `[17,18)` and refuses 21 or 23) and a built
+# Requires JDK 21 (the POM enforces `[21,22)` and refuses 17 or 25) and a built
 # library — `mvn install` `cedar-parent` first if you have not, since it resolves
 # only against the CEDAR nexus and the public repos return 402 for it.
 set -euo pipefail
@@ -41,17 +41,17 @@ fi
 
 # java_home resolves a JDK on macOS and does not exist elsewhere, so fall back to the location the
 # rest of the tooling searches, and give advice the host in hand can actually follow.
-JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null || true)}
+JAVA_HOME=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}
 if [[ ! -x ${JAVA_HOME:-}/bin/java ]]; then
-  for candidate in /usr/lib/jvm/java-17-*; do
+  for candidate in /usr/lib/jvm/java-21-*; do
     [[ -x $candidate/bin/java ]] && { JAVA_HOME=$candidate; break; }
   done
 fi
 if [[ ! -x ${JAVA_HOME:-}/bin/java ]]; then
   if [[ -x /usr/libexec/java_home ]]; then
-    echo "JDK 17 not found: export JAVA_HOME=\$(/usr/libexec/java_home -v 17)" >&2
+    echo "JDK 21 not found: export JAVA_HOME=\$(/usr/libexec/java_home -v 21)" >&2
   else
-    echo "JDK 17 not found: export JAVA_HOME to a JDK 17, usually one of /usr/lib/jvm/java-17-*" >&2
+    echo "JDK 21 not found: export JAVA_HOME to a JDK 21, usually one of /usr/lib/jvm/java-21-*" >&2
   fi
   exit 2
 fi
