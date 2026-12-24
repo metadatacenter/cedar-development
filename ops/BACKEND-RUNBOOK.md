@@ -987,7 +987,8 @@ The command returns `202` with `Location: /jobs/{id}`. Poll `GET /jobs/{id}` whi
 `RUNNING`. Rebuilds mirror live writes immediately, scan Neo4j via cursor on
 `FileSystemResource(_id)`, read permissions/categories/parents in 1,000-resource batches, construct
 documents across 8 workers using create-only bulk writes (skipping and logging graph nodes whose
-Mongo document is missing — delete those via resource), and swap the alias on completion.
+Mongo document is missing — delete those via resource), and swap the alias on completion. A bulk write
+carries at most about 5 MB, unless a single document is larger, so a small OpenSearch heap can take it.
 
 - **JFR phase profiling:** Capture `org.metadatacenter.SearchPhase` and
   `org.metadatacenter.GraphReadPhase` on an otherwise idle stack (letting `CEDAR-QUEUE-app-log`

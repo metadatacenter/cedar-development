@@ -127,10 +127,28 @@ services running. Use the admin tool from the deployed release, as `cedar`, on J
    well as the exit status, because one account failure still exits with 0. A second run changes
    nothing.
 3. Open the category tree and confirm that `NCI caDSR` is under `CDE`.
-4. Run `cedarat search-regenerateIndex`. The index stores each artifact with every category above it,
+4. On 3.0.12, first make the checks in
+   [Before an Index Rebuild on 3.0.12](#before-an-index-rebuild-on-3012). Then run
+   `cedarat search-regenerateIndex`. The index stores each artifact with every category above it,
    so until the rebuild a filter by `CDE` misses artifacts filed under `NCI caDSR` before the move.
    The command returns once the resource server has queued the rebuild. When the rebuild has
    finished, filter by `CDE` and confirm that those artifacts appear.
+
+### Before an Index Rebuild on 3.0.12
+
+Two faults in 3.0.12 can stop a search index rebuild. Both are corrected on `develop` for the next
+release. A rebuild that stops leaves the old index in service.
+
+- **OpenSearch heap.** The rebuild writes 1,000 documents in one request, which can exceed 40 MB. OpenSearch
+  refuses such a request when its heap is nearly full, and the resource-server log then shows
+  `circuit_breaking_exception`. Production's rebuild failed with a 512 MB heap and finished with 2 GB.
+  Check the heap with `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'`. To raise it, put `-Xms2g`
+  and `-Xmx2g` in a file under `/etc/opensearch/jvm.options.d/`, keep that file in Puppet, and restart
+  OpenSearch.
+- **caDSR value sets.** The rebuild stops on a space at the end of an identifier in
+  `cedar-shared-data/cadsr/ontologies/CADSR-VS.owl`, and the log shows `Cannot read caDSR value set RDF/XML`.
+  Find such lines with `grep -nE 'rdf:(about|resource)="[^"]* "' CADSR-VS.owl`. Remove the spaces and keep a
+  copy of the original. The next rebuild reads the corrected file without a restart.
 
 ### Provision the Artifact Service Key Before the Backend Deployment
 
