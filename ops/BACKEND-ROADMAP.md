@@ -100,7 +100,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   visibility-scoped autocomplete with usage counts, administrators can rename or merge tags across
   artifacts, and Categories remain cleanly separated as system-provided classifications.
 
-## Shared Artifact Provenance
+<a id="shared-artifact-provenance"></a>
 
 - **4. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
   context and a shared set of rules for templates, elements, fields, value constraints and
