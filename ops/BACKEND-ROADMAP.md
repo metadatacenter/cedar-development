@@ -1405,3 +1405,44 @@ provenance:
   Done when each adopted check runs reproducibly against disposable environments or CI without
   bloating ordinary inner-loop builds, and its entry point is recorded in
   [TESTING-RUNBOOK.md](./TESTING-RUNBOOK.md).
+
+- **20. Restore the nightly MySQL backups on production and staging.** **Production consequence:** a
+  one-line settings change with no restart. Until it is made, a lost MySQL database can only be
+  restored from an occasional manual dump. That database holds the Keycloak sign-in accounts and the
+  messaging data.
+
+  As of 2026-12-24 the nightly `automysqlbackup` job on `cedr-prd-app-07` has never written a backup
+  on that host. Its configuration sets `CONFIG_mysql_dump_usessl='yes'`, which passes `--ssl` to the
+  MySQL clients. The installed MySQL 8.0 clients reject that option, so the job finds no databases and
+  exits. The schedule still runs each morning, so only the empty backup folders show the failure.
+  Staging's MySQL clients reject the option too, but its job configuration has not been read.
+  Production's nightly MongoDB backups are present and current.
+
+  - Set `CONFIG_mysql_dump_usessl='no'` in `/etc/automysqlbackup/automysqlbackup.conf`. The job
+    connects to MySQL on the same host, so no traffic leaves the machine unencrypted. Puppet runs on
+    production and may own the file, so make the change there as well.
+  - Run the job once and check that each expected database has a complete dump. This also tests the
+    job's MySQL account, which the present failure hides.
+  - Restore a dump into a disposable MySQL and sign in through a Keycloak that uses it.
+  - Alert on a missing or old backup, rather than relying on the job's email.
+  - Confirm that the MySQL and MongoDB backups are copied off the host.
+  - Check the backups of the log store on `cedr-prd-db-01`. This job excludes `cedar_log`.
+
+  Done when both hosts write a dump every night, one has been restored successfully, a missed night
+  raises an alert, and copies exist on another host.
+
+- **21. Keep production's 2 GB OpenSearch heap in Puppet.** **Production consequence:** if the setting
+  is lost, the next OpenSearch restart returns to 512 MB, and a search index rebuild on 3.0.12 can
+  fail.
+
+  On 2026-12-24 a production rebuild failed with a 512 MB heap, because OpenSearch refused a 45 MB
+  bulk request. It finished with 2 GB. The larger heap is set by hand in
+  `/etc/opensearch/jvm.options.d/zz-cedar-heap.options`, so Puppet or a rebuilt host can drop it.
+  Releases after 3.0.12 limit a bulk request to about 5 MB, which removes that failure. Keep the larger
+  heap after the upgrade as well: the index holds about 305,000 documents.
+
+  Add the file to Puppet for production. Staging still has 512 MB, so choose its size too. Record the
+  required size with the other host prerequisites in
+  [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md). Done when Puppet supplies the setting and
+  `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports 2 GB on production after a Puppet run
+  and an OpenSearch restart.
