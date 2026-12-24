@@ -284,8 +284,11 @@ python3 ops/testing/disposable_docker_host.py down
 
 `--keep` uses the stack the previous rehearsal left running. Without it, a rehearsal starts from
 empty volumes. `--train` selects a completed train other than the current one, and `down` discards
-the host with its images. The [scheduled workflow](../.github/workflows/stack-rehearsal.yml) runs
-all three on separate runners every week and on request. No pull request or train waits for them.
+the host with its images.
+
+The [scheduled workflow](../.github/workflows/stack-rehearsal.yml) runs all three on separate
+runners every week and on request. GitHub schedules and dispatches a workflow from `main` only, so a
+change to it takes effect with the next release. No pull request or train waits for the rehearsals.
 
 ### Upgrade
 
