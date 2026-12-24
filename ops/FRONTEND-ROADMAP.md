@@ -396,22 +396,22 @@ routing without inventing one.
 
 ### 12. Take the Held Frontend Dependency Upgrades
 
-Apart from the legacy Template Editor, whose npm dependencies are frozen, every frontend
-dependency is at its newest release except the ones below. Most of them wait on an upstream
+The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
+releases as they appear, and the upgrades below are held. Most of them wait on an upstream
 release, one is held by a design decision, one failed its trial and the Keycloak realm
 compatibility shims wait on retiring the legacy Template Editor.
-The upstream figures were measured on 2026-12-18.
+The upstream figures were measured on 2026-12-23.
 
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
   compiler, ts-jest and typescript-eslint are all built on that API. None accepted TypeScript 7 on
-  2026-12-18.
+  2026-12-23.
   - Angular's compiler 22.3.4, `@angular/build` 22.3.2 and ng-packagr 22.3.0 accept only
     `>=6.0 <6.1`. Every Angular project builds with them.
   - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.76.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
+  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release
@@ -420,21 +420,31 @@ The upstream figures were measured on 2026-12-18.
   that uses the 7.1 API for type-checking, and has named no release for it. The post expects
   breaking changes, so the likely release is Angular 23, listed for about June 2027. The model
   library can move once ts-jest and typescript-eslint each release against the 7.1 API, and neither
-  has announced one. Measure the three ranges again before acting on any of these dates.
+  has announced one. The library's webpack build uses ts-loader 9. Version 10 accepts only
+  TypeScript 7.1.2 or later, so it moves with TypeScript. Measure the three ranges again before
+  acting on any of these dates.
+- **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, and Vite 8.4.6 accepts only
+  `^1.70.0`. The design tokens and OpenView declare Sass themselves and stay on 1.x, so that the
+  tokens are tested with the major version that compiles them. Under Sass 2.3.0 every stylesheet
+  in the tokens' `css`, `scss` and `surfaces` directories compiled to the same CSS as under
+  1.109.0, apart from the spaces around a slash. The applications' own stylesheets were not all
+  tried. Move when Angular's build tool accepts Sass 2.
 - **`@types/node` 26.** The types follow the supported runtime's major, and the projects target Node 24.
 - **ESLint 10 and Babel 8 in the Ember demo.** The two move together. The demo's lint
   configuration parses JavaScript with `@babel/eslint-parser`, whose 7.x releases accept nothing
   newer than ESLint 9 and whose 8.x releases require `@babel/core` 8. The newest releases of
-  ember-cli-babel (8.3.2), `@rollup/plugin-babel` (7.1.0) and Embroider's core and compat packages
+  ember-cli-babel (8.3.2), `@rollup/plugin-babel` (7.2.1) and Embroider's core and compat packages
   accept only Babel 7, so both upgrades wait until those accept Babel 8. `@eslint/js` 10 moves with
   ESLint, and `@babel/plugin-proposal-decorators` and `@babel/plugin-transform-runtime` 8 move with
   Babel.
 
 **Held by design.**
 
-- **lucide-static past 1.69.0** in the design tokens, which pin 1.69.0 exactly. Of the 99 icons
-  the registry draws, only `help` (`circle-help`) changed between 1.69.0 and 1.80.0. Release 1.72.0
-  redrew its question mark as a wider, flatter arc whose tail drops more steeply into the stem. The
+- **lucide-static past 1.69.0** in the design tokens, which pin 1.69.0 exactly. Between
+  1.69.0 and 1.96.0, three of the icons the registry draws were redrawn: `help` (`circle-help`),
+  `field-link` (`link`) and `move` (`folder-input`). Seven others have rewritten paths that trace
+  almost the same shape. Release 1.72.0 redrew the question mark of `help` as a wider, flatter arc
+  whose tail drops more steeply into the stem. The
   release notes do not mention the change, which arrived with
   [lucide-icons/lucide#5184](https://github.com/lucide-icons/lucide/pull/5184), a pull request that
   adds new question-mark icons. The redraw rewrites 49 of CEE's pixel baselines, and on 2026-11-25
