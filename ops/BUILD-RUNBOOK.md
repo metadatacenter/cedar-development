@@ -519,7 +519,7 @@ gh api \
   --jq '.package.version'
 ```
 
-Pin that version in both dependency surfaces and regenerate both locks with Node 24.22.1:
+Pin that version in both dependency surfaces and regenerate both locks with Node 24.24.0:
 
 ```bash
 cd $CEDAR_HOME/cedar-embeddable-editor

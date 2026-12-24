@@ -1802,7 +1802,7 @@ cedarcli ci status --post                               # publish cedar/local-ci
 ```
 
 - **Execution model:** Reads `.github/workflows/*.yml` directly at the target commit (applying
-  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 24.22.1,
+  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 24.24.0,
   Python 3.10/3.12 (`uv python install 3.10 3.12` on macOS if Homebrew lacks them) and an isolated
   Maven repo (`~/.cedar/local-ci/maven`) so working-tree installs never mask Nexus snapshots.
   OpenSearch jobs serialize via `$CEDAR_HOME/.cedar/locks`. `ops/checks/local-ci.json` records

@@ -2494,7 +2494,7 @@ parameter binding. Open optimization work lives in [TERMINOLOGY-ROADMAP.md](TERM
 Component bundle registering both `<cedar-embeddable-value-constraint-designer>` and
 `<cedar-embeddable-term-picker>`. Development lands on `develop`; GitHub's default branch is `main`,
 which receives `develop` only via release PRs (so Dependabot alerts on `main` stay open until the
-next release). Node is pinned by `.nvmrc` (`24.22.1`).
+next release). Node is pinned by `.nvmrc` (`24.24.0`).
 
 For component-internal APIs, host callbacks (`searchValueConstraints`, `loadValueConstraint`,
 `openValueConstraint`), coordinated host builds (`integration.mjs`), and portable Vitest/Stryker
