@@ -585,49 +585,72 @@ provenance:
   finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
   2 GB on production after an OpenSearch restart.
 
-- **12. Upgrade the persistence and infrastructure servers.** These versions are pinned in the Docker
-  build manifest, while the client libraries have moved on. The
-  [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock. This item owns the
-  remaining data-store upgrades. Keep Keycloak aligned with the dependency updates below.
-  Order upgrades by risk, lowest first.
-  Rehearse each upgrade on a copy of production data and gate on the end-to-end smoke.
+- **12. Upgrade the persistence and infrastructure servers.** **Production consequence:** each
+  upgrade restarts a store, and an older engine cannot be relied on to open the files afterwards.
+  Each one needs a backup, a rehearsal on a copy of production data and a maintenance window.
 
-  Containerizing the production data stores needs each image pin moved up to at least the version
-  already running, because an older engine cannot open existing data files, so this item unblocks
-  the persistence migration tracked in the Docker roadmap.
+  This item owns the upgrades of the servers on the native hosts. The
+  [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock, and governs where
+  the two disagree on order. Keycloak moves with the dependency upgrades in item 17.
 
-  Staging and production both need the MySQL and Redis upgrades. The pins are those in
-  `cedar-docker-build/bin/cedar-images-base.sh`. MongoDB 8.0.38 and Neo4j 5.26.32 are absent because
-  their pins match production. nginx is absent because it holds no data: production runs 1.30.8,
-  one patch ahead of its 1.30.7 pin.
+  Staging and production ran the same versions on 2026-12-24. Each target is the newest patch of the
+  chosen release line on that date, except MariaDB's, which names only the line.
 
-  | Server     | Production | Image pin | Work                       |
-  |------------|------------|-----------|----------------------------|
-  | MySQL      | 8.0.46     | 8.4.11    | Upgrade production to 8.4  |
-  | Redis      | 7.0.15     | 7.2.7     | Upgrade production to 7.2  |
+  | Server            | Installed | Image pin | Target  | Work                                |
+  |-------------------|-----------|-----------|---------|-------------------------------------|
+  | MySQL             | 8.0.46    | 8.4.11    | 8.4.13  | Raise the pin, upgrade both hosts   |
+  | Redis             | 7.0.15    | 7.2.7     | 7.2.17  | Raise the pin, upgrade both hosts   |
+  | MariaDB log store | 10.6      | None      | 11.4    | Upgrade `cedr-prd-db-01`            |
+  | MongoDB           | 8.0.40    | 8.0.38    | 8.0.40  | Raise the pin                       |
+  | Neo4j             | 5.26.35   | 5.26.32   | 5.26.35 | Raise the pin                       |
+  | nginx             | 1.24.0    | 1.30.7    | 1.30.9  | Raise the pin                       |
 
-  MongoDB constrains which Linux kernel any host may move to. Linux 6.19 changed how restartable
-  sequences behave, which breaks the tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and
-  7.1.0 restore the old behaviour. MongoDB 8.0.30 and later refuse to start on a kernel between
-  6.19.0 and 7.0.13 ([SERVER-125742](https://jira.mongodb.org/browse/SERVER-125742)). The same
-  check refuses Ubuntu's 7.0.14-based kernels, because `uname -r` reports them as 7.0.0
+  OpenSearch needs no work. Both hosts and the pin are at 2.19.9, the newest 2.x release.
+
+  **Raise the image pins first.** Moving a production store into a container needs an image at least
+  as new as the engine that wrote its files, and the MongoDB and Neo4j pins are now older than both
+  hosts. The persistence migration in the Docker roadmap waits on this. The pins are in
+  `cedar-docker-build/bin/cedar-images-base.sh`. Change the locked versions in `cedar-cli`'s
+  `toolchain.json` and the development installations with them, and run `cedarcli check toolchain`.
+  Review the `neo4j-harness` version at the same time.
+
+  **Then upgrade the hosts, lowest risk first.** Rehearse each upgrade on a copy of production data
+  and gate it on the end-to-end smoke. Ubuntu 24.04 ships only MySQL 8.0 and Redis 7.0, so both
+  upgrades come from the vendors' APT repositories, which publish the target versions for that
+  release.
+
+  - **Redis.** Do not move a host to 7.2.7. It lacks security fixes that Ubuntu has already applied to
+    the installed 7.0.15, among them the one for CVE-2025-49844, which allows remote code execution
+    through a Lua script. Redis 7.2 is supported until December 2029.
+  - **MySQL.** Version 8.0 lost upstream support in April 2026, and only Ubuntu's package keeps it
+    patched. The target is 8.4, the LTS line the images pin, supported until April 2032. Keycloak
+    decides this. Its realm lives in this MySQL, and its supported databases include only MySQL 8.0
+    and 8.4. Stay on 8.4 until a Keycloak release CEDAR runs supports the 9.7 LTS line. Connector/J
+    9.7.0 supports both.
+  - **MariaDB.** Community support for 10.6 ended in July 2026. The target is 11.4, the line the
+    embedded test suites run, supported until May 2029. Confirm the installed version first, and
+    whether its package still receives security fixes, because the 2026-12-24 check did not cover this
+    host. It holds the log schemas of both deployments, so staging cannot be upgraded ahead of
+    production.
+
+  **nginx stays on Ubuntu's package.** It holds no data, and Ubuntu applies security fixes to 1.24.0.
+  Only the image pin moves.
+
+  **MongoDB limits which Linux kernel a host can move to.** Both hosts run Ubuntu 24.04 with kernel
+  6.8, which is unaffected. Linux 6.19 changed how restartable sequences behave, which breaks the
+  tcmalloc allocator MongoDB 8.0 uses, and kernels 7.0.14 and 7.1.0 restore the old behaviour.
+  MongoDB 8.0.30 and later refuse to start on a kernel between 6.19.0 and 7.0.13
+  ([SERVER-125742](https://jira.mongodb.org/browse/SERVER-125742)). The same check refuses Ubuntu's
+  7.0.14-based kernels, because `uname -r` reports them as 7.0.0
   ([SERVER-136848](https://jira.mongodb.org/browse/SERVER-136848)). That matters to any Linux host
   that moves to Ubuntu 26.04, production included, and to CI. The embedded suites select MongoDB
   8.0.23 through Flapdoodle 5.0.0, which predates the refusal. The earlier two-minute load
   test on kernel 7.0.12 covered MongoDB 8.0.16. Verify the current embedded binary on the
   target kernel before changing the runners.
 
-  The two servers production runs behind the pins are upgrades of production itself. MySQL 8.0
-  lost upstream support in April 2026, and Ubuntu's package is what keeps it patched. Its target is
-  8.4, the LTS line the images pin, supported until about 2032, rather than a 9.x release. Keycloak
-  decides this. Its realm lives in this MySQL, and Keycloak's supported configurations list only
-  MySQL 8.0 and 8.4, so stay on 8.4 until a Keycloak release CEDAR runs supports a 9.x LTS. The
-  client is ready either way, since Connector/J 9.7.0 supports MySQL 8.0 and later. Ubuntu 24.04
-  ships MySQL 8.0 and Redis 7.0 only, so each upgrade comes from its vendor's own APT repository.
-
-  Production is the part this item owns for every store: each version rehearsed on a copy of
-  production data and gated on the end-to-end smoke. Where the order above and the Docker roadmap
-  disagree, the Docker roadmap governs, since it sequences the remaining work.
+  Done when staging, production and the log host run the target versions, each upgrade was rehearsed
+  on a copy of production data and passed the end-to-end smoke, and no image pin is older than the
+  version the hosts run.
 
 - **13. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
