@@ -872,10 +872,20 @@ provenance:
 
   The artifact server was expected to be the outlier, since a large instance write with validation
   is the plausible slow case. Its slowest request in the week took 1.4 s, against the 20-second
-  `servers.artifact.timeouts` that exists to take a measured value. Set that override and the
-  interactive response timeout from these figures, with headroom. Then re-measure after a busier
-  period. Production carries about 4,000 resource-server requests a day, which is too few large
-  writes to establish the tail of the write path.
+  `servers.artifact.timeouts` that exists to take a measured value. Set that override from these
+  figures, with headroom. Then re-measure after a busier period. Production carries about 4,000
+  resource-server requests a day, which is too few large writes to establish the tail of the write
+  path.
+
+  The override must also exceed the time a write may spend checking its terms and identifiers.
+  `SemanticValueVerification` allows 5 seconds for each check and 30 seconds for all of them, which is
+  already more than the 20-second override. When the checks answer slowly, the resource server can
+  therefore report a failed save that the artifact server goes on to store. Lower the 30-second budget
+  and the override together, keeping the budget the smaller of the two.
+
+  The interactive response timeout needs one more measurement. Repo, OpenView, the bridge server and
+  Monitoring wait on the resource server under it, and the table has no row for the resource server.
+  Measure that server's durations before lowering the timeout.
 
   **A hard user-facing bound needs a deadline rather than per-hop values.** Updating an artifact
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
@@ -883,9 +893,10 @@ provenance:
   decremented across the hops can say that the second call gets what is left of fifteen seconds.
   Worth doing when a response-time guarantee is promised, not before. The terminology server shows
   the case a per-hop value cannot bound. In the same week it took 20 s or more on 9 requests, nearly
-  all `POST /bioportal/integrated-search`, and the slowest took 49 s before ending in a 503. That
-  exceeds the 20-second external timeout, so those requests probably made more than one BioPortal
-  call in series. The code has not been checked to confirm it.
+  all `POST /bioportal/integrated-search`, and the slowest took 49 s before ending in a 503. A
+  BioPortal call has a 30-second response timeout of its own, `terminology.bioPortal.socketTimeout`,
+  and `IntegratedSearchWindow` reads every source and every page in series. One search can therefore
+  wait for that timeout more than once.
 
   **That deadline is also what a lease-timeout retry is waiting for.** A GET repeats once on a
   connect failure or a connection closed before any response, and a PUT or DELETE carrying
