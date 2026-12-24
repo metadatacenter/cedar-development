@@ -332,9 +332,12 @@ CEDAR_FUZZ_SEED=9 ./mvnw test -Dtest=ArtifactRoundTripPropertyTest
 Set `CEDAR_FUZZ_RUNS` instead to try more seeds. Raise it after changing a reader, a renderer or a
 model record. A seed builds the same artifact only while the generator is unchanged, so keep the reduced
 artifact as a named regression test and not the seed. When a field type gains a setting, add it to
-`SchemaGenerator`. The generator's comments list what it leaves out and why. In the TypeScript library,
-`SchemaSerializationFuzz.spec.ts` and `InstanceSerializationFuzz.spec.ts` generate artifacts in the same
-way, over a smaller set of field types and settings.
+`SchemaGenerator`. The generator's comments list what it leaves out and why.
+
+In the TypeScript library, `SchemaSerializationFuzz.spec.ts` generates templates that hold every field
+type and its settings. It checks each stated setting against the document written, then the same round
+trips and validity. `test/support/schema-generator.ts` is its generator, and a new setting belongs there
+too. `InstanceSerializationFuzz.spec.ts` generates instances over a smaller set of field types.
 
 Generated histories use controlled time and simulated responses. Live concurrency, browser
 rendering and service behavior still need their integration/journey checks.
