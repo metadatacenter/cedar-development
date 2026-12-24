@@ -996,6 +996,12 @@
       "section": "categories: attaching artifacts, and the grant it needs",
       "name": "several independent categories can be attached at once",
       "reason": "An artifact can now carry both a category and its subcategory, so attaching one neither replaces nor refuses the other. The checks for attaching them in either order and together replace this one."
+    },
+    {
+      "suite": "categories",
+      "section": "categories: attaching artifacts, and the grant it needs",
+      "name": "the duplicate refusal reports categoryHierarchyConflict",
+      "reason": "The error key is now categoryAlreadyAttached, since attaching the same category twice is the only refusal left that used it. The same check runs under the new key."
     }
   ]
 }

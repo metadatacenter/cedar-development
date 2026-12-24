@@ -1111,7 +1111,7 @@
     "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fwith Classifier granted, the user can categorise their artifact",
     "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fthe artifact report names the attached category",
     "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fattaching the same category twice is refused with 409",
-    "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fthe duplicate refusal reports categoryHierarchyConflict",
+    "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fthe duplicate refusal reports categoryAlreadyAttached",
     "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fa subcategory can be attached beside its attached category",
     "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fthe report carries both the category and its subcategory",
     "categories\u001fcategories: attaching artifacts, and the grant it needs\u001fthe category can be detached while its subcategory stays",

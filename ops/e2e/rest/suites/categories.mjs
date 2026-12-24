@@ -152,8 +152,8 @@ export async function run({ user1, user2, admin, folderId }) {
     const again = await call(auth, 'POST', '/command/attach-categories',
         { artifactId: artId, categoryIds: [id] });
     checkStatus(again, 409, 'attaching the same category twice is refused with 409');
-    check(again.body?.errorKey === 'categoryHierarchyConflict',
-        'the duplicate refusal reports categoryHierarchyConflict',
+    check(again.body?.errorKey === 'categoryAlreadyAttached',
+        'the duplicate refusal reports categoryAlreadyAttached',
         `errorKey was ${again.body?.errorKey}`);
 
     // A category and its subcategory are separate choices: either can be added or removed beside the other.
