@@ -744,7 +744,7 @@ restart affected services:
 | `BATCH_MAX_PER_ROUTE`, `BATCH_MAX_TOTAL` | `10`, `20` | Batch pool limits |
 | `EXTERNAL_CONNECT_MS`, `EXTERNAL_LEASE_MS`, `EXTERNAL_RESPONSE_MS` | `5000`, `2000`, `20000` | External registry bounds |
 | `EXTERNAL_MAX_PER_ROUTE`, `EXTERNAL_MAX_TOTAL` | `20`, `40` | External pool limits |
-| `ARTIFACT_RESPONSE_MS` | `20000` | Interactive artifact-hop response override (batch keeps batch timeout) |
+| `ARTIFACT_RESPONSE_MS` | `15000` | Interactive artifact-hop response override (batch keeps batch timeout). Keep it above the 10 s a write may spend on [semantic checks](#validation-and-semantic-verification) |
 | `AUTHORITIES_RESPONSE_MS` | `20000` | External authority response override |
 
 Per-hop overrides may change only connect/response timeouts; lease and pool belong to the class.
@@ -1301,7 +1301,7 @@ RRID and DOI keep their names), configured via `CEDAR_TERMINOLOGY_SERVER_HOST`,
 `CEDAR_TERMINOLOGY_HTTP_PORT`, `CEDAR_BRIDGE_SERVER_HOST` and `CEDAR_BRIDGE_HTTP_PORT`. Calls
 forward caller authorization and use request-local caching only:
 
-- **Budgets:** 5 s per call, 30 s total per write, max 256 unique checks per write. Any timeout or
+- **Budgets:** 5 s per call, 10 s total per write, max 256 unique checks per write. Any timeout or
   failure marks that target service unresponsive for the remainder of that write (subsequent checks
   become `unavailable` without waiting), so a hung BioPortal adds at most ~5 s to a save. Writes
   with unavailable checks log one summary warning by service and reason while returning every

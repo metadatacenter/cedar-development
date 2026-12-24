@@ -856,11 +856,11 @@ provenance:
   all of them configurable under `http:` in `cedar-main.yml`. What remains is the part that needed
   data rather than code.
 
-  **Production's durations show the interactive timeouts are far larger than any hop needs.** Every
-  response timeout in force is still the value the estate ran on before any of it was configurable.
-  Each server logs access lines ending in `%D`, the duration in milliseconds, to
-  `$CEDAR_HOME/log/<server>/access.log` and keeps 30 days. Production's logs for 1–7 December 2026,
-  excluding healthchecks and the uptime monitor, give these durations:
+  **Set the interactive response timeout from production's durations.** It is still 20 seconds, the
+  value the estate ran on before it was configurable. Each server logs access lines ending in `%D`,
+  the duration in milliseconds, to `$CEDAR_HOME/log/<server>/access.log` and keeps 30 days.
+  Production's logs for 1–7 December 2026, excluding healthchecks and the uptime monitor, give these
+  durations:
 
   | Server | Requests | p99 | Max |
   |---|---|---|---|
@@ -870,22 +870,14 @@ provenance:
   | Messaging | 17,282 | 12 ms | 2.1 s |
   | Terminology | 22,660 | 1.1 s | 49 s |
 
-  The artifact server was expected to be the outlier, since a large instance write with validation
-  is the plausible slow case. Its slowest request in the week took 1.4 s, against the 20-second
-  `servers.artifact.timeouts` that exists to take a measured value. Set that override from these
-  figures, with headroom. Then re-measure after a busier period. Production carries about 4,000
-  resource-server requests a day, which is too few large writes to establish the tail of the write
-  path.
+  Repo, OpenView, the bridge server and Monitoring wait on the resource server under this timeout, and
+  the table has no row for the resource server. Measure that server's durations, then set the timeout
+  with headroom.
 
-  The override must also exceed the time a write may spend checking its terms and identifiers.
-  `SemanticValueVerification` allows 5 seconds for each check and 30 seconds for all of them, which is
-  already more than the 20-second override. When the checks answer slowly, the resource server can
-  therefore report a failed save that the artifact server goes on to store. Lower the 30-second budget
-  and the override together, keeping the budget the smaller of the two.
-
-  The interactive response timeout needs one more measurement. Repo, OpenView, the bridge server and
-  Monitoring wait on the resource server under it, and the table has no row for the resource server.
-  Measure that server's durations before lowering the timeout.
+  Calls to the artifact server have a response timeout of their own, `servers.artifact.timeouts`, which
+  must stay above the time a write may spend on its semantic checks. Re-measure the artifact server
+  after a busier period. Production carries about 4,000 resource-server requests a day, which is too
+  few large writes to establish the tail of the write path.
 
   **A hard user-facing bound needs a deadline rather than per-hop values.** Updating an artifact
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
