@@ -11,14 +11,15 @@ the component sections below own their detailed verification procedures. Use
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components and the main
 browser applications.
 
-> **Toolchain baseline (read once):** All modern frontend repositories run **Node 24.22.1** and
-> **Angular 22.3.0** (CLI, core, CDK, Material; Vite 8.3.8). `cedarcli` provisions Node 24.22.1
+> **Toolchain baseline (read once):** All modern frontend repositories run **Node 24.24.0** and
+> **Angular 22.3** (framework 22.3.4, CLI and build tool 22.3.2 with Vite 8.3.8, CDK and
+> Material 22.3.5). `cedarcli` provisions Node 24.24.0
 > automatically under `$CEDAR_HOME/.cedar/toolchains` (verified by SHA-256) and puts it on `PATH`
 > for builds and native frontend starts. When running `npm` or `ng` directly outside `cedarcli`,
 > prepend it yourself (use `darwin-x64`, `linux-x64` or `linux-arm64` on other platforms):
 >
 > ```bash
-> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.22.1-darwin-arm64/bin:$PATH"
+> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.24.0-darwin-arm64/bin:$PATH"
 > ```
 >
 > Verify with `node -v` before blaming anything else. Nothing in ordinary frontend work requires
@@ -181,6 +182,11 @@ This contract does not require a release, production deployment, or Git commit/p
   traces on any engine. Workspace and CEE Chromium disable partial rasterization
   (`--disable-partial-raster`) so partially painted tiles cannot retain stray pixels when selection
   clears; keep this flag across Playwright upgrades.
+- **Lock refreshes:** `npm update` moves two packages that must stay where they are. Keep Vite at the
+  version `@angular/build` pins. Otherwise the lock holds a second Vite for Vitest alone, and
+  installing Monitoring with `--legacy-peer-deps`, as the reactor does, leaves it out. The unit tests
+  then fail to compile with `Cannot find module 'vite/module-runner'`. Keep Playwright at the version
+  in `toolchain.json`, which `cedarcli check toolchain` compares with every lock.
 - **Optional-dependency recovery:** If npm silently drops an optional platform binary (producing
   esbuild `Unknown system error -88` or rolldown `Cannot find native binding`), an isolated build
   retries the install once; a second drop fails the install and names the package (recorded under
@@ -444,7 +450,7 @@ with content ETags and preserve the mounted editor across saves.
 
 ```bash
 cedarcli native start frontend workspace     # native stack server
-# Direct build commands in cedar-workspace (with native profile / Node 24.22.1):
+# Direct build commands in cedar-workspace (with native profile / Node 24.24.0):
 npm run build                                # Angular production build
 npm run build:deployment                     # configure + assemble native server payload
 npm run copy:cee                             # refresh only the staged CEE bundle
@@ -550,7 +556,7 @@ to scale or replay explorations.
 | `cedar-workspace` | Metadata create/edit histories comparing draft, acknowledged baseline, revision and recovery requirements against a plain reference model. |
 | `cedar-embeddable-value-constraint-designer` | Search and hierarchy histories mixing response order, paging, release selection, source/endpoint changes, constraint replacement, selection and recreation. |
 
-Run extended explorations from the owning repository (with the native profile / Node 24.22.1):
+Run extended explorations from the owning repository (with the native profile / Node 24.24.0):
 
 ```bash
 # CED: editing histories & manually scheduled terminology replies
@@ -724,7 +730,7 @@ Run `npx stryker run > stryker.log 2>&1`. Reports land in `reports/mutation/` (`
 ## Embeddable Editor (CEE/CEF)
 
 Build, run and test **CEE** (`cedar-embeddable-editor`) locally. CEE is a standalone Angular web
-component and does **not** require the CEDAR stack running (commands below run on Node 24.22.1;
+component and does **not** require the CEDAR stack running (commands below run on Node 24.24.0;
 only canonical Java validation requires JDK 21). Verify any deployed CEE copy by its served
 bundle's SHA-256 rather than its displayed version label. See
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#cee) for open CEE work and
@@ -1116,7 +1122,7 @@ report problems render in `app-cedar-field-problems`; add any new problem code t
 ### Troubleshooting
 
 - **`ng` refuses to run or `npm install` fails with engine errors:** Check `node -v`; CEE requires
-  Node 24.22.1.
+  Node 24.24.0.
 - **Harness `SyntaxError: Invalid or unexpected token` on line 1 of a CEE file:** Check `oxc`
   decorator settings (`decorator.legacy`, `assumptions.setPublicClassFields`,
   `typescript.removeClassFieldsWithoutInitializer`) and `TRANSFORM` patterns in
@@ -1545,7 +1551,7 @@ Each directory's `review-result.html` or assessment page records what was review
 ## TypeScript Model Library
 
 The development [reactor](#the-reactor) builds `cedar-model-typescript-library` from current local
-sources and supplies its exact package to all consumers. For focused library work (Node 24.22.1):
+sources and supplies its exact package to all consumers. For focused library work (Node 24.24.0):
 
 ```bash
 npm ci
@@ -1633,7 +1639,7 @@ reusable-field storage and preference storage. CED imports
 
 ### Requirements, Running and Building
 
-CED runs on Node 24.22.1 and requires BMIR Nexus reachability for
+CED runs on Node 24.24.0 and requires BMIR Nexus reachability for
 `@org.metadatacenter/cedar-model-typescript-library` on `npm install` (no local CEDAR stack needed
 except for live controlled-term search; `npm run test:conformance` requires JDK 21 and Maven).
 
