@@ -860,12 +860,19 @@ provenance:
     changed formula-cell formatting defaults need the Excel and TSV renderers checked against
     representative workbooks before the major moves.
 
+  - **Titanium JSON-LD 1.7.0 to 2.0.1.** Titanium 2 compiles to Java 21, so the move from Java 17
+    opened it. Its API is new. `JsonLdOptions`, `JsonDocument`, `JsonLdError` and the N-Quads writer
+    are gone or have moved to other artifacts, and `RdfConverter` in
+    `cedar-model-validation-library` does not compile against it. A trial on 2026-12-23 stopped at
+    that class and its test, which are the only two files that use the library. Rewrite the converter,
+    then compare the Turtle and N-Quads it exports over a production snapshot before and after.
+
   - **`git-commit-id-maven-plugin` 9.2.0 to 10.1.1.** Compatible with Java 21 and Maven 3.9.0+,
     and the only managed Maven plugin with a newer stable Maven 3.x release; review major v10
     configuration changes before adopting.
 
   **In-range updates waiting on release age or server alignment.** Three patch/minor releases sit
-  in current lines: `zstd-jni` 1.5.7-29 to 1.6.0-2 (clears 14-day age `2026-12-26`), `neo4j-harness`
+  in current lines: `zstd-jni` 1.5.7-29 to 1.6.0-3 (clears 14-day age `2027-01-04`), `neo4j-harness`
   5.26.32 to 5.26.35 (clears `2026-12-22`; review alongside the locked Neo4j 5.26.32 server pin),
   and Keycloak 26.8.2 to 26.8.4.
 
