@@ -156,47 +156,47 @@ export async function run({ user1, user2, admin, folderId }) {
         'the duplicate refusal reports categoryHierarchyConflict',
         `errorKey was ${again.body?.errorKey}`);
 
-    // Attaching a more specific descendant replaces its already-attached ancestor automatically,
-    // and then attempting to re-attach the ancestor is refused with 409 Conflict.
+    // A category and its subcategory are separate choices: either can be added or removed beside the other.
+    const attachedIds = async () => {
+      const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
+      return (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']).sort();
+    };
     if (childId) {
-      const replace = await call(auth, 'POST', '/command/attach-categories',
+      const both = JSON.stringify([id, childId].sort());
+      const beside = await call(auth, 'POST', '/command/attach-categories',
           { artifactId: artId, categoryIds: [childId] });
-      if (checkStatus(replace, [200, 201, 204], 'attaching a subcategory replaces its attached ancestor')) {
-        const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-        const attachedLeaves = (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']);
-        check(attachedLeaves.includes(childId) && !attachedLeaves.includes(id),
-            'the report carries only the subcategory after auto-replacement',
-            `attached leaves were ${JSON.stringify(attachedLeaves)}`);
+      if (checkStatus(beside, [200, 201, 204], 'a subcategory can be attached beside its attached category')) {
+        const attached = JSON.stringify(await attachedIds());
+        check(attached === both, 'the report carries both the category and its subcategory',
+            `attached categories were ${attached}`);
       }
-      const ancestorAttempt = await call(auth, 'POST', '/command/attach-categories',
+      const alone = await call(auth, 'POST', '/command/detach-categories',
           { artifactId: artId, categoryIds: [id] });
-      checkStatus(ancestorAttempt, 409, 'attaching an ancestor of an already-attached category is refused with 409');
-      check(ancestorAttempt.body?.errorKey === 'categoryHierarchyConflict',
-          'the ancestor conflict reports categoryHierarchyConflict',
-          `errorKey was ${ancestorAttempt.body?.errorKey}`);
+      if (checkStatus(alone, [200, 201, 204], 'the category can be detached while its subcategory stays')) {
+        const attached = JSON.stringify(await attachedIds());
+        check(attached === JSON.stringify([childId]), 'the report then carries only the subcategory',
+            `attached categories were ${attached}`);
+      }
+      const above = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [id] });
+      if (checkStatus(above, [200, 201, 204], 'a category can be attached above its attached subcategory')) {
+        const attached = JSON.stringify(await attachedIds());
+        check(attached === both, 'and the report carries both again', `attached categories were ${attached}`);
+      }
     }
 
-    const detachTarget = childId ?? id;
+    const nested = [id, childId].filter(Boolean);
     const detach = await call(auth, 'POST', '/command/detach-categories',
-        { artifactId: artId, categoryIds: [detachTarget] });
+        { artifactId: artId, categoryIds: nested });
     if (checkStatus(detach, [200, 201, 204], 'and can detach it again')) {
       const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-      check(report.status === 200 && !JSON.stringify(report.body ?? {}).includes(detachTarget),
+      const text = JSON.stringify(report.body ?? {});
+      check(report.status === 200 && nested.every(c => !text.includes(c)),
           'the report no longer names it',
           report.status === 200 ? 'the report still mentions the category' : `the report answered ${report.status}`);
     }
 
-    // A batch containing both a category and its child is refused with 400 Bad Request.
-    if (childId) {
-      const overlapBatch = await call(auth, 'POST', '/command/attach-categories',
-          { artifactId: artId, categoryIds: [id, childId] });
-      checkStatus(overlapBatch, 400, 'a batch containing both a category and its subcategory is refused with 400');
-      check(overlapBatch.body?.errorKey === 'categoryHierarchyConflict',
-          'the overlapping batch reports categoryHierarchyConflict',
-          `errorKey was ${overlapBatch.body?.errorKey}`);
-    }
-
-    // Two independent categories (a sibling and the child) can be attached in a single batch.
+    // One request can attach a category, its subcategory and an unrelated category together.
     const siblingLabel = `${label} sibling`;
     const sibling = await call(adm, 'POST', '/categories', {
       'schema:name': siblingLabel,
@@ -213,15 +213,14 @@ export async function run({ user1, user2, admin, folderId }) {
         groupPermissions: [],
       }), 200, 'Classifier granted on sibling category');
     }
-    const several = [childId ?? id, siblingId].filter(Boolean);
+    const several = [...nested, siblingId].filter(Boolean);
     if (checkStatus(await call(auth, 'POST', '/command/attach-categories',
         { artifactId: artId, categoryIds: several }), [200, 201, 204],
-    'several independent categories can be attached at once')) {
-      const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-      const attachedLeaves = (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']);
-      check(report.status === 200 && several.length === 2 && several.every(c => attachedLeaves.includes(c)),
+    'a category, its subcategory and a sibling can be attached at once')) {
+      const attached = await attachedIds();
+      check(several.length === 3 && several.every(c => attached.includes(c)),
           'and the report names each of them',
-          `attached leaves were ${JSON.stringify(attachedLeaves)}`);
+          `attached categories were ${JSON.stringify(attached)}`);
     }
     // Cleanup deletes the sibling before the template, which the server refuses while it is attached.
     if (siblingId) checkStatus(await call(auth, 'POST', '/command/detach-categories',
