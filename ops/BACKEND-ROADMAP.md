@@ -1431,18 +1431,42 @@ provenance:
   Done when both hosts write a dump every night, one has been restored successfully, a missed night
   raises an alert, and copies exist on another host.
 
-- **21. Keep production's 2 GB OpenSearch heap in Puppet.** **Production consequence:** if the setting
-  is lost, the next OpenSearch restart returns to 512 MB, and a search index rebuild on 3.0.12 can
-  fail.
+- **21. Put the Java 21 selection and the OpenSearch heap in Puppet.** **Production consequence:** after a
+  reboot, CEDAR cannot be started from an ordinary `cedar` login, because that login selects Java 17. If
+  the heap setting is lost, a search index rebuild on 3.0.12 can fail. Both settings take effect at the
+  next login or OpenSearch restart, so adding them interrupts nothing.
 
-  On 2026-12-24 a production rebuild failed with a 512 MB heap, because OpenSearch refused a 45 MB
-  bulk request. It finished with 2 GB. The larger heap is set by hand in
-  `/etc/opensearch/jvm.options.d/zz-cedar-heap.options`, so Puppet or a rebuilt host can drop it.
-  Releases after 3.0.12 limit a bulk request to about 5 MB, which removes that failure. Keep the larger
-  heap after the upgrade as well: the index holds about 305,000 documents.
+  **Java 21 selection.** CEDAR 3.0.12 needs JDK 21, and `/home/cedar/.bash_profile` sets `JAVA_HOME` to
+  JDK 17 on both native hosts. The running services use JDK 21 only because the deployment scripts
+  selected it. The native controller refuses JDK 17 before it stops anything, so an attempted restart
+  leaves the services up. After a reboot nothing starts CEDAR automatically, and a manual start is refused
+  until the operator selects JDK 21.
 
-  Add the file to Puppet for production. Staging still has 512 MB, so choose its size too. Record the
-  required size with the other host prerequisites in
-  [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md). Done when Puppet supplies the setting and
-  `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports 2 GB on production after a Puppet run
-  and an OpenSearch restart.
+  An edit on the host does not last. On 2026-12-24 the line was changed to JDK 21 on staging. Within ten
+  minutes, on Puppet's half-hourly schedule, the file was back to its earlier content. Puppet's own record
+  has not been read. The JDK 21 package was still installed on production after two later Puppet runs.
+  `/usr/bin/java` remains 17 on both hosts, and `cedarat` uses it.
+
+  - Set `JAVA_HOME` to `/usr/lib/jvm/java-21-openjdk-amd64` in Puppet's copy of the profile, for both hosts.
+  - Put that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
+  - Declare the `openjdk-21-jdk-headless` package in Puppet, so a rebuilt host has it.
+  - Decide whether CEDAR should start by itself after a reboot.
+
+  Until Puppet has the change, `/home/cedar/.profile.local` can carry the two settings. The profile loads
+  that file last when it exists, and neither host has one. Check that it survives a Puppet run.
+
+  **OpenSearch heap.** On 2026-12-24 a production rebuild failed with a 512 MB heap, because OpenSearch
+  refused a 45 MB bulk request. It finished with 2 GB. The larger heap is set by hand in
+  `/etc/opensearch/jvm.options.d/zz-cedar-heap.options`, so Puppet or a rebuilt host can drop it. The next
+  OpenSearch restart would then return to 512 MB. Releases after 3.0.12 limit a bulk request to about
+  5 MB, which removes that failure. Keep the larger heap after the upgrade as well: the index holds about
+  305,000 documents.
+
+  - Add the file to Puppet for production.
+  - Choose staging's size, which is still 512 MB.
+  - Record the required size with the other host prerequisites in
+    [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md).
+
+  Done when, after a Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and
+  finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
+  2 GB on production after an OpenSearch restart.
