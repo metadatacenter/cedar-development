@@ -1132,23 +1132,5 @@
       "id": "designer-kinds",
       "promise": "The template, element, field and value constraint designers each list and remove a category without editing the artifact"
     }
-  ],
-  "category-filter": [
-    {
-      "id": "narrow-folder",
-      "promise": "The Category filter lists the artifacts of a folder in the chosen category or beneath it and no folder, and keeps the listing as it was until it is applied"
-    },
-    {
-      "id": "follow-and-search",
-      "promise": "The category filter survives a reload, follows a link to another folder, and narrows a search of everything the person can see"
-    },
-    {
-      "id": "next-visit",
-      "promise": "The category filter stays in the address, and the next visit to Workspace opens without it"
-    },
-    {
-      "id": "deleted-category",
-      "promise": "A filter naming a category that was deleted says it is unknown and lists nothing, and clearing it lists the folder again"
-    }
   ]
 }

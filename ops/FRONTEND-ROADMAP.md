@@ -155,15 +155,11 @@ defect should lead to a generation or validation fix and a regression test.
 
 ### 6. Close the Gaps in Category Management
 
-- **Who can create, nest and delete categories.** Categories can be nested to any depth. The owner,
-  Managers and Editors of a category can add subcategories beneath it, and whoever adds one owns it.
-  The same people can delete a category once it has no subcategories and no artifacts.
-  Administrators can do both anywhere. Roles are inherited, so an Editor near the top of the tree can
-  build and delete throughout the branch below. Decide whether building a hierarchy and deleting from
-  it should both stay with Editors, or whether either needs a Manager or the owner. Decide also
-  whether nesting needs a depth limit and whether a whole branch can be deleted in one step.
-  Artifacts that a person cannot read also block deletion, so decide how that person can clear the
-  category.
+- **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
+  no subcategories and no attached artifacts (retiring an in-use category sets `attachable: false`
+  so it stays visible on existing artifacts and in category listings while rejecting new attachments). Decide
+  whether a whole branch should ever be deletable in one step and how an administrator should clear
+  a category blocked by artifacts they cannot read.
 - **Moving a category to a different parent.** Neither the Categories page nor the REST API can
   change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
   uses. Add a move that requires it on the category and the right to add subcategories to the new
@@ -177,10 +173,6 @@ defect should lead to a generation or validation fix and a regression test.
   what a new draft records for the categories it takes from the published version, and how links
   made before the change are reported, since their user and time are unknown. Agree whether the
   Categories tab shows this information.
-- **Creating top-level categories in the browser.** Only administrators can create a top-level
-  category. The Categories page offers it to them, but the administrator account has no browser
-  sign-in, so creating one takes a REST call with that account's API key. Decide how an
-  administrator does this in the browser. The right itself stays with administrators.
 - **Publishing the category documentation.** The user guide's Categories page and the related
   corrections wait on the `category-features` branch of `cedar-mkdocs`, because a push to `main`
   publishes at once. When a release carrying the category screens reaches production, retake the

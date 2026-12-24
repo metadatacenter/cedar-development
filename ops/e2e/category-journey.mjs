@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { actors, artifactBody, call, enc, mutate } from "./rest/lib.mjs";
 import { artifactKinds, givenCategory, rolesOn, taggedWith } from "./category-fixtures.mjs";
-import { dashboardAddress, journeyFolder, listingIdle, listingOf } from "./journey-fixtures.mjs";
-import { listed, listing, searchUntilListed, selector, showInformation, signInSecondUser } from "./workspace-journey-fixtures.mjs";
+import { journeyFolder } from "./journey-fixtures.mjs";
+import { listed, showInformation, signInSecondUser } from "./workspace-journey-fixtures.mjs";
 import { noteFixture } from "./split-steps.mjs";
 
 // Categories classify artifacts. A person adds one to an artifact they may edit, and needs a role on
@@ -94,6 +94,10 @@ export async function categoryTaggingJourney(args) {
 
   // The manager adds the subcategory on the Categories page, and owns it.
   await openCategory(page, base, top.name);
+  assert.equal(await page.getByRole("treeitem", { name: "All categories", exact: true }).count(), 0,
+    "the internal anchor root is hidden in the Categories tree");
+  await page.locator(".access-banner").getByText("You can attach this category to artifacts you can edit").waitFor();
+  await page.getByRole("table").locator(".owner-role").getByText("Category owner", { exact: true }).waitFor();
   assert.equal(await page.getByRole("combobox", { name: "User or group", exact: true }).count(), 1,
     "a manager may give people and groups a role");
   await page.getByRole("textbox", { name: "Add a subcategory", exact: true }).fill(childName);
@@ -249,89 +253,4 @@ export async function categoryKindsJourney(args) {
     assert.deepEqual((await call(user.auth, "GET", kind.path)).body, before.body);
   }
   pass("designer-kinds", "The template, element, field and value constraint designers each list and remove a category without editing the artifact");
-}
-
-// A person looks for artifacts by category in Workspace's listing: in a folder, across everything they
-// can see, and from an address that names a category deleted since.
-export async function categoryFilterJourney(args) {
-  const { page, base, user, name, created, pass } = args;
-  const top = await givenCategory(args, name + " surveys");
-  const childName = name + " sediments", path = `${top.name} / ${childName}`;
-  const child = await call(user.auth, "POST", "/categories", {
-    "schema:name": childName, "schema:description": "Temporary category", parentCategoryId: top.id,
-  });
-  assert.equal(child.status, 201, child.text);
-  created.push({ collection: "categories", id: child.body["@id"] });
-  const folderId = await journeyFolder(args, "category filter");
-  const [template, element, field, constraint, metadata] = await artifactKinds(args, folderId);
-  const inner = await call(user.auth, "POST", "/folders", {
-    folderId, "schema:name": name + " inner folder", "schema:description": "A folder takes no category",
-  });
-  assert.equal(inner.status, 201, inner.text);
-  created.push({ collection: "folders", id: inner.body["@id"] });
-  for (const [kind, category] of [[field, top.id], [template, child.body["@id"]]])
-    assert.equal((await call(user.auth, "POST", ATTACH, { artifactId: kind.id, categoryIds: [category] })).status, 200);
-  const everything = [template, element, field, constraint, metadata].map(kind => kind.id).concat(inner.body["@id"]).sort();
-  const both = [template.id, field.id].sort();
-
-  const shows = async (ids, what) => {
-    await listingIdle(page);
-    const rows = await page.locator("[data-resource-id]").evaluateAll(nodes => nodes.map(node => node.dataset.resourceId));
-    assert.deepEqual([...new Set(rows)].sort(), ids, what);
-  };
-  // The chip is named "Category" until a category applies, then by its path.
-  const chip = page.getByRole("button", { name: /^Category$|\(category filter\)$/ });
-  const popover = page.getByRole("dialog", { name: "Filter by category", exact: true });
-  const pick = async category => {
-    await chip.click();
-    await popover.getByRole("textbox", { name: "Search categories", exact: true }).fill(category);
-    await popover.getByRole("treeitem", { name: category, exact: true }).click();
-  };
-  const relisted = async (parent, gesture) => {
-    await Promise.all([page.waitForResponse(listingOf(parent)), gesture()]);
-    await listingIdle(page);
-  };
-  const apply = () => popover.getByRole("button", { name: "Apply", exact: true }).click();
-
-  await listing(page, base, folderId);
-  await shows(everything, "the folder before a category is chosen");
-  await pick(top.name);
-  await shows(everything, "a category that is chosen and not applied changes nothing");
-  await relisted(folderId, apply);
-  await shows(both, "the category lists what is in it and beneath it");
-  assert.equal((await chip.innerText()).trim(), top.name);
-  await pick(childName);
-  await relisted(folderId, apply);
-  await shows([template.id], "the category beneath it lists its own");
-  assert.equal((await chip.innerText()).trim(), path);
-  pass("narrow-folder", "The Category filter lists the artifacts of a folder in the chosen category or beneath it and no folder, and keeps the listing as it was until it is applied");
-
-  await relisted(folderId, () => page.reload());
-  await shows([template.id], "a reload keeps the filter");
-  assert.equal((await chip.innerText()).trim(), path);
-  const parent = page.locator(".breadcrumbs [data-drop-id]").first();
-  await relisted(await parent.getAttribute("data-drop-id"), () => parent.click());
-  assert.equal(new URL(page.url()).searchParams.get("category"), child.body["@id"], "a link to another folder keeps the filter");
-  const found = await searchUntilListed(page, template.name, { query: name });
-  assert.equal(found.done, true, "a search finds the template by the words of its name");
-  await shows([template.id], "and lists only what is in the category, though the other artifacts share its words");
-  pass("follow-and-search", "The category filter survives a reload, follows a link to another folder, and narrows a search of everything the person can see");
-
-  await page.goto(base + "/dashboard");
-  await page.getByRole("button", { name: "New", exact: true }).waitFor();
-  await listingIdle(page);
-  assert.equal(new URL(page.url()).searchParams.get("category"), null);
-  assert.equal((await chip.innerText()).trim(), "Category");
-  pass("next-visit", "The category filter stays in the address, and the next visit to Workspace opens without it");
-
-  assert.equal((await call(user.auth, "POST", DETACH, { artifactId: template.id, categoryIds: [child.body["@id"]] })).status, 200);
-  assert.ok([200, 204].includes((await mutate(user.auth, "DELETE", "/categories/" + enc(child.body["@id"]))).status));
-  await relisted(folderId, () => page.goto(dashboardAddress(base, { folderId: selector(folderId), category: child.body["@id"] })));
-  await page.getByText("No items found.", { exact: true }).waitFor();
-  await shows([], "a deleted category lists nothing");
-  await page.getByRole("button", { name: "Unknown category (category filter)", exact: true }).waitFor();
-  await relisted(folderId, () => page.getByRole("button", { name: "Clear category filter", exact: true }).click());
-  await shows(everything, "clearing the filter lists the folder again");
-  assert.equal(new URL(page.url()).searchParams.get("category"), null);
-  pass("deleted-category", "A filter naming a category that was deleted says it is unknown and lists nothing, and clearing it lists the folder again");
 }

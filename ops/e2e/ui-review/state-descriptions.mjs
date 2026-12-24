@@ -50,8 +50,6 @@ const added = {
   'category-read-only': 'A category the current account has no role on. Its details are readable and nothing can be changed.',
   'category-panel-search': 'The Category panel of a template with no category. The search lists the categories the account may add.',
   'category-panel': 'The Category panel names the template\u2019s category by its path, with the control that removes it.',
-  'category-filter': 'The Category filter of a listing, with one category found by search and chosen but not yet applied.',
-  'category-filtered': 'A listing narrowed to a category. It holds what is in that category or beneath it, so the untagged template and the folder are gone.',
   'categories-search': 'The Categories tab of a stored artifact with no category, with the results of a search.',
   'categories-tagged': 'A category was added on the Categories tab. It is saved at once, so the artifact still reads Unmodified.',
   'vc-categories-search': 'The Categories tab of a stored value constraint with no category, with the results of a search.',

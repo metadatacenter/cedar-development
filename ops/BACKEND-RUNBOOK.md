@@ -361,6 +361,15 @@ record. Remove the realm role and rerun the task to revoke it. Older realms need
 `monitorViewer` realm role created once by hand (current realm imports carry it). Read-only access
 still includes the Log Explorer and user/resource info pages.
 
+**Browser Category administration (`categoryAdmin`).** Creating top-level categories and managing
+any category branch from the browser requires `categoryPrivilegedAdministrator`. The `categoryAdmin`
+super role maps to that role alone, giving a human user full Category administration in Workspace
+without granting other system-admin roles. Grant it opt-in alongside `normal` (never instead of it):
+add the `categoryAdmin` realm role in Keycloak, then run
+`cedarat userProfile-updateAll-updatePermissions` so CEDAR materializes the permission onto the user
+record. Remove the realm role and rerun the task to revoke it. Older realms need the `categoryAdmin`
+realm role created once by hand (current realm imports carry it).
+
 **Retired `cedar-impex-server` and `ImpexExportAll`/`ImpexImportAll`.** `cedar-impex-server` is
 retired (ports 9008/9108/9208 unassigned; `POST /command/import-cadsr-forms` removed; see
 [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md) for host upgrade cleanup). `cedar-admin-tool`

@@ -148,38 +148,124 @@ export async function run({ user1, user2, admin, folderId }) {
           'the report did not mention it');
     }
 
-    // Attaching twice must neither fail nor attach the category a second time. The graph write
-    // merges the relation (CypherQueryBuilderCategory.attachCategoriesToArtifact), so the repeat
-    // answers 200, and the report names the category as often as it did after the first attach.
+    // Attaching an already-attached category is refused with 409 Conflict.
     const again = await call(auth, 'POST', '/command/attach-categories',
         { artifactId: artId, categoryIds: [id] });
-    if (checkStatus(again, 200, 'attaching the same category twice succeeds') && attachedReport !== undefined) {
-      const report = JSON.stringify((await call(auth, 'GET', `/templates/${enc(artId)}/report`)).body ?? {});
-      const mentions = text => text.split(id).length - 1;
-      check(mentions(report) === mentions(attachedReport), 'and does not attach it a second time',
-          `the report names it ${mentions(report)} times, where it named it ${mentions(attachedReport)}`);
+    checkStatus(again, 409, 'attaching the same category twice is refused with 409');
+    check(again.body?.errorKey === 'categoryHierarchyConflict',
+        'the duplicate refusal reports categoryHierarchyConflict',
+        `errorKey was ${again.body?.errorKey}`);
+
+    // Attaching a more specific descendant replaces its already-attached ancestor automatically,
+    // and then attempting to re-attach the ancestor is refused with 409 Conflict.
+    if (childId) {
+      const replace = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [childId] });
+      if (checkStatus(replace, [200, 201, 204], 'attaching a subcategory replaces its attached ancestor')) {
+        const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
+        const attachedLeaves = (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']);
+        check(attachedLeaves.includes(childId) && !attachedLeaves.includes(id),
+            'the report carries only the subcategory after auto-replacement',
+            `attached leaves were ${JSON.stringify(attachedLeaves)}`);
+      }
+      const ancestorAttempt = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [id] });
+      checkStatus(ancestorAttempt, 409, 'attaching an ancestor of an already-attached category is refused with 409');
+      check(ancestorAttempt.body?.errorKey === 'categoryHierarchyConflict',
+          'the ancestor conflict reports categoryHierarchyConflict',
+          `errorKey was ${ancestorAttempt.body?.errorKey}`);
     }
 
+    const detachTarget = childId ?? id;
     const detach = await call(auth, 'POST', '/command/detach-categories',
-        { artifactId: artId, categoryIds: [id] });
+        { artifactId: artId, categoryIds: [detachTarget] });
     if (checkStatus(detach, [200, 201, 204], 'and can detach it again')) {
       const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-      check(report.status === 200 && !JSON.stringify(report.body ?? {}).includes(id),
+      check(report.status === 200 && !JSON.stringify(report.body ?? {}).includes(detachTarget),
           'the report no longer names it',
           report.status === 200 ? 'the report still mentions the category' : `the report answered ${report.status}`);
     }
 
-    // The category and its child, attached in one request. The Classifier grant on the category
-    // reaches the child below it.
-    const several = [id, childId].filter(Boolean);
+    // A batch containing both a category and its child is refused with 400 Bad Request.
+    if (childId) {
+      const overlapBatch = await call(auth, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [id, childId] });
+      checkStatus(overlapBatch, 400, 'a batch containing both a category and its subcategory is refused with 400');
+      check(overlapBatch.body?.errorKey === 'categoryHierarchyConflict',
+          'the overlapping batch reports categoryHierarchyConflict',
+          `errorKey was ${overlapBatch.body?.errorKey}`);
+    }
+
+    // Two independent categories (a sibling and the child) can be attached in a single batch.
+    const siblingLabel = `${label} sibling`;
+    const sibling = await call(adm, 'POST', '/categories', {
+      'schema:name': siblingLabel,
+      'schema:description': 'Independent sibling for multi-category test',
+      parentCategoryId: rootId,
+      'schema:identifier': `rest-suites-sibling-${RUN}`,
+    });
+    let siblingId;
+    if (checkStatus(sibling, 201, 'independent sibling category created')) {
+      siblingId = sibling.body['@id'];
+      cleanup('category', `/categories/${enc(siblingId)}`, siblingLabel, adm);
+      checkStatus(await mutate(adm, 'PUT', `/categories/${enc(siblingId)}/permissions`, {
+        userPermissions: [{ user: { '@id': user1.profile['@id'] }, role: 'classifier' }],
+        groupPermissions: [],
+      }), 200, 'Classifier granted on sibling category');
+    }
+    const several = [childId ?? id, siblingId].filter(Boolean);
     if (checkStatus(await call(auth, 'POST', '/command/attach-categories',
         { artifactId: artId, categoryIds: several }), [200, 201, 204],
-    'several categories can be attached at once')) {
+    'several independent categories can be attached at once')) {
       const report = await call(auth, 'GET', `/templates/${enc(artId)}/report`);
-      const text = JSON.stringify(report.body ?? {});
-      check(report.status === 200 && several.length === 2 && several.every(category => text.includes(category)),
+      const attachedLeaves = (report.body?.categories ?? []).map(p => p.at(-1)?.['@id']);
+      check(report.status === 200 && several.length === 2 && several.every(c => attachedLeaves.includes(c)),
           'and the report names each of them',
-          `the report answered ${report.status} naming ${several.filter(category => text.includes(category)).length} of ${several.length}`);
+          `attached leaves were ${JSON.stringify(attachedLeaves)}`);
+    }
+
+    // Grouping-only categories (attachable: false) refuse attachment, and retiring an in-use category
+    // blocks new attachments while leaving existing attachments intact and detachable.
+    const groupingLabel = `${label} grouping`;
+    const grouping = await call(adm, 'POST', '/categories', {
+      'schema:name': groupingLabel,
+      'schema:description': 'Non-attachable container',
+      parentCategoryId: rootId,
+      attachable: false,
+      'schema:identifier': `rest-suites-grouping-${RUN}`,
+    });
+    if (checkStatus(grouping, 201, 'grouping-only category created with attachable: false')) {
+      const groupingId = grouping.body['@id'];
+      cleanup('category', `/categories/${enc(groupingId)}`, groupingLabel, adm);
+      check(grouping.body?.attachable === false, 'the grouping category reports attachable: false',
+          `attachable was ${grouping.body?.attachable}`);
+      const refuseGroup = await call(adm, 'POST', '/command/attach-categories',
+          { artifactId: artId, categoryIds: [groupingId] });
+      checkStatus(refuseGroup, 400, 'a grouping-only category cannot be attached even by an administrator');
+      check(refuseGroup.body?.errorKey === 'categoryNotAttachable',
+          'the refusal reports categoryNotAttachable',
+          `errorKey was ${refuseGroup.body?.errorKey}`);
+    }
+    if (siblingId) {
+      const retired = await mutate(adm, 'PATCH', `/categories/${enc(siblingId)}`, { attachable: false }, { contentType: 'application/merge-patch+json' });
+      checkStatus(retired, 200, 'an in-use category can be retired via PATCH attachable: false');
+      check(retired.body?.attachable === false, 'the retired category reports attachable: false',
+          `attachable was ${retired.body?.attachable}`);
+      const secondArt = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`,
+          artifactBody('template', `Retired Target ${RUN}`));
+      if (checkStatus(secondArt, 201, 'second template created to verify retired refusal')) {
+        const secondId = secondArt.body['@id'];
+        cleanup('template', `/templates/${enc(secondId)}`, `Retired Target ${RUN}`);
+        const refuseRetired = await call(auth, 'POST', '/command/attach-categories',
+            { artifactId: secondId, categoryIds: [siblingId] });
+        checkStatus(refuseRetired, 400, 'a retired category cannot be attached to new artifacts');
+        check(refuseRetired.body?.errorKey === 'categoryNotAttachable',
+            'the retired refusal reports categoryNotAttachable',
+            `errorKey was ${refuseRetired.body?.errorKey}`);
+      }
+      checkStatus(await call(auth, 'POST', '/command/detach-categories',
+          { artifactId: artId, categoryIds: [siblingId] }), 200,
+          'an already-attached retired category can still be detached');
     }
   }
 

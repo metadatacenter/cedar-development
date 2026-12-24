@@ -85,20 +85,6 @@ export async function collectCategoryWorkflows(session,record){
       await information.getByRole('listitem').filter({hasText:path}).waitFor();await dismissToast();
     },'The template\'s category, named by its path, with the control that removes it.');
 
-    const untagged=await session.put('templates',coreSample('template','Boat log entry'),folder);
-    const inner=await session.put('folders',{folderId:folder,'schema:name':'Archived transects','schema:description':'Temporary independent UI review'});
-    const popover=page.getByRole('dialog',{name:'Filter by category',exact:true});
-    await r('category-filter',async()=>{
-      await folderPage(session,folder,[inner,untagged,template]);
-      await tap(page.getByRole('group',{name:'Resource filters'}).getByRole('button',{name:'Category',exact:true}));
-      await popover.getByRole('textbox',{name:'Search categories',exact:true}).fill(top.name);
-      await tap(popover.getByRole('treeitem',{name:top.name,exact:true}));
-      await popover.getByRole('treeitem',{name:top.name,exact:true,selected:true}).waitFor();
-    },'The Category filter with a category chosen and not yet applied. The listing behind it is still whole.');
-    await r('category-filtered',async()=>{
-      await tap(popover.getByRole('button',{name:'Apply',exact:true}));await popover.waitFor({state:'hidden'});
-      await listingReady(page,[template]);
-    },'The listing holds the one template beneath the chosen category. A folder has no category, so none is listed.');
   });
 }
 

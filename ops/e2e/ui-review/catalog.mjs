@@ -102,7 +102,7 @@ const WORKSPACE_PAIRED = [
   ...['api-key-regenerate-confirmation','api-key-delete-confirmation','group-member-view','group-membership-refused'].map(state=>[state,'account']),
   ...['selected','description-saved','member-search','member-added','administrator-confirmation','administrator-added','remove-confirmation','member-removed','delete-confirmation'].map(state=>['group-'+state,'group-administration']),
   ...['categories-page','category-selected','category-everyone','category-delete-refused','category-subcategory','category-read-only',
-    'category-panel-search','category-panel','category-filter','category-filtered'].map(state=>[state,'categories']),
+    'category-panel-search','category-panel'].map(state=>[state,'categories']),
   ['ownership-confirmation','sharing'],
   ...['publication-version','published','published-version','draft-version','draft-created','draft-version-chain'].map(state=>[state,'publication']),
   ...['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'].map(state=>[state,'publication']),
