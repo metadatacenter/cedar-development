@@ -223,6 +223,9 @@ export async function run({ user1, user2, admin, folderId }) {
           'and the report names each of them',
           `attached leaves were ${JSON.stringify(attachedLeaves)}`);
     }
+    // Cleanup deletes the sibling before the template, which the server refuses while it is attached.
+    if (siblingId) checkStatus(await call(auth, 'POST', '/command/detach-categories',
+        { artifactId: artId, categoryIds: [siblingId] }), 200, 'one of several attached categories can be detached');
   }
 
   suite('categories: open categories, and what the tree says a reader may do');
