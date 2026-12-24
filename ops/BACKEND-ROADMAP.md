@@ -1501,12 +1501,3 @@ provenance:
 
   Done when two accounts with one display name both have home folders, the
   [upgrade rehearsal](TESTING-RUNBOOK.md#upgrade) seeds such a pair, and no production account lacks one.
-
-- **23. Approve the sign-in page baselines.** **Production consequence:** none. The
-  [identity rehearsal](TESTING-RUNBOOK.md#identity) captures the sign-in and registration pages, with
-  and without a refusal, at desktop and phone sizes. No approved images exist to compare them with, so
-  its page checks fail. Review the eight captures and commit the approved ones under
-  `ops/e2e/rehearsal/baselines`.
-
-  Done when the weekly [stack rehearsal](../.github/workflows/stack-rehearsal.yml) passes its page
-  checks.
