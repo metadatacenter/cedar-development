@@ -962,12 +962,17 @@ limit.
 
 ### After an Artifact Graph Update Commits
 
-Ordinary saves, DOI writes, OpenView toggles, category changes and inclusion propagation commit a
-`CedarVersionProjection` job in the same Neo4j transaction as the graph update (template updates
-also enqueue instance reindex jobs; deletion captures affected IDs before node removal). The request
-attempts its own projection immediately; `VersionProjectionService` retries pending jobs every 5 s
-(stopping a background pass after one failure) so transient OpenSearch or inclusion outages never
-fail an already-committed save.
+Creates, copies, drafts, clones, ordinary saves, DOI writes, OpenView toggles, category changes and
+inclusion propagation commit a `CedarVersionProjection` job in the same Neo4j transaction as the graph
+update (template updates also enqueue instance reindex jobs; deletion captures affected IDs before node
+removal). The request attempts its own projection immediately; `VersionProjectionService` retries
+pending jobs every 5 s (stopping a background pass after one failure) so transient OpenSearch or
+inclusion outages never fail an already-committed create or save. The worker indexes its own clones and
+removes their jobs, and leaves a clone it could not index to the resource server.
+
+Folders have no projection job. Creating, renaming or deleting one, or changing its OpenView state,
+commits a `CedarSearchPermissionOutbox` event with the change. The request writes the folder's search
+document at once and logs a failure, and the worker applies the event.
 
 To avoid holding the shared Neo4j lifecycle lock during slow downstream HTTP writes, a projection
 claims its job (`claim` / `claimedAt`, 2-minute takeover expiry) in one short lock turn, writes
@@ -976,8 +981,15 @@ a second short turn only if `generation` is unchanged (re-projecting if a newer 
 `generation`, or deleting the search doc if the artifact was deleted). Waiting callers within one
 resource-server process batch up to 64 claims/removals into a single lifecycle-lock transaction
 (2-second wait fallback to an individual turn). Search updates replace the canonical document in
-place without a delete gap and clean legacy generated-ID copies. All mutating services must be
-upgraded together to increment `generation`.
+place without a delete gap and clean legacy generated-ID copies.
+
+The resource server and the worker both write search documents. Each reads the document's sequence
+number before it reads the graph, and names that number in its write. OpenSearch refuses the write if
+the other process changed the document in between, and the writer then starts over from the graph. A
+write refused five times in a row counts as a failed projection or a failed event, and is tried again
+as one.
+
+All mutating services must be upgraded together to increment `generation`.
 
 Inspect pending projections via `CedarVersionProjection` (`resourceId`, `updatedAt`, `attempts`,
 `syncPrevious`, `generation`, `claim`, `claimedAt`, optional `content`). A rising `attempts` count
@@ -1028,7 +1040,8 @@ service's Redis health check verifies minimum Redis version). Transfers check ke
 append to destination before removing source. Claiming moves the oldest item to
 `<queue>-processing`; restart restores `-processing` ahead of newer items in FIFO order. Retryable
 handlers attempt 3 times before moving the raw message to `<queue>-dead-letter`; unparseable
-messages dead-letter on first failure.
+messages dead-letter on first failure. Search-permission attempts count only while Neo4j and OpenSearch
+answer.
 
 - **Application log batching & shedding:** The `appLog` consumer claims up to 200 messages per Lua
   batch and writes them in one MySQL transaction (splitting >4 MB statements and falling back to
@@ -1048,7 +1061,10 @@ messages dead-letter on first failure.
   32-document OpenSearch bulks (preserving indexed content while updating graph-derived fields,
   cleaning legacy generated-ID copies, and re-checking Neo4j after full rebuilds so concurrent
   deletes cannot resurrect stale hits). Keep OpenSearch's 1 s refresh interval; single-target
-  updates refresh immediately. Exercise the Redis-outage boundary locally (stops/restores Homebrew
+  updates refresh immediately. After a failure the worker asks Neo4j and OpenSearch for a resource that
+  does not exist. If either fails to answer, the worker holds what it has claimed, asks again every
+  second, and applies the events when both answer. During such an outage its health check fails, the
+  queue grows and nothing is dead-lettered. Exercise the Redis-outage boundary locally (stops/restores Homebrew
   Redis in `finally`):
 
 ```bash

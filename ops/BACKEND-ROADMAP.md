@@ -1397,47 +1397,16 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **20. Let search recover from a short OpenSearch outage.** **Production consequence:** an artifact
-  created while OpenSearch is down is stored and opens by its address, but search does not list it until
-  someone edits or shares it, or the index is rebuilt. Its author sees an error and may create it again.
-  Shares made during the outage stay invisible in search until an operator replays them.
+- **20. Give the accounts without a home folder theirs.** **Production consequence:** a person who
+  registered with the same first and last name as an earlier one has an account without a home folder.
+  Releases from 3.0.10 to 3.0.12 are affected.
 
-  An update commits a `CedarVersionProjection` job with the graph change, and the relay retries that
-  job until OpenSearch answers. A create commits no such job. `createThenRegister` registers the
-  artifact and then calls the index directly, so a failure there answers 500 or 503 with nothing left
-  to retry. Losing the artifact server between the two steps has the same effect. Commit the projection
-  job in the registration transaction and answer 201, as an update answers 200. Check folder creation,
-  which also calls the index directly.
+  A second home folder of one name is now created with a number, as in "Jane Smith (2)". An account
+  that has none receives it at its next sign-in, once a release with that change is deployed. After the
+  deployment, count the accounts that own no home folder, and decide whether to create theirs with the
+  admin tool or to leave it to the next sign-in.
 
-  The worker tries a permission event three times, one second apart, and then moves it to the
-  dead-letter queue. Restarting OpenSearch takes longer than that. Decide whether an unavailable
-  OpenSearch should hold the queue instead of using up the attempts.
+  The [upgrade rehearsal](TESTING-RUNBOOK.md#upgrade) seeds no two accounts of one name, because the
+  release it starts from cannot create the second. Add such a pair once the previous release can.
 
-  Done when the `opensearch-kill` [outage scenario](TESTING-RUNBOOK.md#outages) passes.
-
-- **21. Keep a rename that lands during a permission update.** **Production consequence:** search can
-  show an artifact's previous name, description or status until its next change. It takes a share, a
-  move or a category change within moments of an edit, and a backlog in the worker widens the window.
-
-  `NodeIndexingService.preparePermissionProjection` reads the artifact from the graph, and
-  `PERMISSION_PROJECTION_SCRIPT` later replaces the whole `info` object in the search document. An
-  edit indexed between the two is overwritten, and its own projection job is already gone. The worker
-  prepares up to 128 artifacts before it writes any, so the window is widest while it clears a backlog.
-  Restarting it during writes left four artifacts with an old name in one `worker-kill` run, and an
-  `opensearch-kill` run left one. Write a test that forces the interleaving. Then make the older write
-  lose, for example by comparing `pav:lastUpdatedOn` in the script or by queueing a projection after
-  the permission write.
-
-  Done when that test passes and the `worker-kill` [outage scenario](TESTING-RUNBOOK.md#outages) does.
-
-- **22. Give every new account a home folder.** **Production consequence:** the second person to
-  register with a given first and last name gets an account without a home folder. Releases since
-  3.0.10 are affected.
-
-  Home folders are named after their owner and share one parent, where sibling names must be unique
-  ignoring case. `Neo4JUserSessionFolderService.createUserHomeFolder` does not handle the collision, so
-  provisioning answers 500 with `SiblingNameConflictException`. Decide how the second folder is named.
-  Then find the production accounts that have no home folder and create theirs.
-
-  Done when two accounts with one display name both have home folders, the
-  [upgrade rehearsal](TESTING-RUNBOOK.md#upgrade) seeds such a pair, and no production account lacks one.
+  Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
