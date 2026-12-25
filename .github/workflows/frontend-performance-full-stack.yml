@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 44b8a1fac3a37d7b0693ed2ea4e811d54ad4fa76
+          ref: 0fecb298338959049ccd1688671809ac331ba413
           path: CEDAR/cedar-development
           persist-credentials: false
       - uses: actions/checkout@v7
