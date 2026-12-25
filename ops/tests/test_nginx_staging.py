@@ -2,6 +2,7 @@
 
 CEDAR_NGINX_STAGING_CONFIG names another copy of /etc/nginx to test, such as one fetched from the host.
 """
+import concurrent.futures
 import http.client
 import http.server
 import json
@@ -16,6 +17,8 @@ import tempfile
 import threading
 import time
 import unittest
+
+from test_nginx_rate_limits import BURST, LIMITED, ORIGIN, UNLIMITED, Server
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CONFIG = pathlib.Path(os.environ.get('CEDAR_NGINX_STAGING_CONFIG', ROOT / 'os-mirror/staging-ubuntu/etc/nginx'))
@@ -38,11 +41,16 @@ SECURITY_HEADERS = {
 
 class Echo(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if 'unreachable' in self.path:
+            self.close_connection = True
+            return
         body = json.dumps([[name.lower(), value] for name, value in self.headers.items()]).encode()
         self.send_response(502 if self.path == '/refused' else 200)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    do_OPTIONS = do_GET
 
     def log_message(self, *args):
         pass
@@ -80,7 +88,7 @@ class StagingProxyTest(unittest.TestCase):
         shutil.copytree(CONFIG, etc)
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=staging.test',
                         '-keyout', root / 'key.pem', '-out', root / 'cert.pem'], check=True, capture_output=True)
-        backend = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Echo)
+        backend = Server(('127.0.0.1', 0), Echo)
         threading.Thread(target=backend.serve_forever, daemon=True).start()
         cls.addClassCleanup(backend.server_close)
         cls.addClassCleanup(backend.shutdown)
@@ -105,6 +113,7 @@ class StagingProxyTest(unittest.TestCase):
             (srv / checkout / '.git').mkdir(parents=True)
             (srv / checkout / '.git/HEAD').write_text('ref: refs/heads/main\n')
             (srv / checkout / 'index.html').write_text(checkout)
+        shutil.copytree(ROOT / 'static-content/localhost', srv / 'cedar-development/static-content/localhost')
         command = ['nginx', '-p', str(root), '-c', str(etc / 'nginx.conf')]
         check = subprocess.run([*command, '-t'], capture_output=True, text=True)
         if check.returncode:
@@ -122,11 +131,11 @@ class StagingProxyTest(unittest.TestCase):
                     raise AssertionError('the isolated nginx did not start')
                 time.sleep(.02)
 
-    def get(self, name, path='/', headers=None):
+    def get(self, name, path='/', headers=None, method='GET'):
         context = ssl._create_unverified_context()
         client = http.client.HTTPSConnection('127.0.0.1', self.port, timeout=5, context=context)
         try:
-            client.request('GET', path, headers={'Host': f'{name}.staging.metadatacenter.org', **(headers or {})})
+            client.request(method, path, headers={'Host': f'{name}.staging.metadatacenter.org', **(headers or {})})
             response = client.getresponse()
             return response, response.read().decode()
         finally:
@@ -158,6 +167,41 @@ class StagingProxyTest(unittest.TestCase):
                 self.assertEqual(404, self.get(name, f'{prefix}/.git/HEAD')[0].status)
                 response, body = self.get(name, f'{prefix}/index.html')
                 self.assertEqual((200, checkout), (response.status, body))
+
+    def burst(self, name, path, count=45, method='GET'):
+        with concurrent.futures.ThreadPoolExecutor(count) as pool:
+            return list(pool.map(lambda _: self.get(name, path, {'Origin': ORIGIN}, method), range(count)))
+
+    def test_an_address_is_refused_past_the_burst_of_a_limited_route(self):
+        for service, paths in LIMITED.items():
+            time.sleep(BURST[service] / 10 + .3)  # the tests share one nginx, so let its allowance fill again
+            with self.subTest(service=service):
+                answers = self.burst(service, paths[0])
+                admitted = [response.status for response, _ in answers].count(200)
+                self.assertTrue(BURST[service] + 1 <= admitted <= BURST[service] + 15, admitted)
+                response, body = next(answer for answer in answers if answer[0].status == 429)
+                for header, expected in SECURITY_HEADERS.items():
+                    self.assertEqual([expected], response.headers.get_all(header), header)
+                self.assertEqual(('1', ORIGIN, 'application/json'), tuple(
+                    response.headers[header] for header in ('Retry-After', 'Access-Control-Allow-Origin', 'Content-Type')))
+                self.assertEqual((429, 'address'), (json.loads(body)['statusCode'], json.loads(body)['parameters']['policy']))
+            for path in paths[1:]:
+                with self.subTest(service=service, path=path):
+                    self.assertIn(429, [response.status for response, _ in self.burst(service, path)])
+
+    def test_preflights_and_other_routes_are_not_limited(self):
+        for service, paths in LIMITED.items():
+            for path, method in ((paths[0], 'OPTIONS'), *((path, 'GET') for path in UNLIMITED[service])):
+                with self.subTest(service=service, path=path):
+                    self.assertEqual({200}, {response.status for response, _ in self.burst(service, path, 60, method)})
+
+    def test_a_limited_route_keeps_the_answer_for_a_service_that_is_down(self):
+        time.sleep(2.3)
+        expected = (ROOT / 'static-content/localhost/errors/502.json').read_text()
+        for service, path in (('user', '/unreachable'), ('terminology', '/bioportal/search?q=unreachable'), ('bridge', '/ext-auth/unreachable')):
+            with self.subTest(service=service):
+                response, body = self.get(service, path)
+                self.assertEqual((502, expected), (response.status, body))
 
 
 if __name__ == '__main__':

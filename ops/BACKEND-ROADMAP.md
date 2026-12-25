@@ -373,27 +373,24 @@ provenance:
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
 
-- **7. Put the edge limits on staging and production, and choose which application limits to enforce.**
+- **7. Put the edge limits on production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
   RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
   refused.
 
   Three limits exist, and [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#anonymous-request-limits) says where each
-  one applies. nginx limits each client address on the native development and Docker hosts. The applications
+  one applies. nginx limits each client address everywhere except on production. The applications
   count each user's requests and each deployment credential's anonymous requests, and refuse neither.
 
-  **Edge limits on staging and production.** Staging's nginx files are in `os-mirror/staging-ubuntu`.
-  Production's are not kept in this repository.
+  **Edge limits on production.** Production's nginx files are not kept in this repository.
 
-  - On production, set nginx's `real_ip` for Cloudflare first. Cloudflare answers for `terminology` and `bridge`
-    there, the two hosts with limited routes, so nginx sees Cloudflare's addresses and many visitors would share
-    one limit. Accept the visitor's address only from Cloudflare's own networks. Staging is not
-    behind Cloudflare.
-  - Add the two zones, the locations and `inc/rate-limited.conf` from the native configuration.
-  - Before production, list the outside callers of search and integrated retrieve from its access log, and
-    check that none regularly exceeds the limit. Embedding pages must stay anonymous, and none may be given a
-    deployment key.
-  - Send a burst from one outside address to each limited route and confirm the 429.
+  - Set nginx's `real_ip` for Cloudflare first. Cloudflare answers for `terminology` and `bridge`, the two hosts
+    with limited routes, so nginx sees Cloudflare's addresses and many visitors would share one limit. Accept
+    the visitor's address only from Cloudflare's own networks.
+  - List the outside callers of search and integrated retrieve from the access log, and check that none
+    regularly exceeds the limit. Embedding pages must stay anonymous, and none may be given a deployment key.
+  - Add the two zones, the locations and the two snippets from staging's files in `os-mirror/staging-ubuntu`.
+  - Send a burst from one outside address to each limited service and confirm the 429.
 
   **User quotas.** The default rates were chosen without traffic. In a local smoke run on 2026-12-24,
   enforcing them would have refused about 54% of the resource server's reads and 78% of its writes. The run
@@ -418,7 +415,7 @@ provenance:
     a defined outcome.
   - Choose separate rates for ORCID, PubMed and RRID, which now use BioPortal's.
 
-  Done when staging and production refuse a burst from one address, every environment's modes and rates are
+  Done when production refuses a burst from one address, every environment's modes and rates are
   recorded in the runbook, and a request over each enforced limit has been refused there.
 
 - **8. Send security headers from the browser applications on staging and production.**

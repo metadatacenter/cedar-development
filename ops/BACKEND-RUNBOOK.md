@@ -730,11 +730,18 @@ at once. A CORS preflight is not counted. The refusal is a `429` with `Retry-Aft
 browser needs to read it, and a `CedarError` whose `parameters.policy` is `address`. The zones are in the
 global include, the locations are in `server-terminology.inc.conf` and `server-bridge.inc.conf`, and
 `inc/rate-limited.conf` holds the answer. Calls between CEDAR servers do not pass through nginx, so this
-limit does not see them. Test both the native and the Docker configuration with:
+limit does not see them. On staging the zones are in `cedar-global-settings.inc.conf` and the answer is in
+`snippets/cedar-rate-limited.conf`. The first command tests the native and Docker configurations, and the
+second tests staging's:
 
 ```bash
 python3 -m unittest discover -s ops/tests -p test_nginx_rate_limits.py
+python3 -m unittest discover -s ops/tests -p test_nginx_staging.py
 ```
+
+To check a deployed host without spending a credential, send a burst to `GET /bioportal/validate-term` on
+terminology and `GET /ext-auth/limit-check` on bridge. The services answer the admitted requests with `405`
+and `404` and ask no registry anything.
 
 A host whose visitors arrive through a proxy or load balancer needs nginx's `real_ip` settings first.
 Without them every visitor has the proxy's address and they all share one limit.
@@ -775,7 +782,8 @@ pass 30 seconds. The legacy Template Editor reports a refusal at once.
 |---|---|---|---|
 | Native development | On | Counting | Counting |
 | Docker | On, in the nginx image | Counting | Counting |
-| Staging and production | Not installed | Counting | Counting once a release carries it |
+| Staging | On | Counting | Counting once a release carries it |
+| Production | Not installed | Counting | Counting once a release carries it |
 
 No profile sets a mode, so every environment runs the defaults. Record a change here when a deployment sets
 its own.
