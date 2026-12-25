@@ -59,12 +59,11 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="value-set-rollout"></a>
 
-5. **Migrate legacy value sets and retire the old formats.** Give Everybody the
-   viewer role on the importer's two production folders, then
-   [replace the value sets](BACKEND-RUNBOOK.md#replacing-legacy-value-sets)
-   in production artifacts, including `CEDARVS` and `NLMVS` lists.
-   Decide with their owners what the fields whose sets no source lists should offer.
-   Remove legacy caDSR fields that nothing uses once their list is approved.
+5. **Retire the old value-set formats.** Repeat the
+   [conversion](BACKEND-RUNBOOK.md#replacing-legacy-value-sets) for the one production
+   draft that needs release 3.0.13. Obtain the answers of the five caDSR sets that no
+   source lists, or decide with the owner what their 14 fields should offer.
+   Remove the remaining legacy caDSR fields once their list is approved.
 
    Require fresh staging and production inventories with no remaining dependencies
    on BioPortal's sets, including references outside `valueSets` and in cached rules,

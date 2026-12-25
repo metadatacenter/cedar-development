@@ -3424,6 +3424,13 @@ its conversion. The new value constraints stay published.
 Validate the converted documents with `cedar_snapshot_read_audit.py --fail-on-disagreement`, and
 compare each verdict with the one from before the conversion.
 
+Delete the legacy importer's fields only after the conversion and from an approved list. List those
+that no template, element, instance or other field identifies in a fresh snapshot, and check again
+for documents changed since it. Delete each field under the ETag of a body that still matches the
+snapshot, and record every result so that a stopped run can continue. On production, 74,402
+deletions with four workers took 32 minutes. Sharing the importer's folders at the same time slowed
+them by about a third.
+
 ### Compose, Verify and Resume
 
 Order matters: rename before `drop-superseded-instance-keys`, and run `complete-instance` last.
