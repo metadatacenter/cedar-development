@@ -170,7 +170,7 @@ defect should lead to a generation or validation fix and a regression test.
   and an artifact carries neither the user nor the time. Store both when a category is added. Decide
   what a new draft records for the categories it takes from the published version, and how links
   made before the change are reported, since their user and time are unknown. Agree whether
-  Workspace's Categories tab shows this information.
+  Workspace's Details shows this information.
 
 ## Testing
 

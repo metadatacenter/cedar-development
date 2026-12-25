@@ -18,7 +18,7 @@ async function given(session){
   return {top,child,folder,path:`${top.name} / ${child.name}`};
 }
 
-/** The Categories page and the Category panel in Workspace. */
+/** The Categories page, and an artifact's categories in Workspace's Details. */
 export async function collectCategoryWorkflows(session,record){
   const {page}=session,tap=target=>pointer(session,target);
   const dismissToast=async()=>{const button=page.getByRole('button',{name:'Dismiss notification',exact:true});if(await button.isVisible())await tap(button);};
@@ -68,21 +68,15 @@ export async function collectCategoryWorkflows(session,record){
     },'A category the review account has no role on: its details are readable and offer no change.');
 
     const information=page.getByRole('complementary',{name:'Resource information'});
-    const search=information.getByRole('combobox',{name:'Add a category',exact:true});
-    await r('category-panel-search',async()=>{
+    await r('category-details',async()=>{
+      const attached=await session.request('POST','/command/attach-categories',{artifactId:template,categoryIds:[child.id]});
+      assert.equal(attached.status,200);
       await folderPage(session,folder,[template]);
       await selectWorkspaceRow(session,page.locator(`[data-resource-id="${template}"]`));
       const control=page.locator('[aria-controls="workspace-information"]');
       if(await control.getAttribute('aria-expanded')!=='true')await tap(control);
-      await tap(information.getByRole('tab',{name:'Categories',exact:true}));await search.waitFor();
-      await search.fill(top.name);
-      const match=information.getByRole('option',{name:path,exact:true});await match.waitFor();await match.scrollIntoViewIfNeeded();
-    },'The Category panel of a template with no category, showing the two that match the search.');
-    await r('category-panel',async()=>{
-      const saved=answered(page,'POST','/command/attach-categories');
-      await tap(information.getByRole('option',{name:path,exact:true}));assert.equal((await saved).status(),200);
-      await information.getByRole('listitem').filter({hasText:path}).waitFor();await dismissToast();
-    },'The template\'s category, named by its path, with the control that removes it.');
-
+      const listed=information.getByRole('list',{name:'Categories',exact:true}).getByRole('listitem').filter({hasText:path});
+      await listed.waitFor();await listed.scrollIntoViewIfNeeded();
+    },'The template\'s category, named by its path at the end of Details. Nothing here changes it.');
   });
 }

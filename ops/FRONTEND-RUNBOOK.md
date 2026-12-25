@@ -372,13 +372,14 @@ retired URLs return to the dashboard.
 ### Capabilities and UI contracts
 
 - **Dashboard & navigation:** Table/grid resource listing, search, folder navigation, collapsible
-  side panels and Info/Version/Categories tabs. Lifecycle actions come from resource reports, not
+  side panels and Details/Version tabs. Lifecycle actions come from resource reports, not
   listing summaries. Returning from an editor reselects the resource via `?selected=`.
 - **Listing filters:** Type, Last modified and version narrow a folder, a search and the shared
   views. The profile keeps each choice.
-- **Categories:** Every artifact has the Categories tab, and folders do not. It saves each addition
-  and removal as it is made, creates no new version, and offers only the categories the reader can
-  attach. After a refused change it reads the tree and the artifact's report again before another.
+- **Categories:** Details ends with a read-only list of the artifact's categories, each named by its
+  path. An artifact without categories shows no such entry. Workspace has no control to attach or
+  detach a category. `POST /command/attach-categories` and `/command/detach-categories` do that.
+  The Categories page manages the categories themselves and their roles.
   A category belongs to the stored artifact and not to its definition, so no designer shows it.
   Verify the live flows in `ops/e2e` with:
   ```bash
