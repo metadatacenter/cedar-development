@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import test from 'node:test';
-import { compareInventories, differences } from './compare.mjs';
+import { compareInventories, differences, pageDifference } from './compare.mjs';
 import { signed, wrongIssuers } from './issuers.mjs';
 import { ABSENT, after, random, sortJobs, unexpectedStates } from './outcomes.mjs';
 import { compareStores } from './stores.mjs';
+import { compareImages } from '../../testing/review-visual-baselines.mjs';
 
 const inventory = () => ({
   artifacts: { t1: { kind: 'template', document: { status: 200, body: { 'schema:name': 'A' } }, seenByUser2: 200 } },
@@ -150,4 +151,17 @@ test('a signed token verifies, and each wrong issuer differs from the right one'
   const wrong = Object.values(wrongIssuers(right));
   assert.equal(new Set(wrong).size, wrong.length);
   assert.ok(!wrong.includes(right));
+});
+
+test('a page agrees with its approved image unless its size or more than a trace of its pixels changed', () => {
+  const page = (width, height, changed = 0) => {
+    const data = new Uint8Array(width * height * 4).fill(255);
+    for (let pixel = 0; pixel < changed; pixel++) data[pixel * 4] = 0;
+    return { width, height, data };
+  };
+  const against = after => pageDifference(compareImages(page(100, 100), after));
+  assert.equal(against(page(100, 100)), null);
+  assert.equal(against(page(100, 100, 5)), null);
+  assert.match(against(page(100, 100, 6)), /^6 pixels differ \(0\.06%\) in 1 region/);
+  assert.equal(against(page(100, 101)), '100×100 became 100×101');
 });

@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { compareImages, decodePng } from '../../testing/review-visual-baselines.mjs';
+import { pageDifference } from './compare.mjs';
 import { actors, call, check, checkStatus, HOST, RUN, suite, summary, USER_SERVER } from '../rest/lib.mjs';
 import { KEYCLOAK, keycloakAdmin, REALM } from './accounts.mjs';
 import { foreignToken, issuerChecks } from './issuers.mjs';
@@ -29,8 +30,6 @@ const WORKSPACE = `https://workspace.${HOST}`;
 const MONITORING = `https://monitoring.${HOST}`;
 const AUTH = `https://auth.${HOST}`;
 const BASELINES = fileURLToPath(new URL('./baselines/', import.meta.url));
-/** The share of a page's pixels that may differ. Text edges are the only thing that varies between runs. */
-const PIXEL_LIMIT = 0.0005;
 
 const run = RUN.toLowerCase();
 const keycloak = await keycloakAdmin();
@@ -218,11 +217,8 @@ async function pages() {
       const file = `${name}-${size}.png`;
       const image = await page.screenshot({ path: join(options.output, file), fullPage: true, animations: 'disabled', caret: 'hide' });
       if (!check(existsSync(join(BASELINES, file)), `${name} (${size}): has an approved baseline`, `none at rehearsal/baselines/${file}`)) return;
-      const result = compareImages(decodePng(readFileSync(join(BASELINES, file))), decodePng(image));
-      const share = (result.changed ?? 0) / (result.width * result.height || 1);
-      check(result.kind !== 'resized' && share <= PIXEL_LIMIT, `${name} (${size}): matches its baseline`,
-        result.kind === 'resized' ? `${result.before.join('×')} became ${result.after.join('×')}`
-          : `${result.changed} pixels differ (${(share * 100).toFixed(2)}%) in ${result.regions.length} region(s)`);
+      const difference = pageDifference(compareImages(decodePng(readFileSync(join(BASELINES, file))), decodePng(image)));
+      check(difference === null, `${name} (${size}): matches its baseline`, difference);
     };
     await page.goto(WORKSPACE);
     await page.locator('#username').waitFor();

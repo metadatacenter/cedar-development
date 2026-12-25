@@ -116,3 +116,15 @@ export function compareInventories(before, after) {
   for (const [name, depth] of Object.entries(after.queues)) if (depth) failures.push(`queue ${name} still holds ${depth}`);
   return { compared, failures, changes };
 }
+
+/** The share of a page's pixels that may differ. Text edges are the only thing that varies between runs. */
+const PIXEL_LIMIT = 0.0005;
+
+/** What tells a captured page from its approved image, or null when the two agree. */
+export function pageDifference(result) {
+  if (result.kind === 'resized') return `${result.before.join('×')} became ${result.after.join('×')}`;
+  if (result.kind === 'same-pixels') return null;
+  const share = result.changed / (result.width * result.height);
+  return share <= PIXEL_LIMIT ? null
+    : `${result.changed} pixels differ (${(share * 100).toFixed(2)}%) in ${result.regions.length} region(s)`;
+}
