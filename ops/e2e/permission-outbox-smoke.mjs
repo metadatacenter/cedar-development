@@ -159,9 +159,10 @@ try {
 
   const privateFolder = await call(auth, 'POST', '/folders', {
     folderId: user1.profile.homeFolderId,
-    'schema:name': `Permission Outbox Private ${RUN}`, description: 'Private destination for relay convergence',
+    'schema:name': `Permission Outbox Private ${RUN}`, 'schema:description': 'Private destination for relay convergence',
   });
-  if (!assert(privateFolder.status === 201, 'the private destination is created')) {
+  if (!assert(privateFolder.status === 201, 'the private destination is created',
+      `${privateFolder.status}: ${privateFolder.text}`)) {
     throw new Error('private folder setup failed');
   }
   privateFolderId = privateFolder.body['@id'];
