@@ -59,14 +59,14 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="value-set-rollout"></a>
 
-5. **Retire the old value-set formats.** Decide whether to delete the last 61 legacy caDSR
-   fields on production. They hold the only BioPortal value sets left there, in 19 of them.
-
-   Require fresh staging and production inventories with no remaining dependencies
-   on BioPortal's sets, including references outside `valueSets` and in cached rules,
-   before removing them from schemas, Java and TypeScript libraries, services,
-   editors, fixtures and documentation. Keep what the EPA method lists use, since
+5. **Remove the code for BioPortal's value sets.** Remove it from services, editors, Java and
+   TypeScript libraries, fixtures and documentation. Keep what the EPA method lists use, since
    CEDAR serves those from its own store.
+
+   Keep reading fixed answers whose source is `CADSR-VS`. On production, 37 templates, elements
+   and fields list such answers one at a time, and 15 instances hold them. Each field states its
+   own answers, so search offers them without BioPortal. Checking that a saved answer still
+   exists does ask BioPortal for the `CADSR-VS` collection.
 
 6. **Exchange FHIR R4 and R5 ValueSets.** Align Java and TypeScript import
    and export with the designer, OpenView and downloads. Cover inactive terms, hierarchy
