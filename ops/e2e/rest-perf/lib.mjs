@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { env } from 'node:process';
+import { jsonContentType } from '../content-type.js';
 import { liveToken, signIn } from '../keycloak-session.mjs';
 
 export const HOST = env.CEDAR_HOST ?? 'metadatacenter.orgx';
@@ -132,13 +133,14 @@ export function assertSafeTargets({ allowRemote = env.CEDAR_PERF_ALLOW_REMOTE ==
 }
 
 /**
- * One request to a CEDAR service. A body is sent as JSON unless `contentType` names another media
- * type, in which case the body must already be a string in that type and is sent unchanged.
+ * One request to a CEDAR service. A body is sent as JSON, and a resource PATCH as a JSON merge patch,
+ * unless `contentType` names another media type. The body must then be a string in that type, and is
+ * sent unchanged.
  */
 export async function request(token, method, path, body, { base = RESOURCE, headers = {}, contentType } = {}) {
   const live = token ? await liveToken(token) : token;
   const requestHeaders = live ? { Authorization: authHeader(live) } : {};
-  if (body !== undefined) requestHeaders['Content-Type'] = contentType ?? 'application/json';
+  if (body !== undefined) requestHeaders['Content-Type'] = contentType ?? jsonContentType(method, path);
   if (contentType !== undefined && typeof body !== 'string') {
     throw new Error(`a ${contentType} body must be a string`);
   }

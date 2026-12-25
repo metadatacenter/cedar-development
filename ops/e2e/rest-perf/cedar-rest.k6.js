@@ -1,4 +1,5 @@
 import { exactNoMatch, matchesSpecimen, resolvedBoolean } from './boolean-model.js';
+import { jsonContentType } from '../content-type.js';
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
@@ -731,7 +732,7 @@ function cedar(data, actorIndex, method, path, body, operation, extraHeaders = {
       body === undefined ? null : JSON.stringify(body), {
         headers: {
           Authorization: authorization(token),
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body === undefined ? {} : { 'Content-Type': jsonContentType(method, path) }),
           ...extraHeaders,
         },
         tags: { operation, name: operation },
@@ -1746,7 +1747,7 @@ export function hotset(data) {
 }
 
 function batchRequest(data, actorIndex, method, base, path, body, operation, revision,
-    { contentType = 'application/json', expected = [200, 412] } = {}) {
+    { contentType = jsonContentType(method, path), expected = [200, 412] } = {}) {
   const credential = actorIndex === 'admin' ? adminCredential() : tokenFor(data, actorIndex);
   return {
     method,

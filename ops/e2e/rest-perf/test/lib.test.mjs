@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   burstRecoveryAssessment, durationSeconds, performanceResourceDescriptor,
-  PERF_PREFIX, parallelLimit, runId, runTimestampFromRootName, servedStore, storeMismatch, tokenSubject,
+  PERF_PREFIX, parallelLimit, request, runId, runTimestampFromRootName, servedStore, storeMismatch, tokenSubject,
 } from '../lib.mjs';
 
 test('run ids are unique stamped identifiers that the cleanup parser accepts', () => {
@@ -28,6 +28,35 @@ test('tokenSubject reads the Keycloak subject without needing signing material',
   const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url');
   const payload = Buffer.from(JSON.stringify({ sub: 'user-123' })).toString('base64url');
   assert.equal(tokenSubject(`${header}.${payload}.signature`), 'user-123');
+});
+
+test('a request body carries the media type its method and path take', async t => {
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    sent.push([options.method, new URL(url).pathname, options.headers['Content-Type'], options.body]);
+    return new Response('{}');
+  });
+  const base = 'https://resource.example.org';
+  const merge = 'application/merge-patch+json';
+  const json = 'application/json';
+  const cases = [
+    ['PATCH', '/templates/t', merge],
+    ['PATCH', '/folders/f?x=/permissions', merge],
+    ['PATCH', '/groups/g', merge],
+    ['PATCH', '/users/u', json],
+    ['PATCH', '/folders/f/permissions', json],
+    ['PATCH', '/value-constraints/v/publication', json],
+    ['PATCH', '/template-fields/t/annotations', json],
+    ['PUT', '/templates/t', json],
+    ['POST', '/templates', json],
+  ];
+  for (const [method, path] of cases) await request(null, method, path, { isOpen: true }, { base });
+  assert.deepEqual(sent.map(([method, , type]) => [method, type]), cases.map(([method, , type]) => [method, type]));
+  assert.ok(sent.every(([, , , body]) => body === '{"isOpen":true}'));
+
+  await request(null, 'PATCH', '/templates/t', 'name: x', { base, contentType: 'application/yaml' });
+  await request(null, 'GET', '/templates/t', undefined, { base });
+  assert.deepEqual(sent.slice(-2).map(([, , type]) => type), ['application/yaml', undefined]);
 });
 
 test('duration parser accepts the bounded profile syntax', () => {

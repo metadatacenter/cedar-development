@@ -1,4 +1,5 @@
 import { withAuthentication } from "../auth-activity.mjs";
+import { jsonContentType } from "../content-type.js";
 import { liveToken, signIn } from "../keycloak-session.mjs";
 // Shared harness for the REST-level end-to-end suites.
 //
@@ -212,14 +213,7 @@ export async function call(auth, method, path, body, opts = {}) {
     headers['X-CEDAR-Artifact-Service-Key'] = key;
   }
   if (body !== undefined) {
-    const pathname = path.split('?')[0];
-    const defaultMergePatch =
-      method === 'PATCH' &&
-      !pathname.startsWith('/users/') &&
-      !pathname.endsWith('/permissions') &&
-      !pathname.endsWith('/publication') &&
-      !pathname.endsWith('/annotations');
-    headers['Content-Type'] = opts.contentType ?? (defaultMergePatch ? 'application/merge-patch+json' : 'application/json');
+    headers['Content-Type'] = opts.contentType ?? jsonContentType(method, path);
   }
   if (opts.accept) headers['Accept'] = opts.accept;
   Object.assign(headers, opts.headers ?? {});
