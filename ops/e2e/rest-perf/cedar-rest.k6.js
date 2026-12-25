@@ -1700,8 +1700,8 @@ function hotsetFolder(data, index) {
   const currentBody = current.json();
   const marker = `${manifest.prefix} hotset folder ${scheduleSeed} ${__VU}-${__ITER}`;
   const updated = cedar(data, index, 'PUT', fixture.path, {
-    name: currentBody['schema:name'],
-    description: marker,
+    'schema:name': currentBody['schema:name'],
+    'schema:description': marker,
   }, 'hotset folder PUT', { 'If-Match': revision }, resource, [200, 412]);
   hotsetOutcome(updated, revision, marker, 'hotset folder PUT');
 }
@@ -1844,8 +1844,8 @@ function graphRace(data, kind) {
       const operation = 'folder graph update';
       operations.push(operation);
       requests.push(batchRequest(data, index, 'PUT', resource, fixture.path, {
-        name: currentBody['schema:name'],
-        description: `${manifest.prefix} folder graph ${__ITER}-${index}`,
+        'schema:name': currentBody['schema:name'],
+        'schema:description': `${manifest.prefix} folder graph ${__ITER}-${index}`,
       }, operation, revision));
     } else if (index % 2 === 0) {
       const operation = `${kind} graph move`;
@@ -1963,11 +1963,7 @@ function replacementBody(kind, current, iteration) {
     body['schema:description'] = `${manifest.prefix} destructive ${kind} ${iteration}`;
     return body;
   }
-  // Folder PUT accepts only @id, folderId, path, name and description.
-  if (kind === 'folder') return {
-    name: currentBody['schema:name'],
-    description: `${manifest.prefix} destructive folder ${iteration}`,
-  };
+  // A folder or category PUT refuses any property but these.
   return {
     'schema:name': currentBody['schema:name'],
     'schema:description': `${manifest.prefix} destructive ${kind} ${iteration}`,
