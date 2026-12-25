@@ -19,6 +19,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Review active release-specific prerequisites | [Release-specific prerequisites](#the-sequence) |
 | Deploy standalone value constraints and backfill references | [Standalone value constraints](#first-deployment-with-standalone-value-constraints), [reference backfill](#backfill-value-constraint-references) |
 | Move NCI caDSR under the CDE category | [CDE category](#nest-nci-cadsr-under-the-cde-category) |
+| List older copies and drafts among the artifacts an element affects | [Inclusion links](#rebuild-inclusion-links-after-upgrading-from-3012-or-earlier) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -152,6 +153,25 @@ release, as `cedar`, on JDK 21:
    `cedarat graphDb-seedDefaultCategories --file <path>` with a custom YAML catalog.
 3. Open Workspace's **Categories** page and confirm the six top-level roots appear with the
    expected roles. Because no existing artifact attachments change, no OpenSearch reindex is needed.
+
+### Rebuild Inclusion Links After Upgrading From 3.0.12 or Earlier
+
+CEDAR lists the templates and elements affected by a change to an element from inclusion links in
+Neo4j. Releases up to 3.0.12 record no links for a copy or a draft until its first save, so a change to
+an element is not offered to it. Later releases record them at once. Upgrading does not add the missing
+links. Rebuild them once, after the upgraded services are running:
+
+1. On the application host, as `cedar`, start the rebuild. It calls the worker directly:
+
+   ```bash
+   curl -s -D- -X POST http://localhost:9011/command/regenerate-inclusion-subgraph \
+     -H "Authorization: apiKey $CEDAR_ADMIN_USER_API_KEY"
+   ```
+
+2. Poll the returned `Location` on the same port with the same header until the job reports `COMPLETE`.
+3. Review `unreadableArtifacts` in the answer. The links of those artifacts did not change.
+
+The rebuild reads every template and element and writes only the links. A second run is harmless.
 
 ### Before an Index Rebuild on 3.0.12
 

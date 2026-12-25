@@ -969,6 +969,10 @@ pending jobs every 5 s (stopping a background pass after one failure) so transie
 inclusion outages never fail an already-committed create or save. The worker indexes its own clones and
 removes their jobs, and leaves a clone it could not index to the resource server.
 
+The job of a created, copied, drafted or saved template or element also holds its document in `content`.
+The projection reads the included elements and fields from that document and writes the inclusion edges.
+A job without `content` leaves the edges as they are.
+
 Folders have no projection job. Creating, renaming or deleting one, or changing its OpenView state,
 commits a `CedarSearchPermissionOutbox` event with the change. The request writes the folder's search
 document at once and logs a failure, and the worker applies the event.
