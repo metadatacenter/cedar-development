@@ -588,6 +588,11 @@ The [E2E package scripts](e2e/package.json) expose focused Node/browser harness 
 suites use `ops/testing/run_unittest.py` for retained individual results. Some harness cases need browser
 binaries or Java artifacts, even when they need no live stack.
 
+A push to `develop` that changes only documents or the train manifests gets a short check instead of
+every suite. `ops/checks/ci_changed_paths.py` decides this from every file changed since the last commit
+whose run passed. A new push cancels the run before it, so the files of a cancelled or failed run count
+until a later run has tested them. Local CI does not look for that commit and runs every job.
+
 `cedar-cli` has its own [pytest and platform checks](../../cedar-cli/.github/workflows/ci.yml).
 Use `cedarcli ci coverage` to discover what local CI implements and whether its registry has drifted;
 `cedarcli ci run cedar-development` or `cedarcli ci run cedar-cli` verifies the selected committed

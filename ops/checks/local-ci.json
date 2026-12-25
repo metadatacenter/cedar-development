@@ -121,7 +121,11 @@
         "acceptance-harness-image.yml:build": {
           "uncovered": "builds and pushes the linux/amd64 pre-baked acceptance harness image to Nexus; GitHub answers for pushes that touch its Dockerfile or e2e lockfile"
         },
-        "release-tooling-ci.yml:changes": {},
+        "release-tooling-ci.yml:changes": {
+          "skip": {
+            "Find the last commit that passed": "it asks GitHub with the run's own token; without an answer every job runs, which is what a local record needs"
+          }
+        },
         "release-tooling-ci.yml:baseline": {
           "linux": "runs on Ubuntu with Python 3.12 from the runner image tool cache, matching release-tooling-ci.yml:test"
         },
