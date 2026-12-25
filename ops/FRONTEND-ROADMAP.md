@@ -213,8 +213,8 @@ in the [readiness review](https://github.com/metadatacenter/cedar-development/ac
 - Review blocking time and layout shift for Designer and its equivalent component page.
   Check the per-CPU results for false warnings and inconclusive comparisons before deciding
   whether to enforce either limit. Keep machine-dependent timings out of local builds.
-- Check the first hosted results from the [frame-based Designer measurement](FRONTEND-RUNBOOK.md#designer-cold-load-timing-investigation)
-  for a recurring cold-load split. Review a full window once one CPU and suite combination has
+- Monitor the [frame-based Designer measurement](FRONTEND-RUNBOOK.md#designer-cold-load-timing-investigation)
+  for a return of the cold-load split. Review a full window once one CPU and suite combination has
   14 dates. Keep the previous measurements separate and estimate false warnings with paired
   controls before proposing full-stack limits for modern applications.
 

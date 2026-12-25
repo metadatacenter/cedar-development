@@ -2331,6 +2331,34 @@ The constrained profile also passed all 16 loads with one pair per scenario and 
 state. One pair checks functionality only. Count paired control dates independently of
 the new full-stack suite hash when reviewing limits.
 
+**Hosted verification, December 25, 2026 UTC.** [The corrected run](https://github.com/metadatacenter/cedar-development/actions/runs/51697231972/attempts/2)
+passed all 340 loads and verified deletion of all three fixtures. The five normal-profile
+`designer-small` cold loads took 801, 631, 714, 613 and 618 ms in order. Compare them with
+all nine earlier dates on the same AMD EPYC 9V74 runner model in the
+[retained history](https://github.com/metadatacenter/cedar-development/actions/runs/51692663587)
+(group `f71730ada1`). The application sources, image digests, browser and profiles matched.
+
+| Normal cold loads | Previous check, 45 loads | Frame check, 5 loads |
+|---|---:|---:|
+| Median readiness | 1,016 ms | 631 ms |
+| Loads above 900 ms | 43 | 0 |
+| Median end of last long task | 568 ms | 575 ms |
+| Median gap from last long task to readiness | 450 ms | 56 ms |
+
+To reproduce, filter each original `report.json` by scenario, profile and cache as above.
+For each load subtract the latest `startTime + duration` in `diagnostics.longTasks` from
+`metrics.readyMs`, then take the median. This gap is approximate because the browser and
+test runner start their clocks separately. All five gaps were 52–62 ms, including the
+801 ms load, whose last long task ended at 739 ms. The 900 ms cutoff describes the old
+cluster only. The disappearance of the extra wait is promising. One run cannot exclude
+recurrence or establish an application speedup. The CLI and Node version also changed.
+Keep collecting distinct dates for the new suite (`8d2fa4e16276`).
+
+Keep the pinned CLI and the workflow's Node version aligned. The original CLI expected
+24.22.1 and refused to measure with 24.24.0. The workflow checks the CLI toolchain
+manifest before starting Docker. A failed setup can upload only a deployment manifest,
+so verify that the archive contains a complete report from the successful attempt.
+
 ## Reporting-only performance suite
 
 `cedarcli test frontend-performance` runs a full-stack laboratory outside the local reactor and
