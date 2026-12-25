@@ -185,15 +185,31 @@ def current_answers(sets: list[dict[str, Any]], published: list[dict[str, str]],
     """The answers the sets offer today, at the published address wherever one exists.
 
     The published order comes first. An answer NCI added since is left out, and one it dropped keeps its
-    legacy address. Where the legacy list is not known, the published list stands for it.
+    legacy address. So does an answer that shares its code with another one and that the published list
+    does not name. Where the legacy list is not known, the published list stands for it.
     """
     listed = [member for entry in sets for member in listed_answers(entry, catalogue)]
     if not listed:
         return published
     codes = {text(member.get("code")) for member in listed}
     kept = [value for value in published if text(value.get("code")) in codes]
-    known = {text(value.get("code")) for value in kept}
-    return distinct(kept + [member for member in listed if text(member.get("code")) not in known])
+    offered = labels_by_code(kept)
+    stated = labels_by_code(listed)
+
+    def missing(member: dict[str, str]) -> bool:
+        code = text(member.get("code"))
+        return code not in offered or (len(stated[code]) > len(offered[code])
+                                       and text(member["label"]) not in offered[code])
+
+    return distinct(kept + [member for member in listed if missing(member)])
+
+
+def labels_by_code(values: Iterable[dict[str, str]]) -> dict[str, set[str]]:
+    """The answers behind each code. NCI gives some codes to several answers."""
+    labels: dict[str, set[str]] = collections.defaultdict(set)
+    for value in values:
+        labels[text(value.get("code"))].add(text(value["label"]))
+    return labels
 
 
 def removed_answers(field: dict[str, Any], values: list[dict[str, str]],
@@ -208,9 +224,11 @@ def removed_answers(field: dict[str, Any], values: list[dict[str, str]],
         by_code[text(value.get("code"))].append(value["iri"])
     addresses = {value["iri"] for value in values}
     legacy: dict[str, str] = {}
+    listed: dict[str, str] = {}
     for value_set in constraints(field).get("valueSets") or []:
         for member in listed_answers(value_set, catalogue):
             legacy[member["id"]] = text(member.get("code"))
+            listed[member["id"]] = member["iri"]
     for value in values:
         for key in value.get("legacyIds") or []:
             legacy.setdefault(key, text(value.get("code")))
@@ -221,7 +239,13 @@ def removed_answers(field: dict[str, Any], values: list[dict[str, str]],
         if action.get("termUri") in addresses:
             removed.add(action["termUri"])
             continue
-        found = by_code.get(legacy.get(tail(action.get("termUri")), "\0"), [])
+        key = tail(action.get("termUri"))
+        if listed.get(key) in addresses:
+            removed.add(listed[key])
+            continue
+        found = by_code.get(legacy.get(key, "\0"), [])
+        if len(found) > 1:
+            found = [iri for iri in found if iri not in listed.values()]
         if len(found) == 1:
             removed.add(found[0])
     return removed
@@ -358,12 +382,16 @@ def translate(iri: str, label: Any, sets: list[dict[str, Any]], offered: list[di
                if member["iri"] == iri or member["id"] == tail(iri)]
     named = [member for member in members if text(member["label"]) == text(label)] or members
     codes = {text(member.get("code")) for member in named}
+    exact = {value["iri"] for value in offered if text(label) and text(label) == text(value["label"])}
     if len(codes) == 1:
         found = {value["iri"] for value in offered if text(value.get("code")) in codes}
-        if len(found) == 1:
+        stated = labels_by_code(member for entry in sets for member in listed_answers(entry, catalogue))
+        # A code that stands for several answers does not say which of them was stored.
+        if len(found) == 1 and (found == exact or len(stated[next(iter(codes))]) == 1):
             return found.pop()
-    found = {value["iri"] for value in offered if text(label) and text(label) in
-             (text(value["label"]), text(value.get("code")))}
+    if len(exact) == 1:
+        return exact.pop()
+    found = exact | {value["iri"] for value in offered if text(label) and text(label) == text(value.get("code"))}
     return found.pop() if len(found) == 1 else None
 
 

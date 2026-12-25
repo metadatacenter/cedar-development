@@ -39,6 +39,13 @@ def catalogue(codes=("yes", "no", "maybe"), listed=("yes", "no", "maybe")):
                      "hollow": {"empty": True, "values": []}}}
 
 
+def shared_code():
+    """A legacy set in which one code stands for two answers, of which NCI publishes one."""
+    known = catalogue()
+    known["sets"]["VD10v1"]["values"].append({**member("hash-second", "no"), "label": "Second meaning"})
+    return known
+
+
 def field(iri="https://repo.metadatacenter.org/template-fields/own", sets=(), **stated):
     return {"@id": iri, "@type": r.FIELD, "title": "t", "description": "d", "_ui": {"inputType": "textfield"},
             "schema:name": "Status", "schema:description": "Author wording", "schema:schemaVersion": "1.6.0",
@@ -95,6 +102,22 @@ class DecisionTest(unittest.TestCase):
         decision = r.decide(field(sets=["VD10v1"]), catalogue(codes=("yes", "no", "new")))
         self.assertEqual([value["termIri"] for value in decision["own"]["values"]],
                          [NEW + "yes", NEW + "no", VS + "hash-maybe"])
+
+    def test_answers_that_share_a_code_are_all_kept(self):
+        known = shared_code()
+        self.assertEqual([value["termIri"] for value in r.decide(field(sets=["VD10v1"]), known)["own"]["values"]],
+                         [NEW + "yes", NEW + "no", NEW + "maybe", VS + "hash-second"])
+
+    def test_removing_one_of_two_answers_that_share_a_code_leaves_the_other(self):
+        for gone, left in (("hash-second", NEW + "no"), ("hash-no", VS + "hash-second")):
+            decision = r.decide(field(sets=["VD10v1"], actions=[delete(gone)]), shared_code())
+            offered = {value["termIri"] for value in decision["own"]["values"]}
+            self.assertEqual(offered, {NEW + "yes", NEW + "maybe", left})
+
+    def test_a_renamed_answer_is_not_listed_twice(self):
+        known = catalogue()
+        known["sets"]["VD10v1"]["values"][1]["label"] = "Earlier wording"
+        self.assertEqual(r.decide(field(sets=["VD10v1"]), known), {"mode": "bound", "domain": "10v1"})
 
     def test_cde_without_a_replacement_keeps_its_own_answers(self):
         known = catalogue()
@@ -258,6 +281,11 @@ class AnswerTest(unittest.TestCase):
         known["sets"]["VD10v1"]["values"] = [member("h1", "yes", "urn:same"), member("h2", "no", "urn:same")]
         result = self.convert({"@id": "urn:same", "rdfs:label": "NO"}, known=known)[0]
         self.assertEqual(result["outer"][0]["a"]["@id"], NEW + "no")
+
+    def test_answer_is_not_moved_to_another_one_that_shares_its_code(self):
+        stored = {"@id": VS + "hash-second", "rdfs:label": "Second meaning"}
+        result, replaced, unmatched = self.convert(stored, known=shared_code())
+        self.assertEqual((result["outer"][0]["a"], replaced, len(unmatched)), (stored, [], 1))
 
     def test_answer_that_is_not_offered_is_left_and_reported(self):
         answer = {"@id": "urn:other", "rdfs:label": "Other"}
