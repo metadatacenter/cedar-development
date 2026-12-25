@@ -1100,23 +1100,23 @@
     },
     {
       "id": "closed-category",
-      "promise": "A category nobody opened to a person is not offered in the Category panel of their own template"
+      "promise": "A person cannot attach a category nobody opened to them to their own template, and Details says nothing of categories"
     },
     {
       "id": "open-category",
-      "promise": "Giving Everyone the Classifier role lets a second person find the category and add it to their own template"
+      "promise": "Giving Everyone the Classifier role lets a second person attach the category to their own template, and Details lists it by its path"
     },
     {
       "id": "viewer-reads",
-      "promise": "Someone who may only view an artifact sees its categories and no control to change them"
+      "promise": "Someone who may only view an artifact sees its categories in Details and cannot detach them"
     },
     {
-      "id": "designer-tab",
-      "promise": "Designer's Categories tab removes and adds a category at once, leaving the template unmodified and unsaved"
+      "id": "change-category",
+      "promise": "Details follows a category being detached, and neither attaching nor detaching one changes the stored template or its revision"
     },
     {
       "id": "close-category",
-      "promise": "Closing a category keeps it on artifacts that have it, refuses a change from an open Designer with the reason, and offers none after Retry"
+      "promise": "Closing a category keeps it on the artifacts that have it, where Details still lists it, and refuses to detach it for someone without a role"
     },
     {
       "id": "delete-category",
@@ -1126,11 +1126,7 @@
   "category-kinds": [
     {
       "id": "workspace-kinds",
-      "promise": "Workspace's Category panel tags a template, element, field, metadata and value constraint, and a folder has none"
-    },
-    {
-      "id": "designer-kinds",
-      "promise": "The template, element, field and value constraint designers each list and remove a category without editing the artifact"
+      "promise": "Details lists the category attached to a template, element, field, metadata and value constraint and drops it once detached, changing none of them, and a folder lists none"
     }
   ]
 }

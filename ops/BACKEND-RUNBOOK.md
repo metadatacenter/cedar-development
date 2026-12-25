@@ -714,6 +714,108 @@ curl -fsS http://127.0.0.1:9107/metrics |
 
 Backend-free suites default to `MODE=off`; dedicated tests use embedded Redis.
 
+## Anonymous Request Limits
+
+Some routes ask the caller for no credential and spend one the deployment holds. The embeddable editor and
+designer call them from pages that have no credential to give. Two limits bound what those callers spend.
+
+| Routes | Credential |
+|---|---|
+| Terminology `GET /bioportal/search`, `GET /bioportal/ontologies/{acronym}/classes/{id}/descendants`, `POST /bioportal/integrated-search`, `POST /bioportal/integrated-retrieve` and `POST /bioportal/validate-term` | BioPortal key |
+| Bridge `/ext-auth/orcid/*`, `/ext-auth/pmid/*` and `/ext-auth/rrid/*` | ORCID, PubMed and RRID credentials |
+
+**nginx limits each client address.** An address may send 10 requests a second to the five terminology
+routes, with 15 admitted at once, and separately 10 a second to every `/ext-auth/` route, with 21 admitted
+at once. A CORS preflight is not counted. The refusal is a `429` with `Retry-After: 1`, the CORS headers a
+browser needs to read it, and a `CedarError` whose `parameters.policy` is `address`. The zones are in the
+global include, the locations are in `server-terminology.inc.conf` and `server-bridge.inc.conf`, and
+`inc/rate-limited.conf` holds the answer. Calls between CEDAR servers do not pass through nginx, so this
+limit does not see them. On staging the zones are in `cedar-global-settings.inc.conf` and the answer is in
+`snippets/cedar-rate-limited.conf`. The first command tests the native and Docker configurations, and the
+second tests staging's:
+
+```bash
+python3 -m unittest discover -s ops/tests -p test_nginx_rate_limits.py
+python3 -m unittest discover -s ops/tests -p test_nginx_staging.py
+```
+
+To check a deployed host without spending a credential, send a burst to `GET /bioportal/validate-term` on
+terminology and `GET /ext-auth/limit-check` on bridge. The services answer the admitted requests with `405`
+and `404` and ask no registry anything.
+
+A host whose visitors arrive through a proxy or load balancer needs nginx's `real_ip` settings first.
+Without them every visitor has the proxy's address and they all share one limit. Cloudflare answers for
+production's terminology and bridge hosts. There `snippets/cedar-cloudflare.conf` takes the visitor's address
+from Cloudflare's header, and only from [Cloudflare's own networks](https://www.cloudflare.com/ips/). Update
+that list when Cloudflare changes it. Production counts an IPv6 `/64` network as one address, because one
+caller usually controls all of it.
+
+**The application limits all callers of one credential together.** Each request to a route in the table takes
+a token from that credential's bucket in persistent Redis. A bridge request that is answered without asking
+the registry takes none. Every caller is charged, signed in or not. So are the artifact server's checks
+while it saves an artifact and the resource server's evaluation of a value constraint.
+
+| Variable suffix (after `CEDAR_RATE_LIMIT_ANONYMOUS_`) | Default | Meaning |
+|---|---|---|
+| `MODE` | `observe` | As for the user quotas, and independent of them |
+| `PER_MINUTE`, `BURST` | `900`, `15` | Refill rate and capacity of each credential's bucket |
+| `FAILURE_MODE` | `open` | Whether `enforce` serves or refuses callers when Redis is unavailable |
+
+The default follows BioPortal's own limit. Of 21 searches sent at once from the workstation on 2026-12-24,
+BioPortal answered 15 and refused 6 with 429. Its
+[limiter](https://github.com/ncbo/ontologies_api/blob/master/config/rack_attack.rb) counts requests from one
+address in windows of one second, and defines no longer window. ORCID, PubMed and RRID use the same setting,
+which was not chosen for them.
+
+When BioPortal itself refuses a request, the terminology server answers `429` with `Retry-After: 1`, whatever
+the mode. The body has `errorKey: rateLimitExceeded` and `parameters.upstreamService` set to `BioPortal`, and
+no `policy`. A term or value-set lookup BioPortal refused stops there. It does not go on to the provisional
+lookup, whose 404 would report an existing term as missing. Term verification answers `unavailable` instead.
+
+An enforced refusal is the same `429` as a user quota's, with `parameters.policy` set to `anonymous`. The
+meters are `cedar.rateLimits.anonymous.<credential>.*`, where the credential is `bioportal` on terminology and
+`orcid`, `pmid` or `rrid` on bridge. A meter appears after the first request that uses it.
+
+The embeddable editor, the embeddable designer and the term picker wait for `Retry-After` and send the
+request again. They wait longer after each further refusal, and report the failure once another wait would
+pass 30 seconds. The components in CEDAR 3.0.12 and earlier do not wait. A form that checks more than 15 terms
+at once then reports some of them as not verified. The legacy Template Editor reports a refusal at once.
+
+### Which Limits Apply Where
+
+| Environment | nginx limits | User quotas | Shared anonymous allowance |
+|---|---|---|---|
+| Native development | On | Counting | Counting |
+| Docker | On, in the nginx image | Counting | Counting |
+| Staging | On | Counting | Counting once a release carries it |
+| Production | On trial, refusing nothing | Counting | Counting once a release carries it |
+
+No profile sets a mode, so every environment runs the defaults. Record a change here when a deployment sets
+its own.
+
+**Production's trial** began on 2026-12-25. `limit_req_dry_run on` in the two sites makes nginx log each
+request the limit would refuse and answer it as usual. Count those requests by address on the host:
+
+```bash
+sudo bash -c "zgrep -h 'limiting requests, dry run' /srv/cedar/log/server-{terminology,bridge}/nginx-error.log*" | grep -oE 'client: [^,]+' | sort | uniq -c | sort -rn | head -20
+```
+
+### Proving a Refusal
+
+No environment enforces the application limits, so a running stack never shows one. With the local stack up,
+this starts private copies of the user and terminology servers with the limits enforced at low rates, and
+checks what a caller over each limit receives:
+
+```bash
+export CEDAR_HOME=~/CEDAR CEDAR_PROFILE=develop JAVA_HOME=$(/usr/libexec/java_home -v 21)
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-native.sh"
+cd "$CEDAR_HOME/cedar-development/ops/e2e" && npm run check:rate-limits
+```
+
+It covers a user's read and write quotas, the wait `Retry-After` states, a second user left unaffected, writes
+refused with `503` while Redis is unreachable, and the shared anonymous allowance. The running services and
+their counts are not touched. The copies use free ports, their own logs and a Redis prefix of their own.
+
 ## Bounding Outbound Calls
 
 Every outbound HTTP call is bounded by three timeouts and a class-scoped connection pool defined in
@@ -744,7 +846,7 @@ restart affected services:
 | `BATCH_MAX_PER_ROUTE`, `BATCH_MAX_TOTAL` | `10`, `20` | Batch pool limits |
 | `EXTERNAL_CONNECT_MS`, `EXTERNAL_LEASE_MS`, `EXTERNAL_RESPONSE_MS` | `5000`, `2000`, `20000` | External registry bounds |
 | `EXTERNAL_MAX_PER_ROUTE`, `EXTERNAL_MAX_TOTAL` | `20`, `40` | External pool limits |
-| `ARTIFACT_RESPONSE_MS` | `20000` | Interactive artifact-hop response override (batch keeps batch timeout) |
+| `ARTIFACT_RESPONSE_MS` | `15000` | Interactive artifact-hop response override (batch keeps batch timeout). Keep it above the 10 s a write may spend on [semantic checks](#validation-and-semantic-verification) |
 | `AUTHORITIES_RESPONSE_MS` | `20000` | External authority response override |
 
 Per-hop overrides may change only connect/response timeouts; lease and pool belong to the class.
@@ -779,6 +881,15 @@ registry. Internal CEDAR-to-CEDAR hops use no circuit breaker.
 - **HTTPS link generation:** All eleven microservices enable `useForwardedHeaders: true` on their
   application connectors, paired with the trusted nginx global include clearing `Forwarded` and
   overwriting `X-Forwarded-*` so pagination and `apiDocs` links always emit `https://`.
+  On a host whose nginx does not clear and overwrite them, a caller chooses the address in the links of
+  the answer they receive. To check a host, send it a forged one. The answer must not contain it:
+
+  ```bash
+  curl -s -H 'Forwarded: host=forged.example;proto=http' https://resource.staging.metadatacenter.org/ | grep forged.example
+  ```
+
+  The native, Docker, [staging and production](DEPLOYMENT-RUNBOOK.md#staging-and-production-nginx-files)
+  configurations all have these settings. Check a host after its nginx files change.
 
 ### Proxy Upstream Idle Connections
 
@@ -786,12 +897,20 @@ Dropwizard connectors close idle HTTP connections after 30 s. Every nginx backen
 (native macOS mirror and Docker) sets `keepalive 32` and `keepalive_timeout 15s` so nginx retires
 idle upstream connections before Jetty closes them (NGINX 1.29.7+ enables 60 s upstream caching by
 default, which otherwise races Jetty's 30 s close and causes 502 EOF on mutating POSTs — never
-retry POST to mask this). Existing native hosts must copy those two directives from
+retry POST to mask this). Staging and production run nginx 1.24, which opens a new connection for each
+request unless told otherwise, so they need neither directive until nginx is upgraded. Existing native hosts must copy those two directives from
 `os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/domains/server-*.inc.conf` and reload
-nginx (`sudo nginx -t && sudo nginx -s reload`). Verify with:
+nginx (`sudo nginx -t && sudo nginx -s reload`). Check the files a host serves, rather than the
+repository's copy, by naming one of them:
 
 ```bash
-python3 -m unittest discover -s ops/tests -p test_nginx_upstream_idle.py
+CEDAR_NGINX_TEST_CONFIG=/opt/homebrew/etc/nginx/cedar/domains/server-terminology.inc.conf python3 -m unittest discover -s ops/tests -p test_nginx_upstream_idle.py
+```
+
+List every other difference between a workstation's files and the repository's copy, apart from paths:
+
+```bash
+(cd os-mirror/development-macos/opt/homebrew/etc/nginx/cedar && for f in *.conf inc/*.conf domains/*.conf; do sed "s#/Users/cedar-dev/CEDAR#$CEDAR_HOME#g" "$f" | diff - "/opt/homebrew/etc/nginx/cedar/$f"; done)
 ```
 
 ### Where the Durations Are Recorded
@@ -818,6 +937,12 @@ Pre-protocol legacy records are parked on startup (`Legacy job: graph completion
 require manual inspection of both stores. Always deploy resource server and
 `cedar-workspace-operations-library` together.
 
+Each lock records when it was last used, in `lockedAt`. Once an hour the relay removes a lock whose
+artifact is deleted, which has no job outstanding and which nothing has used for a day. The delay
+keeps the highest prepared revision available to turn away a late save if the identifier is used
+again. A lock without `lockedAt` predates the field. The first pass dates it, and it is kept for a day
+from then.
+
 ### When a Graph Write Waits for a Lock
 
 Neo4j waits indefinitely for locks unless `db.lock.acquisition.timeout` is configured. Every
@@ -836,9 +961,8 @@ first failure, but does not retry explicit transactions (such as a projection's 
 lifecycle lock, which leaves its job for the relay). Combined with the restore relay's 30 s
 deadline, a blocked save fails cleanly with 500 and restores its document within ~90 s instead of
 hanging indefinitely. Ensure workstation nginx carries `proxy_connect_timeout 10s`,
-`proxy_read_timeout 180s` and `proxy_send_timeout 180s` (copied from
-`cedar-docker-build/cedar-infra-nginx/config/config-cedar-global.inc.conf`) so nginx does not cut
-in with a 504 at 60 s.
+`proxy_read_timeout 180s` and `proxy_send_timeout 180s`, as `os-mirror` and the Docker image do, so
+nginx does not cut in with a 504 at 60 s.
 
 ### Graph Transaction Time Limits
 
@@ -863,12 +987,21 @@ limit.
 
 ### After an Artifact Graph Update Commits
 
-Ordinary saves, DOI writes, OpenView toggles, category changes and inclusion propagation commit a
-`CedarVersionProjection` job in the same Neo4j transaction as the graph update (template updates
-also enqueue instance reindex jobs; deletion captures affected IDs before node removal). The request
-attempts its own projection immediately; `VersionProjectionService` retries pending jobs every 5 s
-(stopping a background pass after one failure) so transient OpenSearch or inclusion outages never
-fail an already-committed save.
+Creates, copies, drafts, clones, ordinary saves, DOI writes, OpenView toggles, category changes and
+inclusion propagation commit a `CedarVersionProjection` job in the same Neo4j transaction as the graph
+update (template updates also enqueue instance reindex jobs; deletion captures affected IDs before node
+removal). The request attempts its own projection immediately; `VersionProjectionService` retries
+pending jobs every 5 s (stopping a background pass after one failure) so transient OpenSearch or
+inclusion outages never fail an already-committed create or save. The worker indexes its own clones and
+removes their jobs, and leaves a clone it could not index to the resource server.
+
+The job of a created, copied, drafted or saved template or element also holds its document in `content`.
+The projection reads the included elements and fields from that document and writes the inclusion edges.
+A job without `content` leaves the edges as they are.
+
+Folders have no projection job. Creating, renaming or deleting one, or changing its OpenView state,
+commits a `CedarSearchPermissionOutbox` event with the change. The request writes the folder's search
+document at once and logs a failure, and the worker applies the event.
 
 To avoid holding the shared Neo4j lifecycle lock during slow downstream HTTP writes, a projection
 claims its job (`claim` / `claimedAt`, 2-minute takeover expiry) in one short lock turn, writes
@@ -877,8 +1010,15 @@ a second short turn only if `generation` is unchanged (re-projecting if a newer 
 `generation`, or deleting the search doc if the artifact was deleted). Waiting callers within one
 resource-server process batch up to 64 claims/removals into a single lifecycle-lock transaction
 (2-second wait fallback to an individual turn). Search updates replace the canonical document in
-place without a delete gap and clean legacy generated-ID copies. All mutating services must be
-upgraded together to increment `generation`.
+place without a delete gap and clean legacy generated-ID copies.
+
+The resource server and the worker both write search documents. Each reads the document's sequence
+number before it reads the graph, and names that number in its write. OpenSearch refuses the write if
+the other process changed the document in between, and the writer then starts over from the graph. A
+write refused five times in a row counts as a failed projection or a failed event, and is tried again
+as one.
+
+All mutating services must be upgraded together to increment `generation`.
 
 Inspect pending projections via `CedarVersionProjection` (`resourceId`, `updatedAt`, `attempts`,
 `syncPrevious`, `generation`, `claim`, `claimedAt`, optional `content`). A rising `attempts` count
@@ -929,7 +1069,8 @@ service's Redis health check verifies minimum Redis version). Transfers check ke
 append to destination before removing source. Claiming moves the oldest item to
 `<queue>-processing`; restart restores `-processing` ahead of newer items in FIFO order. Retryable
 handlers attempt 3 times before moving the raw message to `<queue>-dead-letter`; unparseable
-messages dead-letter on first failure.
+messages dead-letter on first failure. Search-permission attempts count only while Neo4j and OpenSearch
+answer.
 
 - **Application log batching & shedding:** The `appLog` consumer claims up to 200 messages per Lua
   batch and writes them in one MySQL transaction (splitting >4 MB statements and falling back to
@@ -949,7 +1090,10 @@ messages dead-letter on first failure.
   32-document OpenSearch bulks (preserving indexed content while updating graph-derived fields,
   cleaning legacy generated-ID copies, and re-checking Neo4j after full rebuilds so concurrent
   deletes cannot resurrect stale hits). Keep OpenSearch's 1 s refresh interval; single-target
-  updates refresh immediately. Exercise the Redis-outage boundary locally (stops/restores Homebrew
+  updates refresh immediately. After a failure the worker asks Neo4j and OpenSearch for a resource that
+  does not exist. If either fails to answer, the worker holds what it has claimed, asks again every
+  second, and applies the events when both answer. During such an outage its health check fails, the
+  queue grows and nothing is dead-lettered. Exercise the Redis-outage boundary locally (stops/restores Homebrew
   Redis in `finally`):
 
 ```bash
@@ -987,7 +1131,8 @@ The command returns `202` with `Location: /jobs/{id}`. Poll `GET /jobs/{id}` whi
 `RUNNING`. Rebuilds mirror live writes immediately, scan Neo4j via cursor on
 `FileSystemResource(_id)`, read permissions/categories/parents in 1,000-resource batches, construct
 documents across 8 workers using create-only bulk writes (skipping and logging graph nodes whose
-Mongo document is missing — delete those via resource), and swap the alias on completion.
+Mongo document is missing — delete those via resource), and swap the alias on completion. A bulk write
+carries at most about 5 MB, unless a single document is larger, so a small OpenSearch heap can take it.
 
 - **JFR phase profiling:** Capture `org.metadatacenter.SearchPhase` and
   `org.metadatacenter.GraphReadPhase` on an otherwise idle stack (letting `CEDAR-QUEUE-app-log`
@@ -1300,7 +1445,7 @@ RRID and DOI keep their names), configured via `CEDAR_TERMINOLOGY_SERVER_HOST`,
 `CEDAR_TERMINOLOGY_HTTP_PORT`, `CEDAR_BRIDGE_SERVER_HOST` and `CEDAR_BRIDGE_HTTP_PORT`. Calls
 forward caller authorization and use request-local caching only:
 
-- **Budgets:** 5 s per call, 30 s total per write, max 256 unique checks per write. Any timeout or
+- **Budgets:** 5 s per call, 10 s total per write, max 256 unique checks per write. Any timeout or
   failure marks that target service unresponsive for the remainder of that write (subsequent checks
   become `unavailable` without waiting), so a hung BioPortal adds at most ~5 s to a save. Writes
   with unavailable checks log one summary warning by service and reason while returning every
@@ -1603,8 +1748,8 @@ npm run test:concordance
     ordered IRI sets (scalar YAML `instanceType` for one, list for multiple). Both template writers
     always emit canonical optional `_annotations` and its `@nest` context mapping.
   - **Child `_ui`, `header`/`footer`, and cardinality:** `continuePreviousLine`,
-    `valueRecommendationEnabled`, `hidden` and `requiredValue` stay confined to valid container
-    schemas (`ChildLinePlacementTest`); elements preserve `header` and `footer`. Both libraries
+    `hidden` and `requiredValue` stay confined to valid container schemas
+    (`ChildLinePlacementTest`); elements preserve `header` and `footer`. Both libraries
     refuse `maxItems < minItems` and attribute-value `minItems > 0`, and omit legacy `maxItems: 0`.
     Completion fills repeated children to their declared lower bound.
   - **Reserved names & YAML envelope keys:** `ReservedNames` forbids `@`-prefixed names, CEDAR
@@ -1894,15 +2039,15 @@ Fix transitive advisories by managing the fixed version in `cedar-parent` (never
 leaf repos). **Known inaccurate alert:** GitHub's range for CVE-2026-1337 (Neo4j log-escaping)
 flags all versions `<2026.01`, whereas Neo4j backported the fix in 5.26.31
 ([5.26 changelog](https://github.com/neo4j/neo4j/wiki/Neo4j-5.26-changelog)); CEDAR's locked
-5.26.32 includes it — dismiss new occurrences as inaccurate citing that changelog rather than
+5.26.35 includes it — dismiss new occurrences as inaccurate citing that changelog rather than
 upgrading Neo4j.
 
 ## Dependency and Framework State
 
 Two baselines are locked and must not move without explicit approval: **Java 21** and the **six
-infrastructure servers** — MongoDB 8.0.38, MySQL 8.4 LTS, Neo4j 5.26.32, Redis 7.2.7, OpenSearch
+infrastructure servers** — MongoDB 8.0.40, MySQL 8.4 LTS, Neo4j 5.26.35, Redis 7.2.17, OpenSearch
 2.19.9 (Docker pin updated alongside CLI/workflow/large-store declarations; client 2.19.9) and
-Keycloak 26.8.2, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
+Keycloak 26.8.4, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
 See the [MongoDB volume procedure](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80)
 for Docker upgrades from 5.0 to 8.0.
 
@@ -1917,7 +2062,7 @@ for installed binaries):
 | --- | --- |
 | MongoDB | Homebrew series, Flapdoodle package and Java selectors, large-store image |
 | MySQL | Homebrew series, exact Docker patch within series, MariaDB4j wrapper and DB packages |
-| Redis | Homebrew service, embedded-redis package |
+| Redis | Homebrew formula and archive URL, embedded-redis package |
 | OpenSearch | Homebrew formula and archive URL, Dashboards build, both Java workflows, local CI, large-store image + digest |
 | Neo4j | Native home, Java harness, large-store community image |
 | Keycloak | Native home, listener SPI dependencies, Docker archive version and SHA-256 |
@@ -1933,10 +2078,10 @@ bumping test wrappers:
 - Embedded Redis binaries: `unzip -Z1 <embedded-redis-jar>`
 - MariaDB4j DB artifacts carry the MariaDB version separately from the wrapper.
 
-### Native Infrastructure Pinning (OpenSearch, MongoDB, MySQL)
+### Native Infrastructure Pinning (OpenSearch, MongoDB, MySQL, Redis)
 
 Pin Homebrew infrastructure formulas (`mongodb-community@8.0` with data in
-`/opt/homebrew/var/mongodb-8.0`, `mysql@8.4`, `redis`, `cedar-opensearch`) with `brew pin`, and
+`/opt/homebrew/var/mongodb-8.0`, `mysql@8.4`, `cedar-redis`, `cedar-opensearch`) with `brew pin`, and
 check `brew list --pinned` before running `brew upgrade`.
 
 - **OpenSearch 2.19.9 on Apple Silicon (`ops/runtime/cedar-opensearch.rb`):** Uses the checksum-pinned
@@ -1957,6 +2102,27 @@ cedarcli check toolchain
   `brew unlink opensearch && brew link cedar-opensearch && brew services start cedar-opensearch`,
   verify UUIDs/counts/shards and `cedarcli test search --live --tier all` (never open upgraded data
   with an older engine).
+- **Redis 7.2.17 (`ops/runtime/cedar-redis.rb`):** Homebrew core has no Redis 7.2 formula, so this one
+  builds the checksum-pinned release from source. It keeps the existing `etc/redis.conf` and
+  `var/db/redis` under `$(brew --prefix)`. `startredis.sh` and `stopredis.sh` use `cedar-redis` when it
+  is installed and the core `redis` otherwise. Copy the formula into the tap as for OpenSearch. To move
+  from the core formula, install beside it and stop the microservices. Stop the old service by name,
+  because `stopredis.sh` now targets `cedar-redis`. Back up `dump.rdb` and `redis.conf`, then switch:
+
+```bash
+brew install --skip-link cedar-local/locked/cedar-redis
+cedarcli native stop microservices
+redis-cli save
+brew services stop redis
+brew unlink redis
+brew link cedar-redis
+brew pin cedar-redis
+cedarcli native start infra
+```
+
+- **MongoDB patch upgrades:** `brew upgrade mongodb-community@8.0` also upgrades `mongosh`, Node and
+  their libraries. Stop MongoDB, copy its data directory, then run
+  `brew install --ignore-dependencies mongodb-community@8.0` to move the server alone.
 - **Migrating an unversioned Homebrew `mysql` (9.x) workstation to `mysql@8.4`:** `startmysql.sh`
   refuses unversioned `mysql`, and 8.4 cannot open 9.x data directories:
   1. Stop Keycloak and microservices (`cedarcli native stop keycloak`,
@@ -1972,11 +2138,11 @@ cedarcli check toolchain
   4. Start `brew services start mysql@8.4`, set `CEDAR_MYSQL_ROOT_PASSWORD`, reload accounts,
      databases and log schema, and compare table row counts before starting CEDAR.
 
-### Keycloak 26.8.2 and Theme Deployment
+### Keycloak 26.8.4 and Theme Deployment
 
-Native development, staging and production use Keycloak 26.8.2 (`keycloak-core`/SPIs 26.8.2,
-`keycloak-admin-client` 26.0.13). Development runs it on Java 21. Staging and production run it on
-Java 17 until each host
+Native development and the Docker build use Keycloak 26.8.4 (`keycloak-core`/SPIs 26.8.4,
+`keycloak-admin-client` 26.0.13). Development runs it on Java 21. Staging and production still run
+26.8.2, on Java 17 until each host
 [moves to JDK 21](PROD-DEPLOY-RUNBOOK.md#install-jdk-21-before-the-first-java-21-deployment). Check the
 [native deployment baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before selecting
 a database for backup or recovery. The two servers use separate upgraded schemas.
@@ -1990,7 +2156,7 @@ when changing providers. Pin `hostname=https://auth.${CEDAR_HOST}` and `proxy-he
 Keep the classic theme and the [existing client settings](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes)
 for nonce, session state and issuer response handling until the legacy Template Editor retires.
 
-Verify the event listener's complete provided dependency graph against Keycloak 26.8.2 (also run
+Verify the event listener's complete provided dependency graph against Keycloak 26.8.4 (also run
 in CI):
 
 ```bash
@@ -2020,7 +2186,7 @@ npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/ev
 ### Java Framework, Dependency Alignment and Runtime Rules
 
 - **Baseline (Jakarta EE 10, Java 21):** Dropwizard 5.0.3, Jetty 12.1.16, Jersey 3.1.12, Hibernate
-  6.6.59.Final, Servlet 6, Persistence 3.1, Jackson 2.23.1, Jedis 5.2, Apache HttpClient 5
+  6.6.59.Final, Servlet 6, Persistence 3.1, Jackson 2.23.1, Jedis 8.1, Apache HttpClient 5
   (OpenSearch REST client and Keycloak listener keep HttpClient 4 for API compatibility), SLF4J 2.0 /
   Logback 1.6, Swagger-Core v3 (OpenAPI 3), MySQL Connector/J 9.7, Log4j 2.26, Mockito 5.25.0 +
   paired `byte-buddy`/`byte-buddy-agent` 1.18.17. `dropwizard-sundial` is retired (worker uses
@@ -2159,7 +2325,9 @@ cedarcli test search --live --tier all --isolated --maintenance --workers 4  # e
   `.cedar/reports/search/<uuid>.json` (override with `--report`).
 - **Scoped vs isolated & maintenance:** On a shared stack, queries wrap in `RUN_TOKEN AND (...)`;
   `--isolated` drops the wrapper and verifies zero match-all hits before/after on an **empty
-  dedicated** stack (never empty a shared stack). `--maintenance` adds 5 checks stopping/restarting
+  dedicated** stack (never empty a shared stack). The [search
+  rehearsal](TESTING-RUNBOOK.md#search-on-an-empty-stack) creates such a stack, runs `--isolated` and
+  can be discarded afterwards. `--maintenance` adds 5 checks stopping/restarting
   native worker (`cedarcli native`), verifying queued recovery and running a real search rebuild.
   Ordinary runs pass as `IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS`; combined `--isolated
   --maintenance` reports `PASS` with zero open gaps.
@@ -2954,17 +3122,23 @@ UUID against a single assumed host.
 
 ## Comparing Titanium and CEE RDF Export
 
-Java (`RdfConverter` in `cedar-model-validation-library`, Titanium JSON-LD 1.7.0 / JSON-P 2.0.1,
+Java (`RdfConverter` in `cedar-model-validation-library`, Titanium JSON-LD 2.0.1,
 used by `?format=rdf-nquad`, plus `RdfArtifactRenderer.renderNQuads`/`renderTurtle` in
-`cedar-artifact-library`) and CEE (`rdf-export.ts`, jsonld 9.0.0 / N3 2.7.12) prepare documents
+`cedar-artifact-library`) and CEE (`rdf-export.ts`, jsonld 9.0.0 / N3 2.13.12) prepare documents
 independently, refuse remote contexts, omit empty fields/attribute-name lists, alias IRI-like field
 names, reject multi-datatype/mixed/malformed/@index/@direction shapes, support named graphs in
 N-Quads (refusing them for Turtle), and preserve exact RFC 3987 Unicode IRIs and string-valued
 `xsd:double` lexical spellings via token substitution.
 
-Measured parity across 82 synthetic boundary contracts, 57 stored CEE fixtures, 56 CEE-rendered
-fixtures and 100 sampled production instances under RDFC-1.0 canonicalization: zero dataset or
-refusal disagreements, and every Turtle output matches its N-Quads.
+Titanium 2.0.1 writes only the integer part of a Java `Double`, wraps an integer longer than 64 bits
+and lowercases language tags. `RdfConverter` therefore passes each number as text with its datatype,
+and replaces each language tag before the conversion and restores it afterwards.
+
+Measured parity across 82 synthetic boundary contracts, 57 stored CEE fixtures and 55 CEE-rendered
+fixtures under RDFC-1.0 canonicalization: zero dataset or refusal disagreements, and every Turtle
+output matches its N-Quads. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
+On 2026-12-24 Titanium 2.0.1 exported 149,906 production instances byte for byte as 1.7.0 did, and
+both refused the same 693.
 
 ### Running the RDF Comparison
 
@@ -3171,6 +3345,76 @@ and boundaries:
 - `declare-instance-field` (`--declare-fields`): supply explicit name, kind, multiplicity, ID and
   property IRI; include all dependent instances in the same campaign to complete the new slot.
 - Never invent missing required terms, dates, numbers or text merely to pass validation.
+
+### Replacing Legacy Value Sets
+
+`ops/repairs/retire_value_sets.py` moves every field that lists its answers through
+`_valueConstraints.valueSets` to rules CEDAR holds itself, and re-addresses the answers saved
+against it. A copied CDE becomes a copy of the published CDE from the direct importer. Other
+fields are bound to a published value constraint, or to a new one holding exactly the answers
+offered today. In a field that also states classes, branches or ontologies, the set's answers
+become classes.
+
+Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authority, such as an
+[EPA method list](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets), is served from CEDAR's own
+terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
+EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
+
+Before converting a deployment:
+
+1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
+   `crosswalk.json`, and the published definitions from the server.
+   The import needs `CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES` and
+   `CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES` on in the artifact and resource servers. Forms that use
+   the new CDEs need them on afterwards.
+   Add missing NCI categories first, because the plan records each CDE's categories. The category
+   updater also changes and deletes categories, so preview those changes before running it. Do not
+   restart a server while either tool writes.
+   If a write fails, run the dry run again after the import ends. It plans only what is missing, under
+   a new digest.
+   The importer's folders start private to its account. Give Everybody the viewer role on both, or
+   nobody else can find or copy the new CDEs. Text search catches up afterwards: about 14 minutes
+   for 77,535 artifacts on staging. Until then, compare the same search from an ordinary account and
+   the importer's.
+2. Confirm that its terminology and resource servers accept an answer whose source is `LOCAL`.
+   Earlier servers refuse a default answer from an imported list and refuse to publish a field
+   that mixes such answers with an ontology.
+3. Take a fresh snapshot with `cedar_snapshot.py`, and keep the plan and all run files outside Git.
+
+The catalogue also takes two JSON files. `--members` holds the answers of each legacy set, keyed by
+the set's address: `{"values": [{"id", "iri", "ownIri", "label", "code", "source"}]}`.
+`--legacy-fields` holds the `identifier` and `version` of each field the legacy importer created,
+keyed by address.
+
+```bash
+python3 ops/repairs/retire_value_sets.py catalogue --ledger ledger.json --crosswalk crosswalk.json \
+  --members members.json --legacy-fields legacy-fields.json --server https://resource.example.org \
+  --api-key-file key --out catalogue.json
+python3 ops/repairs/retire_value_sets.py plan --catalogue catalogue.json --out plan.json
+python3 ops/repairs/retire_value_sets.py apply --plan plan.json --catalogue catalogue.json \
+  --folder <folder IRI> --server https://resource.example.org --api-key-file key --work run/
+```
+
+`apply` reports until `--apply` is given. The key needs `WRITE_ARTIFACT_VERBATIM`, because published
+templates change in place. New value constraints are published in `--folder`. Share that folder with
+everyone who can read the converted templates.
+
+Read these parts of the plan before writing:
+
+- `held` lists fields whose answers no source gives. They stay on their value set until their owner
+  decides.
+- `defaultsRemoved` lists defaults the field never offered. The server refuses them.
+- `kept` lists fields left on a set another authority maintains. A field that mixes such a set with
+  a legacy one is in `held`.
+- An answer NCI has dropped stays in the instance as stored. The editor shows a warning on it and
+  still saves.
+
+Run `apply` again to resume. A second plan over the converted artifacts must list no changes other
+than the held fields. `restore` puts the saved bodies back and skips any document that changed after
+its conversion. The new value constraints stay published.
+
+Validate the converted documents with `cedar_snapshot_read_audit.py --fail-on-disagreement`, and
+compare each verdict with the one from before the conversion.
 
 ### Compose, Verify and Resume
 

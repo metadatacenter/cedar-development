@@ -13,7 +13,7 @@ covers SSH, local sign-in, one-time jobs, result collection and integration.
 | [runtime](runtime/) | Native service control, frontend readiness and reactor selection, plus local nginx setup helpers. The controller is called by `cedarcli native` and local builds. |
 | [checks](checks/) | Environment, dependency, configuration, version, Semgrep SAST (`semgrep/`) and secret-scanning (`gitleaks.toml`) checks; canonical CI environment block and local-CI registry. Called by CLI checks and repository CI; dependency-order analysis is a manual diagnostic. |
 | [release](release/) | Public CEE release propagation, called by the CLI release workflow. |
-| [testing](testing/) | Test reporters, performance-retention configuration, manual visual-baseline review, and the Schemathesis (`cedar_openapi_fuzz.py`) and Jazzer (`cedar_java_fuzz.py`) fuzzing harnesses. Used by CI and the test harnesses. |
+| [testing](testing/) | Test reporters, performance-retention configuration, manual visual-baseline review, and the Schemathesis (`cedar_openapi_fuzz.py`) and Jazzer (`cedar_java_fuzz.py`) fuzzing harnesses, and the upgrade, outage and identity rehearsals (`cedar_stack_rehearsal.py`) with the disposable Docker host they run on. Used by CI and the test harnesses. |
 | [tests](tests/) | Cross-cutting tooling and policy tests. Tests tightly coupled to an audit, check or helper also live beside it. |
 | [e2e](e2e/) | REST, browser, search, performance and UI-review harnesses, fixtures and evidence handling. Called by `cedarcli test` and CI. |
 | [artifacts](artifacts/) | Stored-artifact inventories, snapshots, validation, conversion and source-preservation audits. Corpus verdict generation is called by the CLI concordance check; the other audits are operator-invoked. |

@@ -1,0 +1,104 @@
+name: Rehearse upgrades, outages and sign-in
+
+run-name: Stack rehearsal ${{ inputs.rehearsal || 'of every kind' }} on ${{ inputs.version || 'the current Docker train' }}
+
+# Each rehearsal takes its own runner, since each one replaces and abandons a whole stack. They run
+# weekly and on request. No pull request or train waits for them.
+on:
+  schedule:
+    - cron: '17 7 * * 0'
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: The rehearsal to run
+        required: true
+        default: all
+        type: choice
+        options: [all, upgrade, faults, identity]
+      version:
+        description: Completed train to rehearse; empty selects the current Docker train
+        required: false
+        type: string
+      from_version:
+        description: Train an upgrade starts from; empty selects the newest train of the previous release
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: cedar-development-stack-rehearsal
+  cancel-in-progress: false
+
+env:
+  CEDAR_DOCKER_REGISTRY_HOST: nexus.bmir.stanford.edu
+  NPM_CONFIG_STRICT_ALLOW_SCRIPTS: "true"
+
+jobs:
+  rehearse:
+    name: ${{ matrix.rehearsal }}
+    strategy:
+      fail-fast: false
+      matrix:
+        rehearsal: ${{ fromJSON((inputs.rehearsal || 'all') == 'all' && '["upgrade","faults","identity"]' || format('["{0}"]', inputs.rehearsal)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Check out the rehearsal tooling
+        uses: actions/checkout@v7
+        with:
+          path: controller
+
+      - name: Check out the build-train state branch
+        run: git clone --quiet --depth 1 --branch build-trains "https://github.com/${GITHUB_REPOSITORY}.git" build-trains
+
+      - name: Authenticate to the Nexus registry
+        env:
+          BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+          BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+        run: |
+          printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST" \
+            --username "$BMIR_NEXUS_USERNAME" --password-stdin
+
+      # The rehearsals refuse any host without this mark, because they discard every volume they use.
+      - name: Mark this runner as disposable
+        run: |
+          sudo touch /etc/cedar-disposable-host
+          sudo sysctl -w vm.max_map_count=262144
+          names='auth resource user group messaging monitor bridge terminology open openview workspace designer monitoring bridging content cedar shared artifact worker repo'
+          echo "127.0.0.1 $(for name in $names; do printf '%s.metadatacenter.orgx ' "$name"; done)" | sudo tee -a /etc/hosts > /dev/null
+
+      # An upgrade holds the images of two trains, about 30 GB, which the runner's free space does not take.
+      - name: Remove SDKs the upgrade does not use
+        if: matrix.rehearsal == 'upgrade'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Rehearse
+        env:
+          REHEARSAL: ${{ matrix.rehearsal }}
+          TRAIN: ${{ inputs.version }}
+          FROM_TRAIN: ${{ inputs.from_version }}
+        run: |
+          arguments=()
+          if [ -n "$TRAIN" ]; then arguments+=(--train "$TRAIN"); fi
+          if [ "$REHEARSAL" = upgrade ]; then
+            arguments+=(--e2e)
+            if [ -n "$FROM_TRAIN" ]; then arguments+=(--from-train "$FROM_TRAIN"); fi
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/stack"
+          python3 controller/ops/testing/cedar_stack_rehearsal.py "$REHEARSAL" \
+            --root "$GITHUB_WORKSPACE/stack" --state "$GITHUB_WORKSPACE/build-trains" \
+            --output "$GITHUB_WORKSPACE/evidence" "${arguments[@]}"
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stack-rehearsal-${{ matrix.rehearsal }}
+          path: evidence
+          retention-days: 14
+          if-no-files-found: ignore

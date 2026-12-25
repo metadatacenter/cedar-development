@@ -372,15 +372,20 @@ retired URLs return to the dashboard.
 ### Capabilities and UI contracts
 
 - **Dashboard & navigation:** Table/grid resource listing, search, folder navigation, collapsible
-  side panels and Info/Version/Categories tabs. Lifecycle actions come from resource reports, not
+  side panels and Details/Version tabs. Lifecycle actions come from resource reports, not
   listing summaries. Returning from an editor reselects the resource via `?selected=`.
-- **Listing filters:** Type, Last modified, Category and version narrow a folder, a search and the
-  shared views. The profile keeps each choice except the category, which only the address carries: a
-  category can be deleted, and the next visit would then open on nothing. A category lists the
-  artifacts in it or beneath it. A folder has no category, so none is listed while one is chosen.
-- **Categories:** Every artifact has the Categories tab, and folders do not. It saves each addition
-  and removal as it is made, creates no new version, and offers only the categories the reader can
-  attach. After a refused change it reads the tree and the artifact's report again before another.
+- **Listing filters:** Type, Last modified and version narrow a folder, a search and the shared
+  views. The profile keeps each choice.
+- **Categories:** Details ends with a read-only list of the artifact's categories, each named by its
+  path. An artifact without categories shows no such entry. Workspace has no control to attach or
+  detach a category. `POST /command/attach-categories` and `/command/detach-categories` do that.
+  The Categories page manages the categories themselves and their roles.
+  A category belongs to the stored artifact and not to its definition, so no designer shows it.
+  Verify the live flows in `ops/e2e` with:
+  ```bash
+  npm run smoke:journey -- category-tagging category-kinds
+  npm run smoke:rest -- categories
+  ```
 - **Version, Publish & Create Draft:** The Details tab shows derivation and template version/status;
   the Version tab shows latest/next/previous chains with copy buttons. Publish and Create Draft
   validate versions (`>= 0.0.1`; Create Draft strictly later than the published version), confirm
@@ -1694,16 +1699,6 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
   npm run smoke:journey -- pull-versions reusable-publication version-source-access version-source-deletion reusable-changed-draft
   npm run smoke:rest -- pull-versions
   ```
-- **Categories of the artifact being edited:** CED, CEFD and CEVCD show a Categories tab beside
-  Version when the host supplies `categorySource` (see each component's README). It covers the
-  artifact being edited, never a nested child. A change is saved as it is made. It leaves the
-  document, its edited state and its version alone. An artifact that was never saved has nothing to
-  tag, so the tab asks for the first save. The Designer host supplies the source. Verify the live
-  flows in `ops/e2e` with:
-  ```bash
-  npm run smoke:journey -- category-tagging category-kinds category-filter
-  npm run smoke:rest -- categories
-  ```
 
 <a id="ced-testing"></a>
 
@@ -2204,6 +2199,165 @@ identical workflow on `main` and `develop` using a pinned review checkout).
   comments) and archives compact reports in `performance-calibration-history` (paired) and
   `full-stack-performance-history` (hosted full-stack, requiring all 340 samples + verified cleanup
   per day) for 90 days across default-branch runs.
+
+Keep the checkout pinned to a trusted commit containing `ops/testing/run_unittest.py`, the
+test fixtures and both review scripts. When moving a script or changing this workflow, run
+its test command in a full checkout of that exact commit. A green measurement job can coexist
+with a failed review. Confirm that the scheduled copy on `main` uploaded both history archives
+and compare the last accepted UTC dates with the latest successful measurements.
+
+### Performance decisions for the December 2026 measurements
+
+The [December 24 review](https://github.com/metadatacenter/cedar-development/actions/runs/51692663587)
+uses the reviewers from [CEDAR 3.0.12](https://github.com/metadatacenter/cedar-development/tree/1e09282bd0a5ca3d3a103d8aaf70a1a43bf84088/ops/e2e/frontend-perf).
+The question was whether identical builds vary little enough to reject a change on timing alone.
+Keep Designer readiness enforced, retain blocking time and cumulative layout shift (CLS) as
+measurements, and keep full-stack timing advisory. No reference or threshold change is justified.
+
+**Designer.** The latest 14 dates for Node 24.22.1 and Chromium 156.0.8078.4 (December 11–24 UTC,
+cohort `3b7ac9246c72`) cover six CPU models. Across 336 comparisons of identical inputs there
+were no false warnings. Readiness and CLS had 112 conclusive comparisons each. One of the 112
+blocking-time comparisons was inconclusive. On [December 21](https://github.com/metadatacenter/cedar-development/actions/runs/50765749350)
+the large Designer fixture with a warm cache showed a median paired change of −27 ms. The
+candidate's five measurements had a median absolute deviation (MAD) of 372 ms, above the
+354.6 ms noise limit. Baseline and paired-difference MADs were 126 and 259 ms. This was the
+only inconclusive comparison in all 46 usable dates, including four on the affected AMD EPYC
+9V45. One such observation cannot establish a CPU effect.
+
+Node 24.24.0 starts a separate cohort (`570aec2ad870`, one date on December 24). Review CLS
+and blocking time again after 14 comparable dates, keeping any noisy observations. Inspect
+the per-CPU rows before enabling either check. Do not pool Node versions to reach 14 dates.
+
+**Full stack.** Only the Intel Xeon 6975P-C group (`22abf140819a`) reached 14 days. Its latest
+14 of 16 dates span November 22–December 24 UTC on train `2.9.33-dev.20261107.2016`, with the
+same Node 24.22.1 and Chromium versions. The other five groups had 1–11 days each. All 4,760
+page loads in the window passed across 17 modern scenarios, two profiles, cold and warm caches
+and five repetitions. Each run completed fixture cleanup.
+
+For each page, take the longest completed request to the auth host and separately the longest
+to an API host. This avoids adding concurrent requests. The trace includes silent sign-in and
+one second of observation after readiness, and excludes initial credential entry. It contains
+10,640 timed auth requests and 8,120 timed API requests. Exclude 1,960 canceled auth iframe
+responses with HTTP 204 from durations. A page without a request of a given kind contributes
+no time for that kind. These are browser timings, including network overhead.
+
+| Median day-to-day variation | Normal | Constrained |
+|---|---:|---:|
+| Page readiness (34 scenario/cache combinations per profile) | 1.65% | 0.66% |
+| Longest auth request (14 combinations) | 4.39% | 0.94% |
+| Longest API request (16 combinations) | 7.14% | 0.46% |
+
+Take each day's median of five repetitions per combination, divide the MAD across days by
+their median, then report the median percentage across combinations. The constrained profile's
+fixed network delay increases the denominator. Lower percentages alone cannot establish that
+the backend became more consistent.
+
+The normal, cold-cache small Designer fixture had two distinct readiness ranges. Nine daily
+medians fell between 547 and 620 ms, five between 925 and 974 ms. Comparing those groups,
+median readiness rose from 578 to 947 ms while the longest auth request stayed near 30 ms
+and the longest API request fell from 120 to 107 ms. These summaries cannot isolate the
+critical path or explain the split. See the [cold-load investigation](#designer-cold-load-timing-investigation) below.
+Use paired runs on the current runtime to estimate false-warning rates before proposing a
+full-stack timing limit.
+
+**Reproduce the review.** From `cedar-development`, download the two retained archives
+and inspect the Designer CPU and metric rows in `summary.md`. The request analysis reads
+the original full-stack artifacts through authenticated `gh`, verifies their source digests,
+dates and cohorts, and writes aggregate timings without URLs from the network traces.
+Run it within the source artifacts' 90-day retention period. A missing source prevents replay
+of request timings even if the compact archive still contains readiness measurements.
+
+```bash
+reports=$(mktemp -d)
+gh run download 51692663587 --name performance-calibration-history --dir "$reports/paired"
+gh run download 51692663587 --name full-stack-performance-history --dir "$reports/stack"
+python3 ops/e2e/frontend-perf/request_variability.py \
+  "$reports/stack/full-stack-history.json" 22abf140819a > "$reports/requests.json"
+```
+
+### Designer cold-load timing investigation
+
+**December 24, 2026.** Does the second timing range come from slower rendering or from
+detecting readiness late? The benchmark used Playwright's locator wait for the visible
+`Unmodified` status. Its retry intervals grow to 500 ms. A template becoming usable just
+after a check could wait nearly half a second for the next observation.
+
+**Hosted evidence.** In the [14 comparable runs](https://github.com/metadatacenter/cedar-development/actions/runs/51692663587)
+above, select all 70 normal-profile, cold-cache `designer-small` observations. There were
+42 at 512–673 ms and 28 at 918–1,038 ms. Median first contentful paint was 40 ms in both
+groups. Median blocking time above 50 ms was 171.5 and 173 ms respectively. The last
+long task ended at a median 502.5 and 509.2 ms. These traces support a detection delay, but they did
+not record when the status and fields actually became visible.
+
+**Same-page experiment.** On the local signed-in stack, time both checks concurrently
+from the same navigation. Independently sample each animation frame after DOM content
+loads for visible `Unmodified` status, an enabled first field named `Field 001` in the
+model and UI, and all five rendered field summaries. Compare when each check resolves
+against that observation, before the common font and two-frame wait. Use cold contexts
+with normal CPU and bandwidth, cycling through 0, 10, 15, 20, 25, 30, 35 and 45 ms of
+emulated network latency three times. These are controlled probes of the polling boundary,
+not a sample of user traffic.
+
+| Median time from navigation | 20 ms latency | 25 ms latency |
+|---|---:|---:|
+| Visible controls and summaries | 495 ms | 581 ms |
+| Locator-based check | 505 ms | 930 ms |
+| Frame-based check | 503 ms | 588 ms |
+
+Across 24 loads, the locator check lagged the independent observation by 8–354 ms,
+including 12 lags of at least 100 ms. The frame check lagged by 7–12 ms. The browser
+was Chromium 156.0.8078.4 with Playwright 1.64.1, matching the hosted run. Both checks
+used the current field selector so the local Designer's textarea and the frozen build's
+input represent the same field. The experiment establishes a benchmark delay and cannot
+attribute every historical slow load to it.
+
+**Decision.** Observe the status and visible field together on animation frames, retaining
+the model, value, editability, summary, font and paint checks. Compare
+[the two hosted harness revisions](https://github.com/metadatacenter/cedar-development/compare/44b8a1fac3a37d7b0693ed2ea4e811d54ad4fa76...0fecb298338959049ccd1688671809ac331ba413).
+The fixed train, browser and application code did not change. Keep results from the new
+suite hash separate. If the split returns, capture the independent frame timestamps on
+the hosted runner and inspect navigation, silent sign-in and rendering together.
+
+**Repeat locally.** Run `cedarcli test frontend-performance --profiles normal --scenarios designer-small --samples 5`
+on the same idle native deployment at the prior harness revision `0416ff5d` and with
+the change in `84ad0eba`. Include `designer-large` for a scale check. Verify matching
+`outputs.designer.sha256` in the two `lab/artifacts.json` files. On Designer `bf4659cf`
+(inventory `5b84110d11f1`) with Chromium 160.0.8195.19, all 20 corrected cold and warm
+loads passed, with verified cleanup. The five small cold loads measured 192–218 ms
+after the change and 233–831 ms before. Treat these separate runs as a functional check.
+The same-page comparison isolates detection delay.
+
+The constrained profile also passed all 16 loads with one pair per scenario and cache
+state. One pair checks functionality only. Count paired control dates independently of
+the new full-stack suite hash when reviewing limits.
+
+**Hosted verification, December 25, 2026 UTC.** [The corrected run](https://github.com/metadatacenter/cedar-development/actions/runs/51697231972/attempts/2)
+passed all 340 loads and verified deletion of all three fixtures. The five normal-profile
+`designer-small` cold loads took 801, 631, 714, 613 and 618 ms in order. Compare them with
+all nine earlier dates on the same AMD EPYC 9V74 runner model in the
+[retained history](https://github.com/metadatacenter/cedar-development/actions/runs/51692663587)
+(group `f71730ada1`). The application sources, image digests, browser and profiles matched.
+
+| Normal cold loads | Previous check, 45 loads | Frame check, 5 loads |
+|---|---:|---:|
+| Median readiness | 1,016 ms | 631 ms |
+| Loads above 900 ms | 43 | 0 |
+| Median end of last long task | 568 ms | 575 ms |
+| Median gap from last long task to readiness | 450 ms | 56 ms |
+
+To reproduce, filter each original `report.json` by scenario, profile and cache as above.
+For each load subtract the latest `startTime + duration` in `diagnostics.longTasks` from
+`metrics.readyMs`, then take the median. This gap is approximate because the browser and
+test runner start their clocks separately. All five gaps were 52–62 ms, including the
+801 ms load, whose last long task ended at 739 ms. The 900 ms cutoff describes the old
+cluster only. The disappearance of the extra wait is promising. One run cannot exclude
+recurrence or establish an application speedup. The CLI and Node version also changed.
+Keep collecting distinct dates for the new suite (`8d2fa4e16276`).
+
+Keep the pinned CLI and the workflow's Node version aligned. The original CLI expected
+24.22.1 and refused to measure with 24.24.0. The workflow checks the CLI toolchain
+manifest before starting Docker. A failed setup can upload only a deployment manifest,
+so verify that the archive contains a complete report from the successful attempt.
 
 ## Reporting-only performance suite
 

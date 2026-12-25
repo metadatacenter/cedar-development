@@ -173,7 +173,18 @@ export function scenarios(domain, ids, folderId) {
       settled:fieldSummariesReady(sizes[size]), readiness:`Loaded ${sizes[size]}-field template with all real CEF summaries, using Designer's shared component bundle without its host`,
       action:renameField,actionName:'Edit field display name and publish updated model'});
     rows.push({id:`designer-${size}`,url:base('designer')+'/templates/edit/'+enc(ids[size]),auth:true,ready:async p => {
-      await p.locator('#state').filter({hasText:/^Unmodified$/}).waitFor(); await designerReady(p);
+      // Locator retries can sleep for 500 ms after the host is already interactive.
+      // Observe the status and first control together on the browser's frame clock.
+      await p.waitForFunction(() => {
+        const state = document.getElementById('state');
+        if (state?.textContent.trim() !== 'Unmodified') return false;
+        const field = document.querySelector('cedar-embeddable-designer')?.shadowRoot?.querySelector('.field-name');
+        return [state, field].every(el => {
+          const rect = el?.getBoundingClientRect();
+          return rect?.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === 'visible';
+        });
+      }, undefined, {polling:'raf'});
+      await designerReady(p);
     },settled:fieldSummariesReady(sizes[size]),readiness:`Saved ${sizes[size]}-field template loaded with permissions and all real CEF summaries`,action:renameField,actionName:'Edit field display name and publish updated model (no save)'});
     rows.push({id:`workspace-editor-${size}`,url:base('workspace')+'/instances/create/'+enc(ids[size]),auth:true,ready:editorReady,
       readiness:`Editable ${sizes[size]}-field CEE form in Workspace`,action:typeAnswer,actionName:'Type and blur first answer (no save)'});

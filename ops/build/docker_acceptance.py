@@ -43,7 +43,11 @@ def smoke_sources(home, state, settings, maven_repository=None):
     is checked out at the commit the train captured. The term picker's response validation needs its
     dependencies installed, and the REST tier's mcp suite runs a jar built from its own repository.
     """
-    version = full_stack_ci.guard(home, state)
+    stage_smoke_sources(home, state, full_stack_ci.guard(home, state), settings, maven_repository)
+
+
+def stage_smoke_sources(home, state, version, settings, maven_repository=None):
+    """The same, for a caller that has already established that it may write to this installation."""
     source, _ = docker_train.source_manifest(version, state)
     for repository, revision in sorted(source['repositories'].items()):
         if not docker_train.SHA_RE.fullmatch(revision):

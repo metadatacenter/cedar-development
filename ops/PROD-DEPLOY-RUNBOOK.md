@@ -18,6 +18,8 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Run a routine staging or production release | [Staging and production checklist](DEPLOYMENT-RUNBOOK.md) |
 | Review active release-specific prerequisites | [Release-specific prerequisites](#the-sequence) |
 | Deploy standalone value constraints and backfill references | [Standalone value constraints](#first-deployment-with-standalone-value-constraints), [reference backfill](#backfill-value-constraint-references) |
+| Move NCI caDSR under the CDE category | [CDE category](#nest-nci-cadsr-under-the-cde-category) |
+| List older copies and drafts among the artifacts an element affects | [Inclusion links](#rebuild-inclusion-links-after-upgrading-from-3012-or-earlier) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -64,6 +66,9 @@ Neo4j 5.26 and OpenSearch 2.19 run on Java 17 or 21 and need no change for this 
 `kc.sh build` on JDK 21, so start Keycloak on JDK 21 as well. Starting that build on Java 17 is
 untested. If Keycloak's service unit sets its own `JAVA_HOME`, change it there.
 
+`cedarat` runs the `java` on `PATH` and ignores `JAVA_HOME`. Where the system `java` is still 17, run
+`export PATH="$JAVA_HOME/bin:$PATH"` in the shell before any `cedarat` command.
+
 Rolling back to a release built for Java 17 also needs `JAVA_HOME` moved back.
 
 ### First deployment with standalone value constraints
@@ -106,6 +111,83 @@ reference lists.
 3. Repeat the report and confirm both counts are zero. Retry after an interrupted run or concurrent
    updates. Inspect server logs for unreadable references and repair affected artifacts separately
    (they stay on the full-document lookup path; deletion still uses the authoritative scan).
+
+### Nest NCI caDSR Under the CDE Category
+
+From 3.0.12, CEDAR groups Common Data Element classifications under a top-level `CDE` category, and
+`NCI caDSR` belongs beneath it. Deploying the release does not move an existing `NCI caDSR` category.
+Categories keep working in the old position, so make this change after the deployment, with the
+services running. Use the admin tool from the deployed release, as `cedar`, on JDK 21.
+
+1. Check whether the top level already has a category named `CDE`. The task adopts that category as
+   the parent of `NCI caDSR`, so review it with its owner first.
+2. Run `cedarat graphDb-createCaDSRObjects`. It creates `CDE` if needed and moves `NCI caDSR` under
+   it, keeping that category's identifier and subcategories. It also completes the `cadsr-admin`
+   account's CEDAR user record, home folder and manager role. The realm must hold a `cadsr-admin`
+   user. Without one the task prints an error and changes nothing. Read the output for `ERROR` as
+   well as the exit status, because one account failure still exits with 0. A second run changes
+   nothing.
+3. Open the category tree and confirm that `NCI caDSR` is under `CDE`.
+4. On 3.0.12, first make the checks in
+   [Before an Index Rebuild on 3.0.12](#before-an-index-rebuild-on-3012). Then run
+   `cedarat search-regenerateIndex`. The index stores each artifact with every category above it,
+   so until the rebuild a filter by `CDE` misses artifacts filed under `NCI caDSR` before the move.
+   The command returns once the resource server has queued the rebuild. When the rebuild has
+   finished, filter by `CDE` and confirm that those artifacts appear.
+
+### Seed the Default Category Hierarchy
+
+Fresh installations create the six-root default category hierarchy (`CDE`, `Curation & Collections`,
+`Domain`, `Metadata Scope`, `Programs & Consortia`, and `Standards & Frameworks`) during
+`cedarat graphDb-createGlobalObjects`. Upgrading an existing deployment does not add new categories
+automatically. To populate them on a running deployment, use the admin tool from the deployed
+release, as `cedar`, on JDK 21:
+
+1. Run `cedarat graphDb-seedDefaultCategories`. It creates only missing categories from the
+   packaged catalog (`cedar-default-categories.yml`) and grants `Everyone` the Classifier role on
+   newly created level-2 open categories (`Domain`, `Metadata Scope`, and `Standards & Frameworks`),
+   while leaving level-1 roots and curated branches Viewer-only for `Everyone`. Existing categories
+   (including `CDE` and `NCI caDSR`) keep their names, descriptions, owners and permissions. A
+   second run reports `0 created` and changes nothing.
+2. To add deployment-specific branches (for example consortia under `Programs & Consortia`), pass
+   `cedarat graphDb-seedDefaultCategories --file <path>` with a custom YAML catalog.
+3. Open Workspace's **Categories** page and confirm the six top-level roots appear with the
+   expected roles. Because no existing artifact attachments change, no OpenSearch reindex is needed.
+
+### Rebuild Inclusion Links After Upgrading From 3.0.12 or Earlier
+
+CEDAR lists the templates and elements affected by a change to an element from inclusion links in
+Neo4j. Releases up to 3.0.12 record no links for a copy or a draft until its first save, so a change to
+an element is not offered to it. Later releases record them at once. Upgrading does not add the missing
+links. Rebuild them once, after the upgraded services are running:
+
+1. On the application host, as `cedar`, start the rebuild. It calls the worker directly:
+
+   ```bash
+   curl -s -D- -X POST http://localhost:9011/command/regenerate-inclusion-subgraph \
+     -H "Authorization: apiKey $CEDAR_ADMIN_USER_API_KEY"
+   ```
+
+2. Poll the returned `Location` on the same port with the same header until the job reports `COMPLETE`.
+3. Review `unreadableArtifacts` in the answer. The links of those artifacts did not change.
+
+The rebuild reads every template and element and writes only the links. A second run is harmless.
+
+### Before an Index Rebuild on 3.0.12
+
+Two faults in 3.0.12 can stop a search index rebuild. Both are corrected on `develop` for the next
+release. A rebuild that stops leaves the old index in service.
+
+- **OpenSearch heap.** The rebuild writes 1,000 documents in one request, which can exceed 40 MB. OpenSearch
+  refuses such a request when its heap is nearly full, and the resource-server log then shows
+  `circuit_breaking_exception`. Production's rebuild failed with a 512 MB heap and finished with 2 GB.
+  Check the heap with `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'`. To raise it, put `-Xms2g`
+  and `-Xmx2g` in a file under `/etc/opensearch/jvm.options.d/`, keep that file in Puppet, and restart
+  OpenSearch.
+- **caDSR value sets.** The rebuild stops on a space at the end of an identifier in
+  `cedar-shared-data/cadsr/ontologies/CADSR-VS.owl`, and the log shows `Cannot read caDSR value set RDF/XML`.
+  Find such lines with `grep -nE 'rdf:(about|resource)="[^"]* "' CADSR-VS.owl`. Remove the spaces and keep a
+  copy of the original. The next rebuild reads the corrected file without a restart.
 
 ### Provision the Artifact Service Key Before the Backend Deployment
 

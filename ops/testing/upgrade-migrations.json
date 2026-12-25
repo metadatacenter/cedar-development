@@ -1,0 +1,39 @@
+{
+  "description": "Admin-tool steps an existing deployment runs after moving to each version, in order. The upgrade rehearsal runs every version after the starting release, up to and including the target. Each step names the section of PROD-DEPLOY-RUNBOOK.md it rehearses. A repeatable step runs twice, since its section promises that a second run changes nothing.",
+  "versions": {
+    "3.0.12": [
+      {
+        "command": ["artifactServer-initDB"],
+        "runbook": "First deployment with standalone value constraints"
+      },
+      {
+        "command": ["userProfile-upgradeValueConstraintPermissions", "--apply"],
+        "runbook": "First deployment with standalone value constraints",
+        "repeatable": true,
+        "restartsServices": true
+      },
+      {
+        "command": ["artifactServer-backfillValueConstraintReferences", "--apply"],
+        "runbook": "Backfill value constraint references",
+        "repeatable": true
+      },
+      {
+        "command": ["graphDb-createCaDSRObjects"],
+        "runbook": "Nest NCI caDSR Under the CDE Category",
+        "repeatable": true
+      },
+      {
+        "command": ["search-regenerateIndex"],
+        "runbook": "Nest NCI caDSR Under the CDE Category",
+        "rebuildsSearch": true
+      }
+    ],
+    "3.0.13": [
+      {
+        "command": ["graphDb-seedDefaultCategories"],
+        "runbook": "Seed the Default Category Hierarchy",
+        "repeatable": true
+      }
+    ]
+  }
+}

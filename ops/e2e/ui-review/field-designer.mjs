@@ -1,5 +1,4 @@
 import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
-import {collectDesignerCategories} from './category-workflows.mjs';
 import assert from 'node:assert/strict';
 import {DESIGNER_TYPES, FIELD_DESIGNER_VALUE_TABS, PAIRED_WIDTHS} from './catalog.mjs';
 import {captureJourney} from './journeys.mjs';
@@ -129,7 +128,6 @@ export async function collectFieldDesigner(session, record, options={}) {
       }, `The standalone ${label} field’s ${valueTab} panel, opened through its ordinary tab. Empty required content is retained.`);
     }
   });
-  await collectDesignerCategories(session,record,'field');
   await collectRecoveryWorkflows(session,record,'field-designer',options);
   await captureJourney(session, record, 'field-text-size', () => textSizeStates(session, record, async () => {
     if (!savedUrl) throw new Error('No saved field is available for text-size inspection');

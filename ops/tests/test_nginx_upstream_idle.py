@@ -49,6 +49,15 @@ class UpstreamIdleTest(unittest.TestCase):
                 self.assertIsNotNone(timeout)
                 self.assertLess(int(timeout.group(1)), 30)
 
+    def test_proxy_outwaits_a_blocked_save(self):
+        # A save blocked on a graph lock takes about 90 seconds to fail. nginx gives up at 60 by default.
+        settings = CONFIG.parents[1].joinpath('config-cedar-global.inc.conf').read_text()
+        for directive in ('proxy_read_timeout', 'proxy_send_timeout'):
+            with self.subTest(directive=directive):
+                timeout = re.search(rf'^{directive}\s+(\d+)s;', settings, re.M)
+                self.assertIsNotNone(timeout)
+                self.assertGreaterEqual(int(timeout.group(1)), 180)
+
     def test_proxy_retires_idle_connection_before_backend_closes_it(self):
         upstream = re.search(r'upstream\s+cedar-backend-terminology\s*\{(.*?)\}', CONFIG.read_text(), re.S).group(1)
         with Backend(('127.0.0.1', 0), Handler) as backend, tempfile.TemporaryDirectory(prefix='cedar-nginx-idle-') as directory:

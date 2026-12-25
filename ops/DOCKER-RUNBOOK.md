@@ -369,7 +369,7 @@ cross-store Resource writes.
 
 ## Keycloak in Docker
 
-The source build pins Keycloak 26.8.2 and verifies the distribution SHA-256 against the
+The source build pins Keycloak 26.8.4 and verifies the distribution SHA-256 against the
 shared manifest. Deploy the matching infrastructure Compose file, Keycloak image **and resource
 image** together. A previous train can still carry 22. Check the selected image and listener
 before startup. When building from source, build Java first, then use
@@ -404,6 +404,11 @@ the listener for its Maven version. Use a single captured train for promotion.
 
 ### Full-stack acceptance
 
+The [upgrade rehearsal](TESTING-RUNBOOK.md#rehearsals-on-a-disposable-stack) automates the retained-volume
+path. It moves a seeded installation from the previous release's train to the current one, compares
+every account and credential, and signs in with an old account, a new registration and an external
+account. The procedure here adds the five-application check and the restarts.
+
 Exercise both paths on isolated Docker networks. Use a separate CEDAR home per stack, including
 fresh browser sessions, test identity receipts, locks, secrets and reports. The same loopback URL
 can refer to two distinct Keycloak databases. Keep the development CA private. For an in-network
@@ -412,7 +417,7 @@ runner, point the local hostnames at the runner's loopback proxy to Docker nginx
 traffic through a workstation's native services.
 
 - Start one deployment from empty volumes. For the other, initialize the same development realm
-  with 22.0.4, stop it, preserve the original schema and switch to 26.8.2 with the existing
+  with 22.0.4, stop it, preserve the original schema and switch to 26.8.4 with the existing
   MySQL and Keycloak state volumes. Compare identifiers before creating new fixtures.
 - Require all 25 containers healthy, the resource bootstrap completion marker and no callback
   errors. Run the REST inventory including MCP, the editor and first-save journeys, the full
@@ -439,8 +444,7 @@ conditional on the captured images passing their own gates.
 
 **Package selection.** Designer requires the frozen `app/components/page-size.json` inventory,
 which the 2.9.32 package lacks. Local compatibility builds use the 3.0.11 release packages.
-The current sharing tests require newer user pickers, and the category journeys require the
-Categories tab in both embedded designers. For the local acceptance run, layer the matching
+The current sharing tests require newer user pickers. For the local acceptance run, layer the matching
 development Template Editor scripts, Workspace sources and Designer host scripts and translations
 over those packages. Build CED and CEVCD against the same TypeScript model as the host and CEE.
 Stage their verified packages in the isolated host build and run `npm run prepare:components`
@@ -576,22 +580,22 @@ native. From a second shell carrying the Docker profile
 `$CEDAR_HOME/cedar-docker-deploy/cedar-infrastructure`), containers publishing host ports intercept
 native servers (`CEDAR_NET_GATEWAY=127.0.0.1`) once each native store stops.
 
-- **Redis (`7.2.7`):** `brew services stop redis`, then `docker compose up -d redis-persistent`
-  (rollback: `docker stop infra-redis-persistent && brew services start redis`). Expect ~10s of
+- **Redis (`7.2.17`):** `stopredis.sh`, then `docker compose up -d redis-persistent`
+  (rollback: `docker stop infra-redis-persistent && startredis.sh`). Expect ~10s of
   queue errors during automatic reconnect; verify with `npm run smoke` and `redis-cli -p 6379 info
   stats` / `info server`.
 - **OpenSearch (`2.19.9`):** `brew services stop cedar-opensearch`, `docker compose up -d
   opensearch`, then rebuild with `cedarat search-regenerateIndex` (native profile). `IndexUtils`
   leaves 2.x plugin indices (`.plugins-ml-config`, `top_queries-*`) untouched; verify root counts
   with `match_all` against Neo4j `FileSystemResource` (not `_cat/indices` `docs.count`).
-- **MongoDB (`8.0.38`):** Dump `cedar` only (`mongodump --db cedar --out /tmp/cedardump`), stop
+- **MongoDB (`8.0.40`):** Dump `cedar` only (`mongodump --db cedar --out /tmp/cedardump`), stop
   native via `stopmongo.sh` (or `mongosh --quiet --eval 'db.getSiblingDB("admin").shutdownServer()'`),
   start `docker compose up -d mongo`, and restore via `mongorestore --uri
   "mongodb://${CEDAR_MONGO_ROOT_USER_NAME}:${CEDAR_MONGO_ROOT_USER_PASSWORD}@127.0.0.1:27017/?authSource=admin"
   --drop --db cedar /tmp/cedardump/cedar` (never overwrite container `admin`). Verify only Docker
   holds 27017 (`lsof -nP -iTCP:27017 -sTCP:LISTEN`)—native `127.0.0.1` silently beats Docker's
   wildcard bind.
-- **Neo4j (`5.26.32`):** Stop native (`$CEDAR_HOME/neo4j/bin/neo4j stop`), run `neo4j-admin
+- **Neo4j (`5.26.35`):** Stop native (`$CEDAR_HOME/neo4j/bin/neo4j stop`), run `neo4j-admin
   database dump neo4j --to-path=/tmp/neodump`, load `neo4j` only (preserving `system`) via
   `docker run --rm -v neo4j_data:/data -v /tmp/neodump:/dump --entrypoint sh
   ${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION} -c 'neo4j-admin database load
@@ -725,7 +729,7 @@ cedarcli mode native --profile develop
 
 ## Moving a MongoDB 5.0 Volume to 8.0
 
-MongoDB 8.0.38 only opens volumes stepped sequentially through 6.0 and 7.0 FCV upgrades. Stop
+MongoDB 8.0.40 only opens volumes stepped sequentially through 6.0 and 7.0 FCV upgrades. Stop
 Docker, back up `mongo_data`, and step through upstream `mongo` images (no `--auth`, no published
 ports, CEDAR users preserved; 6.0 rejects `confirm: true`):
 
@@ -737,10 +741,10 @@ step() {
   docker exec mongo-fcv mongosh --quiet --eval "db.adminCommand({setFeatureCompatibilityVersion: '$2'$3})"
   docker stop -t 60 mongo-fcv && docker rm mongo-fcv
 }
-step 6.0 6.0 ''; step 7.0 7.0 ', confirm: true'; step 8.0.38 8.0 ', confirm: true'
+step 6.0 6.0 ''; step 7.0 7.0 ', confirm: true'; step 8.0.40 8.0 ', confirm: true'
 ```
 
-Neo4j 5.26.32 opens 5.26.0 volumes directly; large-store volumes remain separate ([BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md)).
+A later Neo4j 5.26 release opens 5.26.0 volumes directly; large-store volumes remain separate ([BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md)).
 
 ## Known Limitations
 

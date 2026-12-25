@@ -28,7 +28,6 @@ export const DESIGNER_STATES = [
   'type-controlled-terms-configuration-end', 'type-pfas-configuration-end',
   'attribute-name-keyboard-focus', 'attribute-value-keyboard-focus',
   'preview-top-checked', 'phone-scroll-restored', 'phone-editor-top-checked',
-  ...PAIRED_WIDTHS.flatMap(width=>['categories-search','categories-tagged'].map(state=>`${state}-${width}`)),
   'preferences-modal', 'field-library-sidebar', 'preset-definitions-modal', 'child-picker',
   'element-settings', 'types-manual-iri', 'property-detail',
   ...[1440,375].flatMap(width=>['import-search-failed','import-search-recovered'].map(state=>`${state}-${width}`)),
@@ -102,7 +101,7 @@ const WORKSPACE_PAIRED = [
   ...['api-key-regenerate-confirmation','api-key-delete-confirmation','group-member-view','group-membership-refused'].map(state=>[state,'account']),
   ...['selected','description-saved','member-search','member-added','administrator-confirmation','administrator-added','remove-confirmation','member-removed','delete-confirmation'].map(state=>['group-'+state,'group-administration']),
   ...['categories-page','category-selected','category-everyone','category-delete-refused','category-subcategory','category-read-only',
-    'category-panel-search','category-panel'].map(state=>[state,'categories']),
+    'category-details'].map(state=>[state,'categories']),
   ['ownership-confirmation','sharing'],
   ...['publication-version','published','published-version','draft-version','draft-created','draft-version-chain'].map(state=>[state,'publication']),
   ...['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'].map(state=>[state,'publication']),
@@ -153,11 +152,8 @@ const metadata = [
   ['new-record','empty'], ['save-warning','validation'], ['warning-expanded','validation'], ['warning-jump','validation'],
   ['empty-name-saved','save'], ['empty-template','empty'],
 ];
-// The Categories tab a designer shows for the artifact being edited, on one already stored.
-export const DESIGNER_CATEGORY_STATES = {search: 'categories-search', tagged: 'categories-tagged'};
-export const CONSTRAINT_CATEGORY_STATES = {search: 'vc-categories-search', tagged: 'vc-categories-tagged'};
 const constraints = {
-  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion',...Object.values(CONSTRAINT_CATEGORY_STATES)],
+  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion'],
   'field-designer': ['vc-picker','vc-bound','vc-version','vc-detach'],
   workspace: ['vc-usage'],
   openview: ['vc-download','vc-keyboard'],
@@ -177,8 +173,7 @@ function baseScenarios(app, profileName) {
   }))).concat(DESIGNER_TYPES.map(([slug]) => ({id: `type-${slug}-1440`, scenario: 'standalone-field-type', category: 'field-types', width: 1440})))
     .concat(PAIRED_WIDTHS.flatMap(width => FIELD_DESIGNER_VALUE_TABS.map(([slug, , , state]) => ({
       id: `type-${slug}-${state}-${width}`, scenario: 'standalone-field-values', category: 'field-types', width,
-    }))))
-    .concat(paired(Object.values(DESIGNER_CATEGORY_STATES).map(state => [state, 'categories'])));
+    }))));
   if (app === 'designer') return DESIGNER_STATES.map(id=>({id,scenario:id,category:'authoring',width:Number(id.match(/(?:^|-)(1440|1100|1024|900|768|375)$/)?.[1])||null}))
     .concat(DESIGNER_TYPES.map(([slug])=>({id:'type-'+slug,scenario:'field-type-settings',category:'field-types',width:1440})))
     .concat(DESIGNER_TYPES.filter(([slug])=>!PREVIEWLESS_TYPES.includes(slug))

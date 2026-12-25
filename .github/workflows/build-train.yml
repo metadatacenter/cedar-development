@@ -1360,6 +1360,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # The ARM image's own Java 21 is native, but the image files it in the tool cache as x64. Without
+          # this the action misses it and downloads one, which fails whenever Adoptium's API is down.
+          architecture: x64
 
       - name: Set up Node 24.24.0
         uses: actions/setup-node@v6

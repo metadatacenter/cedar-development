@@ -15,9 +15,59 @@ Refer to the concrete change by name in commits.
 
 ## Features
 
+<a id="artifact-category-controls"></a>
+
+### 1. Manage Categories and Artifact Assignments in Workspace
+
+#### Attach and remove categories on artifacts
+
+Details lists an artifact's categories, and only a REST client can change them. Let someone who can
+edit an artifact attach and remove its categories in Workspace.
+
+- **Interaction.** Agree where the controls sit, and how a person finds a category in the tree,
+  before building them. Someone who cannot edit the artifact, or has no role on any category, sees
+  Details without them.
+- **Categories offered.** `GET /categories/tree` states the reader's capabilities on each category.
+  Offer to attach a category only with `attachCategory`, and to remove one only with
+  `detachCategory`. Name each category by its path, since two can share a name. An artifact can
+  carry a category together with its subcategory, so attaching one must neither replace nor hide
+  the other.
+- **Saving.** Send each change to `POST /command/attach-categories` or
+  `/command/detach-categories`. A change creates no new version and must preserve an unsaved
+  description. The reply describes the artifact before the change, so read its report again to
+  show the result. After a refusal, show the server's reason, then read the tree and the report
+  again before accepting another change.
+- **Wording and tests.** The Categories page directs people to the REST API to attach or remove a
+  category. Reword it when the controls arrive. Extend the `category-tagging` and `category-kinds`
+  journeys to use the controls.
+
+Verify that a Classifier can attach and remove categories on every kind of artifact, a viewer
+sees neither control, and a refused change leaves the list matching the server.
+
+<a id="categories"></a>
+
+#### Category hierarchy and assignment history
+
+- **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
+  no subcategories and no attached artifacts. Decide whether a whole branch should ever be deletable
+  in one step and how an administrator should clear a category blocked by artifacts they cannot read.
+- **Moving a category to a different parent.** Neither the Categories page nor the REST API can
+  change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
+  uses. Add a move that requires it on the category and the right to add subcategories to the new
+  parent. Refuse a move beneath the category itself or to a parent that already has a child of the
+  same name. Because roles are inherited, a move can change who may tag with every category in the
+  branch. The search index stores each artifact's categories with their ancestors, so a move must
+  also reindex the artifacts in the branch. Agree how the page offers the move and explains the
+  change in roles before adding the control.
+- **Recording who added a category to an artifact, and when.** The stored link between a category
+  and an artifact carries neither the user nor the time. Store both when a category is added. Decide
+  what a new draft records for the categories it takes from the published version, and how links
+  made before the change are reported, since their user and time are unknown. Agree whether
+  Workspace's Details shows this information.
+
 <a id="pull-version-management"></a>
 
-### 1. Complete Pull-Based Reusable Artifact Version Management
+### 2. Complete Pull-Based Reusable Artifact Version Management
 
 - **Richer compatibility proofs and impact.** Recognize safe schema widenings beyond
   validation-shape equality. Assess the actual invalidated record count when schemas
@@ -60,7 +110,7 @@ Refer to the concrete change by name in commits.
 
 <a id="doi-minting-recovery"></a>
 
-### 2. Make DOI Minting Recovery-Safe
+### 3. Make DOI Minting Recovery-Safe
 
 The backend runbook's [DOI Records](BACKEND-RUNBOOK.md#doi-records) describes the bridge's
 recovery behavior, which the work below verifies and completes.
@@ -80,7 +130,7 @@ procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-
 
 <a id="cee"></a>
 
-### 3. Whole-Component Runtime Theme Overrides
+### 4. Whole-Component Runtime Theme Overrides
 
 Define host-facing CSS properties for brand, surface, text, muted and border roles beyond the
 compact-control API in `STYLING.md`. Wire them through the M3 adapter to every affected control
@@ -89,7 +139,7 @@ brand override and which semantic status colors must remain invariant. Add brows
 set custom role values and check rendered foregrounds, backgrounds and focus states before
 documenting the properties as supported.
 
-### 4. Authoring Feedback for Unsupported Markup
+### 5. Authoring Feedback for Unsupported Markup
 
 Expose CEE's rendering policy to authors in CED's markup input, which is a plain text area with
 no preview or sanitization. Configure the input to produce supported markup and warn when CEE's
@@ -111,7 +161,7 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 <a id="ced"></a>
 
-### 5. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
+### 6. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
 
 **Current state (not in the UI).** Tab-reload draft retention (`sessionStorage` drafts, the
 component `captureDraft()` / `restoreDraft()` APIs, and the **Restore changes** / **Discard
@@ -151,47 +201,23 @@ Agree its interaction before implementation; this proposal does not authorize a 
 diagnostic or recovery button, banner or file picker on ordinary editing screens. Any confirmed
 defect should lead to a generation or validation fix and a regression test.
 
-<a id="categories"></a>
-
-### 6. Close the Gaps in Category Management
-
-- **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
-  no subcategories and no attached artifacts (retiring an in-use category sets `attachable: false`
-  so it stays visible on existing artifacts and in category listings while rejecting new attachments). Decide
-  whether a whole branch should ever be deletable in one step and how an administrator should clear
-  a category blocked by artifacts they cannot read.
-- **Moving a category to a different parent.** Neither the Categories page nor the REST API can
-  change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
-  uses. Add a move that requires it on the category and the right to add subcategories to the new
-  parent. Refuse a move beneath the category itself or to a parent that already has a child of the
-  same name. Because roles are inherited, a move can change who may tag with every category in the
-  branch. The search index stores each artifact's categories with their ancestors, so a move must
-  also reindex the artifacts in the branch. Agree how the page offers the move and explains the
-  change in roles before adding the control.
-- **Recording who added a category to an artifact, and when.** The stored link between a category
-  and an artifact carries neither the user nor the time. Store both when a category is added. Decide
-  what a new draft records for the categories it takes from the published version, and how links
-  made before the change are reported, since their user and time are unknown. Agree whether the
-  Categories tab shows this information.
-- **Publishing the category documentation.** The user guide's Categories page and the related
-  corrections wait on the `category-features` branch of `cedar-mkdocs`, because a push to `main`
-  publishes at once. When a release carrying the category screens reaches production, retake the
-  screenshots with `runner/manual-run-categories.mjs`, so that they show the released version, and
-  merge the branch.
-
 ## Testing
 
 <a id="modern-frontend-performance-gates"></a>
 
 ### 7. Calibrate Browser Performance Gates
 
-- Decide whether Designer blocking time and CLS become budgets, as the
-  [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
-  Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown
-  for noise confined to one runner type. Review reference changes and budget increases against retained evidence. Keep
-  machine-dependent timings outside the local reactor.
-- Characterize backend and authentication variability in the hosted CI 17-scenario
-  full-stack sweep before considering timing enforcement. Exclude legacy applications.
+**Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
+date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
+in the [readiness review](https://github.com/metadatacenter/cedar-development/actions/workflows/frontend-performance-review.yml).
+
+- Review blocking time and layout shift for Designer and its equivalent component page.
+  Check the per-CPU results for false warnings and inconclusive comparisons before deciding
+  whether to enforce either limit. Keep machine-dependent timings out of local builds.
+- Monitor the [frame-based Designer measurement](FRONTEND-RUNBOOK.md#designer-cold-load-timing-investigation)
+  for a return of the cold-load split. Review a full window once one CPU and suite combination has
+  14 dates. Keep the previous measurements separate and estimate false warnings with paired
+  controls before proposing full-stack limits for modern applications.
 
 <a id="accessibility"></a>
 
@@ -477,13 +503,3 @@ The upstream figures were measured on 2026-12-23.
   exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Update the
   [existing realm clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes) on staging
   first, then repeat the browser checks in production.
-
-### 13. Deprecate the Standalone Term Picker Package on npm
-
-The term picker now ships inside `cedar-embeddable-value-constraint-designer`, and the standalone
-`cedar-embeddable-term-picker` package receives no further releases. Its last release, 1.0.12, has
-no deprecation notice on npm, so installing it gives no warning. Run
-`npm deprecate cedar-embeddable-term-picker "<message>"` with a message that identifies the
-replacement package. The command covers every published version and needs a sign-in to the npm
-account that owns the package. Confirm the result with
-`npm view cedar-embeddable-term-picker deprecated`.

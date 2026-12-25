@@ -18,7 +18,8 @@ if (!convergenceOnly && !process.argv.includes('--manage-homebrew-redis')) {
   process.exit(2);
 }
 
-const serviceName = process.env.CEDAR_HOMEBREW_REDIS_SERVICE ?? 'redis';
+const lockedRedis = spawnSync('brew', ['list', '--versions', 'cedar-redis']).status === 0;
+const serviceName = process.env.CEDAR_HOMEBREW_REDIS_SERVICE ?? (lockedRedis ? 'cedar-redis' : 'redis');
 const stamp = RUN.replace(/[^0-9]/g, '');
 let redisStopped = false;
 let auth;
@@ -158,9 +159,10 @@ try {
 
   const privateFolder = await call(auth, 'POST', '/folders', {
     folderId: user1.profile.homeFolderId,
-    'schema:name': `Permission Outbox Private ${RUN}`, description: 'Private destination for relay convergence',
+    'schema:name': `Permission Outbox Private ${RUN}`, 'schema:description': 'Private destination for relay convergence',
   });
-  if (!assert(privateFolder.status === 201, 'the private destination is created')) {
+  if (!assert(privateFolder.status === 201, 'the private destination is created',
+      `${privateFolder.status}: ${privateFolder.text}`)) {
     throw new Error('private folder setup failed');
   }
   privateFolderId = privateFolder.body['@id'];

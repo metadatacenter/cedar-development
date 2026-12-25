@@ -17,7 +17,11 @@ if cedar_port_is_open "${REDIS_PORT}"; then
   exit 0
 fi
 
-brew services start redis
+REDIS_FORMULA=redis
+if [ -x "$(brew --prefix)/opt/cedar-redis/bin/redis-server" ]; then
+  REDIS_FORMULA=cedar-redis
+fi
+brew services start "$REDIS_FORMULA"
 
 cedar_wait_for_port "Redis" "${REDIS_PORT}" "${REDIS_WAIT_SECONDS}" || {
   echo "       Redis log: /opt/homebrew/var/log/redis.log" >&2

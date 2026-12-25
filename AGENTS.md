@@ -166,6 +166,10 @@ below have no CLI front end yet, so call them directly:
   have, `rename_sheet.py` drafts the field renames a template's instances imply, for an owner to
   confirm, and `plan_from_snapshot.py` runs a chain of instance repairs over a snapshot and lists the
   instances it would finish, with the files an `--apply` run takes.
+- `repairs/retire_value_sets.py` — replace the legacy value sets in stored templates, elements and
+  fields with published CDEs and value constraints, and re-address the answers instances saved from
+  them. Builds a catalogue, plans over a snapshot, and writes only under `--apply`. `restore` puts the
+  original documents back.
 
 - `terminology/cedar_term_bench.py` — times the terminology server's lookup paths against whatever it is
   serving, drawing query strings from the served index so every lookup matches something. Reports

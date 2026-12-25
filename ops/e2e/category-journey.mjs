@@ -5,9 +5,11 @@ import { journeyFolder } from "./journey-fixtures.mjs";
 import { listed, showInformation, signInSecondUser } from "./workspace-journey-fixtures.mjs";
 import { noteFixture } from "./split-steps.mjs";
 
-// Categories classify artifacts. A person adds one to an artifact they may edit, and needs a role on
-// the category to do it. These journeys follow that from the Categories page, through the Category
-// panel in Workspace, to the Categories tab in Designer, and then find artifacts by category.
+// Categories classify artifacts. A person attaches one to an artifact they may edit, and needs a role
+// on the category to do it. Workspace manages the categories on the Categories page and lists an
+// artifact's own in Details, where nobody changes them. Attaching and detaching go through the resource
+// server here, as they do for every client. A category is attached to an artifact and is no part of it,
+// so no change to one may alter the stored artifact.
 //
 // CEDAR's administrator has an API key and no browser sign-in, so the administrator's one step, a
 // top-level category handed to its manager, goes through the resource server.
@@ -22,53 +24,24 @@ async function answered(p, method, path, gesture, status = 200) {
   assert.equal(response.status(), status, `${method} ${path}: ${await response.text().catch(() => "")}`);
   return response;
 }
-const ATTACH = "/command/attach-categories", DETACH = "/command/detach-categories";
-const information = p => p.getByRole("complementary", { name: "Resource information" });
+const change = verb => (as, artifactId, categoryId) =>
+  call(as.auth, "POST", `/command/${verb}-categories`, { artifactId, categoryIds: [categoryId] });
+const attach = change("attach"), detach = change("detach");
 
-/** Opens the Category panel of the named row in a folder's listing, and waits for what it shows. */
-async function categoryPanel(p, base, folderId, name) {
+/** Opens Details for the named row in a folder's listing, and checks the categories listed there. */
+async function detailsList(p, base, folderId, name, names, what) {
   await listed(p, base, folderId, name);
   await showInformation(p, name);
-  const info = information(p);
+  const info = p.getByRole("complementary", { name: "Resource information" });
   await info.getByRole("heading", { name, exact: true }).waitFor();
-  await info.getByRole("tab", { name: "Categories", exact: true }).click();
-  const panel = info.getByRole("tabpanel");
-  await panel.locator("li, .none").first().waitFor();
-  return panel;
-}
-/** What a panel or tab lists, once it lists what is expected. The two are the same list in both applications. */
-async function lists(panel, names, what) {
-  const items = panel.getByRole("listitem");
-  if (names.length) await items.nth(names.length - 1).waitFor();
-  else await panel.getByText("No categories", { exact: true }).waitFor();
-  assert.deepEqual((await items.allTextContents()).map(text => text.trim()), names, what);
-}
-const search = panel => panel.getByRole("combobox", { name: "Add a category", exact: true });
-const remove = (panel, name) => panel.getByRole("button", { name: "Remove category " + name, exact: true });
-/** Searches a panel for a category and chooses it. */
-const choose = async (panel, name) => {
-  await search(panel).fill(name);
-  await panel.getByRole("option", { name, exact: true }).click();
-};
-
-// Where Designer opens each kind of artifact it edits.
-const DESIGNER_ROUTES = {
-  templates: "templates", "template-elements": "elements", "template-fields": "fields", "value-constraints": "value-constraints",
-};
-
-/** Opens an artifact in Designer, at its Categories tab. */
-async function designerTab(p, designer, collection, id) {
-  await p.goto(`${designer}/${DESIGNER_ROUTES[collection]}/edit/${enc(id)}`);
-  await p.locator("#state").filter({ hasText: /^Unmodified$/ }).waitFor();
-  const editor = p.locator("#editor");
-  const tab = editor.getByRole("tab", { name: "Categories", exact: true });
-  // CED opens with its settings closed, CEFD and CEVCD with them open.
-  const toggle = editor.locator("app-container-settings, app-field-settings").first().locator(".settings-toggle");
-  if (collection !== "value-constraints" && await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-  await tab.click();
-  const panel = editor.locator("app-category-panel, cevcd-category-panel");
-  await panel.locator("li, .note").first().waitFor();
-  return panel;
+  // The artifact's report holds both its location and its categories, so its location shows that the
+  // report is drawn, and that a list still missing is missing for good.
+  await info.getByRole("button", { name: "Copy location", exact: true }).waitFor();
+  assert.equal(await info.getByRole("tab", { name: "Categories", exact: true }).count(), 0);
+  const list = info.getByRole("list", { name: "Categories", exact: true });
+  assert.equal(await list.count(), names.length ? 1 : 0, what);
+  assert.deepEqual((await list.getByRole("listitem").allTextContents()).map(text => text.trim()), names, what);
+  assert.equal(await list.locator("a, button, input").count(), 0, "Details offers no change to a category");
 }
 
 /** The Categories page with one category open, found by its name. */
@@ -82,11 +55,11 @@ async function openCategory(p, base, name) {
 const answerYes = p => p.locator("dialog.confirmation-dialog").getByRole("button", { name: "Yes", exact: true }).click();
 
 // The manager of a category adds one beneath it, opens that one to everyone, and later closes it. A
-// second person tags a template of their own with it meanwhile, in Workspace and in Designer.
+// second person attaches it to a template of their own meanwhile.
 //
 // The journey signs the second test user in to a browser context of their own.
 export async function categoryTaggingJourney(args) {
-  const { page, base, designer, user, name, created, pass } = args;
+  const { page, base, user, name, created, pass } = args;
   const top = await givenCategory(args, name + " studies");
   const folderId = await journeyFolder(args, "categories");
   const { user2 } = await actors();
@@ -96,7 +69,7 @@ export async function categoryTaggingJourney(args) {
   await openCategory(page, base, top.name);
   assert.equal(await page.getByRole("treeitem", { name: "All categories", exact: true }).count(), 0,
     "the internal anchor root is hidden in the Categories tree");
-  await page.locator(".access-banner").getByText("You can attach this category to artifacts you can edit").waitFor();
+  await page.locator(".access-banner").getByText("You can attach this category through the REST API").waitFor();
   await page.getByRole("table").locator(".owner-role").getByText("Category owner", { exact: true }).waitFor();
   assert.equal(await page.getByRole("combobox", { name: "User or group", exact: true }).count(), 1,
     "a manager may give people and groups a role");
@@ -118,13 +91,9 @@ export async function categoryTaggingJourney(args) {
   const { context, page: reader, errors } = await signInSecondUser(page, base);
   try {
     // A role on the category decides, not the right to edit the template.
-    let panel = await categoryPanel(reader, base, user2.profile.homeFolderId, ownName);
-    await lists(panel, [], "a new template has no category");
-    if (await search(panel).count()) {
-      await search(panel).fill(childName);
-      await panel.getByText("No matches found.", { exact: true }).waitFor();
-    }
-    pass("closed-category", "A category nobody opened to a person is not offered in the Category panel of their own template");
+    assert.equal((await attach(user2, ownId, made["@id"])).status, 403);
+    await detailsList(reader, base, user2.profile.homeFolderId, ownName, [], "a new template has no category");
+    pass("closed-category", "A person cannot attach a category nobody opened to them to their own template, and Details says nothing of categories");
 
     await openCategory(page, base, childName);
     await page.getByRole("combobox", { name: "User or group", exact: true }).fill("Everyone");
@@ -137,60 +106,44 @@ export async function categoryTaggingJourney(args) {
       () => page.locator("cedar-category-access form").getByRole("button", { name: "Add", exact: true }).click());
     await page.getByRole("combobox", { name: "Role for Everyone", exact: true }).waitFor();
 
-    panel = await categoryPanel(reader, base, user2.profile.homeFolderId, ownName);
-    await answered(reader, "POST", ATTACH, () => choose(panel, child));
-    await lists(panel, [child], "the panel lists the category the person added");
+    const before = await call(user2.auth, "GET", ownPath);
+    assert.equal((await attach(user2, ownId, made["@id"])).status, 200);
+    await detailsList(reader, base, user2.profile.homeFolderId, ownName, [child], "Details lists the category the person attached");
     assert.deepEqual(await taggedWith(user2, ownPath), [made["@id"]]);
-    pass("open-category", "Giving Everyone the Classifier role lets a second person find the category and add it to their own template");
+    pass("open-category", "Giving Everyone the Classifier role lets a second person attach the category to their own template, and Details lists it by its path");
 
     // The role opens the category, and not other people's artifacts.
     const sharedName = name + " shared template";
     const shared = await call(user.auth, "POST", "/templates?folder_id=" + enc(folderId), artifactBody("template", sharedName));
     assert.equal(shared.status, 201, shared.text);
     created.push({ collection: "templates", id: shared.body["@id"] });
-    assert.equal((await call(user.auth, "POST", ATTACH, { artifactId: shared.body["@id"], categoryIds: [made["@id"]] })).status, 200);
+    assert.equal((await attach(user, shared.body["@id"], made["@id"])).status, 200);
     assert.equal((await mutate(user.auth, "PUT", `/folders/${enc(folderId)}/permissions`, {
       owner: { "@id": user.profile["@id"] }, groupPermissions: [],
       userPermissions: [{ user: { "@id": user2.profile["@id"] }, role: "viewer" }],
     })).status, 200);
-    panel = await categoryPanel(reader, base, folderId, sharedName);
-    await lists(panel, [child], "a viewer sees the categories of a template shared with them");
-    assert.equal(await panel.locator("button, input").count(), 0, "a viewer is offered no change");
-    pass("viewer-reads", "Someone who may only view an artifact sees its categories and no control to change them");
+    await detailsList(reader, base, folderId, sharedName, [child], "a viewer sees the categories of a template shared with them");
+    assert.equal((await detach(user2, shared.body["@id"], made["@id"])).status, 403, "and may not detach one");
+    pass("viewer-reads", "Someone who may only view an artifact sees its categories in Details and cannot detach them");
 
-    // The same category in Designer, where a change is no edit of the template.
-    const before = await call(user2.auth, "GET", ownPath);
-    const writes = [];
-    reader.on("request", request => {
-      if (request.method() === "PUT" && new URL(request.url()).pathname.startsWith("/templates/")) writes.push(request.url());
-    });
-    const tab = await designerTab(reader, designer, "templates", ownId);
-    await lists(tab, [child], "Designer lists the category added in Workspace");
-    await answered(reader, "POST", DETACH, () => remove(tab, child).click());
-    await lists(tab, [], "Designer removes it");
+    // A change to a category is no edit of the template.
+    assert.equal((await detach(user2, ownId, made["@id"])).status, 200);
+    await detailsList(reader, base, user2.profile.homeFolderId, ownName, [], "Details drops the category once it is detached");
     assert.deepEqual(await taggedWith(user2, ownPath), []);
-    await answered(reader, "POST", ATTACH, () => choose(tab, child));
-    await lists(tab, [child], "and adds it again");
-    assert.equal((await reader.locator("#state").textContent()).trim(), "Unmodified");
+    assert.equal((await attach(user2, ownId, made["@id"])).status, 200);
     const after = await call(user2.auth, "GET", ownPath);
     assert.deepEqual(after.body, before.body, "a category is not part of the stored template");
     assert.equal(after.headers.get("etag"), before.headers.get("etag"), "and changes no revision of it");
-    assert.deepEqual(writes, [], "nor does Designer save the template");
-    pass("designer-tab", "Designer's Categories tab removes and adds a category at once, leaving the template unmodified and unsaved");
+    pass("change-category", "Details follows a category being detached, and neither attaching nor detaching one changes the stored template or its revision");
 
-    // The manager closes the category while the second person still has it open.
+    // The manager closes the category while the second person's template carries it.
     await page.getByRole("button", { name: /^Remove .*Everyone$/ }).click();
     await answered(page, "PUT", /^\/categories\/[^/]+\/permissions$/, () => answerYes(page));
     await page.getByRole("combobox", { name: "Role for Everyone", exact: true }).waitFor({ state: "detached" });
-    await answered(reader, "POST", DETACH, () => remove(tab, child).click(), 403);
-    await tab.getByRole("alert").getByText("You do not have permission to change this category on this artifact.", { exact: true }).waitFor();
-    await tab.getByRole("button", { name: "Retry", exact: true }).click();
-    await tab.getByRole("alert").waitFor({ state: "detached" });
-    // Retry reads again: the category stays, and someone without a role can no longer remove it.
-    await remove(tab, child).waitFor({ state: "detached" });
-    await lists(tab, [child], "a closed category stays on the artifacts that have it");
+    assert.equal((await detach(user2, ownId, made["@id"])).status, 403, "someone without a role can no longer detach it");
+    await detailsList(reader, base, user2.profile.homeFolderId, ownName, [child], "a closed category stays on the artifacts that have it");
     assert.deepEqual(await taggedWith(user2, ownPath), [made["@id"]]);
-    pass("close-category", "Closing a category keeps it on artifacts that have it, refuses a change from an open Designer with the reason, and offers none after Retry");
+    pass("close-category", "Closing a category keeps it on the artifacts that have it, where Details still lists it, and refuses to detach it for someone without a role");
 
     // A category in use is refused deletion with the reason, and goes once nothing carries it.
     const deletes = gesture => answered(page, "DELETE", /^\/categories\/[^/]+$/, gesture[0], gesture[1]);
@@ -200,7 +153,7 @@ export async function categoryTaggingJourney(args) {
     };
     await deletes([ask, 409]);
     await page.getByRole("alert").filter({ hasText: /can not be deleted/ }).waitFor();
-    assert.equal((await call(user.auth, "POST", DETACH, { artifactId: shared.body["@id"], categoryIds: [made["@id"]] })).status, 200);
+    assert.equal((await detach(user, shared.body["@id"], made["@id"])).status, 200);
     assert.ok([200, 204].includes((await mutate(user2.auth, "DELETE", ownPath)).status));
     await deletes([ask, 204]);
     await page.getByRole("treeitem", { name: childName, exact: true }).waitFor({ state: "detached" });
@@ -216,19 +169,23 @@ export async function categoryTaggingJourney(args) {
   }
 }
 
-// Every kind of artifact takes a category, and a folder takes none. A template, element, field and
-// value constraint show it in their own designer too, and metadata, which has no designer, does not.
+// Every kind of artifact takes a category, lists it in Details and gives it up without being edited. A
+// folder takes none.
 export async function categoryKindsJourney(args) {
-  const { page, base, designer, user, name, pass } = args;
+  const { page, base, user, name, pass } = args;
   const category = await givenCategory(args, name + " collection");
   const folderId = await journeyFolder(args, "category kinds");
   const kinds = await artifactKinds(args, folderId);
   for (const kind of kinds) {
-    const panel = await categoryPanel(page, base, folderId, kind.name);
-    await lists(panel, [], `a new ${kind.kind} has no category`);
-    await answered(page, "POST", ATTACH, () => choose(panel, category.name));
-    await lists(panel, [category.name], `the ${kind.kind} takes the category`);
+    const before = await call(user.auth, "GET", kind.path);
+    await detailsList(page, base, folderId, kind.name, [], `a new ${kind.kind} has no category`);
+    assert.equal((await attach(user, kind.id, category.id)).status, 200, kind.kind);
+    await detailsList(page, base, folderId, kind.name, [category.name], `Details lists the ${kind.kind}'s category`);
     assert.deepEqual(await taggedWith(user, kind.path), [category.id], kind.kind);
+    assert.equal((await detach(user, kind.id, category.id)).status, 200, kind.kind);
+    await detailsList(page, base, folderId, kind.name, [], `the ${kind.kind} gives the category up`);
+    assert.deepEqual(await taggedWith(user, kind.path), [], kind.kind);
+    assert.deepEqual((await call(user.auth, "GET", kind.path)).body, before.body, `the stored ${kind.kind} is unchanged`);
   }
   const folderName = name + " inner folder";
   const inner = await call(user.auth, "POST", "/folders", {
@@ -236,21 +193,6 @@ export async function categoryKindsJourney(args) {
   });
   assert.equal(inner.status, 201, inner.text);
   args.created.push({ collection: "folders", id: inner.body["@id"] });
-  await listed(page, base, folderId, folderName);
-  await showInformation(page, folderName);
-  await information(page).getByRole("heading", { name: folderName, exact: true }).waitFor();
-  assert.equal(await information(page).getByRole("tab", { name: "Categories", exact: true }).count(), 0);
-  pass("workspace-kinds", "Workspace's Category panel tags a template, element, field, metadata and value constraint, and a folder has none");
-
-  for (const kind of kinds.filter(({ kind }) => kind !== "metadata")) {
-    const before = await call(user.auth, "GET", kind.path);
-    const tab = await designerTab(page, designer, kind.collection, kind.id);
-    await lists(tab, [category.name], `Designer lists the ${kind.kind}'s category`);
-    await answered(page, "POST", DETACH, () => remove(tab, category.name).click());
-    await lists(tab, [], `Designer removes the ${kind.kind}'s category`);
-    assert.deepEqual(await taggedWith(user, kind.path), [], kind.kind);
-    assert.equal((await page.locator("#state").textContent()).trim(), "Unmodified");
-    assert.deepEqual((await call(user.auth, "GET", kind.path)).body, before.body);
-  }
-  pass("designer-kinds", "The template, element, field and value constraint designers each list and remove a category without editing the artifact");
+  await detailsList(page, base, folderId, folderName, [], "a folder has no categories");
+  pass("workspace-kinds", "Details lists the category attached to a template, element, field, metadata and value constraint and drops it once detached, changing none of them, and a folder lists none");
 }

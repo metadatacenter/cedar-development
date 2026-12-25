@@ -15,7 +15,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). Run `ops/testing/cedar_bola_replay.py` against a live stack when changing authorization or multi-tenant boundaries. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix), [adversarial checks](#generated-histories-and-fuzzing) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
-| Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
+| Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. A change to query parsing or totals also needs [search on an empty stack](#search-on-an-empty-stack). Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
 | Frontend behavior or shared component integration | Focused units/domain/coordinator/browser regressions, then `cedarcli test frontends` for source verification or `cedarcli build frontends` for the full build, deployment and smoke request. | [Frontend verification](#frontend-verification), [reactor contract](FRONTEND-RUNBOOK.md#the-reactor) |
 | Layout, styling, interaction or shared design tokens | Run affected functional, layout, accessibility and pixel checks. Build/deploy, capture affected applications and independently review them. Use `--app all` for shared components/tokens; include touch captures for phone/tablet layout changes. | [Screens and review](#screens-accessibility-and-independent-review), [token verification](FRONTEND-RUNBOOK.md#local-verification-of-unpublished-token-changes) |
 | Design-token vocabulary, recipes, icons or shared browser checks | Run the token package/checker/browser suites and strict adoption policy; candidate-consumer and token-reader workflows verify cross-repository use. Confirm those runs cover the current consumer heads. | [Shared design contracts](#shared-design-contracts), [token maintenance](../../cedar-design-tokens/README.md#checks-and-maintenance) |
@@ -28,6 +28,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Terminology store/search behavior or picker changes | Run offline backend/stubbed picker gates; use recorded terminology differential checks for equivalence and the benchmark for cost. Live BioPortal availability is outside release smoke. | [Picker gate](TERMINOLOGY-RUNBOOK.md#building-and-testing-the-picker), [terminology differential](TERMINOLOGY-RUNBOOK.md#terminology-differential-testing-corpus), [lookup cost](TERMINOLOGY-RUNBOOK.md#what-a-lookup-costs) |
 | MCP tool, packaging or CEE session behavior | Run server-specific unit/contract checks and, for Java servers, packaged-stdio integration. CEE MCP also needs its production-browser gate; REST smoke exercises REST MCP against the live stack. | [MCP tests](MCP-RUNBOOK.md#test) |
 | CLI, reactor, runner, reporter, audit or release controller | Run affected tooling/harness suites. For committed-source CI evidence, use `cedarcli ci run <repo>` and check registry coverage. A harness pass does not verify the product it will test. | [Testing the tooling](#testing-the-tooling), [local CI](BACKEND-RUNBOOK.md#local-ci) |
+| Database, index or permission migration, Keycloak upgrade, recovery relay or sign-in change | Run the matching rehearsal on a disposable Docker stack, from a train that contains the change. | [Rehearsals](#rehearsals-on-a-disposable-stack) |
 | Train, release or Docker acceptance | Dispatch/release require passing CI and qualifying source smoke. The hosted train also requires fresh-stack page/component acceptance and every Docker smoke tier to pass against its verified images before publishing completion. | [Release and Docker evidence](#ci-trains-and-release-evidence), [Docker acceptance](DOCKER-RUNBOOK.md#rest-acceptance-gate) |
 | Investigate failures or inspect previous results | Read retained diagnostics, first attempts, source identities and scope; use `cedarcli test ui-review-board` for Tests and review triage. Synchronize history only when needed. | [Evidence and history](#evidence-and-history) |
 
@@ -261,6 +262,98 @@ Additional candidate checks — isolated connected sequences, opt-in Duration an
 replay (`CEDAR_VC_FUZZ_SEED`), targeted PIT/Stryker mutation classes and backup/restore reindex
 rehearsals — are documented in [Reusable Value Constraint Verification](BACKEND-RUNBOOK.md#reusable-value-constraints).
 
+## Rehearsals on a Disposable Stack
+
+The smoke tiers start from empty volumes and healthy dependencies. Four rehearsals cover what that
+leaves out: an existing installation moving to a new release, a dependency that fails while people
+are writing, sign-in through another issuer, and search on a stack that holds no other data. Each
+one replaces and abandons a whole Docker stack, so
+[cedar_stack_rehearsal.py](testing/cedar_stack_rehearsal.py) refuses any host without the file
+`/etc/cedar-disposable-host`.
+
+On a workstation, [disposable_docker_host.py](testing/disposable_docker_host.py) starts a second
+Docker inside a container and runs the rehearsals there. The native stack, its ports and its volumes
+are untouched. Allow 16 GB of memory for Docker, and 60 GB of disk for the images of two trains.
+
+```bash
+cd "$CEDAR_HOME/cedar-development"
+python3 ops/testing/disposable_docker_host.py rehearse upgrade --output ~/rehearsals/upgrade
+python3 ops/testing/disposable_docker_host.py rehearse faults --output ~/rehearsals/faults
+python3 ops/testing/disposable_docker_host.py rehearse --keep identity --output ~/rehearsals/identity
+python3 ops/testing/disposable_docker_host.py rehearse search --local --output ~/rehearsals/search
+python3 ops/testing/disposable_docker_host.py down
+```
+
+`--keep` uses the stack the previous rehearsal left running. Without it, a rehearsal starts from
+empty volumes. `--train` selects a completed train other than the current one, and `down` discards
+the host with its images.
+
+The [scheduled workflow](../.github/workflows/stack-rehearsal.yml) runs the upgrade, outage and
+identity rehearsals on separate runners every week and on request. GitHub schedules and dispatches a
+workflow from `main` only, so a change to it takes effect with the next release. No pull request or
+train waits for the rehearsals.
+
+### Upgrade
+
+The rehearsal starts the newest train of the previous release and seeds users, a group, nested
+folders, every kind of artifact, version chains, grants, an ownership transfer, categories and an
+open artifact. It then stops the worker, changes a permission so that the event stays queued, and
+replaces the containers with the target train's while keeping every volume. Next it runs the steps
+in [upgrade-migrations.json](testing/upgrade-migrations.json), which name the [production
+runbook](PROD-DEPLOY-RUNBOOK.md) sections they rehearse. Add a release's admin-tool steps to that
+file in the change that documents them.
+
+Two inventories decide the result. Documents, grants, versions, memberships, accounts, credentials,
+search results and anonymous access must be equal, and the stores must agree with each other.
+`comparison.json` lists what the release added, such as indexes, columns and categories. The
+rehearsal then edits, publishes and drafts from seeded artifacts and signs in with an account from
+before the upgrade. `--e2e` finishes with `cedarcli test e2e`, and `--from-train` selects another
+starting train. Nexus removes a train's images
+[after seven days](BUILD-RUNBOOK.md#train-retention-and-cleanup), so an older starting train works
+only on a host that already holds them.
+
+### Outages
+
+Six clients create, update, delete and share artifacts while one container is paused or killed for
+eight seconds. Two rules decide what may be stored afterwards. An acknowledged write must hold, and
+a refused write must have changed nothing. A write that failed or never answered may have either
+outcome, but Neo4j, MongoDB and OpenSearch must agree on which. The scenario also requires empty
+queues, no stuck recovery record and no container that failed without being interrupted. Search must
+list each share the graph holds.
+
+A record that is still polling is reported and passes, because a create whose reply was lost is
+checked for thirty minutes by design. `--scenario` selects from the list in
+[faults.mjs](e2e/rehearsal/faults.mjs), and `--seed` repeats a run's choices. Request timing still
+varies between runs.
+
+### Identity
+
+Wrong-issuer tokens carry a signing key that the CEDAR realm publishes, so the issuer is the only
+thing wrong with them. Every service must refuse them and accept the same token under the right
+issuer. A second realm of the same Keycloak serves as the external provider for sign-in,
+provisioning, refresh, single sign-on and sign-out. An external account must not take over a CEDAR
+account that has the same address, and a second person of the same name must get a home folder.
+
+The sign-in and registration pages are compared with the approved images in
+`e2e/rehearsal/baselines`. Fonts differ between hosts, so take a new baseline from the captures in a
+rehearsal's evidence and never from a workstation's browser. A changed baseline needs the same
+approval as any other [design change](#screens-accessibility-and-independent-review).
+
+### Search on an Empty Stack
+
+On a stack that holds other data, the search tier adds a marker to every query and cannot check a
+search as a person types it. This rehearsal runs the tier with `--isolated` on a stack that holds
+only the search corpus. Queries carry no marker, and every result set and total must be exact. The
+harness refuses to start if search returns any artifact, and checks again after its cleanup. The
+value-constraint cases keep the marker, so no other definition can enter their results.
+
+`--local` tests code that no train contains yet. It builds the infrastructure and server images from
+the checkouts under `$CEDAR_HOME`, uncommitted tooling changes included, and takes the frontend
+images from the current train. It uses the jars the checkouts already hold, so run
+`cedarcli build java` after changing Java code. The rehearsal refuses a jar whose stamp does not name
+the checkouts' commits. A run on a new host takes about 12 minutes. Without `--local` the rehearsal
+runs the current train.
+
 ## Screens, Accessibility and Independent Review
 
 Pixel regressions compare against an approved rendering. Run them in their prescribed container,
@@ -399,7 +492,9 @@ Seven adversarial security and concurrency harnesses complement OpenAPI fuzzing:
   authenticated API/frontend header and `Cache-Control` checks, and `--cee-mcp-url` to verify a live
   `mcp/cedar-cee-mcp` session server (CSP, headers, loopback `Host`, cross-origin submit/WebSocket
   and traversal guards). Static NGINX config drift is additionally gated offline by
-  [test_nginx_security_headers.py](tests/test_nginx_security_headers.py).
+  [test_nginx_security_headers.py](tests/test_nginx_security_headers.py), and the anonymous request
+  limits by [test_nginx_rate_limits.py](tests/test_nginx_rate_limits.py) and, for staging's files,
+  [test_nginx_staging.py](tests/test_nginx_staging.py).
 - **[cedar_adversarial_http.py](testing/cedar_adversarial_http.py)** (SSRF, YAML/JSON parser DoS,
   URL smuggling and JWT/API-key forgery across all eleven services): runs 302 probes covering remote
   JSON-LD `@context`/`@import` SSRF against a local ephemeral canary server (asserting zero outbound
@@ -512,6 +607,11 @@ The [E2E package scripts](e2e/package.json) expose focused Node/browser harness 
 suites use `ops/testing/run_unittest.py` for retained individual results. Some harness cases need browser
 binaries or Java artifacts, even when they need no live stack.
 
+A push to `develop` that changes only documents or the train manifests gets a short check instead of
+every suite. `ops/checks/ci_changed_paths.py` decides this from every file changed since the last commit
+whose run passed. A new push cancels the run before it, so the files of a cancelled or failed run count
+until a later run has tested them. Local CI does not look for that commit and runs every job.
+
 `cedar-cli` has its own [pytest and platform checks](../../cedar-cli/.github/workflows/ci.yml).
 Use `cedarcli ci coverage` to discover what local CI implements and whether its registry has drifted;
 `cedarcli ci run cedar-development` or `cedarcli ci run cedar-cli` verifies the selected committed
@@ -536,6 +636,7 @@ a scheduled check of an existing artifact does not verify uncommitted work.
 | [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
 | [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus expanded cross-tenant BOLA/IDOR + MCP replay (`cedar_bola_replay.py --check-mcp`), OWASP ZAP baseline + Keycloak + authenticated API/frontend edge checks (`cedar_zap_baseline.py --include-auth-zap --auth-user`), adversarial HTTP checks (`cedar_adversarial_http.py`), concurrent ETag/publish-race stress (`cedar_etag_race.py`), multi-resource folder-cycle/delete/move race stress (`cedar_multi_race.py`), Playwright real-browser stored/DOM XSS (`ops/e2e/security/xss-browser.mjs`) and extended Monitoring/Bridging/CEVCD XSS + Bridge SSRF checks (`ops/e2e/security/xss-extended.mjs --allow-upstream-5xx`), regular-user and admin stateful mutation Schemathesis fuzzing across all eleven services (`cedar_openapi_fuzz.py --include-mutations --exclude-bioportal`, `not_a_server_error`), and an advisory OpenAPI conformance report against the current completed Docker train; a failure in the blocking checks fails this standalone workflow. |
+| [Stack rehearsal](../.github/workflows/stack-rehearsal.yml) | Weekly in-place upgrade from the previous release followed by every smoke tier, container outages during live writes, and issuer, external-provider and sign-in page checks, each on its own runner. See [Rehearsals on a Disposable Stack](#rehearsals-on-a-disposable-stack). |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |
 | [Java Error Prone](../../cedar-project/.github/workflows/error-prone.yml) | Daily full-reactor `-Perror-prone` compile across all 22 Java repositories (20 blocking bug classes) plus `-Pnullaway` compile-time null-safety on `cedar-model-library`, `cedar-core-library`, `cedar-config-library`, `cedar-model-validation-library`, `cedar-artifact-library`, `cedar-microservice-libraries`, all eleven microservices and the Keycloak event listener. A push to a sibling repository does not run it, so `cedarcli check ci` requires a run that started after every sibling head was pushed; see [Create a Train](BUILD-RUNBOOK.md#create-a-train). The three Java MCP servers run the same check in their own CI. |
@@ -611,7 +712,9 @@ Both exchanges use the private Nexus raw repository
   results from runner `test-reports/` directories before disposable workspaces vanish (JUnit XML
   for Java, Node test runner, pytest and Ember/Testem; Playwright JSON; incremental JSONL for
   Vitest, Jest, Karma and Python unittest), plus `ops/e2e/reports/smoke-gate/` and journey
-  history. Keep vendored reporters identical to `ops/testing/reporters/vitest.mjs`
+  history. Java results are labelled unit or integration from the `integration` tag in the
+  sources. Records made before that labelling take the label of the class's newest labelled run.
+  Keep vendored reporters identical to `ops/testing/reporters/vitest.mjs`
   (`scripts/test-monitor-vitest.mjs` in consumers) and `ops/testing/run_unittest.py`. Failure
   counts use up to 20 recorded first attempts (linked retries stay visible without inflating the
   denominator); historical failure-only bundles and mixed sources cannot establish an unbiased
