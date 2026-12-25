@@ -48,7 +48,7 @@ export async function collectCategoryWorkflows(session,record){
       assert.equal((await saved).status(),200);
       const role=page.getByRole('combobox',{name:'Role for Everyone',exact:true});
       await role.waitFor();await dismissToast();await role.scrollIntoViewIfNeeded();
-    },'Everyone holds the Classifier role, so any user may add this category to artifacts they can edit.');
+    },'Everyone holds the Classifier role, so any user may attach this category, through the REST API, to artifacts they can edit.');
     await r('category-delete-refused',async()=>{
       session.expectedNetworkFailures.add('Deletion of a category that holds another is refused');
       try{

@@ -44,7 +44,7 @@ const added = {
   'vc-detach': 'The confirmation explains what will happen to the field rules on detach.',
   'categories-page': 'The Categories page before a category is selected, with the searchable tree every user sees.',
   'category-selected': 'A category the current account manages: its name and description, and the people and groups with a role on it.',
-  'category-everyone': 'Everyone has the Classifier role, which opens the category: any user may add it to an artifact they can edit.',
+  'category-everyone': 'Everyone has the Classifier role, which opens the category: any user may attach it, through the REST API, to an artifact they can edit.',
   'category-delete-refused': 'The server refused to delete a category that holds another. Nothing was deleted; check the message.',
   'category-subcategory': 'A category beneath another, found by search and shown in the tree under the one that holds it.',
   'category-read-only': 'A category the current account has no role on. Its details are readable and nothing can be changed.',

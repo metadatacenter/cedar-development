@@ -69,7 +69,7 @@ export async function categoryTaggingJourney(args) {
   await openCategory(page, base, top.name);
   assert.equal(await page.getByRole("treeitem", { name: "All categories", exact: true }).count(), 0,
     "the internal anchor root is hidden in the Categories tree");
-  await page.locator(".access-banner").getByText("You can attach this category to artifacts you can edit").waitFor();
+  await page.locator(".access-banner").getByText("You can attach this category through the REST API").waitFor();
   await page.getByRole("table").locator(".owner-role").getByText("Category owner", { exact: true }).waitFor();
   assert.equal(await page.getByRole("combobox", { name: "User or group", exact: true }).count(), 1,
     "a manager may give people and groups a role");
