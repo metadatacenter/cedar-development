@@ -3294,6 +3294,57 @@ and boundaries:
   property IRI; include all dependent instances in the same campaign to complete the new slot.
 - Never invent missing required terms, dates, numbers or text merely to pass validation.
 
+### Replacing Legacy Value Sets
+
+`ops/repairs/retire_value_sets.py` moves every field that lists its answers through
+`_valueConstraints.valueSets` to rules CEDAR holds itself, and re-addresses the answers saved
+against it. A copied CDE becomes a copy of the published CDE from the direct importer. Other
+fields are bound to a published value constraint, or to a new one holding exactly the answers
+offered today. In a field that also states classes, branches or ontologies, the set's answers
+become classes.
+
+Before converting a deployment:
+
+1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
+   `crosswalk.json`, and the published definitions from the server.
+2. Confirm that its terminology and resource servers accept an answer whose source is `LOCAL`.
+   Earlier servers refuse a default answer from an imported list and refuse to publish a field
+   that mixes such answers with an ontology.
+3. Take a fresh snapshot with `cedar_snapshot.py`, and keep the plan and all run files outside Git.
+
+The catalogue also takes two JSON files. `--members` holds the answers of each legacy set, keyed by
+the set's address: `{"values": [{"id", "iri", "ownIri", "label", "code", "source"}]}`.
+`--legacy-fields` holds the `identifier` and `version` of each field the legacy importer created,
+keyed by address.
+
+```bash
+python3 ops/repairs/retire_value_sets.py catalogue --ledger ledger.json --crosswalk crosswalk.json \
+  --members members.json --legacy-fields legacy-fields.json --server https://resource.example.org \
+  --api-key-file key --out catalogue.json
+python3 ops/repairs/retire_value_sets.py plan --catalogue catalogue.json --out plan.json
+python3 ops/repairs/retire_value_sets.py apply --plan plan.json --catalogue catalogue.json \
+  --folder <folder IRI> --server https://resource.example.org --api-key-file key --work run/
+```
+
+`apply` reports until `--apply` is given. The key needs `WRITE_ARTIFACT_VERBATIM`, because published
+templates change in place. New value constraints are published in `--folder`. Share that folder with
+everyone who can read the converted templates.
+
+Read these parts of the plan before writing:
+
+- `held` lists fields whose answers no source gives. They stay on their value set until their owner
+  decides.
+- `defaultsRemoved` lists defaults the field never offered. The server refuses them.
+- An answer NCI has dropped stays in the instance as stored. The editor shows a warning on it and
+  still saves.
+
+Run `apply` again to resume. A second plan over the converted artifacts must list no changes other
+than the held fields. `restore` puts the saved bodies back and skips any document that changed after
+its conversion. The new value constraints stay published.
+
+Validate the converted documents with `cedar_snapshot_read_audit.py --fail-on-disagreement`, and
+compare each verdict with the one from before the conversion.
+
 ### Compose, Verify and Resume
 
 Order matters: rename before `drop-superseded-instance-keys`, and run `complete-instance` last.

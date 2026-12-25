@@ -59,16 +59,16 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="value-set-rollout"></a>
 
-5. **Migrate legacy value sets and retire the old formats.** Convert `CEDARVS`
-   and `NLMVS` lists and migrate consumers, including references outside
-   `valueSets` and in cached rules. Resolve unreadable schema locations.
+5. **Migrate legacy value sets and retire the old formats.** Import caDSR into
+   production, then [replace the value sets](BACKEND-RUNBOOK.md#replacing-legacy-value-sets)
+   in staging and production artifacts, including `CEDARVS` and `NLMVS` lists.
+   Decide with their owners what the fields whose sets no source lists should offer.
+   Remove legacy caDSR fields that nothing uses once their list is approved.
 
-   Bind `CADSR-VS` by public ID and version on staging. Reconcile conflicting
-   member lists, check defaults, compare rules and saved answers, and verify
-   that a second run makes no changes before migrating production. Require
-   fresh staging and production inventories with no remaining dependencies
-   before removing singular and plural forms from schemas, Java and TypeScript
-   libraries, services, editors, fixtures and documentation.
+   Require fresh staging and production inventories with no remaining dependencies,
+   including references outside `valueSets` and in cached rules, before removing
+   singular and plural forms from schemas, Java and TypeScript libraries, services,
+   editors, fixtures and documentation.
 
 6. **Exchange FHIR R4 and R5 ValueSets.** Align Java and TypeScript import
    and export with the designer, OpenView and downloads. Cover inactive terms, hierarchy
