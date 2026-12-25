@@ -2019,7 +2019,7 @@ upgrading Neo4j.
 ## Dependency and Framework State
 
 Two baselines are locked and must not move without explicit approval: **Java 21** and the **six
-infrastructure servers** — MongoDB 8.0.38, MySQL 8.4 LTS, Neo4j 5.26.35, Redis 7.2.7, OpenSearch
+infrastructure servers** — MongoDB 8.0.40, MySQL 8.4 LTS, Neo4j 5.26.35, Redis 7.2.17, OpenSearch
 2.19.9 (Docker pin updated alongside CLI/workflow/large-store declarations; client 2.19.9) and
 Keycloak 26.8.4, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
 See the [MongoDB volume procedure](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80)
@@ -2036,7 +2036,7 @@ for installed binaries):
 | --- | --- |
 | MongoDB | Homebrew series, Flapdoodle package and Java selectors, large-store image |
 | MySQL | Homebrew series, exact Docker patch within series, MariaDB4j wrapper and DB packages |
-| Redis | Homebrew service, embedded-redis package |
+| Redis | Homebrew formula and archive URL, embedded-redis package |
 | OpenSearch | Homebrew formula and archive URL, Dashboards build, both Java workflows, local CI, large-store image + digest |
 | Neo4j | Native home, Java harness, large-store community image |
 | Keycloak | Native home, listener SPI dependencies, Docker archive version and SHA-256 |
@@ -2052,10 +2052,10 @@ bumping test wrappers:
 - Embedded Redis binaries: `unzip -Z1 <embedded-redis-jar>`
 - MariaDB4j DB artifacts carry the MariaDB version separately from the wrapper.
 
-### Native Infrastructure Pinning (OpenSearch, MongoDB, MySQL)
+### Native Infrastructure Pinning (OpenSearch, MongoDB, MySQL, Redis)
 
 Pin Homebrew infrastructure formulas (`mongodb-community@8.0` with data in
-`/opt/homebrew/var/mongodb-8.0`, `mysql@8.4`, `redis`, `cedar-opensearch`) with `brew pin`, and
+`/opt/homebrew/var/mongodb-8.0`, `mysql@8.4`, `cedar-redis`, `cedar-opensearch`) with `brew pin`, and
 check `brew list --pinned` before running `brew upgrade`.
 
 - **OpenSearch 2.19.9 on Apple Silicon (`ops/runtime/cedar-opensearch.rb`):** Uses the checksum-pinned
@@ -2076,6 +2076,24 @@ cedarcli check toolchain
   `brew unlink opensearch && brew link cedar-opensearch && brew services start cedar-opensearch`,
   verify UUIDs/counts/shards and `cedarcli test search --live --tier all` (never open upgraded data
   with an older engine).
+- **Redis 7.2.17 (`ops/runtime/cedar-redis.rb`):** Homebrew core has no Redis 7.2 formula, so this one
+  builds the checksum-pinned release from source. It keeps the existing `etc/redis.conf` and
+  `var/db/redis` under `$(brew --prefix)`. `startredis.sh` and `stopredis.sh` use `cedar-redis` when it
+  is installed and the core `redis` otherwise. Copy the formula into the tap as for OpenSearch. To move
+  from the core formula, install beside it, stop the microservices and Redis, back up `dump.rdb` and
+  `redis.conf`, then switch:
+
+```bash
+brew install --skip-link cedar-local/locked/cedar-redis
+brew unlink redis
+brew link cedar-redis
+brew pin cedar-redis
+cedarcli native start infra
+```
+
+- **MongoDB patch upgrades:** `brew upgrade mongodb-community@8.0` also upgrades `mongosh`, Node and
+  their libraries. Stop MongoDB, copy its data directory, then run
+  `brew install --ignore-dependencies mongodb-community@8.0` to move the server alone.
 - **Migrating an unversioned Homebrew `mysql` (9.x) workstation to `mysql@8.4`:** `startmysql.sh`
   refuses unversioned `mysql`, and 8.4 cannot open 9.x data directories:
   1. Stop Keycloak and microservices (`cedarcli native stop keycloak`,

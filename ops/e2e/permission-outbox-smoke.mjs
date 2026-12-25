@@ -18,7 +18,8 @@ if (!convergenceOnly && !process.argv.includes('--manage-homebrew-redis')) {
   process.exit(2);
 }
 
-const serviceName = process.env.CEDAR_HOMEBREW_REDIS_SERVICE ?? 'redis';
+const lockedRedis = spawnSync('brew', ['list', '--versions', 'cedar-redis']).status === 0;
+const serviceName = process.env.CEDAR_HOMEBREW_REDIS_SERVICE ?? (lockedRedis ? 'cedar-redis' : 'redis');
 const stamp = RUN.replace(/[^0-9]/g, '');
 let redisStopped = false;
 let auth;
