@@ -244,14 +244,13 @@ def run(a):
         ['"2-Dimensional"', '"2 Dimensional"'],
         ['"Dried blood spot"', '"DRIED BLOOD SPOT"'],
         ['ALT:', 'ALT:*', '"ALT":*', 'ALT: *'],
-        ['[pv]=Yes', '[pv]=yes'],
     ]
     cohorts = {}
     for group in groups:
         sets = [a.walk(q, label=f'equivalence/{q}') for q in group]
         a.equal_sets('equivalent-complete-sets/' + group[0], *sets)
         cohorts[group[0]] = sets[0]
-    for q in ['"ALT"', '4768151', '[pv]*', 'rad\\*', '"spot blood Dried"']:
+    for q in ['"ALT"', '4768151', 'rad\\*', '"spot blood Dried"']:
         cohorts[q] = a.walk(q, label=f'cohort/{q}')
 
     # Both indexed offset routes, with compound filters, checked against metadata.
@@ -266,7 +265,7 @@ def run(a):
                {'modified_after': Y2020},
                {'resource_types': 'field', 'version': 'latest', 'publication_status': 'bibo:published',
                 'modified_after': Y2020, 'sharing': 'shared-with-everybody'}]
-    for q in ['"Rad"', '"Moles/volume"', '"Dried blood spot"', 'Sex:Male', 'ALT:', '[pv]*']:
+    for q in ['"Rad"', '"Moles/volume"', '"Dried blood spot"', 'Sex:Male', 'ALT:']:
         counts = {}
         for i, f in enumerate(filters):
             pair = [a.search(q, {'limit': 7, **f}, f'filters/{q}/{i}', endpoint=ep)
@@ -311,7 +310,7 @@ def run(a):
             rows = a.walk('"Rad"', {'sort': sort}, endpoint=ep, continuation=cont, limit=7,
                           label=f'paging/rad/{sort}/{ep}/{cont}')
             a.equal_sets('paging-complete-set/' + sort, cohorts['"Rad"'], rows)
-    for q in ['"Dried blood spot"', '"Moles/volume"', 'ALT:', '[pv]*']:
+    for q in ['"Dried blood spot"', '"Moles/volume"', 'ALT:']:
         rows = a.walk(q, endpoint='/search-deep', continuation=True, limit=43, label=f'continuation/{q}')
         a.equal_sets('continuation-complete-set/' + q, cohorts[q], rows)
     rows = a.walk('"Dried blood spot"', {'resource_types': 'field', 'version': 'latest',
@@ -323,7 +322,7 @@ def run(a):
 
     # Invalid grammar and unsupported syntax should fail as client errors in all lanes.
     bad_queries = ['"Rad', 'Rad AND (', 'Rad AND', 'Rad OR', '()', 'Rad)', '(Rad',
-                   '""', 'Sex:""', '[pv]', '[pv]=', 'Rad^2', 'Rad~2', '"Rad word"~2',
+                   '""', 'Sex:""', 'Rad^2', 'Rad~2', '"Rad word"~2',
                    ' ']
     invalid_params = [({'limit': 0}, 400), ({'limit': -1}, 400), ({'limit': 2147483647}, 400),
                       ({'offset': -1}, 400), ({'version': 'no-such-version'}, 400),
@@ -356,12 +355,7 @@ def run(a):
         if finish:
             a.equal_sets('continuation-page-size-change', cohorts['"Rad"'], start['resources'] + finish['resources'])
 
-    for r in cohorts.get('[pv]*') or []:
-        if r['resourceType'] == 'field':
-            a.get('/template-fields/' + urllib.parse.quote(r['@id'], safe=''), {}, 'pv/indexed-field')
-    for q in ['[pv]"Not available"', '[pv]="Not available"', '[pv]="NOT AVAILABLE"',
-              '[pv]No', '[pv]no', '[pv]N*', '[pv]Yes OR [pv]No', '[pv]Yes AND [pv]No',
-              'Sex:male', 'Sex:MALE', 'Sex:(Male OR Female)', 'Sex:Male OR Sex:Female',
+    for q in ['Sex:male', 'Sex:MALE', 'Sex:(Male OR Female)', 'Sex:Male OR Sex:Female',
               'Sex: Male OR Sex: Female', ':"Male"', '*:"Male"',
               '"C++"', '"C%2B%2B"', '"café"', '"CAFÉ"', '"β"', '"α"']:
         for ep in ['/search', '/search-deep']:
@@ -470,10 +464,6 @@ def followup(a, reference):
     for q in ['[Rad TO Ray]', 'Sex:[A TO Z]']:
         for ep in ['/search', '/search-deep']:
             a.search(q, {'limit': 1}, 'literal-brackets', ep)
-    # Use positive indexed labels where available; zero-vs-zero is not evidence of PV case folding.
-    for q in ['[pv]White', '[pv]white', '[pv]=White', '[pv]=white', '[pv]=WHITE',
-              '[pv]"Stage II"', '[pv]"STAGE II"', '[pv]=II', '[pv]=ii']:
-        a.search(q, {'limit': 10}, 'pv/positive-label/' + q)
 
     # Empty optional parameters mean omission in the HTTP layer, not malformed syntax.
     for ep in ['/search', '/search-deep']:

@@ -669,7 +669,7 @@ TARGETS: dict[str, FuzzTargetSpec] = {
         custom_seeds=(
             ("bool.txt", b'\x00"exact phrase" AND field:value* OR NOT other'),
             ("url.txt", b"\x00field:https://example.org/term/1?a=b"),
-            ("pv.txt", b"\x00possibleValues:cell AND (a OR b)"),
+            ("group.txt", b"\x00field:cell AND (a OR b)"),
             ("answer.txt", b"\x01https://repo.metadatacenter.org/templates/abc|/flag|true"),
         ),
     ),

@@ -175,18 +175,13 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
     either switch is turned off again while bound fields exist. Confirm that
     configuration management on the production host preserves the setting.
 
-19. **Verify permissions for answer search.** Test the OpenSearch index of explicit
-    answers under real permissions, including revocation with delayed index updates.
-    Enable discovery by value only when hits, totals and continuation pages respect
-    current access.
-
-20. **Verify pending selections in deployed hosts.** Exercise the picker and designer
+19. **Verify pending selections in deployed hosts.** Exercise the picker and designer
     together with nested overlays, touch layouts, keyboard navigation, explicit
     cancellation and unapplied edits. Coordinate the [component pin checks](FRONTEND-RUNBOOK.md#component-staleness)
     and [independent UI review](FRONTEND-RUNBOOK.md#independent-ui-review) with the
     frontend release.
 
-21. **Verify public resource links in deployed hosts.** Exercise background tabs,
+20. **Verify public resource links in deployed hosts.** Exercise background tabs,
     account changes and retries. Measure conditional requests on large mixed-provider
     artifacts with real response times and permissions. Require access isolation
     before sharing polls and establish a need before adding a fallback page.
@@ -195,12 +190,12 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="migration-scope"></a>
 
-22. **Which historical releases need v2 identifiers?** Use the
+21. **Which historical releases need v2 identifiers?** Use the
     [production pin inventory](#content-format-migration) to decide whether to
     convert all eligible historical releases or only those still needed alongside
     the fresh baselines. Preserve existing v1 lookups in either case.
 
-23. **Which sources should offer explicit unversioned BioPortal search?** Decide
+22. **Which sources should offer explicit unversioned BioPortal search?** Decide
     separately for CCONT, CHEAR, DINTO, HHEARP and NDDO. Compare a curated
     import with explicit remote discovery using the
     [saved targets](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#saved-targets-and-candidate-releases).
@@ -215,29 +210,29 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
     Trace external callers and migrate the legacy Template Editor before
     retiring `/bioportal/search`. Keep validation and integrated search separate.
 
-24. **Which labels and descriptions should users see?** Decide when to show
+23. **Which labels and descriptions should users see?** Decide when to show
     comments, how fields, search and hierarchy choose a language and when to
     display all translations. Specify how to present multiple asserted successors.
     Investigate SKOS predicate declarations, empty labels and acronym-only
     titles. Identify authoritative sources for
     [absent definitions](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#definitions-in-the-selected-files).
 
-25. **How should CEDAR represent permissible values and missing data?** Define
+24. **How should CEDAR represent permissible values and missing data?** Define
     standalone lists with codes, displays, definitions, optional concept IRIs
     and ordinals. Agree on a missing-value policy for coded, numeric, temporal
     and duration fields aligned with HL7 `DataAbsentReason`.
 
-26. **What stewardship and retirement information is required?** Decide which
+25. **What stewardship and retirement information is required?** Decide which
     [shared provenance](BACKEND-ROADMAP.md#shared-artifact-provenance) fields
     to require for steward, contact, purpose, license, copyright and identifiers.
     Specify how Workspace, the designers and OpenView should show change notes,
     deprecation, retirement and versioned successors.
 
-27. **How should binding strength affect validation?** Keep required membership
+26. **How should binding strength affect validation?** Keep required membership
     as the default. Define when extensible and preferred bindings allow other
     terms or free text and when editors and instance validation should warn.
 
-28. **How often should sources refresh and how long should history be kept?**
+27. **How often should sources refresh and how long should history be kept?**
     Choose intervals, quotas, retry limits and a schedule using the
     [due report](TERMINOLOGY-RUNBOOK.md#planning-refreshes). Keep history
     imports separate from tag activation. Account for saved pins, evidence
@@ -245,7 +240,7 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="search-order"></a>
 
-29. **Which matches should rank first?** Decide when a whole word in a synonym
+28. **Which matches should rank first?** Decide when a whole word in a synonym
     outranks a preferred-label prefix and when a bare local identifier can
     lead results. Compare indexed, pinned and combined queries with real
     titles, translations and compact identifiers. Check exact matches on
@@ -253,7 +248,7 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="recommendations"></a>
 
-30. **Should usage or host preferences affect recommendations?** Preserve
+29. **Should usage or host preferences affect recommendations?** Preserve
     alphabetical browsing. Compare provider analytics with CEDAR usage after
     correcting for position bias. Use a varied held-out sample and evidence of
     which results users saw at each position to measure concentration and
@@ -267,26 +262,26 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="replacement-classes"></a>
 
-31. **Confirm replacement classes for publication.** Ask the field owners to review
+30. **Confirm replacement classes for publication.** Ask the field owners to review
     ENVTHES 5.0.15 for the draft copy and supply the intended IRI for the missing
     ZONMW-CONTENT generic class.
 
 <a id="release-decisions"></a>
 
-32. **Decide which branch changes to accept.** Ask owners of the four published
+31. **Decide which branch changes to accept.** Ask owners of the four published
     templates using `LP31426-7` whether to pin LOINC 281 or accept the changed
     choices in 283. Obtain replacements for draft branches using LOINC `LP32737-6`,
     LOINC `LP21223-0` or retired NCIT `C168548`. Include affected reusable elements.
 
 <a id="unversioned-sources"></a>
 
-33. **Confirm the scope of the GAZ field.** Use the [field replay](https://github.com/metadatacenter/cedar-research/blob/main/findings/022-ontology-hash-audit.md#update-22-december-2026-retained-history-and-field-exceptions)
+32. **Confirm the scope of the GAZ field.** Use the [field replay](https://github.com/metadatacenter/cedar-research/blob/main/findings/022-ontology-hash-audit.md#update-22-december-2026-retained-history-and-field-exceptions)
     to ask whether the owner wants the single affected class alongside the
     `GAZ_00000448` branch. Ask separately whether the field should include
     geographic containment through `located_in`. Require a distinct publisher identity
     before considering versioned service.
 
-34. **Confirm HHEARVS institution membership.** Ask owners to identify the four
+33. **Confirm HHEARVS institution membership.** Ask owners to identify the four
     intended institutions and the publisher to supply three missing concepts,
     labels and the disconnected concept’s parent. Never infer a parent locally.
     Request publisher clarification of the 942 disconnected concepts and the
@@ -296,14 +291,14 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="class-iri-mappings"></a>
 
-35. **Obtain authoritative class IRI mappings.** Request a public base IRI and a
+34. **Obtain authoritative class IRI mappings.** Request a public base IRI and a
     mapping for COGAT submission 8 `file:` IRIs, corrected percent escapes for
     the ELD and NCOD burns concepts and a BioPortal-to-OBO mapping for NCBITAXON
     if needed. Require mappings that preserve existing identifiers for saved answers.
 
 <a id="source-ownership"></a>
 
-36. **Confirm source ownership and publisher status.** Obtain evidence for the
+35. **Confirm source ownership and publisher status.** Obtain evidence for the
     MSR and MAMO-SCR-ONTO claim and the shared OCDARWN and OCDARWNE declaration.
     Obtain submission evidence for the [seven referenced sources](TERMINOLOGY-REFERENCE.md#source-review)
     before applying retirement penalties. Resolve GFF-M4M and M4M-CHAR’s conflicting
@@ -311,16 +306,16 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="publisher-corrections"></a>
 
-37. **Obtain corrections to source assertions.** Ask EMI’s publisher for the
+36. **Obtain corrections to source assertions.** Ask EMI’s publisher for the
     intended domain of `emi:hasIonization` and OCDARWNE’s publisher for corrected
     literals typed as `xsd:anyURI`.
 
-38. **Recover missing historical files.** Seek the matching FLOPO download, the
+37. **Recover missing historical files.** Seek the matching FLOPO download, the
     outstanding ICPS, OCRE and OFL dependencies and the four QUDT2-1 imports.
     Require contemporaneous import records before treating a recovered code map
     as evidence of what a historical extraction read.
 
-39. **Secure distributions and serving rights.** Obtain and verify Getty’s AAT
+38. **Secure distributions and serving rights.** Obtain and verify Getty’s AAT
     distribution, GEMET’s multilingual export, a public CPONT release and a
     complete PR transfer. Confirm rights and scope for GAZ and HHEARVS before
     each refresh and for each BioPortal discovery source before enabling it.

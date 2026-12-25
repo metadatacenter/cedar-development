@@ -316,9 +316,53 @@ provenance:
   and, for the categories chosen, an author can select the value set in the term picker and a user can
   save an instance with an answer from it.
 
+- **6. Decide how people find value constraints, and the fields that offer an answer.** Search finds a
+  value constraint by its name, description, version and datatype. It does not read the rules. An
+  author who knows the answers they want, but not the name caDSR gave the list, cannot find it. On
+  25 December 2026 production held 17,310 value constraints, nearly all imported from caDSR. A search
+  there for value constraints matching `"Former Smoker"` returned none, although 14 of the imported
+  lists contain that answer. A field has the same gap, since search reads its name, question
+  text and description and not the answers it offers.
+
+  **Settle what authors need before choosing an index.** These are different questions, and each needs
+  its own query and its own count:
+
+  - Which value constraints list this answer, or all of these answers.
+  - Which value constraints list exactly these answers and no others. Compare the identifiers of the
+    answers. Lists can share a label and differ in meaning.
+  - Which value constraints admit this term. A list can be stated as an ontology branch, or can
+    reference and exclude other value constraints, so its stored rules do not name every member.
+    `GET /value-constraints/{id}/expand` resolves the members of one value constraint at a time.
+  - Which fields offer this answer. Many fields share one list, so a count of fields measures reuse
+    rather than the number of lists.
+  - Which value constraints are near duplicates. caDSR publishes many revisions and families with the
+    same answers.
+
+  **Settle how the results read.** An unquoted search for `Vital Status` matches 1,341 value constraints,
+  because either word is enough. Decide how to rank them, whether revisions of one value constraint group
+  into one result, and what a result shows so that an author can tell two lists apart without
+  opening them. The value constraint designer has a search dialog for referencing another value
+  constraint, so the decision covers that dialog as well as Workspace search.
+
+  **Start from the measurements already made.** The
+  [offline comparison](TERMINOLOGY-LESSONS.md#finding-reusable-constraints) indexed listed answers
+  separately from names and descriptions. It found the lists that ordinary search missed, at a small
+  cost in index size and latency. Repeating the answers on every field cost more and mostly counted
+  reuse. The search index holds no answers today, so this work adds them. Keep ordinary search results
+  unchanged unless the decision says otherwise.
+
+  Answer matches must respect the access rules of the artifact that matched. A readable field can
+  retain answers from a value constraint its reader cannot open, and a match must not disclose that
+  source. Check hits, totals and continuation pages after a grant and after a revocation, including
+  while an index update is pending.
+
+  Done when the decision is recorded, an author can find a value constraint by an answer it lists from
+  Workspace and from the value constraint designer, results group and rank as decided, and tests cover
+  ordinary writes, an index rebuild, a large list and revoked access.
+
 ## Security
 
-- **6. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+- **7. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-three repositories, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
@@ -388,7 +432,7 @@ provenance:
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **7. Review realm policies and key provenance.**
+- **8. Review realm policies and key provenance.**
   Audit production redirect URIs, direct grants, brute-force protection, registration, external
   identity providers, admin exposure and token, code and action-link lifetimes. Agree on limits
   with client owners and validate them first on staging using the
@@ -401,7 +445,7 @@ provenance:
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
 
-- **8. Enforce the edge limits on production, and choose which application limits to enforce.**
+- **9. Enforce the edge limits on production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
   RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
   refused.
@@ -447,7 +491,7 @@ provenance:
   Done when production refuses a burst from one address, every environment's modes and rates are
   recorded in the runbook, and a request over each enforced limit has been refused there.
 
-- **9. Send security headers from the browser applications on staging and production.**
+- **10. Send security headers from the browser applications on staging and production.**
   **Production consequence:** a rule that is too strict can stop a page from loading, signing in or appearing
   inside another site, so each application is tested on staging first.
 
@@ -464,7 +508,7 @@ provenance:
 
   Done when every browser application on both hosts sends the headers and those checks pass there.
 
-- **10. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
+- **11. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
   **Production consequence:** server certificates and client trust have to exist before rollout, and
   messaging, monitor and worker restart into the change. No schema migration.
 
@@ -491,7 +535,7 @@ provenance:
   no deployment reads the hardcoded values, a non-development stack refuses an untrusted server
   certificate, and the timezone is set by the profile that owns the data it was chosen for.
 
-- **11. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **12. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
@@ -504,7 +548,7 @@ provenance:
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 7 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 9 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
@@ -513,7 +557,7 @@ provenance:
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **12. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **13. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -541,7 +585,7 @@ provenance:
 
 ## Maintenance
 
-- **13. Requests for the sysadmin: MySQL backups, the Java 21 selection and the OpenSearch heap.** The
+- **14. Requests for the sysadmin: MySQL backups, the Java 21 selection and the OpenSearch heap.** The
   first restores the nightly backups on production and staging. The other two put in Puppet the
   settings CEDAR 3.0.12 needs on its hosts. None of the three interrupts a running service.
 
@@ -610,7 +654,7 @@ provenance:
   finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
   2 GB on production after an OpenSearch restart.
 
-- **14. Upgrade the persistence and infrastructure servers.** **Production consequence:** each
+- **15. Upgrade the persistence and infrastructure servers.** **Production consequence:** each
   upgrade restarts a store, and an older engine cannot be relied on to open the files afterwards.
   Each one needs a backup, a rehearsal on a copy of production data and a maintenance window.
 
@@ -672,7 +716,7 @@ provenance:
   on a copy of production data and passed the end-to-end smoke, and no image pin is older than the
   version the hosts run.
 
-- **15. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **16. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -770,7 +814,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **16. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **17. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -829,7 +873,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **17. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **18. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -841,7 +885,7 @@ provenance:
   2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
   on their application log and 30 on their second appender.
 
-  Nothing connects these files to the Redis queue of item 15. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 17. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -853,7 +897,7 @@ provenance:
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **18. Choose the response timeouts from the durations the request log now carries, and give a
+- **19. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -914,7 +958,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **19. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+- **20. Take the remaining dependency upgrades when what holds them moves.** The versions that could
   move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
   age. The rest follow something else, or have no final release to move to.
 
@@ -934,7 +978,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 13 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 15 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5.
@@ -1002,7 +1046,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **20. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **21. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1389,7 +1433,7 @@ provenance:
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **21. Withdraw the first-generation terminology routes and the value recommendation field when the
+- **22. Withdraw the first-generation terminology routes and the value recommendation field when the
   legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
   routes breaks any caller still on them, so it waits for the editor's retirement and for the
   anonymous search caller to be known. Removing the field from the meta-schema invalidates every
@@ -1408,7 +1452,7 @@ provenance:
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 7 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 9 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
   `valueRecommendationEnabled` is a boolean in a field's `_ui`, written `valueRecommendation` in
@@ -1433,7 +1477,7 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **22. Give the accounts without a home folder theirs.** **Production consequence:** a person who
+- **23. Give the accounts without a home folder theirs.** **Production consequence:** a person who
   registered with the same first and last name as an earlier one has an account without a home folder.
   Releases from 3.0.10 to 3.0.12 are affected.
 

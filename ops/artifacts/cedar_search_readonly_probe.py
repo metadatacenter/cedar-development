@@ -21,15 +21,15 @@ QUERIES = [
     '"Dried blood spot"', '"DRIED BLOOD SPOT"', '"spot blood Dried"',
     'Sex:Male', 'Sex: Male', 'Sex:"Male"', 'Sex: "Male"', 'Sex:Female',
     'Sex:Male AND Sex:Female', 'Sex:Male OR Sex:Female', 'Sex:Male NOT Sex:Female',
-    'ALT:', 'ALT:*', '"ALT":*', '[pv]*', '[pv]Yes', '[pv]=Yes', '[pv]=yes',
-    '4768151', '4768151 AND [pv]Yes', '"Rad', 'Rad AND (',
+    'ALT:', 'ALT:*', '"ALT":*',
+    '4768151', '4768151 AND Rad', '"Rad', 'Rad AND (',
 ]
 EQUAL_PAIRS = [
     ('Rad', 'rad'), ('Rad', 'RAD'), ('"Rad"', '"rad"'), ('"Rad"', '"RAD"'),
     ('"Moles/volume"', '"Moles volume"'), ('"2-Dimensional"', '"2 Dimensional"'),
     ('"Dried blood spot"', '"DRIED BLOOD SPOT"'),
     ('Sex:Male', 'Sex: Male'), ('Sex:"Male"', 'Sex: "Male"'),
-    ('ALT:', 'ALT:*'), ('ALT:*', '"ALT":*'), ('[pv]=Yes', '[pv]=yes'),
+    ('ALT:', 'ALT:*'), ('ALT:*', '"ALT":*'),
 ]
 
 
