@@ -178,14 +178,17 @@ defect should lead to a generation or validation fix and a regression test.
 
 ### 7. Calibrate Browser Performance Gates
 
-- Reassess Designer blocking time and layout shift after 14 comparable daily controls on
-  Node 24.24.0. Check each CPU model for recurring noise and require a clean review window
-  before proposing enforcement. Keep machine-dependent timings out of local builds.
-- Investigate the two cold-load timing ranges for small Designer templates if they recur.
-  Capture navigation, silent sign-in, API and rendering timelines together to locate the delay.
-  Before setting full-stack limits, measure false warnings for modern applications with paired
-  controls on the current runtime. Use the [performance analysis](FRONTEND-RUNBOOK.md#performance-decisions-for-the-december-2026-measurements)
-  to compare new evidence and review any proposed threshold or reference change.
+**Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
+date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
+in the [readiness review](https://github.com/metadatacenter/cedar-development/actions/workflows/frontend-performance-review.yml).
+
+- Review blocking time and layout shift for Designer and its equivalent component page.
+  Check the per-CPU results for false warnings and inconclusive comparisons before deciding
+  whether to enforce either limit. Keep machine-dependent timings out of local builds.
+- Check the first hosted results from the [frame-based Designer measurement](FRONTEND-RUNBOOK.md#designer-cold-load-timing-investigation)
+  for a recurring cold-load split. Review a full window once one CPU and suite combination has
+  14 dates. Keep the previous measurements separate and estimate false warnings with paired
+  controls before proposing full-stack limits for modern applications.
 
 <a id="accessibility"></a>
 

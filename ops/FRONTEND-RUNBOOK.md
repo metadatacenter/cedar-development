@@ -2255,7 +2255,7 @@ The normal, cold-cache small Designer fixture had two distinct readiness ranges.
 medians fell between 547 and 620 ms, five between 925 and 974 ms. Comparing those groups,
 median readiness rose from 578 to 947 ms while the longest auth request stayed near 30 ms
 and the longest API request fell from 120 to 107 ms. These summaries cannot isolate the
-critical path or explain the split. Check navigation and rendering traces if it recurs.
+critical path or explain the split. See the [cold-load investigation](#designer-cold-load-timing-investigation) below.
 Use paired runs on the current runtime to estimate false-warning rates before proposing a
 full-stack timing limit.
 
@@ -2273,6 +2273,62 @@ gh run download 51692663587 --name full-stack-performance-history --dir "$report
 python3 ops/e2e/frontend-perf/request_variability.py \
   "$reports/stack/full-stack-history.json" 22abf140819a > "$reports/requests.json"
 ```
+
+### Designer cold-load timing investigation
+
+**December 24, 2026.** Does the second timing range come from slower rendering or from
+detecting readiness late? The benchmark used Playwright's locator wait for the visible
+`Unmodified` status. Its retry intervals grow to 500 ms. A template becoming usable just
+after a check could wait nearly half a second for the next observation.
+
+**Hosted evidence.** In the [14 comparable runs](https://github.com/metadatacenter/cedar-development/actions/runs/51692663587)
+above, select all 70 normal-profile, cold-cache `designer-small` observations. There were
+42 at 512–673 ms and 28 at 918–1,038 ms. Median first contentful paint was 40 ms in both
+groups. Median blocking time above 50 ms was 171.5 and 173 ms respectively. The last
+long task ended at a median 502.5 and 509.2 ms. These traces support a detection delay, but they did
+not record when the status and fields actually became visible.
+
+**Same-page experiment.** On the local signed-in stack, time both checks concurrently
+from the same navigation. Independently sample each animation frame after DOM content
+loads for visible `Unmodified` status, an enabled first field named `Field 001` in the
+model and UI, and all five rendered field summaries. Compare when each check resolves
+against that observation, before the common font and two-frame wait. Use cold contexts
+with normal CPU and bandwidth, cycling through 0, 10, 15, 20, 25, 30, 35 and 45 ms of
+emulated network latency three times. These are controlled probes of the polling boundary,
+not a sample of user traffic.
+
+| Median time from navigation | 20 ms latency | 25 ms latency |
+|---|---:|---:|
+| Visible controls and summaries | 495 ms | 581 ms |
+| Locator-based check | 505 ms | 930 ms |
+| Frame-based check | 503 ms | 588 ms |
+
+Across 24 loads, the locator check lagged the independent observation by 8–354 ms,
+including 12 lags of at least 100 ms. The frame check lagged by 7–12 ms. The browser
+was Chromium 156.0.8078.4 with Playwright 1.64.1, matching the hosted run. Both checks
+used the current field selector so the local Designer's textarea and the frozen build's
+input represent the same field. The experiment establishes a benchmark delay and cannot
+attribute every historical slow load to it.
+
+**Decision.** Observe the status and visible field together on animation frames, retaining
+the model, value, editability, summary, font and paint checks. Compare
+[the two hosted harness revisions](https://github.com/metadatacenter/cedar-development/compare/44b8a1fac3a37d7b0693ed2ea4e811d54ad4fa76...0fecb298338959049ccd1688671809ac331ba413).
+The fixed train, browser and application code did not change. Keep results from the new
+suite hash separate. If the split returns, capture the independent frame timestamps on
+the hosted runner and inspect navigation, silent sign-in and rendering together.
+
+**Repeat locally.** Run `cedarcli test frontend-performance --profiles normal --scenarios designer-small --samples 5`
+on the same idle native deployment at the prior harness revision `0416ff5d` and with
+the change in `84ad0eba`. Include `designer-large` for a scale check. Verify matching
+`outputs.designer.sha256` in the two `lab/artifacts.json` files. On Designer `bf4659cf`
+(inventory `5b84110d11f1`) with Chromium 160.0.8195.19, all 20 corrected cold and warm
+loads passed, with verified cleanup. The five small cold loads measured 192–218 ms
+after the change and 233–831 ms before. Treat these separate runs as a functional check.
+The same-page comparison isolates detection delay.
+
+The constrained profile also passed all 16 loads with one pair per scenario and cache
+state. One pair checks functionality only. Count paired control dates independently of
+the new full-stack suite hash when reviewing limits.
 
 ## Reporting-only performance suite
 
