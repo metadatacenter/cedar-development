@@ -17,7 +17,9 @@ Refer to the concrete change by name in commits.
 
 <a id="artifact-category-controls"></a>
 
-### 1. Attach and Remove an Artifact's Categories in Workspace
+### 1. Manage Categories and Artifact Assignments in Workspace
+
+#### Attach and remove categories on artifacts
 
 Details lists an artifact's categories, and only a REST client can change them. Let someone who can
 edit an artifact attach and remove its categories in Workspace.
@@ -39,9 +41,29 @@ edit an artifact attach and remove its categories in Workspace.
   category. Reword it when the controls arrive. Extend the `category-tagging` and `category-kinds`
   journeys to use the controls.
 
-Done when someone with the Classifier role can attach a category to every kind of artifact in
-Workspace and remove it, a viewer is offered neither, and a refused change leaves the list matching
-the server.
+Verify that a Classifier can attach and remove categories on every kind of artifact, a viewer
+sees neither control, and a refused change leaves the list matching the server.
+
+<a id="categories"></a>
+
+#### Category hierarchy and assignment history
+
+- **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
+  no subcategories and no attached artifacts. Decide whether a whole branch should ever be deletable
+  in one step and how an administrator should clear a category blocked by artifacts they cannot read.
+- **Moving a category to a different parent.** Neither the Categories page nor the REST API can
+  change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
+  uses. Add a move that requires it on the category and the right to add subcategories to the new
+  parent. Refuse a move beneath the category itself or to a parent that already has a child of the
+  same name. Because roles are inherited, a move can change who may tag with every category in the
+  branch. The search index stores each artifact's categories with their ancestors, so a move must
+  also reindex the artifacts in the branch. Agree how the page offers the move and explains the
+  change in roles before adding the control.
+- **Recording who added a category to an artifact, and when.** The stored link between a category
+  and an artifact carries neither the user nor the time. Store both when a category is added. Decide
+  what a new draft records for the categories it takes from the published version, and how links
+  made before the change are reported, since their user and time are unknown. Agree whether
+  Workspace's Details shows this information.
 
 <a id="pull-version-management"></a>
 
@@ -179,32 +201,11 @@ Agree its interaction before implementation; this proposal does not authorize a 
 diagnostic or recovery button, banner or file picker on ordinary editing screens. Any confirmed
 defect should lead to a generation or validation fix and a regression test.
 
-<a id="categories"></a>
-
-### 7. Close the Gaps in Category Management
-
-- **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
-  no subcategories and no attached artifacts. Decide whether a whole branch should ever be deletable
-  in one step and how an administrator should clear a category blocked by artifacts they cannot read.
-- **Moving a category to a different parent.** Neither the Categories page nor the REST API can
-  change a category's parent. Managers already hold a `moveCategory` capability that no endpoint
-  uses. Add a move that requires it on the category and the right to add subcategories to the new
-  parent. Refuse a move beneath the category itself or to a parent that already has a child of the
-  same name. Because roles are inherited, a move can change who may tag with every category in the
-  branch. The search index stores each artifact's categories with their ancestors, so a move must
-  also reindex the artifacts in the branch. Agree how the page offers the move and explains the
-  change in roles before adding the control.
-- **Recording who added a category to an artifact, and when.** The stored link between a category
-  and an artifact carries neither the user nor the time. Store both when a category is added. Decide
-  what a new draft records for the categories it takes from the published version, and how links
-  made before the change are reported, since their user and time are unknown. Agree whether
-  Workspace's Details shows this information.
-
 ## Testing
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 8. Calibrate Browser Performance Gates
+### 7. Calibrate Browser Performance Gates
 
 **Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
 date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
@@ -220,7 +221,7 @@ in the [readiness review](https://github.com/metadatacenter/cedar-development/ac
 
 <a id="accessibility"></a>
 
-### 9. Complete Accessibility Verification
+### 8. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -270,7 +271,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 10. Agree the Remaining Presentation Choices
+### 9. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -299,7 +300,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 11. Extend Meaningful State Coverage and Reviewer Calibration
+### 10. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
   any CEF setting that uses it. The OpenView capture records six console errors because that key
@@ -333,7 +334,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 12. Finish Frontend Cache Delivery
+### 11. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -419,7 +420,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 13. Take the Held Frontend Dependency Upgrades
+### 12. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
