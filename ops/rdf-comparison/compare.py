@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import selectors
 import subprocess
 import sys
@@ -20,7 +21,7 @@ from datetime import datetime, timezone
 import fixtures
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent / 'artifacts'))
 from cedar_artifact_rest_audit import ArtifactRef, GetOnlyClient, typed_artifact_path
 
 
@@ -197,7 +198,7 @@ def main():
     runtime = {str(Path(path)): digest(Path(path)) for path in classpath.split(':') if Path(path).is_file()}
     for path in (HERE/'target/classes').glob('*.class'):
         runtime[str(path)] = digest(path)
-    write(out/'runtime.json', dict(titanium='1.7.0', jarsAndClasses=runtime,
+    write(out/'runtime.json', dict(titanium=re.search(r'titanium-json-ld-([^/]+)\.jar', classpath)[1], jarsAndClasses=runtime,
         ceeHead=subprocess.check_output(['git', '-C', str(cee), 'rev-parse', 'HEAD'], text=True).strip(),
         ceeSourceSha256=digest(source), bundleSha256=digest(bundle),
         node=subprocess.check_output(['node', '--version'], text=True).strip(),
