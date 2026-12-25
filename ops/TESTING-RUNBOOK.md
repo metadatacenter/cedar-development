@@ -15,7 +15,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). Run `ops/testing/cedar_bola_replay.py` against a live stack when changing authorization or multi-tenant boundaries. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix), [adversarial checks](#generated-histories-and-fuzzing) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
-| Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
+| Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. A change to query parsing or totals also needs [search on an empty stack](#search-on-an-empty-stack). Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
 | Frontend behavior or shared component integration | Focused units/domain/coordinator/browser regressions, then `cedarcli test frontends` for source verification or `cedarcli build frontends` for the full build, deployment and smoke request. | [Frontend verification](#frontend-verification), [reactor contract](FRONTEND-RUNBOOK.md#the-reactor) |
 | Layout, styling, interaction or shared design tokens | Run affected functional, layout, accessibility and pixel checks. Build/deploy, capture affected applications and independently review them. Use `--app all` for shared components/tokens; include touch captures for phone/tablet layout changes. | [Screens and review](#screens-accessibility-and-independent-review), [token verification](FRONTEND-RUNBOOK.md#local-verification-of-unpublished-token-changes) |
 | Design-token vocabulary, recipes, icons or shared browser checks | Run the token package/checker/browser suites and strict adoption policy; candidate-consumer and token-reader workflows verify cross-repository use. Confirm those runs cover the current consumer heads. | [Shared design contracts](#shared-design-contracts), [token maintenance](../../cedar-design-tokens/README.md#checks-and-maintenance) |
@@ -264,11 +264,12 @@ rehearsals — are documented in [Reusable Value Constraint Verification](BACKEN
 
 ## Rehearsals on a Disposable Stack
 
-The smoke tiers start from empty volumes and healthy dependencies. Three rehearsals cover what that
+The smoke tiers start from empty volumes and healthy dependencies. Four rehearsals cover what that
 leaves out: an existing installation moving to a new release, a dependency that fails while people
-are writing, and sign-in through another issuer. Each one replaces and abandons a whole Docker
-stack, so [cedar_stack_rehearsal.py](testing/cedar_stack_rehearsal.py) refuses any host without the
-file `/etc/cedar-disposable-host`.
+are writing, sign-in through another issuer, and search on a stack that holds no other data. Each
+one replaces and abandons a whole Docker stack, so
+[cedar_stack_rehearsal.py](testing/cedar_stack_rehearsal.py) refuses any host without the file
+`/etc/cedar-disposable-host`.
 
 On a workstation, [disposable_docker_host.py](testing/disposable_docker_host.py) starts a second
 Docker inside a container and runs the rehearsals there. The native stack, its ports and its volumes
@@ -279,6 +280,7 @@ cd "$CEDAR_HOME/cedar-development"
 python3 ops/testing/disposable_docker_host.py rehearse upgrade --output ~/rehearsals/upgrade
 python3 ops/testing/disposable_docker_host.py rehearse faults --output ~/rehearsals/faults
 python3 ops/testing/disposable_docker_host.py rehearse --keep identity --output ~/rehearsals/identity
+python3 ops/testing/disposable_docker_host.py rehearse search --local --output ~/rehearsals/search
 python3 ops/testing/disposable_docker_host.py down
 ```
 
@@ -286,9 +288,10 @@ python3 ops/testing/disposable_docker_host.py down
 empty volumes. `--train` selects a completed train other than the current one, and `down` discards
 the host with its images.
 
-The [scheduled workflow](../.github/workflows/stack-rehearsal.yml) runs all three on separate
-runners every week and on request. GitHub schedules and dispatches a workflow from `main` only, so a
-change to it takes effect with the next release. No pull request or train waits for the rehearsals.
+The [scheduled workflow](../.github/workflows/stack-rehearsal.yml) runs the upgrade, outage and
+identity rehearsals on separate runners every week and on request. GitHub schedules and dispatches a
+workflow from `main` only, so a change to it takes effect with the next release. No pull request or
+train waits for the rehearsals.
 
 ### Upgrade
 
@@ -335,6 +338,21 @@ The sign-in and registration pages are compared with the approved images in
 `e2e/rehearsal/baselines`. Fonts differ between hosts, so take a new baseline from the captures in a
 rehearsal's evidence and never from a workstation's browser. A changed baseline needs the same
 approval as any other [design change](#screens-accessibility-and-independent-review).
+
+### Search on an Empty Stack
+
+On a stack that holds other data, the search tier adds a marker to every query and cannot check a
+search as a person types it. This rehearsal runs the tier with `--isolated` on a stack that holds
+only the search corpus. Queries carry no marker, and every result set and total must be exact. The
+harness refuses to start if search returns any artifact, and checks again after its cleanup. The
+value-constraint cases keep the marker, so no other definition can enter their results.
+
+`--local` tests code that no train contains yet. It builds the infrastructure and server images from
+the checkouts under `$CEDAR_HOME`, uncommitted tooling changes included, and takes the frontend
+images from the current train. It uses the jars the checkouts already hold, so run
+`cedarcli build java` after changing Java code. The rehearsal refuses a jar whose stamp does not name
+the checkouts' commits. A run on a new host takes about 12 minutes. Without `--local` the rehearsal
+runs the current train.
 
 ## Screens, Accessibility and Independent Review
 

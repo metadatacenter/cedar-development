@@ -55,6 +55,38 @@ class StackRehearsalTest(unittest.TestCase):
             recorded = json.loads((root/'output/rehearsal.json').read_text())['steps']
         self.assertEqual([step['status'] for step in recorded], ['passed', 'passed', 'failed', 'failed'])
 
+    def recorded(self, local=None, search=0):
+        """The commands a search rehearsal gives cedarcli, and its findings."""
+        commands = []
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ):
+            root = Path(directory)
+            run = rehearsal.Rehearsal(root, root, root/'output', local)
+            run.install = lambda train: commands.append(('install', train))
+            run.build_images = lambda train: commands.append(('build', train))
+            run.cedarcli = lambda *arguments, check=True: commands.append(arguments) or (search if arguments[0] == 'test' else 0)
+            run.search('train-1')
+            return commands, run.report, os.environ['CEDAR_IMAGE_PREFIX']
+
+    def test_searches_the_empty_stack_of_a_train_without_a_marker(self):
+        commands, report, prefix = self.recorded()
+        self.assertEqual([command[0] for command in commands], ['install', 'docker', 'test'])
+        self.assertIn('--train', commands[1])
+        self.assertEqual(commands[2][:4], ('test', 'search', '--live', '--isolated'))
+        self.assertEqual((report['findings'], report['target'], prefix), ([], 'train-1', rehearsal.IMAGE_PREFIX))
+
+    def test_a_local_search_builds_its_images_and_never_pulls_the_backend(self):
+        commands, report, prefix = self.recorded(local=Path('/work/local'))
+        self.assertEqual([command[0] for command in commands], ['install', 'build', 'docker', 'test'])
+        self.assertEqual(commands[2][:6], ('docker', 'start', 'all', '--local', '--pull', 'never'))
+        self.assertEqual((report['target'], report['frontends'], prefix), ('local checkouts', 'train-1', rehearsal.LOCAL_IMAGE_PREFIX))
+
+    def test_a_failed_search_is_a_finding(self):
+        self.assertEqual(len(self.recorded(search=1)[1]['findings']), 1)
+
+    def test_only_a_search_runs_local_images(self):
+        with mock.patch('sys.stderr'), self.assertRaises(SystemExit):
+            rehearsal.main(['faults', '--root', '/none', '--state', '/none', '--output', '/none', '--local', '/none'])
+
     def test_reports_only_settings_the_installation_lacks(self):
         installed = 'export CEDAR_HOST=example.org\n#export CEDAR_NEW=1\n'
         template = 'export CEDAR_HOST=metadatacenter.orgx\nexport CEDAR_NEW="a b"\n'

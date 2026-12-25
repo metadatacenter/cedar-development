@@ -2305,7 +2305,9 @@ cedarcli test search --live --tier all --isolated --maintenance --workers 4  # e
   `.cedar/reports/search/<uuid>.json` (override with `--report`).
 - **Scoped vs isolated & maintenance:** On a shared stack, queries wrap in `RUN_TOKEN AND (...)`;
   `--isolated` drops the wrapper and verifies zero match-all hits before/after on an **empty
-  dedicated** stack (never empty a shared stack). `--maintenance` adds 5 checks stopping/restarting
+  dedicated** stack (never empty a shared stack). The [search
+  rehearsal](TESTING-RUNBOOK.md#search-on-an-empty-stack) creates such a stack, runs `--isolated` and
+  can be discarded afterwards. `--maintenance` adds 5 checks stopping/restarting
   native worker (`cedarcli native`), verifying queued recovery and running a real search rebuild.
   Ordinary runs pass as `IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS`; combined `--isolated
   --maintenance` reports `PASS` with zero open gaps.

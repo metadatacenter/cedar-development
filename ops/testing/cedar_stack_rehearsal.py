@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Rehearse upgrades, outages and sign-in on a disposable Docker stack.
+"""Rehearse upgrades, outages, sign-in and search on a disposable Docker stack.
 
   upgrade   boot release N-1, seed it, move the same volumes to N, run N's migrations, compare
   faults    interrupt one dependency at a time during live writes and check every store agrees
   identity  tokens from another issuer, an external identity provider, and the sign-in pages
+  search    search a stack that holds nothing but the corpus, so queries need no marker and totals are exact
 
 Every action writes to volumes it later abandons, so each refuses any host that has not been marked
 disposable. A GitHub-hosted runner marks itself in the workflow. On a workstation,
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +27,7 @@ import time
 
 CONTROLLER = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CONTROLLER/'ops/build'), str(CONTROLLER/'ops/e2e/frontend-perf')]
+import acceptance_harness  # noqa: E402
 import docker_train  # noqa: E402
 import full_stack_ci  # noqa: E402
 
@@ -34,6 +37,8 @@ TOOLING = ('cedar-development', 'cedar-cli', 'cedar-docker-build', 'cedar-docker
 HOSTS = ('auth resource user group messaging monitor bridge terminology open openview workspace designer monitoring '
          'bridging content cedar shared artifact worker repo').split()
 IMAGE_PREFIX = 'nexus.bmir.stanford.edu/docker-cedar'
+LOCAL_IMAGE_PREFIX = 'metadatacenter'
+FRONTEND = 'cedar-frontend-'
 REBUILD_FAILURE = 'Error in search index regeneration executor'
 CONTAINER = re.compile(r'^(infra|server|frontend)-[a-z0-9-]+$')
 # The benchmark this installation comes from caps memory for runs of a few minutes. A rehearsal writes for an
@@ -77,6 +82,11 @@ def stack_images(completion):
     return [image['reference'] for image in completion['images'] if CONTAINER.match(image['image'].removeprefix('cedar-'))]
 
 
+def image_version(home):
+    """The tag a local build gives its images."""
+    return re.search(r'^export IMAGE_VERSION=(\S+)$', (home/'cedar-docker-build/bin/cedar-images-base.sh').read_text(), re.M)[1]
+
+
 def migrations_between(source, target, plan):
     """Steps for every version after the source, up to and including the target, in version order."""
     low, high = release_of(source), release_of(target)
@@ -103,13 +113,14 @@ def migration_failure(result):
 
 
 class Rehearsal:
-    def __init__(self, root, state, output):
-        self.root, self.state, self.output = root, state, output
+    def __init__(self, root, state, output, local=None):
+        self.root, self.state, self.output, self.local = root, state, output, local
         self.home = root/'CEDAR'
         self.output.mkdir(parents=True, exist_ok=True)
         self.report = {'schemaVersion': 1, 'startedAt': now(), 'steps': [], 'findings': []}
-        os.environ.update(CEDAR_HOME=str(self.home), CEDAR_IMAGE_PREFIX=IMAGE_PREFIX,
-                          CEDAR_BASE_IMAGE_PREFIX=IMAGE_PREFIX+'-internal', CEDAR_KEYCLOAK_BASE='http://127.0.0.1:8080',
+        os.environ.update(CEDAR_HOME=str(self.home), CEDAR_IMAGE_PREFIX=LOCAL_IMAGE_PREFIX if local else IMAGE_PREFIX,
+                          CEDAR_BASE_IMAGE_PREFIX=LOCAL_IMAGE_PREFIX if local else IMAGE_PREFIX+'-internal',
+                          CEDAR_KEYCLOAK_BASE='http://127.0.0.1:8080',
                           NODE_TLS_REJECT_UNAUTHORIZED='0', RUNNER_TEMP=str(root/'tmp'))
         (root/'tmp').mkdir(exist_ok=True)
 
@@ -137,10 +148,10 @@ class Rehearsal:
         self.report['findings'].append(what)
         print(f'  ✗ {what}', flush=True)
 
-    def harness(self, *command, check=True):
+    def harness(self, *command, check=True, mounts=()):
+        mounted = [part for path in (self.root, CONTROLLER, *mounts) for part in ('--mount', str(path))]
         result = subprocess.run([sys.executable, str(CONTROLLER/'ops/build/acceptance_harness.py'), 'run', '--cedar-home',
-                                 str(self.home), '--mount', str(self.root), '--mount', str(CONTROLLER), '--workdir', str(self.root),
-                                 '--', *command], stdin=subprocess.DEVNULL)
+                                 str(self.home), *mounted, '--workdir', str(self.root), '--', *command], stdin=subprocess.DEVNULL)
         if check and result.returncode:
             raise RuntimeError(f'{command[0]} … exited with {result.returncode}')
         return result.returncode
@@ -161,12 +172,22 @@ class Rehearsal:
         return {repository: manifest['repositories'][repository] for repository in TOOLING}
 
     def prepare_harness(self):
-        output = self.root/'tmp/harness.env'
-        output.unlink(missing_ok=True)
-        subprocess.run([sys.executable, str(CONTROLLER/'ops/build/acceptance_harness.py'), 'ensure', '--cedar-home', str(self.home),
-                        '--dockerfile', str(CONTROLLER/'ops/build/acceptance-harness.Dockerfile'), '--link', '--output-env', str(output)],
-                       check=True)
-        os.environ['CEDAR_ACCEPTANCE_HARNESS_IMAGE'] = output.read_text().strip().split('=', 1)[1]
+        dockerfile = CONTROLLER/'ops/build/acceptance-harness.Dockerfile'
+        if self.local:
+            # The published harness is for Intel processors. A local rehearsal builds its own under another
+            # name, so that the others, whose captures are compared, keep using the published one.
+            inputs = acceptance_harness.input_paths(self.home, dockerfile)
+            image = f'cedar-acceptance-harness-local:{acceptance_harness.compute_tag(*inputs)}'
+            if not acceptance_harness.docker_exists(image):
+                acceptance_harness.build_image(image, *inputs)
+            acceptance_harness.link_harness_envs(self.home)
+        else:
+            output = self.root/'tmp/harness.env'
+            output.unlink(missing_ok=True)
+            subprocess.run([sys.executable, str(CONTROLLER/'ops/build/acceptance_harness.py'), 'ensure', '--cedar-home',
+                            str(self.home), '--dockerfile', str(dockerfile), '--link', '--output-env', str(output)], check=True)
+            image = output.read_text().strip().split('=', 1)[1]
+        os.environ['CEDAR_ACCEPTANCE_HARNESS_IMAGE'] = image
         # The rehearsal scripts run from this checkout, so they resolve the harness's packages too.
         modules = CONTROLLER/'ops/e2e/node_modules'
         if not modules.exists() and not modules.is_symlink():
@@ -178,9 +199,15 @@ class Rehearsal:
         leftovers = subprocess.check_output(['docker', 'volume', 'ls', '-q'], text=True).split()
         if leftovers:
             raise ValueError(f'A rehearsal starts without volumes; this host holds {len(leftovers)}')
-        self.home.mkdir(parents=True)
-        for repository, revision in self.revisions(train).items():
-            docker_train.checkout_one(repository, revision, self.home)
+        if self.local:
+            shutil.copytree(self.local, self.home, symlinks=True)
+            self.report['sources'] = {repository: self.checkout_state(self.home/repository) for repository in TOOLING}
+            self.report['jars'] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                   for path in sorted(self.home.glob('cedar-*/**/target/*.jar'))}
+        else:
+            self.home.mkdir(parents=True)
+            for repository, revision in self.revisions(train).items():
+                docker_train.checkout_one(repository, revision, self.home)
         full_stack_ci.prepare_installation(self.home, train)
         raise_memory_limits(self.home)
         # A runner's workflow has already added the names, with the privilege that needs.
@@ -195,6 +222,34 @@ class Rehearsal:
         subprocess.run([sys.executable, str(self.home/'cedar-development/ops/terminology/terminology_fixture.py'), 'install',
                         '--store', str(self.home/'cedar-term')], check=True)
 
+    @staticmethod
+    def checkout_state(checkout):
+        git = lambda *arguments: subprocess.check_output(['git', *arguments], cwd=checkout, text=True).strip()
+        return {'commit': git('rev-parse', 'HEAD'), 'modified': bool(git('status', '--porcelain'))}
+
+    def build_images(self, train):
+        """Build the infrastructure and the servers from the local checkouts, and take the frontends from the train.
+
+        An image built from a checkout installs the frontend packages of an earlier release.
+        """
+        # The harness's Docker client has no BuildKit plugin, which the server images need, so it borrows this host's.
+        plugins = json.loads(subprocess.check_output(['docker', 'info', '--format', '{{json .ClientInfo.Plugins}}'], text=True))
+        buildx = next(plugin['Path'] for plugin in plugins if plugin['Name'] == 'buildx')
+        for group in ('infra', 'microservices'):
+            self.harness('env', f'BUILDX_CONFIG={self.root}/tmp/buildx', 'bash', str(self.home/'cedar-cli/cli.sh'),
+                         'docker', 'build', group, '--local', mounts=[buildx])
+        version = image_version(self.home)
+        published = [reference for reference in stack_images(json.loads((self.state/f'docker/completed/{train}.json').read_text()))
+                     if FRONTEND in reference]
+        def fetch(reference):
+            name = reference.rsplit('/', 1)[1].split(':')[0]
+            subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', reference], check=True)
+            subprocess.run(['docker', 'tag', reference, f'{LOCAL_IMAGE_PREFIX}/{name}:{version}'], check=True)
+            return name.removeprefix('cedar-')
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            services = {name: {'platform': 'linux/amd64'} for name in pool.map(fetch, published)}
+        (self.home/'cedar-docker-deploy/cedar-frontend/docker-compose.override.yml').write_text(json.dumps({'services': services}))
+
     def require_images(self, train):
         """Nexus keeps a development image for seven days, so an older train may have none left to pull."""
         images = stack_images(json.loads((self.state/f'docker/completed/{train}.json').read_text()))
@@ -208,7 +263,8 @@ class Rehearsal:
                              'after seven days. Choose another train.')
 
     def start(self, train, timeout=900):
-        self.cedarcli('docker', 'start', 'all', '--train', train, '--pull', 'missing', '--timeout', str(timeout))
+        images = ['--local', '--pull', 'never'] if self.local else ['--train', train, '--pull', 'missing']
+        self.cedarcli('docker', 'start', 'all', *images, '--timeout', str(timeout))
 
     def switch_tooling(self, train):
         """Move the four tooling checkouts to the target release, as an operator's pull does.
@@ -310,7 +366,7 @@ class Rehearsal:
                     text = text.replace(value, '[secret]')
                 (target/f'{container}.log').write_text(re.sub(r'(?i)(Bearer\s+)[A-Za-z0-9._-]+', r'\1[redacted]', text))
 
-    # ── the three rehearsals ────────────────────────────────────────────────
+    # ── the four rehearsals ─────────────────────────────────────────────────
 
     def upgrade(self, source, target, e2e=False):
         self.report.update(kind='upgrade', source=source, target=target)
@@ -343,10 +399,14 @@ class Rehearsal:
 
     def ensure_running(self, train):
         """Use the stack this host already runs, or boot the train from empty volumes."""
-        self.report['target'] = train
+        self.report.update({'target': 'local checkouts', 'frontends': train} if self.local else {'target': train})
         if self.home.exists():
             self.prepare_harness()
             self.step('check the running stack', lambda: self.cedarcli('docker', 'status'))
+        elif self.local:
+            self.step('install the local checkouts', lambda: self.install(train))
+            self.step('build the images', lambda: self.build_images(train))
+            self.step('start the local images', lambda: self.start(train))
         else:
             self.step(f'install {train}', lambda: self.install(train))
             self.step(f'start {train}', lambda: self.start(train))
@@ -364,6 +424,14 @@ class Rehearsal:
         if self.step('identity', lambda: self.node('identity.mjs', '--output', self.output/'identity', check=False)):
             self.find('An identity check failed; see identity/results.json')
 
+    def search(self, train):
+        """The harness refuses a stack that holds any artifact, and checks that it leaves none."""
+        self.report['kind'] = 'search'
+        self.ensure_running(train)
+        if self.step('search', lambda: self.cedarcli('test', 'search', '--live', '--isolated', '--tier', 'all', '--report',
+                                                     str(self.output/'search.json'), check=False)):
+            self.find('A search on the empty stack failed; see search.json')
+
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -375,7 +443,7 @@ def completed_trains(state):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('action', choices=['upgrade', 'faults', 'identity'])
+    parser.add_argument('action', choices=['upgrade', 'faults', 'identity', 'search'])
     parser.add_argument('--root', type=Path, required=True, help='Directory that will hold the installation')
     parser.add_argument('--state', type=Path, required=True, help='A checkout of the build-trains branch')
     parser.add_argument('--output', type=Path, required=True)
@@ -384,15 +452,22 @@ def main(argv=None):
     parser.add_argument('--e2e', action='store_true', help='Finish an upgrade with cedarcli test e2e')
     parser.add_argument('--scenario', action='append', default=[], help='Fault scenario; repeat for several; default: all')
     parser.add_argument('--seed', help='Seed that repeats a fault run')
+    parser.add_argument('--local', type=Path, help='Search only: a CEDAR home with the tooling checkouts and built jars to '
+                        'build the images from, instead of a train\'s')
     args = parser.parse_args(argv)
+    if args.local and args.action != 'search':
+        parser.error('--local applies to the search rehearsal')
     require_disposable()
     target = args.train or json.loads((args.state/'docker/current.json').read_text())['version']
-    rehearsal = Rehearsal(args.root.resolve(), args.state.resolve(), args.output.resolve())
+    rehearsal = Rehearsal(args.root.resolve(), args.state.resolve(), args.output.resolve(),
+                          args.local.resolve() if args.local else None)
     try:
         if args.action == 'upgrade':
             rehearsal.upgrade(args.from_train or previous_release(target, completed_trains(args.state)), target, args.e2e)
         elif args.action == 'faults':
             rehearsal.faults(target, args.scenario, args.seed)
+        elif args.action == 'search':
+            rehearsal.search(target)
         else:
             rehearsal.identity(target)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
