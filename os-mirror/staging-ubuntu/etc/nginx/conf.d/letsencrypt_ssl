@@ -1,0 +1,3 @@
+ssl_certificate /etc/letsencrypt/live/staging.metadatacenter.org/fullchain.pem; # managed by Certbot
+ssl_certificate_key /etc/letsencrypt/live/staging.metadatacenter.org/privkey.pem; # managed by Certbot
+ssl_session_cache shared:le_nginx_SSL:1m; # managed by Certbot

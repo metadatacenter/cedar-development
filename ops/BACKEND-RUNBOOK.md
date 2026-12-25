@@ -861,6 +861,16 @@ registry. Internal CEDAR-to-CEDAR hops use no circuit breaker.
 - **HTTPS link generation:** All eleven microservices enable `useForwardedHeaders: true` on their
   application connectors, paired with the trusted nginx global include clearing `Forwarded` and
   overwriting `X-Forwarded-*` so pagination and `apiDocs` links always emit `https://`.
+  On a host whose nginx does not clear and overwrite them, a caller chooses the address in the links of
+  the answer they receive. To check a host, send it a forged one. The answer must not contain it:
+
+  ```bash
+  curl -s -H 'Forwarded: host=forged.example;proto=http' https://resource.staging.metadatacenter.org/ | grep forged.example
+  ```
+
+  The settings are in the native, Docker and
+  [staging](DEPLOYMENT-RUNBOOK.md#staging-nginx-files) files of this estate. Check a host after its nginx
+  files change.
 
 ### Proxy Upstream Idle Connections
 
@@ -868,7 +878,8 @@ Dropwizard connectors close idle HTTP connections after 30 s. Every nginx backen
 (native macOS mirror and Docker) sets `keepalive 32` and `keepalive_timeout 15s` so nginx retires
 idle upstream connections before Jetty closes them (NGINX 1.29.7+ enables 60 s upstream caching by
 default, which otherwise races Jetty's 30 s close and causes 502 EOF on mutating POSTs — never
-retry POST to mask this). Existing native hosts must copy those two directives from
+retry POST to mask this). Staging and production run nginx 1.24, which opens a new connection for each
+request unless told otherwise, so they need neither directive until nginx is upgraded. Existing native hosts must copy those two directives from
 `os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/domains/server-*.inc.conf` and reload
 nginx (`sudo nginx -t && sudo nginx -s reload`). Check the files a host serves, rather than the
 repository's copy, by naming one of them:
