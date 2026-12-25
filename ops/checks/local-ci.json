@@ -3,6 +3,14 @@
   "statusContext": "cedar/local-ci",
   "profiles": {
     "maven-tests": {},
+    "maven-dependency-graph": {
+      "substitute": {
+        "Submit the dependency tree": {
+          "run": "./mvnw --batch-mode --no-transfer-progress dependency:tree",
+          "reason": "resolve the dependency tree locally and leave submission to the GitHub job with contents write permission"
+        }
+      }
+    },
     "maven": {
       "skip": {
         "Publish the snapshot": "publication, not verification: Actions publishes the snapshot after a push to develop"
@@ -305,6 +313,9 @@
     },
     "cedar-project": {
       "jobs": {
+        "codeql.yml:analyze": {
+          "uncovered": "GitHub runs CodeQL on the Java reactor and uploads security results on pushes matching the workflow paths"
+        },
         "error-prone.yml:analyze": {},
         "ci.yml:test": {
           "profile": "maven-tests",
@@ -338,7 +349,15 @@
     "cedar-template-designer": {
       "jobs": {
         "ci.yml:design-token-adoption": {},
-        "ci.yml:package": {},
+        "ci.yml:package": {
+          "substitute": {
+            "Resolve a buildable performance baseline": {
+              "env": { "GITHUB_TOKEN": "" },
+              "run": "git rev-parse --verify \"$BASELINE_REF^{commit}\"\necho \"ref=$BASELINE_REF\" >> \"$GITHUB_OUTPUT\"",
+              "reason": "local pushes compare with the exact parent and fail if it cannot build. Only GitHub can use authenticated job history to select an older passing ancestor"
+            }
+          }
+        },
         "ci.yml:performance": {},
         "ci.yml:browser": {
           "linux": "matches the Ubuntu 24.04 browser jobs; each engine shares the staged host and uses two workers"
@@ -398,18 +417,21 @@
     "mcp/cedar-artifact-mcp": {
       "branch": "main",
       "jobs": {
+        "dependency-graph.yml:submit": { "profile": "maven-dependency-graph" },
         "ci.yml:test": {}
       }
     },
     "mcp/cedar-artifact-rest-mcp": {
       "branch": "main",
       "jobs": {
+        "dependency-graph.yml:submit": { "profile": "maven-dependency-graph" },
         "ci.yml:test": {}
       }
     },
     "mcp/cedar-cee-mcp": {
       "branch": "main",
       "jobs": {
+        "dependency-graph.yml:submit": { "profile": "maven-dependency-graph" },
         "ci.yml:test": {},
         "design-tokens.yml:design-token-adoption": {}
       }

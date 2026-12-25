@@ -327,6 +327,10 @@ cedarcli publish components --component ced
 cedarcli publish components --apply --push --settle    # after a release: all passes, committed
 ```
 
+Before writing any changes, each apply pass resolves and verifies the build Node version.
+Publication, lockfile updates (including isolated installs), retries and restaging all inherit
+that Node selection. A dry run or a pass with no changes needs no Node installation.
+
 Components are declared under `components` in `cedar-development/ops/build/frontend-train.json`:
 
 - **Published by CLI (`tokens`, `cevcd`, `ced`):** Built via `npm ci && npm run dist` from clean

@@ -1959,7 +1959,15 @@ cedarcli ci status --post                               # publish cedar/local-ci
 docker rm -f $(docker ps -aq --filter label=org.metadatacenter.local-ci)
 ```
 
-- **`cedar-project` Error Prone & NullAway:** `cedarcli ci run cedar-project` runs both Maven
+- **Local substitutions:** A registry substitution can override individual step environment
+  variables alongside its command. Other variables, conditions and outputs still come from the
+  workflow. Template Designer compares with the exact parent locally. If that baseline cannot
+  build, use GitHub for the comparison with a proven passing ancestor. The local job receives
+  no GitHub token. The three Java MCP servers resolve their dependency trees locally with
+  `./mvnw dependency:tree`. Only GitHub submits those trees to the dependency graph.
+- **`cedar-project` Error Prone & NullAway:** Pushes changing `pom.xml` or the CodeQL workflow
+  require GitHub for the full reactor CodeQL analysis and security report. On other pushes
+  `cedarcli ci run cedar-project` runs both Maven
   verification and `error-prone.yml:analyze` (NullAway compile, clean Error Prone compile, blocking
   warning check) against committed `develop` sibling checkouts; inspect
   `error-prone-reactor-log/error-prone.log` (check `Compiling` vs `Nothing to compile` across
