@@ -3364,6 +3364,14 @@ Before converting a deployment:
 
 1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
    `crosswalk.json`, and the published definitions from the server.
+   The import needs `CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES` and
+   `CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES` on in the artifact and resource servers. Forms that use
+   the new CDEs need them on afterwards.
+   Add missing NCI categories first, because the plan records each CDE's categories. The category
+   updater also changes and deletes categories, so preview those changes before running it. Do not
+   restart a server while either tool writes.
+   If a write fails, run the dry run again after the import ends. It plans only what is missing, under
+   a new digest.
    The importer's folders start private to its account. Give Everybody the viewer role on both, or
    nobody else can find or copy the new CDEs. Text search catches up afterwards: about 14 minutes
    for 77,535 artifacts on staging. Until then, compare the same search from an ordinary account and
