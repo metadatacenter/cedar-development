@@ -744,7 +744,11 @@ terminology and `GET /ext-auth/limit-check` on bridge. The services answer the a
 and `404` and ask no registry anything.
 
 A host whose visitors arrive through a proxy or load balancer needs nginx's `real_ip` settings first.
-Without them every visitor has the proxy's address and they all share one limit.
+Without them every visitor has the proxy's address and they all share one limit. Cloudflare answers for
+production's terminology and bridge hosts. There `snippets/cedar-cloudflare.conf` takes the visitor's address
+from Cloudflare's header, and only from [Cloudflare's own networks](https://www.cloudflare.com/ips/). Update
+that list when Cloudflare changes it. Production counts an IPv6 `/64` network as one address, because one
+caller usually controls all of it.
 
 **The application limits all callers of one credential together.** Each request to a route in the table takes
 a token from that credential's bucket in persistent Redis. A bridge request that is answered without asking
@@ -774,7 +778,8 @@ meters are `cedar.rateLimits.anonymous.<credential>.*`, where the credential is 
 
 The embeddable editor, the embeddable designer and the term picker wait for `Retry-After` and send the
 request again. They wait longer after each further refusal, and report the failure once another wait would
-pass 30 seconds. The legacy Template Editor reports a refusal at once.
+pass 30 seconds. The components in CEDAR 3.0.12 and earlier do not wait. A form that checks more than 15 terms
+at once then reports some of them as not verified. The legacy Template Editor reports a refusal at once.
 
 ### Which Limits Apply Where
 
@@ -783,10 +788,17 @@ pass 30 seconds. The legacy Template Editor reports a refusal at once.
 | Native development | On | Counting | Counting |
 | Docker | On, in the nginx image | Counting | Counting |
 | Staging | On | Counting | Counting once a release carries it |
-| Production | Not installed | Counting | Counting once a release carries it |
+| Production | On trial, refusing nothing | Counting | Counting once a release carries it |
 
 No profile sets a mode, so every environment runs the defaults. Record a change here when a deployment sets
 its own.
+
+**Production's trial** began on 2026-12-25. `limit_req_dry_run on` in the two sites makes nginx log each
+request the limit would refuse and answer it as usual. Count those requests by address on the host:
+
+```bash
+sudo bash -c "zgrep -h 'limiting requests, dry run' /srv/cedar/log/server-{terminology,bridge}/nginx-error.log*" | grep -oE 'client: [^,]+' | sort | uniq -c | sort -rn | head -20
+```
 
 ### Proving a Refusal
 

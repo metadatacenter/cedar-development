@@ -373,24 +373,25 @@ provenance:
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
 
-- **7. Put the edge limits on production, and choose which application limits to enforce.**
+- **7. Enforce the edge limits on production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
   RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
   refused.
 
   Three limits exist, and [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#anonymous-request-limits) says where each
-  one applies. nginx limits each client address everywhere except on production. The applications
+  one applies. nginx limits each client address, and on production only logs. The applications
   count each user's requests and each deployment credential's anonymous requests, and refuse neither.
 
-  **Edge limits on production.** Production's nginx files are not kept in this repository.
+  **Edge limits on production.** nginx [logs what the limits would refuse](BACKEND-RUNBOOK.md#which-limits-apply-where)
+  there and refuses nothing. Refusing is not safe yet, because the released components do not wait and retry.
 
-  - Set nginx's `real_ip` for Cloudflare first. Cloudflare answers for `terminology` and `bridge`, the two hosts
-    with limited routes, so nginx sees Cloudflare's addresses and many visitors would share one limit. Accept
-    the visitor's address only from Cloudflare's own networks.
-  - List the outside callers of search and integrated retrieve from the access log, and check that none
-    regularly exceeds the limit. Embedding pages must stay anonymous, and none may be given a deployment key.
-  - Add the two zones, the locations and the two snippets from staging's files in `os-mirror/staging-ubuntu`.
-  - Send a burst from one outside address to each limited service and confirm the 429.
+  - After at least a week of ordinary use, list the addresses the limits would have refused. Embedding pages
+    must stay anonymous, and none may be given a deployment key.
+  - Find out who runs the Java program that sends most of the fast requests to integrated search. If it is the
+    spreadsheet validator, exempt its server. The validator retries a refusal but would slow down.
+  - Put a release whose components wait and retry on production.
+  - Remove `limit_req_dry_run`, then send a burst from one outside address to each limited service and confirm
+    the 429.
 
   **User quotas.** The default rates were chosen without traffic. In a local smoke run on 2026-12-24,
   enforcing them would have refused about 54% of the resource server's reads and 78% of its writes. The run
