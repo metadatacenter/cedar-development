@@ -172,6 +172,36 @@ export async function run({ user1, user2, folderId }) {
         describe(hidden, hiddenAfter));
   }
 
+  suite('inclusion: a copy and a draft are affected by the element before their first save');
+
+  // Neither goes through the create endpoint. Each used to join the tree only once somebody saved it, so
+  // a change to the element was never offered to it.
+  const affected = async () => {
+    const tree = await call(auth, 'POST', '/inclusion-subgraphs/query', { '@id': eid });
+    return Object.keys(tree.body?.templates ?? {});
+  };
+  const copied = await call(auth, 'POST', '/command/copy-artifact-to-folder',
+      { '@id': tid, targetFolderId: folderId, nameTemplate: `Inclusion Copy ${RUN}` });
+  if (checkStatus(copied, 201, 'a template embedding the element is copied')) {
+    const copyId = copied.body['@id'];
+    cleanup('template', `/templates/${enc(copyId)}`, `Inclusion Copy ${RUN}`);
+    const seen = await affected();
+    check(seen.includes(copyId), 'the copy is among the affected templates',
+        `affected templates were ${seen.join(', ') || '(none)'}`);
+  }
+  if (checkStatus(await call(auth, 'PATCH', `/templates/${enc(tid)}/publication`, { newVersion: '1.0.0' },
+      { headers: { 'If-Match': '*' } }), 200, 'the template embedding the element is published')) {
+    const draft = await call(auth, 'POST', '/command/create-draft-artifact',
+        { '@id': tid, folderId, newVersion: '1.0.1', propagateSharing: false });
+    if (checkStatus(draft, 201, 'and a draft of it is created')) {
+      const draftId = draft.body['@id'];
+      cleanup('template', `/templates/${enc(draftId)}`, `${tLabel} draft`);
+      const seen = await affected();
+      check(seen.includes(draftId), 'the draft is among the affected templates',
+          `affected templates were ${seen.join(', ') || '(none)'}`);
+    }
+  }
+
   suite('inclusion: the requests the endpoints must refuse');
 
   checkStatus(await call(auth, 'POST', '/inclusion-subgraphs/query', {}), 400,
