@@ -1609,7 +1609,6 @@ def build_probes(res: MintedResources) -> list[Probe]:
     for cmd_path in (
         "/command/generate-empty-search-index",
         "/command/regenerate-search-index",
-        "/command/load-valuesets-ontology",
         "/command/auth-user-callback",
     ):
         add_both(f"resource:admin-cmd:{cmd_path.split('/')[-1]}", "resource", "POST", cmd_path, body={})

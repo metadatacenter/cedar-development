@@ -10,7 +10,7 @@
 // those belongs here too.
 //
 // Each search must also find something, since an empty collection satisfies any rule about the
-// shape of its hits. The queries are ones ISSVA and CEDARVS answer, the two vocabularies the freeze
+// shape of its hits. The queries are ones ISSVA and EPA-PFAS answer, the two vocabularies the freeze
 // suite relies on. Both are small enough for the fresh Docker stack's terminology fixture, so the
 // suite runs there too. When the local store does not serve them, as in production by default, the
 // suite skips.
@@ -25,8 +25,8 @@ const SEARCHES = [
     body: { query: 'malformation', types: ['class', 'branch'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
   { what: 'the ISSVA ontology for "vascular"', kinds: ['ontology'],
     body: { query: 'vascular', types: ['ontology'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
-  { what: 'CEDARVS value sets for "type"', kinds: ['valueSet'],
-    body: { query: 'type', types: ['valueSet'], sources: [{ sourceAcronym: 'CEDARVS' }], limit: 5 } },
+  { what: 'EPA-PFAS value sets for "method"', kinds: ['valueSet'],
+    body: { query: 'method', types: ['valueSet'], sources: [{ sourceSystem: 'epa', sourceAcronym: 'EPA-PFAS' }], limit: 5 } },
 ];
 const PROPERTY_SEARCH = { query: 'vessel', sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 };
 
@@ -171,9 +171,9 @@ export async function run({ user1 }) {
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
   const issva = await served(user1.auth, 'source_acronym=ISSVA');
-  const cedarvs = await served(user1.auth, 'collection=CEDARVS');
-  if (!issva || !cedarvs) {
-    const reason = `the local terminology store does not serve ISSVA/CEDARVS (ISSVA: ${issva}, CEDARVS: ${cedarvs})`;
+  const epa = await served(user1.auth, 'collection=EPA-PFAS&source_system=epa');
+  if (!issva || !epa) {
+    const reason = `the local terminology store does not serve ISSVA/EPA-PFAS (ISSVA: ${issva}, EPA-PFAS: ${epa})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,
       ...ENVELOPE_CHECKS, CLASS_TO_ASK, ...HIERARCHY_CHECKS]) skip(what, reason);
     return {};

@@ -117,9 +117,6 @@ def run(base, key, output):
     iri = 'http://purl.bioontology.org/ontology/NCBITAXON/561'
     tree = request('legacy taxon tree', '/bioportal/ontologies/NCBITAXON/classes/' + urllib.parse.quote(iri, safe='') + '/tree')
     assert iri in json.dumps(tree), 'Taxon tree lost the selected legacy identifier'
-    mixed = request('legacy mixed-scope taxon selection', '/bioportal/search',
-                    params=dict(q='Homo sapiens', sources='NCBITAXON', scope='classes,values', offset=0, limit=10))
-    assert mixed['collection'][0]['@id'] == 'http://purl.bioontology.org/ontology/NCBITAXON/9606'
     assert search('NCBITAXON', 'Homo sapiens')['collection'][0]['@id'].startswith('http://purl.bioontology.org/ontology/NCBITAXON/')
     print(f'PASS: {len(records)} live requests and all compatibility assertions', flush=True)
 

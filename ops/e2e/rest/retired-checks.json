@@ -1002,6 +1002,36 @@
       "section": "categories: attaching artifacts, and the grant it needs",
       "name": "the duplicate refusal reports categoryHierarchyConflict",
       "reason": "The error key is now categoryAlreadyAttached, since attaching the same category twice is the only refusal left that used it. The same check runs under the new key."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "a template constrained to ISSVA (ontology/branch/class) and CEDARVS is created",
+      "reason": "Renamed when the freeze and term-search suites moved from CEDARVS, a BioPortal value-set collection CEDAR no longer serves, to EPA-PFAS, which it serves from its own store. The same check runs against EPA-PFAS under the matching name."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the CEDARVS value-set constraint is pinned to the collection's current version",
+      "reason": "Renamed when the freeze and term-search suites moved from CEDARVS, a BioPortal value-set collection CEDAR no longer serves, to EPA-PFAS, which it serves from its own store. The same check runs against EPA-PFAS under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the search for CEDARVS value sets for \"type\" answers",
+      "reason": "Renamed when the freeze and term-search suites moved from CEDARVS, a BioPortal value-set collection CEDAR no longer serves, to EPA-PFAS, which it serves from its own store. The same check runs against EPA-PFAS under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the answer for CEDARVS value sets for \"type\" is one the picker accepts",
+      "reason": "Renamed when the freeze and term-search suites moved from CEDARVS, a BioPortal value-set collection CEDAR no longer serves, to EPA-PFAS, which it serves from its own store. The same check runs against EPA-PFAS under the matching name."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "and it finds CEDARVS value sets for \"type\"",
+      "reason": "Renamed when the freeze and term-search suites moved from CEDARVS, a BioPortal value-set collection CEDAR no longer serves, to EPA-PFAS, which it serves from its own store. The same check runs against EPA-PFAS under the matching name."
     }
   ]
 }

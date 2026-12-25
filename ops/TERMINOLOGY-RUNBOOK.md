@@ -790,7 +790,6 @@ Common `IngestJob` flags:
 
 - `--submission <id>` — ingest one named BioPortal submission without moving `latest`.
 - `--all` — ingest every release a source offers.
-- `--valuesets` — file the acronym as a value-set collection.
 - `--source obofoundry|url|epa-pfas` — draw from a source other than BioPortal.
 - `--presentation <file.json>` — supply a `SourcePresentation` JSON profile for public resource
   links (see [Resource descriptions and public links](#resource-descriptions-and-public-links)).
@@ -894,7 +893,9 @@ produce a new version and keep old pins resolvable. Refresh is manual. EPA suppl
 declared release nor `released_at` (its synthetic submission selector `1` is an adapter detail, not
 an EPA release number); `ingest_event` records each completed retrieval independently of the pin.
 Both local allowlists must include `EPA-PFAS` and `epa:EPA-PFAS` on any host serving these sets; the
-shared native profile includes them.
+shared native profile includes them. A catalog that predates source ownership files the collection
+under BioPortal. The snapshot records that it is EPA's, so a constraint naming `epa` still reaches
+it. `--backfill-source-systems --apply` files it under `epa`.
 
 ### Bulk ingest drivers
 
@@ -1348,9 +1349,8 @@ artifacts or mutate deployments):
   ```
 
 - **Paired legacy UI comparison matrix (`cedar_picker_matrix.py`)** — compares two deployments across
-  60 paired searches covering authoring Type (`scope=classes`), authoring Values
-  (`scope=classes,values`), metadata-entry autocomplete (`suggest=true`), and catalog-freshness
-  targets with paired class lookups and `POST /bioportal/validate-term` membership checks. Use
+  35 paired searches covering authoring (`scope=classes`), metadata-entry autocomplete
+  (`suggest=true`), and catalog-freshness targets with paired class lookups and `POST /bioportal/validate-term` membership checks. Use
   `--section authoring|autocomplete|freshness` to run one subset. Count and rank differences are
   diagnostic; HTTP failures, lost known targets, exact preferred-label results lost or demoted past
   top 10, missing definitions on shared leaders, failed freshness membership, and changed fallback
@@ -1362,15 +1362,14 @@ artifacts or mutate deployments):
   ```
 
 - **Production constraint target gate (`cedar_constraint_gate.py`)** — resolves every distinct
-  class, branch, ontology, and CEDARVS/NLMVS value-set target (plus a fixed sample of caDSR value
-  sets) from a production usage matrix on both deployments. One-sided server or network errors are
+  class, branch, ontology and value-set target from a production usage matrix on both deployments. One-sided server or network errors are
   classified as `unavailable` for review. Refuses an existing output file so prior evidence is never
   overwritten:
 
   ```bash
   python3 ops/terminology/cedar_constraint_gate.py \
     --matrix "$REPORT/production-usage-matrix.jsonl" \
-    --output "$REPORT/constraint-gate.jsonl" --value-set-sample 1500
+    --output "$REPORT/constraint-gate.jsonl"
   ```
 
 **Sources kept on BioPortal.** The shared profile [`bin/util/set-env-generic.sh`](../bin/util/set-env-generic.sh)
@@ -1846,11 +1845,13 @@ paths.
 **Legacy picker compatibility behavior.** `SqliteTerminologyService` accepts an isolated
 backslash-escaped double quote in label text across legacy class search and integrated
 snapshot/index search (including pinned releases) without altering URI/CURIE queries, other
-backslashes, or stored labels. For a single locally served source, a legacy `scope=classes,values`
-query preserves BioPortal's answer first and falls back to local classes only on a completely empty
-remote result (`totalCount=0`, empty collection, no next page or capped count); nonempty remote
-answers, empty pages of nonempty results, remote failures, values-only/all scopes, branch searches,
-multi-source searches, and strict `localOnly=true` keep their existing behavior.
+backslashes, or stored labels. `GET /bioportal/search` accepts the scopes `classes` and `all`. Both
+search ontology classes, and any other scope answers 400.
+
+**Value sets.** The terminology server answers a value set only from its own store. The EPA lists
+are the ones it holds. A constraint naming a value set it does not serve is refused with 422 by
+integrated search and retrieval, and membership checks report it as unavailable. BioPortal is never
+asked for one.
 
 ### Exact identifier membership verification
 

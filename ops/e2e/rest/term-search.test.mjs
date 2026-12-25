@@ -17,8 +17,8 @@ const answer = () => ({
       type: 'branch', sourceSystem: 'bioportal', sourceAcronym: 'DOID', termBaseIri: 'http://purl.obolibrary.org/obo/DOID_1909',
       termBaseLabel: 'melanoma', descendantCount: 6, obsolete: false }] },
     valueSet: { totalCount: 1, countCapped: false, page: 1, pageSize: 5, collection: [{
-      type: 'valueSet', sourceSystem: 'bioportal', sourceAcronym: 'CEDARVS', termCount: 4,
-      termBaseIri: 'http://www.semanticweb.org/jgraybeal/ontologies/2015/7/cedarvaluesets#Study_Type' }] },
+      type: 'valueSet', sourceSystem: 'epa', sourceAcronym: 'EPA-PFAS', termCount: 25,
+      termBaseIri: 'https://cdxapps.epa.gov/oms-substance-registry-services/substance-list-details/477' }] },
   },
 });
 
@@ -35,7 +35,7 @@ test('the shape changes the picker would refuse are each named', () => {
   const cases = [
     [body => { delete body.results.class.collection[0].termIri; }, 'class hit 0 lacks its IRI or label'],
     [body => { body.results.branch.collection[0].termBaseLabel = 7; }, 'branch hit 0 lacks its base label'],
-    [body => { body.results.valueSet.collection[0].termBaseIri = 'Study_Type'; }, 'valueSet hit 0 lacks its base IRI'],
+    [body => { body.results.valueSet.collection[0].termBaseIri = '477'; }, 'valueSet hit 0 lacks its base IRI'],
     [body => { body.results.class.collection[0].path = [{ termLabel: 'cell type cancer' }]; },
       'class hit 0 has a malformed term reference'],
     [body => { body.results.class.collection[0].type = 'term'; }, 'class hit 0 lacks its type, acronym or system'],

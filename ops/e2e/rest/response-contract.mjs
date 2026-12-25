@@ -30,8 +30,6 @@ const CONTRACTS = {
   terminologyReport: { server: 'monitor', path: '/terminology-report' },
   terminologyHistory: { server: 'monitor', path: '/terminology-report/{acronym}' },
   ontologies: { server: 'terminology', path: '/bioportal/ontologies' },
-  valueSets: { server: 'terminology', path: '/bioportal/value-sets' },
-  valueSetCollections: { server: 'terminology', path: '/bioportal/vs-collections' },
   group: { server: 'group', path: '/groups/{id}' },
   permissions: { server: 'resource', path: '/folders/{id}/permissions' },
   listing: { server: 'resource', path: '/folders/{id}/contents' },

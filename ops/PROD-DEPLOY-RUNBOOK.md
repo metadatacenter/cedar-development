@@ -175,19 +175,14 @@ The rebuild reads every template and element and writes only the links. A second
 
 ### Before an Index Rebuild on 3.0.12
 
-Two faults in 3.0.12 can stop a search index rebuild. Both are corrected on `develop` for the next
-release. A rebuild that stops leaves the old index in service.
+A small OpenSearch heap can stop a search index rebuild on 3.0.12. The fault is corrected in 3.0.13. A
+rebuild that stops leaves the old index in service.
 
-- **OpenSearch heap.** The rebuild writes 1,000 documents in one request, which can exceed 40 MB. OpenSearch
-  refuses such a request when its heap is nearly full, and the resource-server log then shows
-  `circuit_breaking_exception`. Production's rebuild failed with a 512 MB heap and finished with 2 GB.
-  Check the heap with `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'`. To raise it, put `-Xms2g`
-  and `-Xmx2g` in a file under `/etc/opensearch/jvm.options.d/`, keep that file in Puppet, and restart
-  OpenSearch.
-- **caDSR value sets.** The rebuild stops on a space at the end of an identifier in
-  `cedar-shared-data/cadsr/ontologies/CADSR-VS.owl`, and the log shows `Cannot read caDSR value set RDF/XML`.
-  Find such lines with `grep -nE 'rdf:(about|resource)="[^"]* "' CADSR-VS.owl`. Remove the spaces and keep a
-  copy of the original. The next rebuild reads the corrected file without a restart.
+The rebuild writes 1,000 documents in one request, which can exceed 40 MB. OpenSearch refuses such a request
+when its heap is nearly full, and the resource-server log then shows `circuit_breaking_exception`.
+Production's rebuild failed with a 512 MB heap and finished with 2 GB. Check the heap with
+`curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'`. To raise it, put `-Xms2g` and `-Xmx2g` in a file
+under `/etc/opensearch/jvm.options.d/`, keep that file in Puppet, and restart OpenSearch.
 
 ### Provision the Artifact Service Key Before the Backend Deployment
 

@@ -1,4 +1,4 @@
-"""The live comparison's explicit LC-MEDIA exception must not mask regressions."""
+"""The live comparison reports lost answers, and its LC-MEDIA exception must not mask regressions."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -8,22 +8,21 @@ spec.loader.exec_module(matrix)
 
 class PickerMatrixTest(unittest.TestCase):
     def setUp(self):
-        self.case = dict(category='local empty-search fallback', source='LC-MEDIA', query='audio',
-                         target='http://id.loc.gov/vocabulary/mediaTypes/s', mode='values')
+        self.case = dict(category='local addition', source='LC-MEDIA', query='audio',
+                         target='http://id.loc.gov/vocabulary/mediaTypes/s', mode='type')
         self.term = dict(source='LC-MEDIA', prefLabel='audio', **{'@id': self.case['target']})
     def answer(self, terms, total=None, **extra):
         return dict(status=200, response=dict(collection=terms, totalCount=len(terms) if total is None else total, **extra))
-    def test_exact_documented_addition_is_expected(self):
-        result = matrix.compare(self.case, self.answer([]), self.answer([self.term]))
-        self.assertTrue(result['expectedLocalFallback'])
-        self.assertEqual([], result['reviewReasons'])
-    def test_missing_target_wrong_target_extra_result_and_partial_count_fail(self):
-        for terms in [[], [dict(self.term, **{'@id': 'wrong'})], [self.term, dict(self.term, **{'@id': 'extra'})]]:
+    def test_a_target_only_the_new_server_finds_needs_no_review(self):
+        self.assertEqual([], matrix.compare(self.case, self.answer([]), self.answer([self.term]))['reviewReasons'])
+    def test_a_missing_or_wrong_target_and_a_lost_label_need_review(self):
+        for terms in [[], [dict(self.term, **{'@id': 'wrong'})]]:
             self.assertTrue(matrix.compare(self.case, self.answer([]), self.answer(terms))['reviewReasons'])
-        for old in [self.answer([], total=10), self.answer([], countCapped=True), self.answer([dict(self.term, **{'@id': 'old'})])]:
-            self.assertTrue(matrix.compare(self.case, old, self.answer([self.term]))['reviewReasons'])
-    def test_exception_does_not_apply_to_other_sources(self):
-        case = dict(self.case, source='NCIT')
+        old = self.answer([dict(self.term, **{'@id': 'old'})])
+        self.assertTrue(matrix.compare(self.case, old, self.answer([self.term]))['reviewReasons'])
+    def test_a_fallback_control_requires_the_same_answers_in_the_same_order(self):
+        case = dict(self.case, category='fallback control', target=None)
+        self.assertEqual([], matrix.compare(case, self.answer([self.term]), self.answer([self.term]))['reviewReasons'])
         self.assertTrue(matrix.compare(case, self.answer([]), self.answer([self.term]))['reviewReasons'])
     def test_source_backed_lc_media_detail_addition_is_explicit(self):
         row = dict(source='LC-MEDIA', iri=self.case['target'], old=dict(status=404),

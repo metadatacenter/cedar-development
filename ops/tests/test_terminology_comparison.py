@@ -52,7 +52,7 @@ class PickerComparisonTest(unittest.TestCase):
     def test_fallback_order_change_is_flagged(self):
         a, b = self.term(), self.term('urn:other', 'other')
         self.assertIn('BioPortal fallback returned different ordered identifiers',
-                      self.compare(self.response([a, b]), self.response([b, a]), mode='values'))
+                      self.compare(self.response([a, b]), self.response([b, a]), category='fallback control'))
 
     def test_failed_baseline_cannot_pass(self):
         self.assertTrue(self.compare({'status': 503}, self.response([self.term()])))

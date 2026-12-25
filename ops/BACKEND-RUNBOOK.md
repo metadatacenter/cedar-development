@@ -1175,23 +1175,15 @@ cd "$CEDAR_HOME/cedar-monitor-server"
 
 Only one search rebuild runs at a time; a second request returns `409` naming the active job and
 its `Location: /jobs/{id}`. All job-running servers share one `/jobs` contract: `GET /jobs/{id}`
-for one job, `GET /jobs?kind=search-index` or `?kind=value-sets-import` (and worker
-`?kind=inclusion-subgraph`) newest first, relayed by Monitor. History is in memory (last 20 per
-kind on resource, last 100 on worker; interrupted rebuilds report `INTERRUPTED` after restart).
-
-**Legacy caDSR possible-value ontology (`CADSR-VS.owl`).** Standalone value constraints from the
-direct importer bypass this catalog, but legacy caDSR value-set fields require
-`$CEDAR_CADSR_ONTOLOGIES_FOLDER/CADSR-VS.owl` in **both** the resource server and worker processes
-(read via Java XML streaming). Both load it lazily; a missing/unreadable file fails that projection
-rather than writing empty possible values. Run the ontology-load command to reload in resource,
-restart worker to reload in worker, and run a controlled search rebuild to populate already-indexed
-fields.
+for one job, `GET /jobs?kind=search-index` (and worker `?kind=inclusion-subgraph`) newest first,
+relayed by Monitor. History is in memory (last 20 on resource, last 100 on worker; interrupted
+rebuilds report `INTERRUPTED` after restart).
 
 **Resetting an overdue claim.** A rebuild claim becomes `overdue` 1 hour after its last progress
-report; a value-sets import claim becomes `overdue` after 6 hours. Claims never auto-expire on a
-timer — an abandoned job blocks new starts indefinitely until reset. Confirm in the resource log
-that the job has truly stopped progressing, then release its claim (requires the same permission as
-starting the job; returns 409 if still within deadline or already finished):
+report. Claims never expire on a timer. An abandoned job blocks new starts until its claim is reset.
+Confirm in the resource log that the job has truly stopped progressing, then release its claim
+(requires the same permission as starting the job; returns 409 if still within deadline or already
+finished):
 
 ```bash
 curl -s -X POST http://localhost:9007/jobs/<jobId>/reset -H "Authorization: apiKey $CEDAR_ADMIN_USER_API_KEY"
@@ -1236,7 +1228,7 @@ alignment and explicit `additionalProperties` on every object request body.
 
 All routes follow uniform rules:
 
-- **Naming layers:** kebab-case noun path segments (`/template-instances`, `/value-sets`,
+- **Naming layers:** kebab-case noun path segments (`/template-instances`, `/value-constraints`,
   `/api-keys`); `snake_case` query params (comma-separated lists, literal `true`/`false` booleans);
   `camelCase` JSON body properties (JSON-LD artifact keys excepted); semantic path variables
   (`{id}` at leaf, `{<kind>_id}` on parent, `{acronym}`/`{server}`/`{column}` for non-IDs). Use
@@ -2651,9 +2643,8 @@ CEDAR_VC_FUZZ_SEED=<seed> npx --no-install jest ValueConstraintGenerated.spec.ts
   [Mutation Testing](#mutation-testing)).
 - **Restore rehearsal:** Record archive preflight, restore and search-rebuild populations
   separately; verify the resource server handling reindex actually points at the restored stores
-  (overriding DB ports on `cedarat` alone does not redirect running services); wait for terminal job
-  status; and remember legacy caDSR references require `CADSR-VS.owl` in both resource and worker
-  (see [A Rebuild That Answers 409, and Taking the Index Back](#a-rebuild-that-answers-409-and-taking-the-index-back)).
+  (overriding DB ports on `cedarat` alone does not redirect running services); and wait for terminal job
+  status (see [A Rebuild That Answers 409, and Taking the Index Back](#a-rebuild-that-answers-409-and-taking-the-index-back)).
 
 ### Code Coverage
 

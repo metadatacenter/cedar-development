@@ -6,7 +6,7 @@ no ontology to search locally. The split tier's pinned-branch journey then fails
 `pinnedVersionUnavailable`, and the REST tier's terminology checks skip or reach BioPortal. This
 store holds what those checks read and nothing else. OBOREL's releases 2025-03-05 and 2025-12-17 are
 the pair the journey compares, and the pagination checks search OBOREL. The newest releases of
-ISSVA and of the CEDARVS value sets are what the term-search, freeze and validation checks search
+ISSVA and of the EPA-PFAS value sets are what the term-search, freeze and validation checks search
 and pin. Each is copied from the workstation's store, with a catalog that records only them and a
 search index built from that catalog. A version identifier is the hash of its snapshot's content,
 so a pin recorded against the workstation resolves here too. All three are small, so the archive is
@@ -43,11 +43,11 @@ SOURCES = {
     # The ontology the REST tier's term-search, freeze and validation checks search and pin.
     "ISSVA": ("4fce441b2fe05e94c16699446f0847a1c45fa205db21793f39c97eee68595328",),
     # The value sets the term-search and freeze checks search and pin.
-    "CEDARVS": ("b6321b56fc83eafcead536602fb28c88595b7dae954e9a4244fecd736355fec9",),
+    "EPA-PFAS": ("a380f660d35658860e2e1d10ec7292f345fc3841ee72a75f0f961e177921b5bf",),
 }
 ARCHIVE = Path(__file__).resolve().parents[1] / "e2e" / "fixtures" / "cedar-term-fixture.tar.gz"
 # The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
-SHA256 = "43d2ee75c960203b132c86aa0b1a8ecba774c6367d584748540c9d78ae1a4135"
+SHA256 = "671876c738d483ba24894ea61703be57ddb732f7d7ce6dc3a9aab59b01cd5a86"
 
 
 def sha256(path: Path) -> str:
