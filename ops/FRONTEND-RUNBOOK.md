@@ -2199,6 +2199,81 @@ identical workflow on `main` and `develop` using a pinned review checkout).
   `full-stack-performance-history` (hosted full-stack, requiring all 340 samples + verified cleanup
   per day) for 90 days across default-branch runs.
 
+Keep the checkout pinned to a trusted commit containing `ops/testing/run_unittest.py`, the
+test fixtures and both review scripts. When moving a script or changing this workflow, run
+its test command in a full checkout of that exact commit. A green measurement job can coexist
+with a failed review. Confirm that the scheduled copy on `main` uploaded both history archives
+and compare the last accepted UTC dates with the latest successful measurements.
+
+### Performance decisions for the December 2026 measurements
+
+The [December 24 review](https://github.com/metadatacenter/cedar-development/actions/runs/51692663587)
+uses the reviewers from [CEDAR 3.0.12](https://github.com/metadatacenter/cedar-development/tree/1e09282bd0a5ca3d3a103d8aaf70a1a43bf84088/ops/e2e/frontend-perf).
+The question was whether identical builds vary little enough to reject a change on timing alone.
+Keep Designer readiness enforced, retain blocking time and cumulative layout shift (CLS) as
+measurements, and keep full-stack timing advisory. No reference or threshold change is justified.
+
+**Designer.** The latest 14 dates for Node 24.22.1 and Chromium 156.0.8078.4 (December 11–24 UTC,
+cohort `3b7ac9246c72`) cover six CPU models. Across 336 comparisons of identical inputs there
+were no false warnings. Readiness and CLS had 112 conclusive comparisons each. One of the 112
+blocking-time comparisons was inconclusive. On [December 21](https://github.com/metadatacenter/cedar-development/actions/runs/50765749350)
+the large Designer fixture with a warm cache showed a median paired change of −27 ms. The
+candidate's five measurements had a median absolute deviation (MAD) of 372 ms, above the
+354.6 ms noise limit. Baseline and paired-difference MADs were 126 and 259 ms. This was the
+only inconclusive comparison in all 46 usable dates, including four on the affected AMD EPYC
+9V45. One such observation cannot establish a CPU effect.
+
+Node 24.24.0 starts a separate cohort (`570aec2ad870`, one date on December 24). Review CLS
+and blocking time again after 14 comparable dates, keeping any noisy observations. Inspect
+the per-CPU rows before enabling either check. Do not pool Node versions to reach 14 dates.
+
+**Full stack.** Only the Intel Xeon 6975P-C group (`22abf140819a`) reached 14 days. Its latest
+14 of 16 dates span November 22–December 24 UTC on train `2.9.33-dev.20261107.2016`, with the
+same Node 24.22.1 and Chromium versions. The other five groups had 1–11 days each. All 4,760
+page loads in the window passed across 17 modern scenarios, two profiles, cold and warm caches
+and five repetitions. Each run completed fixture cleanup.
+
+For each page, take the longest completed request to the auth host and separately the longest
+to an API host. This avoids adding concurrent requests. The trace includes silent sign-in and
+one second of observation after readiness, and excludes initial credential entry. It contains
+10,640 timed auth requests and 8,120 timed API requests. Exclude 1,960 canceled auth iframe
+responses with HTTP 204 from durations. A page without a request of a given kind contributes
+no time for that kind. These are browser timings, including network overhead.
+
+| Median day-to-day variation | Normal | Constrained |
+|---|---:|---:|
+| Page readiness (34 scenario/cache combinations per profile) | 1.65% | 0.66% |
+| Longest auth request (14 combinations) | 4.39% | 0.94% |
+| Longest API request (16 combinations) | 7.14% | 0.46% |
+
+Take each day's median of five repetitions per combination, divide the MAD across days by
+their median, then report the median percentage across combinations. The constrained profile's
+fixed network delay increases the denominator. Lower percentages alone cannot establish that
+the backend became more consistent.
+
+The normal, cold-cache small Designer fixture had two distinct readiness ranges. Nine daily
+medians fell between 547 and 620 ms, five between 925 and 974 ms. Comparing those groups,
+median readiness rose from 578 to 947 ms while the longest auth request stayed near 30 ms
+and the longest API request fell from 120 to 107 ms. These summaries cannot isolate the
+critical path or explain the split. Check navigation and rendering traces if it recurs.
+Use paired runs on the current runtime to estimate false-warning rates before proposing a
+full-stack timing limit.
+
+**Reproduce the review.** From `cedar-development`, download the two retained archives
+and inspect the Designer CPU and metric rows in `summary.md`. The request analysis reads
+the original full-stack artifacts through authenticated `gh`, verifies their source digests,
+dates and cohorts, and writes aggregate timings without URLs from the network traces.
+Run it within the source artifacts' 90-day retention period. A missing source prevents replay
+of request timings even if the compact archive still contains readiness measurements.
+
+```bash
+reports=$(mktemp -d)
+gh run download 51692663587 --name performance-calibration-history --dir "$reports/paired"
+gh run download 51692663587 --name full-stack-performance-history --dir "$reports/stack"
+python3 ops/e2e/frontend-perf/request_variability.py \
+  "$reports/stack/full-stack-history.json" 22abf140819a > "$reports/requests.json"
+```
+
 ## Reporting-only performance suite
 
 `cedarcli test frontend-performance` runs a full-stack laboratory outside the local reactor and

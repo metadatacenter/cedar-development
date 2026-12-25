@@ -178,13 +178,14 @@ defect should lead to a generation or validation fix and a regression test.
 
 ### 7. Calibrate Browser Performance Gates
 
-- Decide whether Designer blocking time and CLS become budgets, as the
-  [paired performance checks](FRONTEND-RUNBOOK.md#paired-standalone-performance-checks) describe.
-  Wait until the readiness review has a further 14 daily controls, then check the per-CPU breakdown
-  for noise confined to one runner type. Review reference changes and budget increases against retained evidence. Keep
-  machine-dependent timings outside the local reactor.
-- Characterize backend and authentication variability in the hosted CI 17-scenario
-  full-stack sweep before considering timing enforcement. Exclude legacy applications.
+- Reassess Designer blocking time and layout shift after 14 comparable daily controls on
+  Node 24.24.0. Check each CPU model for recurring noise and require a clean review window
+  before proposing enforcement. Keep machine-dependent timings out of local builds.
+- Investigate the two cold-load timing ranges for small Designer templates if they recur.
+  Capture navigation, silent sign-in, API and rendering timelines together to locate the delay.
+  Before setting full-stack limits, measure false warnings for modern applications with paired
+  controls on the current runtime. Use the [performance analysis](FRONTEND-RUNBOOK.md#performance-decisions-for-the-december-2026-measurements)
+  to compare new evidence and review any proposed threshold or reference change.
 
 <a id="accessibility"></a>
 
