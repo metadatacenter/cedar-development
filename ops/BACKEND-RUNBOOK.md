@@ -3306,6 +3306,10 @@ Before converting a deployment:
 
 1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
    `crosswalk.json`, and the published definitions from the server.
+   The importer's folders start private to its account. Give Everybody the viewer role on both, or
+   nobody else can find or copy the new CDEs. Text search catches up afterwards: about 14 minutes
+   for 77,535 artifacts on staging. Until then, compare the same search from an ordinary account and
+   the importer's.
 2. Confirm that its terminology and resource servers accept an answer whose source is `LOCAL`.
    Earlier servers refuse a default answer from an imported list and refuse to publish a field
    that mixes such answers with an ontology.
