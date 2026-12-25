@@ -36,12 +36,26 @@ HOSTS = ('auth resource user group messaging monitor bridge terminology open ope
 IMAGE_PREFIX = 'nexus.bmir.stanford.edu/docker-cedar'
 REBUILD_FAILURE = 'Error in search index regeneration executor'
 CONTAINER = re.compile(r'^(infra|server|frontend)-[a-z0-9-]+$')
+# The benchmark this installation comes from caps memory for runs of a few minutes. A rehearsal writes for an
+# hour, and the kernel then killed Neo4j at the benchmark's cap, which reads as a failure of the release.
+MEMORY_LIMITS = {'neo4j': '3g', 'opensearch': '2g', 'server': '1g'}
 
 
 def require_disposable(marker=MARKER, platform=sys.platform):
     if platform != 'linux' or not marker.is_file():
         raise ValueError(f'This rehearsal replaces and discards CEDAR data. It runs only on a Linux host marked by {marker}; '
                          'on a workstation use ops/testing/disposable_docker_host.py')
+
+
+def raise_memory_limits(home):
+    for part in ('cedar-infrastructure', 'cedar-microservices'):
+        path = home/'cedar-docker-deploy'/part/'docker-compose.override.yml'
+        override = json.loads(path.read_text())
+        for name, settings in override['services'].items():
+            limit = MEMORY_LIMITS.get(name.split('-')[0])
+            if limit:
+                settings['mem_limit'] = limit
+        path.write_text(json.dumps(override))
 
 
 def release_of(train):
@@ -168,6 +182,7 @@ class Rehearsal:
         for repository, revision in self.revisions(train).items():
             docker_train.checkout_one(repository, revision, self.home)
         full_stack_ci.prepare_installation(self.home, train)
+        raise_memory_limits(self.home)
         # A runner's workflow has already added the names, with the privilege that needs.
         if 'resource.metadatacenter.orgx' not in Path('/etc/hosts').read_text():
             with open('/etc/hosts', 'a', encoding='utf-8') as hosts:

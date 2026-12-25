@@ -74,6 +74,20 @@ class StackRehearsalTest(unittest.TestCase):
                     self.assertRegex(runbook, rf"(?m)^#+ {step['runbook']}$")
                     self.assertIn(step['command'][0], runbook)
 
+    def test_raises_the_benchmark_memory_limits_and_keeps_the_other_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            before = {'cedar-infrastructure': {'neo4j': {'mem_limit': '1536m', 'environment': {'A': 'b'}}, 'keycloak': {'mem_limit': '1024m'}},
+                      'cedar-microservices': {'server-worker': {'mem_limit': '768m'}}}
+            paths = {part: home/'cedar-docker-deploy'/part/'docker-compose.override.yml' for part in before}
+            for part, services in before.items():
+                paths[part].parent.mkdir(parents=True)
+                paths[part].write_text(json.dumps({'services': services}))
+            rehearsal.raise_memory_limits(home)
+            infrastructure, services = (json.loads(paths[part].read_text())['services'] for part in before)
+            self.assertEqual(infrastructure, {'neo4j': {'mem_limit': '3g', 'environment': {'A': 'b'}}, 'keycloak': {'mem_limit': '1024m'}})
+            self.assertEqual(services, {'server-worker': {'mem_limit': '1g'}})
+
 
 if __name__ == '__main__':
     unittest.main()
