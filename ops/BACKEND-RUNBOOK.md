@@ -3368,6 +3368,11 @@ Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authorit
 terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
 EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
 
+The plan holds back a field whose set no source lists, because its answers are unknown. Obtain the
+list, or decide to make the field plain text. For plain text, remove its vocabulary rules and any
+length limit that described the codes, and replace `@id` with `@value`. Check first whether anyone
+has filled in the form, because a saved answer would need the same change.
+
 Before converting a deployment:
 
 1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and

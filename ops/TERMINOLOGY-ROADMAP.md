@@ -59,10 +59,8 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="value-set-rollout"></a>
 
-5. **Retire the old value-set formats.** Obtain the answers of the five caDSR sets that
-   no source lists, or decide with the owner what the 14 production fields that use them
-   should offer. [Convert those fields](BACKEND-RUNBOOK.md#replacing-legacy-value-sets).
-   Remove the remaining legacy caDSR fields once their list is approved.
+5. **Retire the old value-set formats.** Decide whether to delete the last 61 legacy caDSR
+   fields on production. They hold the only BioPortal value sets left there, in 19 of them.
 
    Require fresh staging and production inventories with no remaining dependencies
    on BioPortal's sets, including references outside `valueSets` and in cached rules,
