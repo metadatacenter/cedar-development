@@ -1983,15 +1983,15 @@ Fix transitive advisories by managing the fixed version in `cedar-parent` (never
 leaf repos). **Known inaccurate alert:** GitHub's range for CVE-2026-1337 (Neo4j log-escaping)
 flags all versions `<2026.01`, whereas Neo4j backported the fix in 5.26.31
 ([5.26 changelog](https://github.com/neo4j/neo4j/wiki/Neo4j-5.26-changelog)); CEDAR's locked
-5.26.32 includes it — dismiss new occurrences as inaccurate citing that changelog rather than
+5.26.35 includes it — dismiss new occurrences as inaccurate citing that changelog rather than
 upgrading Neo4j.
 
 ## Dependency and Framework State
 
 Two baselines are locked and must not move without explicit approval: **Java 21** and the **six
-infrastructure servers** — MongoDB 8.0.38, MySQL 8.4 LTS, Neo4j 5.26.32, Redis 7.2.7, OpenSearch
+infrastructure servers** — MongoDB 8.0.38, MySQL 8.4 LTS, Neo4j 5.26.35, Redis 7.2.7, OpenSearch
 2.19.9 (Docker pin updated alongside CLI/workflow/large-store declarations; client 2.19.9) and
-Keycloak 26.8.2, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
+Keycloak 26.8.4, including the [Docker build](DOCKER-RUNBOOK.md#keycloak-in-docker).
 See the [MongoDB volume procedure](DOCKER-RUNBOOK.md#moving-a-mongodb-50-volume-to-80)
 for Docker upgrades from 5.0 to 8.0.
 
@@ -2061,11 +2061,11 @@ cedarcli check toolchain
   4. Start `brew services start mysql@8.4`, set `CEDAR_MYSQL_ROOT_PASSWORD`, reload accounts,
      databases and log schema, and compare table row counts before starting CEDAR.
 
-### Keycloak 26.8.2 and Theme Deployment
+### Keycloak 26.8.4 and Theme Deployment
 
-Native development, staging and production use Keycloak 26.8.2 (`keycloak-core`/SPIs 26.8.2,
-`keycloak-admin-client` 26.0.13). Development runs it on Java 21. Staging and production run it on
-Java 17 until each host
+Native development and the Docker build use Keycloak 26.8.4 (`keycloak-core`/SPIs 26.8.4,
+`keycloak-admin-client` 26.0.13). Development runs it on Java 21. Staging and production still run
+26.8.2, on Java 17 until each host
 [moves to JDK 21](PROD-DEPLOY-RUNBOOK.md#install-jdk-21-before-the-first-java-21-deployment). Check the
 [native deployment baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before selecting
 a database for backup or recovery. The two servers use separate upgraded schemas.
@@ -2079,7 +2079,7 @@ when changing providers. Pin `hostname=https://auth.${CEDAR_HOST}` and `proxy-he
 Keep the classic theme and the [existing client settings](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes)
 for nonce, session state and issuer response handling until the legacy Template Editor retires.
 
-Verify the event listener's complete provided dependency graph against Keycloak 26.8.2 (also run
+Verify the event listener's complete provided dependency graph against Keycloak 26.8.4 (also run
 in CI):
 
 ```bash
@@ -2109,7 +2109,7 @@ npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/ev
 ### Java Framework, Dependency Alignment and Runtime Rules
 
 - **Baseline (Jakarta EE 10, Java 21):** Dropwizard 5.0.3, Jetty 12.1.16, Jersey 3.1.12, Hibernate
-  6.6.59.Final, Servlet 6, Persistence 3.1, Jackson 2.23.1, Jedis 5.2, Apache HttpClient 5
+  6.6.59.Final, Servlet 6, Persistence 3.1, Jackson 2.23.1, Jedis 8.1, Apache HttpClient 5
   (OpenSearch REST client and Keycloak listener keep HttpClient 4 for API compatibility), SLF4J 2.0 /
   Logback 1.6, Swagger-Core v3 (OpenAPI 3), MySQL Connector/J 9.7, Log4j 2.26, Mockito 5.25.0 +
   paired `byte-buddy`/`byte-buddy-agent` 1.18.17. `dropwizard-sundial` is retired (worker uses
@@ -3043,17 +3043,23 @@ UUID against a single assumed host.
 
 ## Comparing Titanium and CEE RDF Export
 
-Java (`RdfConverter` in `cedar-model-validation-library`, Titanium JSON-LD 1.7.0 / JSON-P 2.0.1,
+Java (`RdfConverter` in `cedar-model-validation-library`, Titanium JSON-LD 2.0.1,
 used by `?format=rdf-nquad`, plus `RdfArtifactRenderer.renderNQuads`/`renderTurtle` in
-`cedar-artifact-library`) and CEE (`rdf-export.ts`, jsonld 9.0.0 / N3 2.7.12) prepare documents
+`cedar-artifact-library`) and CEE (`rdf-export.ts`, jsonld 9.0.0 / N3 2.13.12) prepare documents
 independently, refuse remote contexts, omit empty fields/attribute-name lists, alias IRI-like field
 names, reject multi-datatype/mixed/malformed/@index/@direction shapes, support named graphs in
 N-Quads (refusing them for Turtle), and preserve exact RFC 3987 Unicode IRIs and string-valued
 `xsd:double` lexical spellings via token substitution.
 
-Measured parity across 82 synthetic boundary contracts, 57 stored CEE fixtures, 56 CEE-rendered
-fixtures and 100 sampled production instances under RDFC-1.0 canonicalization: zero dataset or
-refusal disagreements, and every Turtle output matches its N-Quads.
+Titanium 2.0.1 writes only the integer part of a Java `Double`, wraps an integer longer than 64 bits
+and lowercases language tags. `RdfConverter` therefore passes each number as text with its datatype,
+and replaces each language tag before the conversion and restores it afterwards.
+
+Measured parity across 82 synthetic boundary contracts, 57 stored CEE fixtures and 55 CEE-rendered
+fixtures under RDFC-1.0 canonicalization: zero dataset or refusal disagreements, and every Turtle
+output matches its N-Quads. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
+On 2026-12-24 Titanium 2.0.1 exported 149,906 production instances byte for byte as 1.7.0 did, and
+both refused the same 693.
 
 ### Running the RDF Comparison
 

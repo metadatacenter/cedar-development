@@ -591,7 +591,7 @@ provenance:
 
   This item owns the upgrades of the servers on the native hosts. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock, and governs where
-  the two disagree on order. Keycloak moves with the dependency upgrades in item 17.
+  the two disagree on order.
 
   Staging and production ran the same versions on 2026-12-24. Each target is the newest patch of the
   chosen release line on that date, except MariaDB's, which names only the line.
@@ -602,23 +602,27 @@ provenance:
   | Redis             | 7.0.15    | 7.2.7     | 7.2.17  | Raise the pin, upgrade both hosts   |
   | MariaDB log store | 10.6      | None      | 11.4    | Upgrade `cedr-prd-db-01`            |
   | MongoDB           | 8.0.40    | 8.0.38    | 8.0.40  | Raise the pin                       |
-  | Neo4j             | 5.26.35   | 5.26.32   | 5.26.35 | Raise the pin                       |
+  | Keycloak          | 26.8.2    | 26.8.4    | 26.8.4  | Upgrade both hosts                  |
   | nginx             | 1.24.0    | 1.30.7    | 1.30.9  | Raise the pin                       |
 
-  OpenSearch needs no work. Both hosts and the pin are at 2.19.9, the newest 2.x release.
+  OpenSearch and Neo4j need no work. Both hosts and the pins are at 2.19.9, the newest 2.x release, and
+  at 5.26.35.
 
   **Raise the image pins first.** Moving a production store into a container needs an image at least
-  as new as the engine that wrote its files, and the MongoDB and Neo4j pins are now older than both
-  hosts. The persistence migration in the Docker roadmap waits on this. The pins are in
+  as new as the engine that wrote its files, and the MongoDB pin is now older than both hosts. The
+  persistence migration in the Docker roadmap waits on this. The pins are in
   `cedar-docker-build/bin/cedar-images-base.sh`. Change the locked versions in `cedar-cli`'s
   `toolchain.json` and the development installations with them, and run `cedarcli check toolchain`.
-  Review the `neo4j-harness` version at the same time.
 
   **Then upgrade the hosts, lowest risk first.** Rehearse each upgrade on a copy of production data
   and gate it on the end-to-end smoke. Ubuntu 24.04 ships only MySQL 8.0 and Redis 7.0, so both
   upgrades come from the vendors' APT repositories, which publish the target versions for that
   release.
 
+  - **Keycloak.** 26.8.3 and 26.8.4 fix several vulnerabilities in authentication and authorization,
+    so this upgrade is worth taking first. It migrates the realm database in place, so back that up
+    first. A deployment installs the listener on any Keycloak 26, so CEDAR can be deployed before or
+    after it.
   - **Redis.** Do not move a host to 7.2.7. It lacks security fixes that Ubuntu has already applied to
     the installed 7.0.15, among them the one for CVE-2025-49844, which allows remote code execution
     through a Lua script. Redis 7.2 is supported until December 2029.
@@ -894,74 +898,30 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **17. Take the dependency upgrades that need code changes.** The versions that could move without
-  consequence have moved, or arrive through Renovate once they pass its fourteen-day release age.
-  What stayed behind stayed deliberately, and it separates into work to do, versions that follow
-  something else, and versions whose newest release is not a final.
+- **17. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+  move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
+  age. The rest follow something else, or have no final release to move to.
 
-  **The upgrades that need code or test changes.** Each of these is a change to make rather than a
-  version to raise, which is why none of them rode along with a sweep.
-
-  - **Jedis 5.2.0 to 8.1.0.** Every release from 6.0 supports Redis 7.2 and later, so the deployed
-    server can stay. The majors since 5.x removed deprecated APIs, and 7.0 also dropped
-    `JedisSharding` and renamed the pipeline and transaction base classes. CEDAR uses only `Jedis`,
-    `JedisPool`, `JedisPoolConfig` and two exception types, in ten main source files across the
-    queue, logging, search, rate-limit and monitor code. On 2026-10-20 the four libraries holding
-    them and the monitor server compiled against 8.0.2 unchanged, main and test sources alike. The
-    embedded Redis the queue and quota suites start is 6.2, below what Jedis 6 and later
-    support, so those suites stop being evidence for this change and the real-stack smoke against
-    Redis 7.2 decides it.
-
-  - **Apache POI 5.5.1 to 6.0.1.** The Java 17 minimum fits the estate, but removed APIs and
-    changed formula-cell formatting defaults need the Excel and TSV renderers checked against
-    representative workbooks before the major moves.
-
-  - **Titanium JSON-LD 1.7.0 to 2.0.1.** Titanium 2 compiles to Java 21, so the move from Java 17
-    opened it. Its API is new. `JsonLdOptions`, `JsonDocument`, `JsonLdError` and the N-Quads writer
-    are gone or have moved to other artifacts, and `RdfConverter` in
-    `cedar-model-validation-library` does not compile against it. A trial on 2026-12-23 stopped at
-    that class and its test, which are the only two files that use the library. Rewrite the converter,
-    then compare the Turtle and N-Quads it exports over a production snapshot before and after.
-
-  - **`git-commit-id-maven-plugin` 9.2.0 to 10.1.1.** Compatible with Java 21 and Maven 3.9.0+,
-    and the only managed Maven plugin with a newer stable Maven 3.x release; review major v10
-    configuration changes before adopting.
-
-  **In-range updates waiting on release age or server alignment.** Three patch/minor releases sit
-  in current lines: `zstd-jni` 1.5.7-29 to 1.6.0-3 (clears 14-day age `2027-01-04`), `neo4j-harness`
-  5.26.32 to 5.26.35 (clears `2026-12-22`; review alongside the locked Neo4j 5.26.32 server pin),
-  and Keycloak 26.8.2 to 26.8.4.
-
-  **Advisory note (`26.8.4`, released 2026-12-21):** Keycloak 26.8.2 ships Guava `33.6.0-jre`,
-  which carries `CVE-2026-102554` / `GHSA-xxph-c9ww-hj94` (HIGH, affecting Keycloak's runtime and
-  `cedar-parent`'s `keycloak-provider` profile only; CEDAR microservices ship `33.8.0-jre`).
-  Keycloak `26.8.4` updates Guava to `33.7.2-jre` and moves four `keycloak-provider` properties
-  (`guava:33.7.2-jre`, `commons-codec:1.23.0`, `jackson:2.21.8`, `netty:4.1.140.Final`). Once
-  `26.8.4` clears the 14-day release-age window (`2027-01-04`), advance the locked target in
-  `toolchain.json`, `cedar-parent`, the Docker pin and digest, and the native installations together.
-  Rebuild the listener and verify its complete provided dependency graph against the selected release.
-
-  `26.8.4` does not clear every listener advisory. Dependabot also reports `opentelemetry-api`
-  through `1.66.0` (`CVE-2026-118259`, moderate, fixed in `1.67.0`) against
-  `cedar-keycloak-event-listener`. It reaches the listener only as a `provided` dependency through
-  the `keycloak-parent` import, whose Quarkus BOM pins `1.62.0` in both 26.8.2 (Quarkus 3.40.1.1)
-  and 26.8.4 (Quarkus 3.40.2), so like Guava it is Keycloak's runtime exposure and not CEDAR's. Leave
-  it to a Keycloak release that moves Quarkus to OpenTelemetry `1.67.0` or later; overriding it in the
-  `keycloak-provider` profile would fail the listener's platform gate, which requires the provided
-  graph to match Keycloak's.
+  **An advisory that waits for Keycloak.** Dependabot reports `opentelemetry-api` through `1.66.0`
+  (`CVE-2026-118259`, moderate, fixed in `1.67.0`) against `cedar-keycloak-event-listener`. It reaches
+  the listener only as a `provided` dependency through the `keycloak-parent` import, whose Quarkus BOM
+  pins `1.62.0` in 26.8.4 (Quarkus 3.40.2), so it is Keycloak's runtime exposure and not CEDAR's.
+  Leave it to a Keycloak release that moves Quarkus to OpenTelemetry `1.67.0` or later. Overriding it
+  in the `keycloak-provider` profile would fail the listener's platform gate, which requires the
+  provided graph to match Keycloak's.
 
   **Versions that follow a locked server or framework.** Five sit here: the Neo4j driver 5.28.16 to
   6.5.0, MySQL Connector/J 9.7.0 to 26.10.0, the OpenSearch client 2.19.9 to 3.10.1, the Lucene pin
-  9.12.3 to 10.6.1, and the Neo4j test harness 5.26.32 to 2026.11.0.
+  9.12.3 to 10.6.1, and the Neo4j test harness 5.26.35 to 2026.11.0.
   The harness runs the Neo4j release the deployments run, and both OpenSearch 3.10.1 and the Neo4j
   2026 line compile to Java 21. Neo4j backported the low-severity query-log escaping fix
-  (`CVE-2026-1337`) to 5.26.31, so 5.26.32 already contains it; moving to 2026.x would only clear
+  (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
   against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
-  Dropwizard 5. The Keycloak patch can proceed independently.
+  Dropwizard 5.
 
   RDF4J 6.1.0 compiles to Java 25, which the Java 21 lock excludes, and RDF4J stays at 5.0.2 with
   OWLAPI 5.5.1 regardless.
@@ -997,7 +957,7 @@ provenance:
   Netty, 4.1.142 to 4.2.22, is held for a different reason. The Neo4j driver 5.28.16 is built
   against Netty 4.2.22 (its 4.2-only `IoUring`/`MultiThreadIoEventLoopGroup` calls are guarded by
   `Class.forName`, so running it on 4.1.142 has no broken linkage), and the 4.1 pin exists for
-  neo4j-harness 5.26.32, which declares 4.1.138 and runs its embedded Bolt server on it. A test
+  neo4j-harness 5.26.35, which declares 4.1.141 and runs its embedded Bolt server on it. A test
   dependency therefore sets the Netty every production server runs the driver on. Constant-pool
   inspection on 2026-12-21 showed `neo4j-bolt` 5.26.32 has zero missing classes or methods against
   Netty 4.2.22, so ending the hold needs the harness proved at runtime (including Linux epoll and
