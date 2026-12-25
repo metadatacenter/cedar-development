@@ -59,10 +59,9 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 <a id="value-set-rollout"></a>
 
-5. **Retire the old value-set formats.** Repeat the
-   [conversion](BACKEND-RUNBOOK.md#replacing-legacy-value-sets) for the one production
-   draft that needs release 3.0.13. Obtain the answers of the five caDSR sets that no
-   source lists, or decide with the owner what their 14 fields should offer.
+5. **Retire the old value-set formats.** Obtain the answers of the five caDSR sets that
+   no source lists, or decide with the owner what the 14 production fields that use them
+   should offer. [Convert those fields](BACKEND-RUNBOOK.md#replacing-legacy-value-sets).
    Remove the remaining legacy caDSR fields once their list is approved.
 
    Require fresh staging and production inventories with no remaining dependencies
