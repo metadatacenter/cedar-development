@@ -10,9 +10,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  actors, artifactBody, call, enc, mintId, mutate, permissions, RUN, updateArtifact,
+  actors, artifactBody, call, enc, mintId, mutate, permissions, updateArtifact,
 } from '../rest/lib.mjs';
 import { ABSENT, after, random, sortJobs, unexpectedStates } from './outcomes.mjs';
+import { STAMP } from './stamp.mjs';
 import { COLLECTIONS, cypher, docker, mongo, pendingJobs, queueDepths, search, storeFindings } from './stores.mjs';
 
 const SCENARIOS = {
@@ -163,7 +164,7 @@ async function scenario(name, report) {
   const before = new Set((await stackFindings()).findings.map(finding => JSON.stringify(finding)));
   if (before.size) report.leftBefore = before.size;
   const restartsBefore = restarts();
-  const run = { label: `Fault ${name} ${RUN}`, journal: [], expected: new Map(), shares: new Map(), owner: new Map(), stopping: false };
+  const run = { label: `Fault ${name} ${STAMP}`, journal: [], expected: new Map(), shares: new Map(), owner: new Map(), stopping: false };
   Object.assign(report, { container, action, outageSeconds: outage, seed: Number(options.seed), journal: run.journal });
   const made = await call(auth, 'POST', '/folders', { folderId: user1.profile.homeFolderId, 'schema:name': run.label,
     'schema:description': 'Fixtures of a fault rehearsal' });

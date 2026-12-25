@@ -4,7 +4,9 @@ import test from 'node:test';
 import { compareInventories, differences, pageDifference } from './compare.mjs';
 import { signed, wrongIssuers } from './issuers.mjs';
 import { ABSENT, after, random, sortJobs, unexpectedStates } from './outcomes.mjs';
+import { STAMP } from './stamp.mjs';
 import { compareStores } from './stores.mjs';
+import { stampOf } from '../rest/leftover-stamps.mjs';
 import { compareImages } from '../../testing/review-visual-baselines.mjs';
 
 const inventory = () => ({
@@ -23,6 +25,13 @@ const inventory = () => ({
   stores: [], jobs: [], queues: { q: 0 },
 });
 const failuresAfter = change => { const next = inventory(); change(next); return compareInventories(inventory(), next).failures; };
+
+test('the REST smoke does not take what a rehearsal leaves behind for its own leftovers', () => {
+  assert.match(STAMP, /^\d{14}$/);
+  for (const name of [`Rehearsal workspace ${STAMP}`, `Rehearsal ${STAMP}`, `Fault worker-kill ${STAMP} 1.2`]) {
+    assert.equal(stampOf(name), null, name);
+  }
+});
 
 test('an unchanged installation compares equal', () => {
   const { failures, changes, compared } = compareInventories(inventory(), inventory());

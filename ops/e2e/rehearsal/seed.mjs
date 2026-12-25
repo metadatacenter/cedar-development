@@ -9,10 +9,11 @@
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
-  actors, artifactBody, call, enc, everybodyGroup, group, mutate, mutateGroup, permissions, poll, RUN,
+  actors, artifactBody, call, enc, everybodyGroup, group, mutate, mutateGroup, permissions, poll,
 } from '../rest/lib.mjs';
 import { boundFieldYaml, definitionYaml, YAML } from '../rest/value-constraints.mjs';
 import { keycloakAdmin, signInAs } from './accounts.mjs';
+import { STAMP } from './stamp.mjs';
 
 const { values: options } = parseArgs({ options: {
   output: { type: 'string' }, instances: { type: 'string', default: '40' },
@@ -23,7 +24,7 @@ const PATHS = {
   template: '/templates', element: '/template-elements', field: '/template-fields',
   instance: '/template-instances', 'value-constraint': '/value-constraints',
 };
-const label = what => `Rehearsal ${what} ${RUN}`;
+const label = what => `Rehearsal ${what} ${STAMP}`;
 
 function expect(response, statuses, what) {
   if (![statuses].flat().includes(response.status)) {
@@ -32,7 +33,7 @@ function expect(response, statuses, what) {
   return response;
 }
 
-const state = { run: RUN, users: {}, folders: [], artifacts: [], groups: [], categories: [], chains: [] };
+const state = { run: STAMP, users: {}, folders: [], artifacts: [], groups: [], categories: [], chains: [] };
 
 const { user1, user2, admin } = await actors();
 if (!admin) throw new Error('CEDAR_ADMIN_USER_API_KEY is required to seed categories');
@@ -40,7 +41,7 @@ const auth = user1.auth;
 
 // A person who joined through Keycloak, beside the two the realm seed ships.
 const keycloak = await keycloakAdmin();
-const joined = { username: `rehearsal-${RUN.toLowerCase()}@test.com`, password: `rehearsal-${RUN}` };
+const joined = { username: `rehearsal-${STAMP}@test.com`, password: `rehearsal-${STAMP}` };
 await keycloak.createUser(joined);
 const user3 = await signInAs(joined);
 state.joined = joined;
@@ -50,7 +51,7 @@ for (const [name, user] of Object.entries({ user1, user2, user3 })) {
 
 async function folder(name, parent) {
   const made = expect(await call(auth, 'POST', '/folders', {
-    folderId: parent, 'schema:name': label(name), 'schema:description': `Seeded before an upgrade (${RUN})`,
+    folderId: parent, 'schema:name': label(name), 'schema:description': `Seeded before an upgrade (${STAMP})`,
   }), 201, `folder ${name}`);
   state.folders.push({ id: made.body['@id'], name: label(name) });
   return made.body['@id'];
@@ -132,7 +133,7 @@ const categoryRoot = expect(await call(admin.auth, 'GET', '/categories/root'), 2
 async function category(name, parent) {
   const made = expect(await call(admin.auth, 'POST', '/categories', {
     'schema:name': label(name), 'schema:description': 'Seeded before an upgrade', parentCategoryId: parent,
-    'schema:identifier': `rehearsal-${name.replaceAll(' ', '-')}-${RUN}`,
+    'schema:identifier': `rehearsal-${name.replaceAll(' ', '-')}-${STAMP}`,
   }), 201, `category ${name}`);
   state.categories.push(made.body['@id']);
   return made.body['@id'];
@@ -156,7 +157,7 @@ for (const [entry, categoryId] of [[everyone, childCategory], [managed, parentCa
 }
 
 // ── what each person can find ───────────────────────────────────────────────
-const term = `Rehearsal ${RUN}`;
+const term = `Rehearsal ${STAMP}`;
 const lastCount = new Map();
 for (const [name, user] of Object.entries({ user1, user2, user3 })) {
   const settled = await poll(async () => {
