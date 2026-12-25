@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { compareImages, decodePng } from '../../testing/review-visual-baselines.mjs';
 import { pageDifference } from './compare.mjs';
-import { actors, call, check, checkStatus, HOST, RUN, suite, summary, USER_SERVER } from '../rest/lib.mjs';
-import { KEYCLOAK, keycloakAdmin, REALM } from './accounts.mjs';
+import { actors, call, check, checkStatus, enc, HOST, RUN, suite, summary, USER_SERVER } from '../rest/lib.mjs';
+import { KEYCLOAK, keycloakAdmin, REALM, signInAs } from './accounts.mjs';
 import { foreignToken, issuerChecks } from './issuers.mjs';
 
 const AREAS = ['issuers', 'sessions', 'broker', 'pages'];
@@ -131,6 +131,14 @@ async function sessions() {
   const again = await session('the same person later', page => password(page, account));
   check(again.sub === joined.sub && again.profile.homeFolderId === joined.profile.homeFolderId,
     'a returning person keeps their account and home folder', `${again.sub} instead of ${joined.sub}`);
+
+  // Home folders are siblings named after their owners, so a second person of one name needs a name of their own.
+  const namesake = { username: `namesake-${run}@test.com`, password: `namesake-${run}`, firstName: 'Registered', lastName: run };
+  await keycloak.createUser(namesake);
+  const second = await signInAs(namesake).catch(error => ({ error }));
+  const home = second.error ? null : await call(second.auth, 'GET', `/folders/${enc(second.profile.homeFolderId)}`);
+  check(home?.status === 200 && home.body['schema:name'] === `Registered ${run} (2)`,
+    'a second person of the same name gets a home folder', second.error?.message ?? `${home.status} ${home.body?.['schema:name']}`);
 
   if (options.state) {
     const state = JSON.parse(readFileSync(options.state, 'utf8'));

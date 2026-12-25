@@ -304,7 +304,7 @@ Two inventories decide the result. Documents, grants, versions, memberships, acc
 search results and anonymous access must be equal, and the stores must agree with each other.
 `comparison.json` lists what the release added, such as indexes, columns and categories. The
 rehearsal then edits, publishes and drafts from seeded artifacts and signs in with an account from
-before the before the upgrade. `--e2e` finishes with `cedarcli test e2e`, and `--from-train` selects another
+before the upgrade. `--e2e` finishes with `cedarcli test e2e`, and `--from-train` selects another
 starting train. Nexus removes a train's images
 [after seven days](BUILD-RUNBOOK.md#train-retention-and-cleanup), so an older starting train works
 only on a host that already holds them.
@@ -329,7 +329,7 @@ Wrong-issuer tokens carry a signing key that the CEDAR realm publishes, so the i
 thing wrong with them. Every service must refuse them and accept the same token under the right
 issuer. A second realm of the same Keycloak serves as the external provider for sign-in,
 provisioning, refresh, single sign-on and sign-out. An external account must not take over a CEDAR
-account that has the same address.
+account that has the same address, and a second person of the same name must get a home folder.
 
 The sign-in and registration pages are compared with the approved images in
 `e2e/rehearsal/baselines`. Fonts differ between hosts, so take a new baseline from the captures in a
