@@ -2080,11 +2080,14 @@ cedarcli check toolchain
   builds the checksum-pinned release from source. It keeps the existing `etc/redis.conf` and
   `var/db/redis` under `$(brew --prefix)`. `startredis.sh` and `stopredis.sh` use `cedar-redis` when it
   is installed and the core `redis` otherwise. Copy the formula into the tap as for OpenSearch. To move
-  from the core formula, install beside it, stop the microservices and Redis, back up `dump.rdb` and
-  `redis.conf`, then switch:
+  from the core formula, install beside it and stop the microservices. Stop the old service by name,
+  because `stopredis.sh` now targets `cedar-redis`. Back up `dump.rdb` and `redis.conf`, then switch:
 
 ```bash
 brew install --skip-link cedar-local/locked/cedar-redis
+cedarcli native stop microservices
+redis-cli save
+brew services stop redis
 brew unlink redis
 brew link cedar-redis
 brew pin cedar-redis
