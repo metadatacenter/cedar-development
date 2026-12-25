@@ -595,25 +595,17 @@ provenance:
   Staging and production ran the same versions on 2026-12-24. Each target is the newest patch of the
   chosen release line on that date, except MariaDB's, which names only the line.
 
-  | Server            | Installed | Image pin | Target  | Work                                |
-  |-------------------|-----------|-----------|---------|-------------------------------------|
-  | MySQL             | 8.0.46    | 8.4.11    | 8.4.13  | Raise the pin, upgrade both hosts   |
-  | Redis             | 7.0.15    | 7.2.7     | 7.2.17  | Raise the pin, upgrade both hosts   |
-  | MariaDB log store | 10.6      | None      | 11.4    | Upgrade `cedr-prd-db-01`            |
-  | MongoDB           | 8.0.40    | 8.0.38    | 8.0.40  | Raise the pin                       |
-  | Keycloak          | 26.8.2    | 26.8.4    | 26.8.4  | Upgrade both hosts                  |
-  | nginx             | 1.24.0    | 1.30.7    | 1.30.9  | Raise the pin                       |
+  | Server            | Installed | Target  | Hosts                  |
+  |-------------------|-----------|---------|------------------------|
+  | Keycloak          | 26.8.2    | 26.8.4  | Staging and production |
+  | Redis             | 7.0.15    | 7.2.17  | Staging and production |
+  | MySQL             | 8.0.46    | 8.4.13  | Staging and production |
+  | MariaDB log store | 10.6      | 11.4    | `cedr-prd-db-01`       |
 
-  OpenSearch and Neo4j need no work. Both hosts and the pins are at 2.19.9, the newest 2.x release, and
-  at 5.26.35.
+  The Docker images and the development installations are pinned to the Keycloak, Redis and MySQL
+  targets. OpenSearch 2.19.9, Neo4j 5.26.35 and MongoDB 8.0.40 need no work on the hosts.
 
-  **Raise the image pins first.** Moving a production store into a container needs an image at least
-  as new as the engine that wrote its files, and the MongoDB pin is now older than both hosts. The
-  persistence migration in the Docker roadmap waits on this. The pins are in
-  `cedar-docker-build/bin/cedar-images-base.sh`. Change the locked versions in `cedar-cli`'s
-  `toolchain.json` and the development installations with them, and run `cedarcli check toolchain`.
-
-  **Then upgrade the hosts, lowest risk first.** Rehearse each upgrade on a copy of production data
+  **Upgrade the hosts, lowest risk first.** Rehearse each upgrade on a copy of production data
   and gate it on the end-to-end smoke. Ubuntu 24.04 ships only MySQL 8.0 and Redis 7.0, so both
   upgrades come from the vendors' APT repositories, which publish the target versions for that
   release.
@@ -622,9 +614,9 @@ provenance:
     so this upgrade is worth taking first. It migrates the realm database in place, so back that up
     first. A deployment installs the listener on any Keycloak 26, so CEDAR can be deployed before or
     after it.
-  - **Redis.** Do not move a host to 7.2.7. It lacks security fixes that Ubuntu has already applied to
-    the installed 7.0.15, among them the one for CVE-2025-49844, which allows remote code execution
-    through a Lua script. Redis 7.2 is supported until December 2029.
+  - **Redis.** Move to 7.2.17 or later. Early 7.2 releases lack security fixes that Ubuntu has already
+    applied to the installed 7.0.15, among them the one for CVE-2025-49844, which allows remote code
+    execution through a Lua script. Redis 7.2 is supported until December 2029.
   - **MySQL.** Version 8.0 lost upstream support in April 2026, and only Ubuntu's package keeps it
     patched. The target is 8.4, the LTS line the images pin, supported until April 2032. Keycloak
     decides this. Its realm lives in this MySQL, and its supported databases include only MySQL 8.0
@@ -637,7 +629,6 @@ provenance:
     production.
 
   **nginx stays on Ubuntu's package.** It holds no data, and Ubuntu applies security fixes to 1.24.0.
-  Only the image pin moves.
 
   **MongoDB limits which Linux kernel a host can move to.** Both hosts run Ubuntu 24.04 with kernel
   6.8, which is unaffected. Linux 6.19 changed how restartable sequences behave, which breaks the
