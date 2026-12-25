@@ -186,7 +186,21 @@ jobs:
             artifacts/templates
             contracts/fhir
 
+      # The hosted macOS image has Temurin 21 installed under arm64, but setup-java looks for aarch64.
+      # It then downloads another copy, which fails whenever Adoptium's API is down.
+      - name: Use the macOS image's Java 21
+        id: image-java
+        if: runner.os == 'macOS'
+        run: |
+          if [ -x "${JAVA_HOME_21_arm64:-}/bin/java" ]; then
+            echo "JAVA_HOME=$JAVA_HOME_21_arm64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_21_arm64/bin" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            "$JAVA_HOME_21_arm64/bin/java" -version
+          fi
+
       - name: Set up Java 21
+        if: steps.image-java.outputs.found != 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
