@@ -82,6 +82,15 @@ def stack_images(completion):
     return [image['reference'] for image in completion['images'] if CONTAINER.match(image['image'].removeprefix('cedar-'))]
 
 
+def pull_published(references):
+    """Pull published images this host lacks. They are for Intel processors only, so any other host must ask for them."""
+    def pull(reference):
+        if not acceptance_harness.docker_exists(reference):
+            subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', reference], check=True)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(pull, references))
+
+
 def image_version(home):
     """The tag a local build gives its images."""
     return re.search(r'^export IMAGE_VERSION=(\S+)$', (home/'cedar-docker-build/bin/cedar-images-base.sh').read_text(), re.M)[1]
@@ -239,20 +248,21 @@ class Rehearsal:
             self.harness('env', f'BUILDX_CONFIG={self.root}/tmp/buildx', 'bash', str(self.home/'cedar-cli/cli.sh'),
                          'docker', 'build', group, '--local', mounts=[buildx])
         version = image_version(self.home)
-        published = [reference for reference in stack_images(json.loads((self.state/f'docker/completed/{train}.json').read_text()))
-                     if FRONTEND in reference]
-        def fetch(reference):
+        published = [reference for reference in self.published(train) if FRONTEND in reference]
+        pull_published(published)
+        services = {}
+        for reference in published:
             name = reference.rsplit('/', 1)[1].split(':')[0]
-            subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', reference], check=True)
             subprocess.run(['docker', 'tag', reference, f'{LOCAL_IMAGE_PREFIX}/{name}:{version}'], check=True)
-            return name.removeprefix('cedar-')
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            services = {name: {'platform': 'linux/amd64'} for name in pool.map(fetch, published)}
+            services[name.removeprefix('cedar-')] = {'platform': 'linux/amd64'}
         (self.home/'cedar-docker-deploy/cedar-frontend/docker-compose.override.yml').write_text(json.dumps({'services': services}))
+
+    def published(self, train):
+        return stack_images(json.loads((self.state/f'docker/completed/{train}.json').read_text()))
 
     def require_images(self, train):
         """Nexus keeps a development image for seven days, so an older train may have none left to pull."""
-        images = stack_images(json.loads((self.state/f'docker/completed/{train}.json').read_text()))
+        images = self.published(train)
         def available(reference):
             return any(subprocess.run(['docker', *command, reference], capture_output=True).returncode == 0
                        for command in (['image', 'inspect'], ['manifest', 'inspect']))
@@ -263,7 +273,9 @@ class Rehearsal:
                              'after seven days. Choose another train.')
 
     def start(self, train, timeout=900):
-        images = ['--local', '--pull', 'never'] if self.local else ['--train', train, '--pull', 'missing']
+        if not self.local:
+            pull_published(self.published(train))
+        images = ['--local' if self.local else f'--train={train}', '--pull', 'never']
         self.cedarcli('docker', 'start', 'all', *images, '--timeout', str(timeout))
 
     def switch_tooling(self, train):

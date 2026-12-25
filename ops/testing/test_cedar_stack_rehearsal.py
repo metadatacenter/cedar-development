@@ -63,15 +63,18 @@ class StackRehearsalTest(unittest.TestCase):
             run = rehearsal.Rehearsal(root, root, root/'output', local)
             run.install = lambda train: commands.append(('install', train))
             run.build_images = lambda train: commands.append(('build', train))
+            run.published = lambda train: [f'registry/cedar-infra-mongo:{train}']
             run.cedarcli = lambda *arguments, check=True: commands.append(arguments) or (search if arguments[0] == 'test' else 0)
-            run.search('train-1')
+            with mock.patch.object(rehearsal, 'pull_published', lambda references: commands.append(('pull', *references))):
+                run.search('train-1')
             return commands, run.report, os.environ['CEDAR_IMAGE_PREFIX']
 
     def test_searches_the_empty_stack_of_a_train_without_a_marker(self):
         commands, report, prefix = self.recorded()
-        self.assertEqual([command[0] for command in commands], ['install', 'docker', 'test'])
-        self.assertIn('--train', commands[1])
-        self.assertEqual(commands[2][:4], ('test', 'search', '--live', '--isolated'))
+        self.assertEqual([command[0] for command in commands], ['install', 'pull', 'docker', 'test'])
+        self.assertEqual(commands[1], ('pull', 'registry/cedar-infra-mongo:train-1'))
+        self.assertEqual(commands[2][:6], ('docker', 'start', 'all', '--train=train-1', '--pull', 'never'))
+        self.assertEqual(commands[3][:4], ('test', 'search', '--live', '--isolated'))
         self.assertEqual((report['findings'], report['target'], prefix), ([], 'train-1', rehearsal.IMAGE_PREFIX))
 
     def test_a_local_search_builds_its_images_and_never_pulls_the_backend(self):
@@ -79,6 +82,12 @@ class StackRehearsalTest(unittest.TestCase):
         self.assertEqual([command[0] for command in commands], ['install', 'build', 'docker', 'test'])
         self.assertEqual(commands[2][:6], ('docker', 'start', 'all', '--local', '--pull', 'never'))
         self.assertEqual((report['target'], report['frontends'], prefix), ('local checkouts', 'train-1', rehearsal.LOCAL_IMAGE_PREFIX))
+
+    def test_asks_for_the_published_platform_and_skips_an_image_the_host_holds(self):
+        with mock.patch.object(rehearsal.acceptance_harness, 'docker_exists', lambda reference: reference == 'held'), \
+                mock.patch.object(rehearsal.subprocess, 'run') as run:
+            rehearsal.pull_published(['held', 'absent'])
+        run.assert_called_once_with(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', 'absent'], check=True)
 
     def test_a_failed_search_is_a_finding(self):
         self.assertEqual(len(self.recorded(search=1)[1]['findings']), 1)
