@@ -3333,6 +3333,11 @@ fields are bound to a published value constraint, or to a new one holding exactl
 offered today. In a field that also states classes, branches or ontologies, the set's answers
 become classes.
 
+Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authority, such as an
+[EPA method list](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets), is served from CEDAR's own
+terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
+EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
+
 Before converting a deployment:
 
 1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
@@ -3369,6 +3374,8 @@ Read these parts of the plan before writing:
 - `held` lists fields whose answers no source gives. They stay on their value set until their owner
   decides.
 - `defaultsRemoved` lists defaults the field never offered. The server refuses them.
+- `kept` lists fields left on a set another authority maintains. A field that mixes such a set with
+  a legacy one is in `held`.
 - An answer NCI has dropped stays in the instance as stored. The editor shows a warning on it and
   still saves.
 

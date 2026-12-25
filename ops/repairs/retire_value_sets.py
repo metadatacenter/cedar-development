@@ -19,6 +19,10 @@ A form keeps what its author chose: the wording, whether an answer is required, 
 the default. A ``move`` action is dropped, because no CEDAR service applies one. A field whose answers no
 source lists is held and reported, never guessed.
 
+A value set that states another ``sourceSystem`` than BioPortal, such as an EPA method list, is not a legacy
+one. CEDAR serves it from its own terminology store under a version. A field that uses only such sets is left
+as it is and counted. A field that mixes them with legacy sets is held.
+
 An instance stores the address of the term it chose. Where the new rules give the same answer another
 address, the stored address is replaced and the stored label kept. An answer the new rules do not offer is
 left as it is and reported. A default the new rules do not offer is removed and reported, because the server
@@ -146,6 +150,11 @@ def constraints(field: dict[str, Any]) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def from_an_authority(value_set: Any) -> bool:
+    """Whether CEDAR serves the set from its own store for an authority other than BioPortal."""
+    return isinstance(value_set, dict) and text(value_set.get("sourceSystem")) not in ("", "bioportal")
+
+
 def legacy_cde(field: dict[str, Any], catalogue: dict[str, Any]) -> Optional[str]:
     """The legacy importer's field this one is, or is derived from."""
     return next((iri for iri in (field.get("@id"), field.get("pav:derivedFrom"))
@@ -247,6 +256,11 @@ def decide_rules(field: dict[str, Any], catalogue: dict[str, Any]) -> Optional[d
     stated = constraints(field)
     sets = [entry for entry in stated.get("valueSets") or [] if isinstance(entry, dict)]
     legacy = legacy_cde(field, catalogue)
+    kept = [entry for entry in sets if from_an_authority(entry)]
+    if kept:
+        if legacy or len(kept) < len(sets):
+            raise Held(f"the field also offers {kept[0].get('name')}, which {kept[0]['sourceSystem']} maintains")
+        return None
     if legacy:
         origin = catalogue["legacyFields"][legacy]
         published = catalogue["cdes"].get(str(origin["identifier"])) or {}
@@ -563,7 +577,7 @@ def convert_instance(instance: Any, template: Any, decisions: dict[str, dict[str
 
 def plan_documents(documents: Iterable[tuple[str, Any]], catalogue: dict[str, Any]) -> dict[str, Any]:
     """Every decision, for schema artifacts first and then the instances of the templates that change."""
-    schemas, instances, held, wanted, defaults = {}, [], [], {}, []
+    schemas, instances, held, wanted, defaults, kept = {}, [], [], {}, [], []
     pending = []
     for kind, document in documents:
         if kind == "instance":
@@ -578,6 +592,9 @@ def plan_documents(documents: Iterable[tuple[str, Any]], catalogue: dict[str, An
                              "path": pointer, "reason": str(reason)})
                 continue
             if decision is None:
+                if any(map(from_an_authority, constraints(field).get("valueSets") or [])):
+                    kept.append({"type": kind, "id": document["@id"], "name": document.get("schema:name"),
+                                 "path": pointer})
                 continue
             decisions[pointer] = decision
             if "default" in decision and decision["default"] is None:
@@ -602,7 +619,7 @@ def plan_documents(documents: Iterable[tuple[str, Any]], catalogue: dict[str, An
     return {"format": "cedar-retire-value-sets/1", "catalogue": digest(catalogue), "constraints": wanted,
             "schemas": {iri: {key: value for key, value in entry.items() if key != "document"}
                         for iri, entry in schemas.items()},
-            "instances": instances, "held": held, "defaultsRemoved": defaults}
+            "instances": instances, "held": held, "defaultsRemoved": defaults, "kept": kept}
 
 
 def enumerate_names(wanted: dict[str, dict[str, Any]]) -> list[tuple[str, str]]:
@@ -632,6 +649,7 @@ def report(plan: dict[str, Any]) -> str:
         f"{sum(len(entry['unmatched']) for entry in plan['instances'])}",
         f"Defaults removed, because the field does not offer them: {len(plan['defaultsRemoved'])}",
         f"Fields held: {len(plan['held'])}",
+        f"Fields left on a value set another authority maintains: {len(plan['kept'])}",
     ])
 
 

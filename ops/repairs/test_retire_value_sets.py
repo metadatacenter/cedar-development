@@ -51,6 +51,11 @@ def delete(identifier, source="VD10v1"):
     return {"action": "delete", "termUri": VS + identifier, "sourceUri": VS + source, "type": "Value"}
 
 
+def epa(**stated):
+    return {"uri": "https://metadatacenter.org/terminology/value-sets/epa-pfas/both", "name": "PFAS",
+            "vsCollection": "EPA-PFAS", "sourceSystem": "epa", **stated}
+
+
 def template(**children):
     return {"@id": "https://repo.metadatacenter.org/templates/t", "@type": r.CORE + "Template",
             "schema:schemaVersion": "1.6.0", "properties": {"@id": {"type": "string"}, **children}}
@@ -115,6 +120,17 @@ class DecisionTest(unittest.TestCase):
         for name, reason in (("VD5v1", "no source lists"), ("hollow", "holds no answers")):
             with self.assertRaisesRegex(r.Held, reason):
                 r.decide(field(sets=[name]), catalogue())
+
+    def test_a_set_another_authority_maintains_is_not_a_legacy_one(self):
+        self.assertIsNone(r.decide(field(valueSets=[epa()], defaultValue={"termUri": "urn:x"}), catalogue()))
+        with self.assertRaisesRegex(r.Held, "no source lists"):
+            r.decide(field(valueSets=[epa(sourceSystem="bioportal")]), catalogue())
+
+    def test_a_field_that_mixes_both_kinds_is_held(self):
+        legacy = field(sets=["VD10v1"])["_valueConstraints"]["valueSets"]
+        for mixed in (field(valueSets=[*legacy, epa()]), field(OLD_FIELD, valueSets=[epa()])):
+            with self.assertRaisesRegex(r.Held, "also offers PFAS, which epa maintains"):
+                r.decide(mixed, catalogue())
 
     def test_a_set_known_only_by_an_identifier_takes_the_fields_name(self):
         entry = {"uri": VS + "VD99v1", "name": "VD99v1"}
@@ -257,6 +273,13 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(list(plan["schemas"]), [document["@id"]])
         self.assertEqual([entry["path"] for entry in plan["held"]], ["/properties/b"])
         self.assertEqual(plan["instances"][0]["replaced"][0]["to"], NEW + "no")
+
+    def test_a_field_left_on_an_authoritys_set_is_counted(self):
+        document = {**template(a=field(valueSets=[epa()]), b=field()), "schema:name": "T"}
+        plan = r.plan_documents([("template", document)], catalogue())
+        self.assertEqual((plan["schemas"], plan["held"]), ({}, []))
+        self.assertEqual([entry["path"] for entry in plan["kept"]], ["/properties/a"])
+        self.assertIn("another authority maintains: 1", r.report(plan))
 
     def test_two_lists_with_one_name_are_told_apart(self):
         names = dict(r.enumerate_names({"x": {"name": "A"}, "y": {"name": "A"}, "z": {"name": "B"}}))
