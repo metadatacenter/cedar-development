@@ -29,10 +29,10 @@ jobs:
       issues: write
     steps:
       # Never execute code from a workflow_run payload or downloaded calibration artifact.
-      # This exact implementation is already on develop before the workflow reaches main.
+      # Pin the runner, tests and both reviewers together at the verified 3.0.12 release.
       - uses: actions/checkout@v7
         with:
-          ref: 059b3b80b95d060a6ce1eaab5f4ef6cba95d6969
+          ref: 1e09282bd0a5ca3d3a103d8aaf70a1a43bf84088
           persist-credentials: false
 
       - uses: actions/setup-python@v6
@@ -45,13 +45,18 @@ jobs:
       - name: Collect history, review comparable daily controls and notify milestones
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python ops/e2e/frontend-perf/calibration_review.py             --repository "$GITHUB_REPOSITORY" --output review             --notify --recipient martinjoconnor
+        run: >-
+          python ops/e2e/frontend-perf/calibration_review.py
+          --repository "$GITHUB_REPOSITORY" --output review
+          --notify --recipient martinjoconnor
 
       - name: Review hosted full-stack daily variability and notify milestones
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python ops/e2e/frontend-perf/full_stack_review.py --repository "$GITHUB_REPOSITORY" --output review --notify --recipient martinjoconnor
+        run: >-
+          python ops/e2e/frontend-perf/full_stack_review.py
+          --repository "$GITHUB_REPOSITORY" --output review
+          --notify --recipient martinjoconnor
 
       - name: Publish the current evidence review
         if: always()
