@@ -917,6 +917,12 @@ Pre-protocol legacy records are parked on startup (`Legacy job: graph completion
 require manual inspection of both stores. Always deploy resource server and
 `cedar-workspace-operations-library` together.
 
+Each lock records when it was last used, in `lockedAt`. Once an hour the relay removes a lock whose
+artifact is deleted, which has no job outstanding and which nothing has used for a day. The delay
+keeps the highest prepared revision available to turn away a late save if the identifier is used
+again. A lock without `lockedAt` predates the field. The first pass dates it, and it is kept for a day
+from then.
+
 ### When a Graph Write Waits for a Lock
 
 Neo4j waits indefinitely for locks unless `db.lock.acquisition.timeout` is configured. Every
