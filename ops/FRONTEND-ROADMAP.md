@@ -15,9 +15,37 @@ Refer to the concrete change by name in commits.
 
 ## Features
 
+<a id="artifact-category-controls"></a>
+
+### 1. Attach and Remove an Artifact's Categories in Workspace
+
+Details lists an artifact's categories, and only a REST client can change them. Let someone who can
+edit an artifact attach and remove its categories in Workspace.
+
+- **Interaction.** Agree where the controls sit, and how a person finds a category in the tree,
+  before building them. Someone who cannot edit the artifact, or has no role on any category, sees
+  Details without them.
+- **Categories offered.** `GET /categories/tree` states the reader's capabilities on each category.
+  Offer to attach a category only with `attachCategory`, and to remove one only with
+  `detachCategory`. Name each category by its path, since two can share a name. An artifact can
+  carry a category together with its subcategory, so attaching one must neither replace nor hide
+  the other.
+- **Saving.** Send each change to `POST /command/attach-categories` or
+  `/command/detach-categories`. A change creates no new version and must preserve an unsaved
+  description. The reply describes the artifact before the change, so read its report again to
+  show the result. After a refusal, show the server's reason, then read the tree and the report
+  again before accepting another change.
+- **Wording and tests.** The Categories page directs people to the REST API to attach or remove a
+  category. Reword it when the controls arrive. Extend the `category-tagging` and `category-kinds`
+  journeys to use the controls.
+
+Done when someone with the Classifier role can attach a category to every kind of artifact in
+Workspace and remove it, a viewer is offered neither, and a refused change leaves the list matching
+the server.
+
 <a id="pull-version-management"></a>
 
-### 1. Complete Pull-Based Reusable Artifact Version Management
+### 2. Complete Pull-Based Reusable Artifact Version Management
 
 - **Richer compatibility proofs and impact.** Recognize safe schema widenings beyond
   validation-shape equality. Assess the actual invalidated record count when schemas
@@ -60,7 +88,7 @@ Refer to the concrete change by name in commits.
 
 <a id="doi-minting-recovery"></a>
 
-### 2. Make DOI Minting Recovery-Safe
+### 3. Make DOI Minting Recovery-Safe
 
 The backend runbook's [DOI Records](BACKEND-RUNBOOK.md#doi-records) describes the bridge's
 recovery behavior, which the work below verifies and completes.
@@ -80,7 +108,7 @@ procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-
 
 <a id="cee"></a>
 
-### 3. Whole-Component Runtime Theme Overrides
+### 4. Whole-Component Runtime Theme Overrides
 
 Define host-facing CSS properties for brand, surface, text, muted and border roles beyond the
 compact-control API in `STYLING.md`. Wire them through the M3 adapter to every affected control
@@ -89,7 +117,7 @@ brand override and which semantic status colors must remain invariant. Add brows
 set custom role values and check rendered foregrounds, backgrounds and focus states before
 documenting the properties as supported.
 
-### 4. Authoring Feedback for Unsupported Markup
+### 5. Authoring Feedback for Unsupported Markup
 
 Expose CEE's rendering policy to authors in CED's markup input, which is a plain text area with
 no preview or sanitization. Configure the input to produce supported markup and warn when CEE's
@@ -111,7 +139,7 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 <a id="ced"></a>
 
-### 5. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
+### 6. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
 
 **Current state (not in the UI).** Tab-reload draft retention (`sessionStorage` drafts, the
 component `captureDraft()` / `restoreDraft()` APIs, and the **Restore changes** / **Discard
@@ -153,7 +181,7 @@ defect should lead to a generation or validation fix and a regression test.
 
 <a id="categories"></a>
 
-### 6. Close the Gaps in Category Management
+### 7. Close the Gaps in Category Management
 
 - **Deleting non-empty categories and branches.** Today a category can be deleted only when it has
   no subcategories and no attached artifacts. Decide whether a whole branch should ever be deletable
@@ -176,7 +204,7 @@ defect should lead to a generation or validation fix and a regression test.
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 7. Calibrate Browser Performance Gates
+### 8. Calibrate Browser Performance Gates
 
 **Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
 date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
@@ -192,7 +220,7 @@ in the [readiness review](https://github.com/metadatacenter/cedar-development/ac
 
 <a id="accessibility"></a>
 
-### 8. Complete Accessibility Verification
+### 9. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -242,7 +270,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 9. Agree the Remaining Presentation Choices
+### 10. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -271,7 +299,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 10. Extend Meaningful State Coverage and Reviewer Calibration
+### 11. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
   any CEF setting that uses it. The OpenView capture records six console errors because that key
@@ -305,7 +333,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 11. Finish Frontend Cache Delivery
+### 12. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -391,7 +419,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 12. Take the Held Frontend Dependency Upgrades
+### 13. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
