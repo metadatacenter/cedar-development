@@ -382,11 +382,13 @@ provenance:
   one applies. nginx limits each client address on the native development and Docker hosts. The applications
   count each user's requests and each deployment credential's anonymous requests, and refuse neither.
 
-  **Edge limits on staging and production.** The nginx configuration of those hosts is not kept in this
-  repository.
+  **Edge limits on staging and production.** Staging's nginx files are in `os-mirror/staging-ubuntu`.
+  Production's are not kept in this repository.
 
-  - Find out how visitors' addresses reach nginx on each host. Behind Cloudflare or a load balancer, set
-    `real_ip` for that proxy first. Without it all visitors share one limit.
+  - On production, set nginx's `real_ip` for Cloudflare first. Cloudflare answers for `terminology` and `bridge`
+    there, the two hosts with limited routes, so nginx sees Cloudflare's addresses and many visitors would share
+    one limit. Accept the visitor's address only from Cloudflare's own networks. Staging is not
+    behind Cloudflare.
   - Add the two zones, the locations and `inc/rate-limited.conf` from the native configuration.
   - Before production, list the outside callers of search and integrated retrieve from its access log, and
     check that none regularly exceeds the limit. Embedding pages must stay anonymous, and none may be given a

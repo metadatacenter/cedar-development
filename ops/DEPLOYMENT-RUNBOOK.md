@@ -341,13 +341,14 @@ No root login shell or routine `systemctl restart nginx` is needed; a reload let
 finish. For stale browser content, check
 [cache invalidation](PROD-DEPLOY-RUNBOOK.md#cache-invalidation-for-cutover-and-rollback).
 
-### Staging nginx files
+### Staging and Production nginx Files
 
-[The repository's copy](../os-mirror/staging-ubuntu/etc/nginx) holds `nginx.conf`, the shared settings, and
-the sites of the services in use and of the browser applications. Puppet owns `nginx.conf`, so make changes in
-`sites-enabled` and `snippets`. nginx refuses a second value for a directive at the same level. A timeout that
-`nginx.conf` sets for the whole server can therefore be changed only inside a site, which is why each service's
-site includes `snippets/cedar-api.conf`.
+[The repository's copy of staging's files](../os-mirror/staging-ubuntu/etc/nginx) holds `nginx.conf`, the
+shared settings, and the sites of the services in use and of the browser applications. Puppet owns
+`nginx.conf`, so make changes in `sites-enabled` and `snippets`. nginx refuses a second value for a directive
+at the same level. A timeout that `nginx.conf` sets for the whole server can therefore be changed only inside
+a site, which is why each service's site includes `snippets/cedar-api.conf`. Production has the same two
+snippets and the same shared settings, but its files are not kept here.
 
 Test the repository's copy after a change. Set `CEDAR_NGINX_STAGING_CONFIG` to a folder holding the host's
 `/etc/nginx` to test what the host serves instead:

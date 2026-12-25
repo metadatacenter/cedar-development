@@ -868,9 +868,8 @@ registry. Internal CEDAR-to-CEDAR hops use no circuit breaker.
   curl -s -H 'Forwarded: host=forged.example;proto=http' https://resource.staging.metadatacenter.org/ | grep forged.example
   ```
 
-  The settings are in the native, Docker and
-  [staging](DEPLOYMENT-RUNBOOK.md#staging-nginx-files) files of this estate. Check a host after its nginx
-  files change.
+  The native, Docker, [staging and production](DEPLOYMENT-RUNBOOK.md#staging-and-production-nginx-files)
+  configurations all have these settings. Check a host after its nginx files change.
 
 ### Proxy Upstream Idle Connections
 
