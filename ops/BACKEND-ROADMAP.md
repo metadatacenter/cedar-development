@@ -360,7 +360,7 @@ provenance:
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **6. Review realm policies and key provenance, and remove the BioPortal key from source.**
+- **6. Review realm policies and key provenance.**
   Audit production redirect URIs, direct grants, brute-force protection, registration, external
   identity providers, admin exposure and token, code and action-link lifetimes. Agree on limits
   with client owners and validate them first on staging using the
@@ -372,26 +372,6 @@ provenance:
   26 August 2026. Replace exposed or undated inherited providers,
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
-
-  **BioPortal service credential.** `Constants.BP_PUBLIC_API_KEY` in
-  `cedar-terminology-server` holds a literal BioPortal key, and `Cache` sends it on every call that
-  populates the ontology and value-set caches (`findOntology`, `findAllOntologies` and
-  `findAllValueSets`). Those are the server's own calls rather than calls made for a signed-in user,
-  so production runs on that key at every start and every cache refresh. The configured path already
-  exists and is used elsewhere: `CEDAR_BIOPORTAL_API_KEY` reaches `BioPortal.getApiKey()` through
-  `cedar-main.yml`. Read the key from there and delete the constant. `Cache` is static, so the
-  configuration has to be threaded in, which is why this belongs to the terminology rewrite rather
-  than ahead of it. Until then the suite holds the literal key to those reads: `FakeBioPortal`
-  accepts it beside the configured test key, and `BioPortalSuccessPathsTest.onlyTheCacheSendsThePublicKey`
-  fails if any other request carries it. Deleting the constant takes the fake's `PUBLIC_API_KEY` and
-  that test with it, and leaves the fake accepting the configured key alone.
-
-  BioPortal does not offer regeneration for this key, so rotation is not an actionable code or
-  operations step. Treat the existing value as a fixed exposed credential: remove it from source,
-  supply it only through deployment configuration, and avoid multiplying copies. Replacing it would
-  require external coordination with BioPortal rather than another CEDAR endpoint. BioPortal
-  rate-limits per key, and a burnt quota surfaces to users as controlled terms silently not existing,
-  because the picker latches its empty cache for the life of the page.
 
 - **7. Put the edge limits on staging and production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and

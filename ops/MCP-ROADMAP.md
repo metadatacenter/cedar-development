@@ -191,8 +191,8 @@ by name in commits.
   - Cache results. Every tool calls BioPortal on every invocation, so one ontology looked up five
     times in a session costs five HTTP calls. A TTL cache in `_bioportal_get` fixes that
     invisibly.
-  - Validate IRI inputs. `get_class` and `get_value_set` check only that the IRI is non-blank; a
-    real parse would catch a typo client-side, through a `_require_iri(value, field_name)` helper.
+  - Validate IRI inputs. `get_class` refuses an IRI that is blank or holds a control character. A
+    real parse in `_require_iri` would also catch a typo client-side.
   - Page the find tools. Each `find_*` returns one ranked page; expose `page` or `offset` when a
     caller needs the second.
   - Go async, but only once latency becomes a real concern. It has not.
