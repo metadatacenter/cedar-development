@@ -96,7 +96,7 @@ export function plan({ isolated = false, maintenance = false, tier = 'rest', wor
   if (tier !== 'journey') {
     result.valueConstraints = true;
     result.matrixCells.valueConstraint = valueConstraintChecks.length;
-    result.plannedWrites.valueConstraintArtifacts = { definitions: 1, boundFields: 1 };
+    result.plannedWrites.valueConstraintArtifacts = { definitions: 2, boundFields: 2 };
     result.cells.valueConstraint = valueConstraintChecks;
   }
   return result;

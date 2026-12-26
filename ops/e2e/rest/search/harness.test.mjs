@@ -204,8 +204,8 @@ test('parallel matrices finish every read before the next permission mutation or
 
 test('matrix covers every declared query, identity and endpoint, with no absent oracle members', () => {
   assert.equal(validateInventory(), true);
-  assert.equal(queries.length, 100);
-  assert.equal(contentMatrix.length, 400);
+  assert.equal(queries.length, 103);
+  assert.equal(contentMatrix.length, 412);
   assert.equal(accessMatrix.length, 1188);
   assert.equal(pagingMatrix.length, 48);
   assert.equal(protocolMatrix.length, 16);
@@ -485,7 +485,7 @@ test('the residue read keeps its default types and adds value constraints only w
 });
 
 test('the REST inventory always includes value constraints, including the all-tier smoke command', async () => {
-  assert.equal(new Set(valueConstraintChecks).size, 46);
+  assert.equal(new Set(valueConstraintChecks).size, 70);
   for (const tier of ['rest', 'journey', 'all']) for (const maintenance of [false, true]) {
     if (maintenance && tier === 'journey') continue;
     const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
@@ -499,7 +499,7 @@ test('the REST inventory always includes value constraints, including the all-ti
     } else {
       assert.deepEqual(inventory.cells.valueConstraint, valueConstraintChecks);
       assert.equal(inventory.matrixCells.valueConstraint, valueConstraintChecks.length);
-      assert.deepEqual(inventory.plannedWrites.valueConstraintArtifacts, { definitions: 1, boundFields: 1 });
+      assert.deepEqual(inventory.plannedWrites.valueConstraintArtifacts, { definitions: 2, boundFields: 2 });
     }
   }
   const executeLive = async options => {
@@ -556,10 +556,18 @@ function fakeValueConstraintStack(fault) {
     || (fault === 'leaks-field' && item.ref && items.get(item.ref.id)?.reader);
   const search = (actor, url) => {
     const params = url.searchParams, id = params.get('id');
-    const words = (params.get('q') ?? '').replace(/\bAND\b|[()]/g, ' ').split(/\s+/).filter(Boolean);
+    const wanted = [], plain = (params.get('q') ?? '').replace(/\[pv\](=?)("[^"]*"|[^\s()]+)/g, (_, whole, text) => {
+      wanted.push({ whole: whole === '=', text: text.replaceAll('"', '').toLowerCase() });
+      return ' ';
+    });
+    const words = plain.replace(/\bAND\b|[()"]/g, ' ').split(/\s+/).filter(Boolean);
+    const lists = (item, { whole, text }) => fault !== 'ignores-answers' && item.answers.some(answer => whole ? answer === text
+      : text.endsWith('*') ? answer.includes(text.slice(0, -1)) : ` ${answer} `.includes(` ${text} `));
     const types = params.get('resource_types')?.split(',');
     const status = params.get('publication_status'), sharing = params.get('sharing');
-    const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word))))
+    const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word)
+        || fault === 'widens-ordinary-search' && item.answers.some(answer => answer.includes(word.toLowerCase())))
+        && wanted.every(answer => lists(item, answer))))
       .filter(item => id || fault === 'ignores-types' || types.includes(item.kind))
       .filter(item => !status || status === 'all' || item.status === status)
       .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
@@ -582,6 +590,9 @@ function fakeValueConstraintStack(fault) {
       const collection = url.pathname.slice(1), id = `https://repo.test/${collection}/${++sequence}`;
       const item = { id, collection, kind: kinds[collection], name: yamlValue(body, 'name'), status: 'bibo:draft', version: null, reader: false };
       if (item.kind === 'field') item.ref = { id: yamlValue(body, 'id'), version: yamlValue(body, 'version') };
+      // A bound field holds a copy of the answers its definition lists.
+      item.answers = item.ref ? items.get(item.ref.id).answers
+        : [...body.matchAll(/term(?:Label|Iri): (.*)$/gm)].map(match => JSON.parse(match[1]).toLowerCase());
       items.set(id, item);
       return { status: 201, body: view(item) };
     }
@@ -632,12 +643,12 @@ test('the value-constraint phase records every planned check against a correct s
   assert.deepEqual(outcome.failed, [], JSON.stringify(report.checks.filter(item => item.status === 'fail')));
   assert.equal(outcome.complete, true);
   const creates = fake.calls.filter(call => call.method === 'POST');
-  assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields']);
+  assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields', '/value-constraints', '/template-fields']);
   assert.ok(creates.every(call => call.options.contentType === 'application/yaml' && call.path.includes('folder_id=')));
   // Every search stays inside the run token, also in isolated mode, so no other artifact can match.
   assert.ok(fake.calls.filter(call => call.path.startsWith('/search') && call.path.includes('q='))
     .every(call => new URL(call.path, 'https://x').searchParams.get('q').startsWith('SearchCorpusabc123 AND (')));
-  assert.equal(fake.items.size, 0, 'The phase deletes both fixtures itself');
+  assert.equal(fake.items.size, 0, 'The phase deletes its fixtures itself');
   assert.deepEqual(await fixtures.cleanup(), []);
 });
 
@@ -649,6 +660,8 @@ for (const [fault, expected] of [
   ['leaks-field', { failed: ['access/shared/field-private/search', 'access/shared/field-private/search-deep'] }],
   ['stale-delete', { failed: ['deletion/definition-unsearchable/search', 'deletion/stays-unsearchable'] }],
   ['unrefused-delete', { failed: ['deletion/bound-refused', 'deletion/bound-retained'], rejects: /delete vc-definition/ }],
+  ['ignores-answers', { rejects: /listed answers indexed/ }],
+  ['widens-ordinary-search', { failed: ['answers/ordinary-search-ignores-answers/search'] }],
   ['omits-datatype', { failed: ['projection/datatype/search', 'projection/datatype/search-deep'] }],
 ]) test(`the value-constraint phase cannot pass when the stack ${fault}`, async () => {
   const { error, outcome } = await runFakeValueConstraints(fault);
