@@ -437,7 +437,7 @@ The upstream figures were measured on 2026-12-23.
     `>=6.0 <6.1`. Every Angular project builds with them.
   - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
+  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CEVCD, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release

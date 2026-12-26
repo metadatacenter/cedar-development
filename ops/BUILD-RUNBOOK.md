@@ -332,7 +332,7 @@ fresh-stack acceptance (`--pull missing`). It stages `docker/completed/<TRAIN_ID
    Workspace, Designer, Monitoring and Bridging, public OpenView, content, and standalone
    CEE/CED/CEVCD—with production DNS blocked and timings reporting-only.
 2. **Whole-stack smoke.** `docker_acceptance.py smoke-sources` checks out captured train commits,
-   installs term-picker dependencies and builds the REST MCP jar from `main`, then runs
+   installs CEVCD dependencies and builds the REST MCP jar from `main`, then runs
    `cedarcli test e2e --train <TRAIN_ID> --train-state <workspace>/build-trains`. The run refuses
    or fails if any container runs an image digest other than the verified train's. All four tiers
    are blocking and judged by `smoke_gate`; successful records carry

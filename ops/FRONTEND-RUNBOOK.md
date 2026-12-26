@@ -1941,9 +1941,11 @@ Key sibling integration contracts:
   and cursors carry across same-ID template edits (`carried-answers.matrix.spec.ts`,
   `carried-answers.audit.spec.ts`). Selecting a field/element calls `cee.reveal(previewPath, {
   focus: false })`.
-- **CI integration job:** CED's `CED with real CEE and CEF` job builds both distributions and runs
-  the full browser suite with `CEF_BUNDLE` against the commit pinned in CED's
-  `.github/workflows/test.yml` (update that pin when adopting new CEE/CEF capabilities).
+- **CI integration job:** CED's `cef-bundles` / `cef-integration` jobs fetch the released
+  `cedar-embeddable-editor` and `cedar-embeddable-value-constraint-designer` bundles from npmjs
+  and run the real-component browser specs with `CEF_BUNDLE` and `PICKER_BUNDLE` against the
+  versions pinned in CED's `.github/workflows/test.yml` (update those pins when adopting new
+  CEE/CEF or CEVCD capabilities).
 
 ### Template Designer Shared Runtime
 

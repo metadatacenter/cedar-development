@@ -43,9 +43,9 @@ class NpmLockAvailabilityTest(unittest.TestCase):
                 "resolved": NEXUS + "npm-cedar-releases/designer-served.tgz",
                 "integrity": integrity(b"served"),
             },
-            "node_modules/cedar-embeddable-term-picker": {
+            "node_modules/cedar-embeddable-value-constraint-designer": {
                 "version": "0.1.0-dev.purged",
-                "resolved": NEXUS + "npm-cedar/picker-purged.tgz",
+                "resolved": NEXUS + "npm-cedar/cevcd-purged.tgz",
                 "integrity": integrity(b"purged"),
             },
         }}), encoding="utf-8")
@@ -77,9 +77,9 @@ class NpmLockAvailabilityTest(unittest.TestCase):
             self.assertEqual(1, code)
             # The cached tarball costs no request, and npmjs is not asked about at all.
             self.assertEqual([NEXUS + "npm-cedar-releases/designer-served.tgz",
-                              NEXUS + "npm-cedar/picker-purged.tgz"], asked)
+                              NEXUS + "npm-cedar/cevcd-purged.tgz"], asked)
             report = stderr.getvalue()
-            self.assertIn("cedar-embeddable-term-picker@0.1.0-dev.purged", report)
+            self.assertIn("cedar-embeddable-value-constraint-designer@0.1.0-dev.purged", report)
             self.assertNotIn("designer-served", report)
             self.assertNotIn("cedar-design-tokens", report)
             self.assertIn("npm cache add", report)
