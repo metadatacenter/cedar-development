@@ -38,10 +38,10 @@ Three tiers:
   modes deliberately do not include native JVMs over an independently assembled Docker data tier.
 - **Microservices** — eleven Dropwizard JVMs, one per `cedar-<name>-server` repo. Each is launched as
   `java -jar cedar-<name>-server-application-<version>.jar server .../config.yml`.
-- **Frontends** — the AngularJS monolith (`cedar-template-editor`) is served locally by `gulp` on
-  port 4200 and proxied by nginx to `https://cedar.metadatacenter.orgx`. During its extraction,
-  Angular Workspace (`cedar-workspace`, 4201) and `cedar-template-designer` (4202) run beside it.
-  The auxiliary UIs are OpenView, Monitoring, Bridging and Content. See the
+- **Frontends** — Angular Workspace (`cedar-workspace`, port 4201, `https://workspace.metadatacenter.orgx`)
+  and Template Designer (`cedar-template-designer`, port 4202, `https://designer.metadatacenter.orgx`)
+  are the primary CEDAR web applications, alongside OpenView, Monitoring, Bridging and Content (with the
+  legacy AngularJS monolith `cedar-template-editor` still on port 4200 in the local reactor). See the
   [frontend runbook](FRONTEND-RUNBOOK.md#modern-split-workspace) for current host implementation
   and the [production runbook](PROD-DEPLOY-RUNBOOK.md) for production routing.
 
@@ -172,7 +172,7 @@ cedarcli native start all
 cedarcli native status
 
 # Log in (/etc/hosts must map *.metadatacenter.orgx to 127.0.0.1)
-open https://cedar.metadatacenter.orgx    # test1@test.com / test1   (also test2@test.com / test2)
+open https://workspace.metadatacenter.orgx    # test1@test.com / test1   (also test2@test.com / test2)
 
 # After confirming a current frontend reactor selection, run every smoke tier:
 cedarcli test e2e
@@ -384,11 +384,11 @@ every archive before emptying either store so it refuses such an export untouche
   expired**. The `*.metadatacenter.orgx` sites are served by nginx with self-signed leaves issued by
   the CEDAR CA. The CA lives in `$CEDAR_CA_HOME` (`$HOME/CEDAR/CEDAR_CA`), is valid ~10 years,
   and is already trusted in your login keychain — but the **leaves last only ~824 days** and Chrome
-  hard-blocks an expired cert (won't even offer "proceed"). `curl -sk https://cedar.metadatacenter.orgx/`
+  hard-blocks an expired cert (won't even offer "proceed"). `curl -sk https://workspace.metadatacenter.orgx/`
   still returns 200 because `-k` ignores expiry, which is the tell. Diagnose:
 
   ```bash
-  echo | openssl s_client -connect cedar.metadatacenter.orgx:443 -servername cedar.metadatacenter.orgx 2>/dev/null \
+  echo | openssl s_client -connect workspace.metadatacenter.orgx:443 -servername workspace.metadatacenter.orgx 2>/dev/null \
     | openssl x509 -noout -dates
   ```
   Fix — re-issue every subdomain leaf from the existing CA and reload nginx (do **not** regenerate
