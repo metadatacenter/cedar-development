@@ -878,6 +878,12 @@ registry. Internal CEDAR-to-CEDAR hops use no circuit breaker.
 - **Nginx 502 error passthrough:** Keep `proxy_intercept_errors off` in the nginx global include
   (`cedar-global-settings.inc.conf` / Docker / `os-mirror`) so live upstream 502 responses preserve
   their structured `CedarError` JSON instead of being replaced by static `/errors/502.json`.
+- **Over-long requests:** nginx refuses an address or a header line over 8 KB before any service sees
+  the request. `inc/request-too-long.conf`, which every service's site includes, answers with a `414` or
+  `431` and a `CedarError` instead of nginx's HTML page. On staging the file is
+  `snippets/cedar-request-too-long.conf`. The Keycloak site keeps nginx's own answers. Each service reads
+  up to 40 KB of address and headers together, so it accepts everything nginx passes on.
+  `test_nginx_rate_limits.py` and `test_nginx_staging.py` test these answers.
 - **HTTPS link generation:** All eleven microservices enable `useForwardedHeaders: true` on their
   application connectors, paired with the trusted nginx global include clearing `Forwarded` and
   overwriting `X-Forwarded-*` so pagination and `apiDocs` links always emit `https://`.
@@ -2695,6 +2701,9 @@ cedarcli test mutate <repo> --plan
 cedarcli test mutate <repo> --since origin/develop
 cedarcli test mutate <repo> --target org.metadatacenter.model.validation.*
 ```
+
+A Java run leaves out the `*IT` classes, as the default build does. They need an OpenSearch of their own,
+and on a workstation they would write to the one the running stack uses.
 
 **Manual PIT scratch reference (when custom configuration is needed):** Export a commit via
 `git archive HEAD | tar -x -C "$SCRATCH"`, add `org.pitest:pitest-maven:1.30.2` with

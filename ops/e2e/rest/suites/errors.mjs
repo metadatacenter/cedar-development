@@ -421,6 +421,11 @@ async function priorBodies({ user1, homeFolderId, folderId }) {
   // A token in no inventory's form is refused before anything is read or deleted.
   refusal(await call(auth, 'POST', `/folders/${enc(folderId)}/deletion`, { token: 'not-a-token' }),
       'a deletion confirmation without a valid token is refused');
+  // The graph cannot index a very long name, and once answered one with a 500.
+  const long = await call(auth, 'POST', '/folders',
+      { folderId, 'schema:name': 'n'.repeat(9000), 'schema:description': '' });
+  refusal(long, 'a folder name too long to store is refused');
+  check(long.status === 400, 'and the refusal is a 400', `it was ${long.status}`);
   // The DOI routes read the artifact through the resource server before DataCite is asked anything, so
   // an artifact that does not exist stops them there. The refusal says why rather than giving a status alone.
   const missing = enc(`https://repo.${HOST}/templates/${randomUUID()}`);

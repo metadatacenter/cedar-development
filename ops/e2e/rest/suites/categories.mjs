@@ -363,6 +363,8 @@ export async function run({ user1, user2, admin, folderId }) {
       await expect(`?category_id=${enc(id)}&resource_types=folder`, [], 'a category lists no folder, even when folders are asked for');
       await expect(`?category_id=${enc(id + '-missing')}`, [], 'an unknown category lists nothing');
       checkStatus(await list('?category_id=%20'), 400, `${endpoint}: a blank category is refused`);
+      checkStatus(await list(`?category_id=${enc(id.slice(id.lastIndexOf('/') + 1))}`), 400,
+          `${endpoint}: a value that is not a full identifier is refused`);
       const first = await list(`?category_id=${enc(id)}&limit=1`);
       const next = first.body?.paging?.next ? new URL(first.body.paging.next) : undefined;
       check(next?.searchParams.get('category_id') === id, `${endpoint}: the link to the next page keeps the category`,

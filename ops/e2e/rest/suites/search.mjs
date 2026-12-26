@@ -171,5 +171,11 @@ export async function run({ user1, folderId }) {
   check((await call(auth, 'GET', `/search-deep?q=${enc(tag)}&limit=0`)).status === 400,
       'and refuses a non-positive limit with 400', 'it did not');
 
+  // An address of nearly 8 KB is the longest nginx passes on. The service once answered it with an HTML 431.
+  for (const [what, q] of [['one long word', 'w'.repeat(7000)], ['thousands of short words', 'a b '.repeat(850)]]) {
+    const long = await call(auth, 'GET', `/search?q=${enc(q)}&limit=1`);
+    checkStatus(long, 200, `a search for ${what} is answered`);
+  }
+
   return { tag };
 }

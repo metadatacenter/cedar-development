@@ -180,5 +180,30 @@ class NginxRateLimitTest(unittest.TestCase):
                 self.assertEqual((429, '7', b'{"from":"the service"}'), (status, headers['Retry-After'], body))
 
 
+@unittest.skipUnless(shutil.which('nginx'), 'requires the local nginx executable')
+class NginxRequestTooLongTest(unittest.TestCase):
+    """A request nginx can not read is refused by nginx, and its own answer is an HTML page."""
+
+    def test_every_service_refuses_an_unreadable_request_as_json(self):
+        for name, tree in (('native', NATIVE), ('docker', DOCKER)):
+            if not tree.is_dir():
+                continue
+            vhosts = sorted((tree / 'domains' if (tree / 'domains').is_dir() else tree).glob('server-*.inc.conf'))
+            services = [vhost.name.removeprefix('server-').removesuffix('.inc.conf') for vhost in vhosts]
+            for service in set(services) - {'auth'}:  # Keycloak answers there, and its clients expect no CEDAR error
+                with self.subTest(configuration=name, service=service), nginx(tree, service) as port:
+                    long = 'q' * 9000
+                    for expected, answer in ((414, request(port, f'/search?q={long}')),
+                                             (431, request(port, '/search', Authorization=f'Bearer {long}'))):
+                        status, headers, body = answer
+                        self.assertEqual((expected, 'application/json', '*', 'nosniff'), (status, headers['Content-Type'],
+                                         headers['Access-Control-Allow-Origin'], headers['X-Content-Type-Options']))
+                        error = json.loads(body)
+                        self.assertEqual((expected, 'invalidInput'), (error['statusCode'], error['errorKey']))
+                    served = 404 if service == 'artifact' else 200  # The artifact server takes no external request.
+                    self.assertEqual(served, request(port, f'/search?q={"q" * 7900}', Authorization='Bearer ' + 'q' * 7900)[0])
+                    self.assertEqual(404, request(port, '/errors/address-too-long')[0], 'the answer has no address of its own')
+
+
 if __name__ == '__main__':
     unittest.main()

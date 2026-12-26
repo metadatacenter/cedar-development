@@ -133,9 +133,13 @@ class StagingProxyTest(unittest.TestCase):
 
     def get(self, name, path='/', headers=None, method='GET'):
         context = ssl._create_unverified_context()
+        host = f'{name}.staging.metadatacenter.org'
         client = http.client.HTTPSConnection('127.0.0.1', self.port, timeout=5, context=context)
+        # Sends the name in the handshake, as every browser does. nginx has only that name to choose the site by when
+        # it cannot read the request.
+        client.sock = context.wrap_socket(socket.create_connection(('127.0.0.1', self.port), timeout=5), server_hostname=host)
         try:
-            client.request(method, path, headers={'Host': f'{name}.staging.metadatacenter.org', **(headers or {})})
+            client.request(method, path, headers={'Host': host, **(headers or {})})
             response = client.getresponse()
             return response, response.read().decode()
         finally:
@@ -160,6 +164,15 @@ class StagingProxyTest(unittest.TestCase):
                     response, _ = self.get(service, path)
                     for header, expected in SECURITY_HEADERS.items():
                         self.assertIn(expected, response.headers.get_all(header, []), header)
+
+    def test_every_service_refuses_an_unreadable_request_as_json(self):
+        for service in SERVICES:
+            for expected, path, headers in ((414, '/?q=' + 'q' * 9000, {}), (431, '/', {'Authorization': 'q' * 9000})):
+                with self.subTest(service=service, status=expected):
+                    response, body = self.get(service, path, {'Origin': ORIGIN, **headers})
+                    self.assertEqual((expected, 'application/json', '*'), (response.status, response.headers['Content-Type'],
+                                                                           response.headers['Access-Control-Allow-Origin']))
+                    self.assertEqual((expected, 'invalidInput'), (json.loads(body)['statusCode'], json.loads(body)['errorKey']))
 
     def test_a_checkout_is_served_without_its_git_folder(self):
         for name, prefix, checkout in (('shared', '', 'cedar-shared-data'), ('resource', '/api', 'cedar-swagger-ui')):
