@@ -1091,7 +1091,9 @@ answer.
 - **Search-permission outbox & projection:** Resource and group persist permission events to
   `CedarSearchPermissionOutbox` in Neo4j and signal their asynchronous background relay (100-event
   batches, 5 s idle poll / failure backoff, `CedarSearchPermissionOutboxRelayLock` mutex,
-  `CedarSearchPermissionOutboxDeadLetter` quarantine for malformed nodes). The worker claims up to
+  `CedarSearchPermissionOutboxDeadLetter` quarantine for malformed nodes). The signal follows the
+  commit, because a relay that looks before it finds no event and waits out the 5 s. A grant that takes
+  about 5 s to reach search on an idle stack means the signal is not arriving. The worker claims up to
   512 events, coalesces overlapping targets, projects across up to 8 workers in up to 4 concurrent
   32-document OpenSearch bulks (preserving indexed content while updating graph-derived fields,
   cleaning legacy generated-ID copies, and re-checking Neo4j after full rebuilds so concurrent
