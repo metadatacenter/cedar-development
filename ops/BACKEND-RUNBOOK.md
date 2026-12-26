@@ -1208,6 +1208,23 @@ keyword `path` and boolean `values`). Rebuild the search index to populate histo
 (and reindex affected instances if a template's declarations change in place), verify cohort counts
 against `info.schema:isBasedOn`, and never retry without the filter if coverage is incomplete.
 
+## Answer Search
+
+`q=[pv]Female` finds the value constraints and fields that list an answer containing the word, and
+`q=[pv]=Female` those that list exactly that answer. The
+[user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
+the syntax. Both `/search` and `/search-deep` accept it.
+
+The index holds these answers under `possibleValues`: the labels, and the identifiers of the terms.
+`ListedAnswers` reads them from the rules in the artifact's own document. It leaves out an answer the
+rules exclude, and it records nothing for a branch, an ontology or a referenced value constraint. A
+template or element records none, although its fields do when they are artifacts of their own. No search
+response returns the answers.
+
+An index created before this mapping holds no answers. Rebuild it as
+[the admin command](#the-redis-queues-and-where-failed-permission-events-go) describes. An ordinary save also
+records the answers of the artifact saved.
+
 ## How the REST API Changes
 
 CEDAR ships a single unversioned REST API. Prefer additive changes; when a breaking change is
@@ -2567,7 +2584,7 @@ npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writer
 ```
 
 - **REST & Search inventory contracts ([`value-constraint-checks.json`](e2e/rest/value-constraint-checks.json),
-  [`search/value-constraints.mjs`](e2e/rest/search/value-constraints.mjs)):** All 46 checks are
+  [`search/value-constraints.mjs`](e2e/rest/search/value-constraints.mjs)):** All 70 checks are
   required in the standard REST and full search tiers (excluded in journey-only runs). Standalone
   validation must refuse definitions with unresolved references (matching create status).
   `?exact_version=` returns the exact published revision and `304` on matching `If-None-Match`

@@ -20,6 +20,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Deploy standalone value constraints and backfill references | [Standalone value constraints](#first-deployment-with-standalone-value-constraints), [reference backfill](#backfill-value-constraint-references) |
 | Move NCI caDSR under the CDE category | [CDE category](#nest-nci-cadsr-under-the-cde-category) |
 | List older copies and drafts among the artifacts an element affects | [Inclusion links](#rebuild-inclusion-links-after-upgrading-from-3012-or-earlier) |
+| Let people search value constraints and fields by a listed answer | [Listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -172,6 +173,18 @@ links. Rebuild them once, after the upgraded services are running:
 3. Review `unreadableArtifacts` in the answer. The links of those artifacts did not change.
 
 The rebuild reads every template and element and writes only the links. A second run is harmless.
+
+### Record Listed Answers After Upgrading From 3.0.13 or Earlier
+
+A search for `[pv]` and an answer finds the value constraints and fields that list the answer.
+Releases up to 3.0.13 record no answers in the search index. They also leave out any artifact whose
+description is longer than 32,766 bytes, because OpenSearch refuses the document. The mapping that
+corrects both applies only to a new index.
+
+[Rebuild the search index](BACKEND-RUNBOOK.md#the-redis-queues-and-where-failed-permission-events-go) once, after the upgraded services are
+running. Then search the value constraints for an answer that a known list holds. Until the rebuild
+finishes, an answer search returns only what was saved since the upgrade. Other searches are
+unaffected.
 
 ### Before an Index Rebuild on 3.0.12
 

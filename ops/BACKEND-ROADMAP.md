@@ -316,49 +316,29 @@ provenance:
   and, for the categories chosen, an author can select the value set in the term picker and a user can
   save an instance with an answer from it.
 
-- **6. Decide how people find value constraints, and the fields that offer an answer.** Search finds a
-  value constraint by its name, description, version and datatype. It does not read the rules. An
-  author who knows the answers they want, but not the name caDSR gave the list, cannot find it. On
-  25 December 2026 production held 17,310 value constraints, nearly all imported from caDSR. A search
-  there for value constraints matching `"Former Smoker"` returned none, although 14 of the imported
-  lists contain that answer. A field has the same gap, since search reads its name, question
-  text and description and not the answers it offers.
+- **6. Decide how answer matches rank and group, and which other questions about answers to serve.** A
+  search for `[pv]` and an answer finds the value constraints and the fields that list it. These
+  questions remain:
 
-  **Settle what authors need before choosing an index.** These are different questions, and each needs
-  its own query and its own count:
-
-  - Which value constraints list this answer, or all of these answers.
   - Which value constraints list exactly these answers and no others. Compare the identifiers of the
     answers. Lists can share a label and differ in meaning.
   - Which value constraints admit this term. A list can be stated as an ontology branch, or can
     reference and exclude other value constraints, so its stored rules do not name every member.
     `GET /value-constraints/{id}/expand` resolves the members of one value constraint at a time.
-  - Which fields offer this answer. Many fields share one list, so a count of fields measures reuse
-    rather than the number of lists.
   - Which value constraints are near duplicates. caDSR publishes many revisions and families with the
     same answers.
 
-  **Settle how the results read.** An unquoted search for `Vital Status` matches 1,341 value constraints,
-  because either word is enough. Decide how to rank them, whether revisions of one value constraint group
-  into one result, and what a result shows so that an author can tell two lists apart without
-  opening them. The value constraint designer has a search dialog for referencing another value
-  constraint, so the decision covers that dialog as well as Workspace search.
+  **Settle how the results read.** Many fields share one list, so a search for a common answer returns
+  far more fields than lists. An unquoted search for `Vital Status` matches 1,341 value constraints,
+  because either word is enough. Decide how to rank the results, whether revisions of one value
+  constraint group into one result, and what a result shows so that an author can tell two lists apart
+  without opening them.
 
-  **Start from the measurements already made.** The
-  [offline comparison](TERMINOLOGY-LESSONS.md#finding-reusable-constraints) indexed listed answers
-  separately from names and descriptions. It found the lists that ordinary search missed, at a small
-  cost in index size and latency. Repeating the answers on every field cost more and mostly counted
-  reuse. The search index holds no answers today, so this work adds them. Keep ordinary search results
-  unchanged unless the decision says otherwise.
+  **Decide where an author learns of the syntax.** Nothing in Workspace or in the value constraint
+  designer's search dialog mentions `[pv]`. A control that builds the query is a change to the
+  interface and needs agreement first. So does matching answers in an ordinary search.
 
-  Answer matches must respect the access rules of the artifact that matched. A readable field can
-  retain answers from a value constraint its reader cannot open, and a match must not disclose that
-  source. Check hits, totals and continuation pages after a grant and after a revocation, including
-  while an index update is pending.
-
-  Done when the decision is recorded, an author can find a value constraint by an answer it lists from
-  Workspace and from the value constraint designer, results group and rank as decided, and tests cover
-  ordinary writes, an index rebuild, a large list and revoked access.
+  Done when the decision is recorded and results group and rank as decided.
 
 ## Security
 
