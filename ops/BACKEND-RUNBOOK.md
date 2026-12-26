@@ -2778,6 +2778,10 @@ set explicitly (resilience is always local-only). Node harness self-test: `npm r
     `/opt/homebrew/var` from Spotlight Search Privacy so indexing does not distort load timings.
     Frequent Neo4j `"Discarded stale query"` messages on the tiny native graph are expected
     statistics churn, not a defect.
+  - **Warm services:** A restarted service answers more slowly until the JVM has compiled its busy
+    code. On 25 December 2026 the `finding` profile had a 95th percentile of 60.9 ms right after a
+    restart and 31.2 ms after 40 seconds of searches. Serving or releasing the large store restarts
+    every service. Compare only runs that started in the same state.
   - **Teardown & janitor:** Wrappers clean up automatically (even on failure or first signal). For
     crashed runs, sweep leftover `CEDAR REST PERF User` roots (`--min-age-hours=0` for recent runs):
 
@@ -2820,7 +2824,11 @@ template names), and logs any skipped malformed bodies in `excluded.json`. `load
 `graphDb-createGlobalObjects` (root category). First `serve` triggers a search rebuild; state lives
 under `$CEDAR_HOME/.cedar/large-store/state.json`. Containers have no restart policy — restart via
 `docker compose up -d` from the large-store directory after a Docker Desktop restart. Run profiles
-explicitly with `--store=large` (default `--store=native` refuses when large store is served):
+explicitly with `--store=large` (default `--store=native` refuses when large store is served).
+
+`release` starts the native stores as child processes. Under a `launchd` job, macOS stops them when the
+job ends, and every service then reports itself unhealthy because Neo4j is down. Run `release` from a
+shell instead. To run the load profiles on the large store:
 
 ```bash
 cd ops/e2e && npm run perf:rest:finding -- --store=large
