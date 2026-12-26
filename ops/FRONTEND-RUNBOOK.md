@@ -1719,7 +1719,7 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
 | `npm run test:browser:flake-hunt` | Repeats browser suite 20× (or `RUNS=n`) |
 | `npm run test:visual` | Zero-tolerance screenshot baselines in pinned Linux ARM64 Playwright container (`browser/run-in-container.sh`) |
 | `npm run check:readme` | Compiles README TypeScript examples against staged `.d.ts` and verifies named `npm run` scripts |
-| `npm run test:ci` | Full gate: overlaps unit (`test:unit:ci`), lint, format, types, boundaries, packaging and conformance (keeping units + build ordered for Angular's cache); then runs the short container pixel gate (2 workers when budget >=6) before giving the full worker budget to the three-engine browser suite |
+| `npm run test:ci` | Full gate: overlaps unit (`test:unit:ci`), lint, format, types, boundaries, packaging and conformance (keeping units + build ordered for Angular's cache); then builds the distribution and the standalone application, which has a size budget of its own; then runs the short container pixel gate (2 workers when budget >=6) before giving the full worker budget to the three-engine browser suite |
 | `npm run audit:prod` | Runtime dependency advisories |
 
 The browser suite tests the built single-file bundle inside a hostile-CSS host page (hermetic by
