@@ -154,10 +154,10 @@ test('one-line boxes of differing heights in one Designer tab are reported, acro
 });
 
 test("a template header's type off the line of its Name and Version labels is reported", async t => {
-  const header = shift => `<div class="template-header-card" style="position:relative;width:400px;height:60px;font:14px/18px sans-serif">
+  const header = shift => `<div class="template-header-card" style="position:relative;width:400px;height:60px;font:14px/18px sans-serif"><div class="template-header-card__content">
     <span class="container-type-label" style="position:absolute;left:180px;top:${10 + shift}px;line-height:18px">Template</span>
     <div style="position:absolute;top:10px"><label class="template-field-label">Name</label></div>
-    <div class="version-group" style="position:absolute;right:0;top:10px"><label class="template-field-label">Version</label></div></div>`;
+    <div class="version-group" style="position:absolute;right:0;top:10px"><label class="template-field-label">Version</label></div></div></div>`;
   const found = await layout(t, inDesigner(header(0) + header(3)), {width: 600, height: 200});
   assert.equal(found.filter(v => v.rule === 'header-line-misaligned').length, 1);
 });

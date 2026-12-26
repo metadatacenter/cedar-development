@@ -246,7 +246,7 @@ export function layoutViolations() {
     }
     // A header's type stands on the line of the labels or the name beside it.
     for (const header of root.querySelectorAll('.template-header-card')) {
-      const type = header.querySelector(':scope > .container-type-label');
+      const type = header.querySelector('.container-type-label');
       if (!type || !shown(type) || getComputedStyle(type).position !== 'absolute') continue;
       const lines = [type, header.querySelector('.template-field-label'), header.querySelector('.version-group .template-field-label')]
         .filter(el => el && shown(el)).map(textCentre).filter(centre => centre !== null);

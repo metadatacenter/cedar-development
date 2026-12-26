@@ -34,8 +34,8 @@ export async function folderUiJourney(args) {
     await resourceMenu.waitFor();
     assert.deepEqual(
       (await resourceMenu.getByRole("button").allTextContents()).map(label => label.trim()),
-      ["Open", "Permissions", "Move", "Rename", "Delete", "Enable Openview",
-        "Disable Openview", "Open in OpenView"],
+      ["Open", "Permissions", "Move", "Rename", "Delete", "Enable OpenView",
+        "Disable OpenView", "Open in OpenView"],
       "The folder menu must offer only applicable actions in order",
     );
     await page.waitForFunction(() => {
