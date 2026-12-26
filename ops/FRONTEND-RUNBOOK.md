@@ -478,8 +478,8 @@ npm --prefix browser test                    # hermetic Chromium/Firefox/WebKit 
   `cedarcli build split-frontends` retains the explicit native deployment path.
 - **CSP:** `src/index.html` embeds the Content Security Policy via `<meta>`: scripts restricted to
   same-origin (plus configured Google Analytics), zero inline scripts or event handlers (no inline
-  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and `worker-src blob:`,
-  which a CEE built with a model library before 1.0.42 needs for its pattern worker.
+  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and no workers. A CEE built
+  with a model library before 1.0.42 starts a pattern worker, so it cannot check patterns here.
 - **Design tokens:** Participates in `cedarcli check design-tokens --strict` and CI adoption gates.
 - **Live-stack E2E commands** (run from `cedar-development/ops/e2e` against a running native stack;
   see `ops/e2e/journey-scenarios.json` for the complete registered scenario inventory and
