@@ -919,6 +919,19 @@ List every other difference between a workstation's files and the repository's c
 (cd os-mirror/development-macos/opt/homebrew/etc/nginx/cedar && for f in *.conf inc/*.conf domains/*.conf; do sed "s#/Users/cedar-dev/CEDAR#$CEDAR_HOME#g" "$f" | diff - "/opt/homebrew/etc/nginx/cedar/$f"; done)
 ```
 
+### The nginx Open-File Limit
+
+Each proxied request holds two files open in nginx. macOS gives a process 256 unless the shell that
+starts it asked for more, and a command run over SSH does not ask. A workstation's `nginx.conf`
+therefore sets `worker_rlimit_nofile 8192`. Without it, an nginx started over SSH or at login passes
+every health check and then fails under the end-to-end tests: connections are reset, static files
+answer 500, and a site's `nginx-error.log` under `$CEDAR_HOME/log` says `Too many open files`. Check
+the file a host serves:
+
+```bash
+grep worker_rlimit_nofile /opt/homebrew/etc/nginx/nginx.conf
+```
+
 ### Where the Durations Are Recorded
 
 Every server's `config.yml` appends `%D` (elapsed milliseconds) to `server.requestLog` in
