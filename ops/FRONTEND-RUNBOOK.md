@@ -423,7 +423,10 @@ retired URLs return to the dashboard.
 - **Account pages:** Profile (masked API-key create/regenerate/delete), Settings (date preference),
   Groups (standalone Manage/Create layout with independent group and membership ETags, last-admin
   protection, and `GET /groups/{id}/membership/me` fallback leaving status unknown rather than
-  implying non-membership on errors), and Privacy.
+  implying non-membership on errors), and Privacy. The Groups address keeps the open group in
+  `groupId` and the tab in `tab`, so a refresh, Back and a shared link return to them. Clicking the
+  empty search box lists the person's own groups from `GET /groups/membership/me`. Leaving the page
+  or opening another group asks before it drops unsaved edits.
 - **Operation coordinator:** Owns listing, detail, menu, destination, description and preview
   requests by scope; replacing a selection or closing its owner invalidates late replies and
   failures. Folder navigation retains the last valid destination until a complete new listing

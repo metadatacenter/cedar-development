@@ -1449,6 +1449,12 @@ version) or delete the draft and create a new one.
 - **Caller group membership:** `GET /groups/{id}/membership/me` (requires `GROUP_READ`, 404 if
   missing) returns only the caller's own `member` and `administrator` booleans with
   `Cache-Control: private, no-store` and no ETag, without reading the full group roster.
+  `GET /groups/membership/me` returns the same two booleans for every group the caller belongs to or
+  administers, with the same `Cache-Control`. It includes the built-in group.
+- **Reserved group names:** Creating a group as "Everybody", "Everyone" or "Mindenki", or renaming one
+  to it, is refused with 409 and `groupAlreadyPresent`. The applications show the built-in group by
+  those names. The comparison ignores case and surrounding spaces. A group that already has such a
+  name keeps it.
 
 ### Validation and Semantic Verification
 
