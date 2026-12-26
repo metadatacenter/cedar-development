@@ -478,8 +478,8 @@ npm --prefix browser test                    # hermetic Chromium/Firefox/WebKit 
   `cedarcli build split-frontends` retains the explicit native deployment path.
 - **CSP:** `src/index.html` embeds the Content Security Policy via `<meta>`: scripts restricted to
   same-origin (plus configured Google Analytics), zero inline scripts or event handlers (no inline
-  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and `worker-src blob:`
-  for CEE's regex Web Worker.
+  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and `worker-src blob:`,
+  which a CEE built with a model library before 1.0.42 needs for its pattern worker.
 - **Design tokens:** Participates in `cedarcli check design-tokens --strict` and CI adoption gates.
 - **Live-stack E2E commands** (run from `cedar-development/ops/e2e` against a running native stack;
   see `ops/e2e/journey-scenarios.json` for the complete registered scenario inventory and
@@ -2712,13 +2712,13 @@ only browser consumer wiring and host save-policy behavior.
 - **Locale & Unicode gate:** CEVCD's `npm run test:unicode` verifies the packaged UMD policies in
   Chromium, Firefox and WebKit under English and Turkish locales. Keep display grapheme counts
   separate from JSON Schema code-point lengths; folded search text never replaces stored strings.
-- **Exact numeric text & `RegexChecks` worker:** Workspace, Designer host, OpenView and Bridging
+- **Exact numeric text & `RegexChecks`:** Workspace, Designer host, OpenView and Bridging
   use exact-number comparison at HTTP and uncertain-save boundaries. CEE/CEF retain exact numeric
   text (rejecting exponent notation and redundant leading zeros and counting trailing fractional
   zeros toward decimal places); CED retains raw invalid bound/default inputs until valid. Regex
-  evaluation runs asynchronously in the `RegexChecks` Web Worker: draft changes cancel stale runs,
-  hosts disable Save while pending, and timeout, unavailable worker, invalid pattern and mismatch
-  remain distinct findings.
+  evaluation runs asynchronously through `RegexChecks`, with the matcher the Java validator runs: draft
+  changes cancel stale runs, hosts disable Save while pending, and a pattern that takes too much work, an
+  invalid pattern and a mismatch remain distinct findings.
 - **Host save policy (`canSave`, `blocksSave`, `structurallyValid`):**
   - Legacy Workbench strips `$$` transport bookkeeping at the exact-JSON boundary before handing an
     artifact to CEE while keeping its ETag and preserving genuine undeclared properties.

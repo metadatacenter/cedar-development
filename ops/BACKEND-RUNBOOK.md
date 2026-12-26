@@ -1834,9 +1834,16 @@ corpus, vendored into TypeScript and synced via `npm run sync:concordance` / `np
 ### Regex Evaluation and Compatibility
 
 Field regexes use ECMAScript syntax, no implicit flags, and full-value wrapping `^(?:pattern)$`
-(evaluated via Rhino in Java; never substitute `java.util.regex` or add `u`/`i` flags). Normative
-cases live in `regex-policy.json` with commit/hash provenance. For browser `RegexPolicy` Web Worker
-budgets and failure limits, see [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md).
+(never substitute `java.util.regex` or a browser's own engine, or add `u`/`i` flags). Both libraries
+answer a pattern with one matcher written twice, `PatternMatcher.java` in
+`cedar-model-validation-library` and `PatternMatcher.ts` in the TypeScript model library. They take the
+same steps in the same order, so they also agree on the pattern that takes too much work, which is any
+that needs more than 1,000,000 steps. A change to one is made to the other in the same way.
+
+Normative cases live in `regex-policy.json` in the validation library, each with its answer and its
+number of steps. The TypeScript library holds a copy with commit/hash provenance, which
+`npm run sync:concordance -- --matrix regex-policy` refreshes. A change that moves any count fails both
+suites until the cases are recorded again.
 
 ### Offline Compatibility Replay
 

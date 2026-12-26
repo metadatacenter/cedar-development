@@ -1,16 +1,7 @@
 // Read only: scalar verdicts from the current model bundle, one result per source row.
 const {createInterface} = require('node:readline');
-const {TextPolicy, IdentifierPolicy, TimestampPolicy, NumericPolicy, JsonSourcePolicy, RegexPolicy, REGEX_WORKER_SOURCE} = require(process.argv[2]);
-const {Worker} = require('node:worker_threads');
-const policy = new RegexPolicy({workerFactory() {
-  const worker = new Worker(`const {parentPort}=require('node:worker_threads');
-    globalThis.postMessage=(data)=>parentPort.postMessage(data);
-    parentPort.on('message',(data)=>globalThis.onmessage({data}));\n${REGEX_WORKER_SOURCE}`, {eval:true});
-  const result = {onmessage:null,onerror:null,postMessage:v=>worker.postMessage(v),terminate:()=>{void worker.terminate();}};
-  worker.on('message',data=>result.onmessage?.({data}));
-  worker.on('error',()=>result.onerror?.());
-  return result;
-}});
+const {TextPolicy, IdentifierPolicy, TimestampPolicy, NumericPolicy, JsonSourcePolicy, RegexPolicy} = require(process.argv[2]);
+const policy = new RegexPolicy();
 function decimalSignature(value) {
   const text = NumericPolicy.canonical(value);
   const [coefficient, power='0'] = text.toLowerCase().split('e');

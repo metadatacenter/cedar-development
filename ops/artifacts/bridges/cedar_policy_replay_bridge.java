@@ -6,7 +6,6 @@ import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
-import org.metadatacenter.model.validation.report.CedarValidationReport;
 
 /** Line-oriented offline comparison; emits verdicts, never the source values. */
 class cedar_policy_replay_bridge {
@@ -38,16 +37,16 @@ class cedar_policy_replay_bridge {
             yield sourceMapper.writeValueAsString(parsed);
           }
           case "regex" -> {
-            var schema = mapper.createObjectNode();
-            schema.putObject("_valueConstraints").put("regex", value);
+            var field = mapper.createObjectNode();
+            field.putObject("_valueConstraints").put("regex", value);
             var answers = new java.util.ArrayList<Boolean>();
-            var report = CedarValidationReport.newEmptyReport();
-            FieldRegexValidation.validateSchema(schema, "", report);
-            answers.add(report.getErrors().isEmpty());
+            var findings = new java.util.ArrayList<ValidationFinding>();
+            FieldRegexValidation.validateConfiguration(field, "", findings);
+            answers.add(findings.isEmpty());
             if (answers.get(0)) for (String sample : List.of("ABC", "abc", "123", "abc-123", "é", "😀", "\u00a0", "a\n")) {
-              report = CedarValidationReport.newEmptyReport();
-              FieldRegexValidation.validateInstance(mapper.createObjectNode().put("@value", sample), schema, "", report);
-              answers.add(report.getErrors().isEmpty());
+              findings.clear();
+              FieldRegexValidation.validateValue(sample, field, "", findings);
+              answers.add(findings.isEmpty());
             }
             yield answers;
           }
