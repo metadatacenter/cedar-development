@@ -10857,13 +10857,150 @@ def only_dropped_legacy_schema_editor_keys(before: Any, after: Any) -> Optional[
     return None
 
 
+OPENMINDS_PREFIX = "openminds"
+OPENMINDS_NAMESPACE = "https://openminds.om-i.org/vocab/"
+OPENMINDS_KEYS = frozenset({
+    "openminds:generatedAt",
+    "openminds:schemaVersion",
+    "openminds:sourceType",
+    "openminds:termMappings",
+})
+DRAFT07_CONDITIONAL_KEYS = frozenset({"if", "then", "dependentRequired"})
+TEMPLATE_UNUSED_SKOS_CTX_KEYS = frozenset({"skos", "skos:prefLabel", "skos:altLabel"})
+REJECTED_TERM_DEFAULTS: dict[str, list[str]] = {}
+
+
+def _noncedar_extension_paths(artifact: Any) -> set[str]:
+    allowed: set[str] = set()
+
+    def collect(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            collect(node["items"], f"{path}/items")
+            return
+        kind = node.get("@type")
+        if kind not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in OPENMINDS_KEYS:
+            if key in node:
+                allowed.add(f"{path}/{rest.json_pointer_component(key)}")
+        if kind == TEMPLATE_AT_TYPE:
+            for key in DRAFT07_CONDITIONAL_KEYS:
+                if key in node:
+                    allowed.add(f"{path}/{rest.json_pointer_component(key)}")
+        ctx = node.get("@context")
+        if isinstance(ctx, dict):
+            if ctx.get(OPENMINDS_PREFIX) == OPENMINDS_NAMESPACE:
+                allowed.add(f"{path}/@context/{OPENMINDS_PREFIX}")
+            if kind == TEMPLATE_AT_TYPE and "skos:prefLabel" not in node and "skos:altLabel" not in node:
+                if ctx.get("skos") == "http://www.w3.org/2004/02/skos/core#":
+                    allowed.add(f"{path}/@context/skos")
+                if ctx.get("skos:prefLabel") == "http://www.w3.org/2004/02/skos/core#prefLabel":
+                    allowed.add(f"{path}/@context/skos:prefLabel")
+                if ctx.get("skos:altLabel") == "http://www.w3.org/2004/02/skos/core#altLabel":
+                    allowed.add(f"{path}/@context/skos:altLabel")
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                collect(properties.get(name), rest.child_path(path, name))
+
+    collect(artifact, "")
+    return allowed
+
+
+def drop_noncedar_schema_extensions(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove non-CEDAR openminds:* extensions, Draft-07 if/then/dependentRequired, and unused template skos context."""
+    if not isinstance(artifact, dict) or artifact.get("@type") not in SCHEMA_CONTEXT_TYPES:
+        return copy.deepcopy(artifact), []
+    result = copy.deepcopy(artifact)
+    changes: list[dict[str, Any]] = []
+    for path in sorted(_noncedar_extension_paths(artifact)):
+        parent_path, encoded_key = path.rsplit("/", 1)
+        key = encoded_key.replace("~1", "/").replace("~0", "~")
+        container = result if not parent_path else value_at(result, parent_path)
+        if isinstance(container, dict) and key in container:
+            changes.append({"path": path, "replaced": container[key], "wrote": None})
+            del container[key]
+    return result, changes
+
+
+def only_dropped_noncedar_schema_extensions(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only openminds extensions, Draft-07 conditionals, or unused template skos context went."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed = _noncedar_extension_paths(before)
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed:
+            return path or "/"
+    return None
+
+
+def _allowed_rejected_default_paths(artifact: Any) -> set[str]:
+    if not isinstance(artifact, dict):
+        return set()
+    listed = REJECTED_TERM_DEFAULTS.get(artifact.get("@id"))
+    if not isinstance(listed, list):
+        return set()
+    allowed: set[str] = set()
+    for path in listed:
+        if not isinstance(path, str) or not path.endswith("/_valueConstraints/defaultValue"):
+            continue
+        try:
+            current = value_at(artifact, path)
+        except (KeyError, IndexError, TypeError):
+            continue
+        if isinstance(current, dict) and isinstance(current.get("termUri"), str):
+            allowed.add(path)
+    return allowed
+
+
+def drop_rejected_term_defaults(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove server-rejected controlled-term defaultValue entries named by --rejected-term-defaults."""
+    if not isinstance(artifact, dict):
+        return copy.deepcopy(artifact), []
+    if artifact.get("@id") not in REJECTED_TERM_DEFAULTS:
+        raise TransformRefused("artifact is not listed in --rejected-term-defaults")
+    result = copy.deepcopy(artifact)
+    changes: list[dict[str, Any]] = []
+    for path in sorted(_allowed_rejected_default_paths(artifact)):
+        parent_path, key = path.rsplit("/", 1)
+        container = value_at(result, parent_path)
+        if isinstance(container, dict) and key in container:
+            changes.append({"path": path, "replaced": container[key], "wrote": None})
+            del container[key]
+    return result, changes
+
+
+def only_dropped_rejected_term_defaults(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only approved controlled-term defaultValue entries disappeared."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed = _allowed_rejected_default_paths(before)
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed:
+            return path or "/"
+    return None
+
+
 # The repairs that delete something a person entered, and so apply only under --allow-value-deletion
 # with an explicit --only-ids scope.
 VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-unlisted-term-class",
                           "drop-stamped-class-list", "drop-text-beside-term", "apply-reviewed-instance-mapping",
-                          "cut-link-at-quotation-mark", "choose-reviewed-joined-link"}
+                          "cut-link-at-quotation-mark", "choose-reviewed-joined-link",
+                          "drop-rejected-term-defaults"}
 
 REPAIRS = {
+    "drop-noncedar-schema-extensions": Repair(
+        name="drop-noncedar-schema-extensions", condition="noncedar-schema-extensions",
+        summary="remove non-CEDAR openminds extensions, Draft-07 if/then/dependentRequired, and unused template skos context",
+        transform=drop_noncedar_schema_extensions, invariant=only_dropped_noncedar_schema_extensions,
+    ),
+    "drop-rejected-term-defaults": Repair(
+        name="drop-rejected-term-defaults", condition="rejected-term-defaults",
+        summary="remove controlled-term defaultValue entries rejected by server controlledTermMembership checks",
+        transform=drop_rejected_term_defaults, invariant=only_dropped_rejected_term_defaults,
+    ),
     "drop-legacy-schema-editor-keys": Repair(
         name="drop-legacy-schema-editor-keys", condition="legacy-schema-editor-keys",
         summary="remove unrecognised keys left on schema nodes and array wrappers by older CEDAR editors",
@@ -12308,6 +12445,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Java-reviewed nullable @id/UI-order changes keyed by artifact IRI, "
                              "with beforeSha256, afterSha256 and changes (path, before, after)")
     parser.add_argument("--schema-context-removal-plan", help="Java-reviewed schema-context removal plan with pinned fingerprints")
+    parser.add_argument("--rejected-term-defaults",
+                        help="JSON mapping {artifactId: [pointerToDefaultValue]} of server-rejected controlled-term "
+                             "defaultValue entries for drop-rejected-term-defaults")
     parser.add_argument("--standard-context-plan",
                         help="fingerprint-pinned standard context additions and dependent-instance checks")
     parser.add_argument("--context-object-plan",
@@ -12482,6 +12622,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         parser.error("apply-reviewed-schema-shapes requires --schema-shape-plan")
     if "remove-reviewed-extra-schema-context" in names and not arguments.schema_context_removal_plan:
         parser.error("remove-reviewed-extra-schema-context requires --schema-context-removal-plan")
+    if "drop-rejected-term-defaults" in names and not arguments.rejected_term_defaults:
+        parser.error("drop-rejected-term-defaults requires --rejected-term-defaults")
     if "complete-reviewed-standard-context" in names and not arguments.standard_context_plan:
         parser.error("complete-reviewed-standard-context requires --standard-context-plan")
     if "complete-reviewed-context-object-types" in names and not arguments.context_object_plan:
@@ -12593,6 +12735,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                                  ("--context-object-plan", arguments.context_object_plan, CONTEXT_OBJECT_PLANS),
                                  ("--standard-context-plan", arguments.standard_context_plan, STANDARD_CONTEXT_PLANS),
                                  ("--schema-context-removal-plan", arguments.schema_context_removal_plan, SCHEMA_CONTEXT_REMOVAL_PLANS),
+                                 ("--rejected-term-defaults", arguments.rejected_term_defaults, REJECTED_TERM_DEFAULTS),
                                  ("--acronyms", arguments.acronyms, ACRONYMS),
                                  ("--branches", arguments.branches, BRANCHES),
                                  ("--terms", arguments.terms, TERMS),
