@@ -71,7 +71,10 @@ export async function collectPublicationFailures(session,record,journey=publicat
       await page.locator('dialog.action-dialog[open]').waitFor({state:'hidden'});
       // A phone's navigation can push the result below the screenshot. Frame the exact
       // artifact/version that the journey created, rather than accepting an offscreen result.
-      const status=page.locator(`[data-resource-id="${artifact.artifactId}"]`).getByRole('gridcell',{name:artifact.version,exact:true});
+      const row=page.locator(`[data-resource-id="${artifact.artifactId}"]`);
+      // List rows have a dedicated version cell. Cards put the release beside the icon.
+      const status=row.getByRole('gridcell',{name:artifact.version,exact:true}).or(row.locator('.explorer-release'));
+      assert.equal((await status.textContent()).replace(/\s*·\s*/u,' ').trim(),artifact.version);
       await status.scrollIntoViewIfNeeded();
       const box=await status.boundingBox(),viewport=page.viewportSize();
       assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height,

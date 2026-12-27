@@ -33,7 +33,12 @@ export async function richFixture(session,folder,name,{widths=[]}={}) {
   body.required=body.required.filter(key=>!['Study instructions','Collection diagram'].includes(key));
   const template=await session.put('templates',body,folder);
   const record=await session.put('template-instances',instance(name+' populated record',template,structuredClone(RICH_VALUES)),folder);
-  const editable={};
-  for(const width of widths)editable[width]=await session.put('template-instances',instance(name+' editable rich '+width,template,structuredClone(RICH_VALUES)),folder);
-  return {template,record,editable,name:name+' populated specimen'};
+  const editable={},termSelection={};
+  for(const width of widths){
+    editable[width]=await session.put('template-instances',instance(name+' editable rich '+width,template,structuredClone(RICH_VALUES)),folder);
+    // Reselecting the stored term can be a no-op. Use an unfilled field for the save journey.
+    const values={...structuredClone(RICH_VALUES),'Controlled term':{}};
+    termSelection[width]=await session.put('template-instances',instance(name+' term selection '+width,template,values),folder);
+  }
+  return {template,record,editable,termSelection,name:name+' populated specimen'};
 }

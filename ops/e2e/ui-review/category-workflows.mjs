@@ -50,14 +50,17 @@ export async function collectCategoryWorkflows(session,record){
       await role.waitFor();await dismissToast();await role.scrollIntoViewIfNeeded();
     },'Everyone holds the Classifier role, so any user may attach this category, through the REST API, to artifacts they can edit.');
     await r('category-delete-refused',async()=>{
-      session.expectedNetworkFailures.add('Deletion of a category that holds another is refused');
+      let deletes=0;
+      const observe=request=>{if(request.method()==='DELETE'&&new URL(request.url()).pathname.includes('/categories/'))deletes++;};
+      page.on('request',observe);
       try{
-        await tap(page.getByRole('button',{name:'Delete category',exact:true}));await confirmation.waitFor();
-        const refused=answered(page,'DELETE','/categories/');
-        await tap(confirmation.getByRole('button',{name:'Yes',exact:true}));assert.equal((await refused).status(),409);
-        const alert=page.getByRole('alert').first();await alert.waitFor();await alert.scrollIntoViewIfNeeded();
-      }finally{session.expectedNetworkFailures.clear();}
-    },'The server\'s refusal to delete a category that holds another. Nothing was deleted.');
+        await tap(page.getByRole('button',{name:'Delete category',exact:true}));
+        const alert=page.getByRole('alert').filter({hasText:`“${top.name}” has a subcategory. Delete the subcategory first.`});
+        await alert.waitFor();await alert.scrollIntoViewIfNeeded();
+        assert.equal(await confirmation.count(),0);
+        assert.equal(deletes,0,'Workspace must refuse a known nonempty category before sending a delete');
+      }finally{page.off('request',observe);}
+    },'Workspace explains why a category with a subcategory cannot be deleted. No deletion was requested.');
     await r('category-subcategory',async()=>{
       await page.goto(session.base+'/categories');await item(top.name).waitFor();
       await select(child.name);await find.scrollIntoViewIfNeeded();

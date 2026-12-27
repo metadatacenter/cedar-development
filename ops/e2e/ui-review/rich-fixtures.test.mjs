@@ -24,12 +24,17 @@ test('rich fixture contains every capture target, independent editable records a
     assert(!(field._valueConstraints?.literals??[]).some(v=>v.selectedByDefault),name);
   }
   const records=writes.filter(w=>w.collection==='template-instances');
-  assert.equal(records.length,3);assert.equal(new Set(records.map(r=>r.id)).size,3);
+  assert.equal(records.length,5);assert.equal(new Set(records.map(r=>r.id)).size,5);
+  const byId=id=>records.find(r=>r.id===id).body;
+  for(const width of [1440,375]){
+    assert.deepEqual(byId(fixture.termSelection[width])['Controlled term'],{});
+    assert.deepEqual(byId(fixture.editable[width])['Controlled term'],RICH_VALUES['Controlled term']);
+  }
   assert(writes.every(w=>w.folder==='owned-folder'));
   assert(records.every(r=>r.body['schema:isBasedOn']===fixture.template));
-  records[1].body.Text['@value']='changed';
+  byId(fixture.editable[1440]).Text['@value']='changed';
   assert.equal(records[0].body.Text['@value'],LONG_TEXT);
-  assert.equal(records[2].body.Text['@value'],LONG_TEXT);
+  assert.equal(byId(fixture.editable[375]).Text['@value'],LONG_TEXT);
   assert.equal(RICH_VALUES.Text['@value'],LONG_TEXT);
 });
 
