@@ -309,7 +309,7 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   // Add an annotation and set Metadata tab fields.
   await vcEditor.getByRole("tab", { name: "Annotations", exact: true }).click();
   await vcEditor.getByRole("button", { name: "Add annotation", exact: true }).click();
-  await vcEditor.getByLabel("Annotation property", { exact: true }).fill(ANNOTATION_PROPERTY);
+  await vcEditor.getByLabel("Property IRI", { exact: true }).fill(ANNOTATION_PROPERTY);
   await vcEditor.getByLabel("Annotation value", { exact: true }).fill(ANNOTATION_VALUE);
 
   await vcEditor.getByRole("tab", { name: "Metadata", exact: true }).click();
@@ -339,6 +339,7 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   assert.equal(storedDraft["schema:description"], description);
   assert.equal(storedDraft["schema:identifier"], schemaIdentifier);
   assert.equal(storedDraft["bibo:status"], "bibo:draft");
+  assert.equal(storedDraft["@context"]?._annotations, "@nest");
   assert.equal(storedDraft._annotations?.[ANNOTATION_PROPERTY]?.["@value"], ANNOTATION_VALUE);
   const draftRules = storedDraft._valueConstraints ?? {};
   assert.equal(draftRules.datatype, "iri");
@@ -363,7 +364,7 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   assert.equal(await mainTable.getByRole("checkbox", { name: "Include retired / obsolete terms", exact: true }).isChecked(), true);
   await excludeDetails.getByText(TERMS.nevus.label).first().waitFor();
   await vcEditor.getByRole("tab", { name: "Annotations", exact: true }).click();
-  assert.equal(await vcEditor.getByLabel("Annotation property", { exact: true }).inputValue(), ANNOTATION_PROPERTY);
+  assert.equal(await vcEditor.getByLabel("Property IRI", { exact: true }).inputValue(), ANNOTATION_PROPERTY);
   assert.equal(await vcEditor.getByLabel("Annotation value", { exact: true }).inputValue(), ANNOTATION_VALUE);
   await vcEditor.getByRole("tab", { name: "Metadata", exact: true }).click();
   assert.equal(await vcEditor.locator("#vc-schemaIdentifier").inputValue(), schemaIdentifier);

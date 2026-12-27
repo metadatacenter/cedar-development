@@ -46,6 +46,7 @@ export async function designerAuthoringJourney(args) {
     const sourceContent = (await call(user.auth, "GET", contentPath)).body;
     // Seed supported metadata outside the description control being exercised.
     const annotated = await mutate(user.auth, "PUT", contentPath, {...sourceContent,
+      "@context": {...sourceContent["@context"], "_annotations": "@nest"},
       "schema:identifier": `journey-${kind}-${stamp}`,
       "_annotations": {"https://example.org/journey-note": {"@value": "Keep this annotation"}},
     });

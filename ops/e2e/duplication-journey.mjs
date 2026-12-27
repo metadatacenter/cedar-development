@@ -98,6 +98,7 @@ export async function duplicationJourney({page, base, designer, user, folderId, 
       body["@context"]["pav:derivedFrom"] = {"@type": "@id"};
     } else {
       body["schema:identifier"] = "original-only-identifier";
+      body["@context"]._annotations = "@nest";
       body._annotations = {"https://example.org/copy/note": {"@value": "Preserve this annotation"}};
     }
     const sourceId = await create(collection, body);

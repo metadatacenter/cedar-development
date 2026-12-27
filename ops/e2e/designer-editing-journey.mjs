@@ -14,6 +14,7 @@ async function schema(args, suffix, fields) {
   const body = templateWith(title, fields);
   // Distinct placement help exercises an override without editing the reusable definition.
   for (const key of Object.keys(fields)) body._ui.propertyDescriptions[key] = "Placement description for " + key;
+  body["@context"]._annotations = "@nest";
   body._annotations = { "https://example.org/journey/annotation": { "@value": "Keep root annotation" } };
   const made = await call(user.auth, "POST", "/templates?folder_id=" + enc(folderId), body);
   assert.equal(made.status, 201, made.text);
