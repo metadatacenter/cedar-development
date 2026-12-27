@@ -3215,7 +3215,20 @@ Titanium 2.0.1 writes only the integer part of a Java `Double`, wraps an integer
 and lowercases language tags. `RdfConverter` therefore passes each number as text with its datatype,
 and replaces each language tag before the conversion and restores it afterwards.
 
-Measured parity across 82 synthetic boundary contracts, 57 stored CEE fixtures and 55 CEE-rendered
+For an instance use `toNQuads` or `toTurtle`, passing the template when available. When supplying
+a different JSON-LD processor, prepare the instance first with Java `RdfConverter.prepare` or CEE
+`toRdfReady`. A term containing a slash or colon can be read as an IRI even if its context assigns
+it a different predicate. The preparation step aliases that term only in the export document.
+To export annotations from a schema, pass `schemaAnnotationGraph(schema)` to the converter. It
+collects statements on each annotated subject, including repeated definitions, without treating
+JSON Schema declarations as data. Each subject needs its own `_annotations` mapping to `@nest`.
+
+A passing validation audit measures storage eligibility. Check export separately. A nonempty
+label next to a null literal, an unmapped populated field or a malformed IRI can prevent a
+lossless conversion. Inspect the source with its template before planning a repair. Adding
+`@nest` alone cannot supply a missing field mapping or establish what a label identifies.
+
+Measured parity across 96 synthetic boundary contracts, 57 stored CEE fixtures and 55 CEE-rendered
 fixtures under RDFC-1.0 canonicalization: zero dataset or refusal disagreements, and every Turtle
 output matches its N-Quads. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
 On 2026-12-24 Titanium 2.0.1 exported 149,906 production instances byte for byte as 1.7.0 did, and

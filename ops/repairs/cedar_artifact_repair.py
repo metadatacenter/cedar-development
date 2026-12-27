@@ -9844,6 +9844,146 @@ def only_added_schema_bibo_context(before: Any, after: Any) -> Optional[str]:
     return None
 
 
+# --------------------------------------------------------------------------------------------------
+# Annotations nested into their node
+#
+# Every node that carries a non-empty ``_annotations`` object must map ``_annotations`` to ``@nest`` in
+# its own ``@context``; without it JSON-LD reads the annotations as an undefined term rather than as
+# statements about the node, and the validator refuses the artifact. The rule and its scope mirror
+# CedarValidator.collectAnnotationErrors: a ``properties`` object is a set of JSON Schema declarations,
+# so the ``_annotations`` it declares is a schema rather than annotations, and an annotation's own value
+# is never searched for further annotations.
+# --------------------------------------------------------------------------------------------------
+
+ANNOTATIONS = "_annotations"
+ANNOTATIONS_NEST = "@nest"
+NEST_ANNOTATIONS_ERROR = r".*@context must map _annotations to @nest.*"
+# The last of the standard terms a template instance's @context carries, after which the writers put
+# the nesting term and before which no child property mapping stands.
+INSTANCE_CONTEXT_LAST_STANDARD_TERM = "skos:notation"
+
+
+def _nests_annotations(context: Any) -> bool:
+    return isinstance(context, dict) and context.get(ANNOTATIONS) == ANNOTATIONS_NEST \
+        and type(context.get(ANNOTATIONS)) is str
+
+
+def unnested_annotation_nodes(artifact: Any, refuse: bool = True) -> Iterator[tuple[str, dict]]:
+    """Every node whose non-empty ``_annotations`` its own ``@context`` does not nest, with its pointer.
+
+    A node whose ``@context`` is missing, is not an object, or maps ``_annotations`` to anything but
+    ``@nest`` is not one this repair can speak for: adding a context, or overwriting a mapping someone
+    wrote, would change what the artifact says. Under ``refuse`` it raises TransformRefused; otherwise
+    it is passed over, which is how the invariant enumerates the places a transform may have written.
+    """
+    schema = not _is_template_instance(artifact)
+
+    def walk(node: Any, path: str, declarations: bool = False) -> Iterator[tuple[str, dict]]:
+        if isinstance(node, list):
+            for index, value in enumerate(node):
+                yield from walk(value, f"{path}/{index}")
+            return
+        if not isinstance(node, dict):
+            return
+        annotations = node.get(ANNOTATIONS)
+        if not declarations and isinstance(annotations, dict) and annotations:
+            context = node.get("@context")
+            if not _nests_annotations(context):
+                where = f"{path}/@context"
+                if not isinstance(context, dict):
+                    if refuse:
+                        raise TransformRefused(f"{where or '/'}: a node with annotations has no @context object "
+                                               "to nest them in")
+                elif ANNOTATIONS in context:
+                    if refuse:
+                        raise TransformRefused(f"{where}/{ANNOTATIONS}: maps _annotations to "
+                                               f"{json.dumps(context[ANNOTATIONS])}, not @nest")
+                else:
+                    yield path, node
+        for name, value in node.items():
+            if name == ANNOTATIONS:
+                continue
+            # A child itself can be called "properties", including in an instance.
+            yield from walk(value, f"{path}/{rest.json_pointer_component(name)}",
+                            schema and not declarations and name == "properties")
+
+    yield from walk(artifact, "")
+
+
+def _is_template_instance(artifact: Any) -> bool:
+    return isinstance(artifact, dict) and "schema:isBasedOn" in artifact
+
+
+def _nested_context(context: dict, instance: bool) -> dict:
+    """The context with the nesting term where the JSON writers put it, every other entry in its place.
+
+    A template instance's writers put it right after the last standard term, ``skos:notation``, so it
+    precedes the child property mappings; with no ``skos:notation`` it goes last. A schema artifact's
+    and a value constraint's go last.
+    """
+    result: dict = {}
+    placed = False
+    for name, value in context.items():
+        result[name] = value
+        if instance and not placed and name == INSTANCE_CONTEXT_LAST_STANDARD_TERM:
+            result[ANNOTATIONS] = ANNOTATIONS_NEST
+            placed = True
+    if not placed:
+        result[ANNOTATIONS] = ANNOTATIONS_NEST
+    return result
+
+
+def nest_annotations_context(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Map ``_annotations`` to ``@nest`` in the ``@context`` of every node whose annotations it does not nest.
+
+    Each such ``@context`` gains one entry, placed where the JSON writers place it, and nothing else
+    changes. A second run over a repaired artifact finds nothing.
+    """
+    result = copy.deepcopy(artifact)
+    instance = _is_template_instance(result)
+    changes: list[dict[str, Any]] = []
+    for path, node in list(unnested_annotation_nodes(result)):
+        node["@context"] = _nested_context(node["@context"], instance)
+        changes.append({"path": f"{path}/@context/{ANNOTATIONS}", "replaced": None, "wrote": ANNOTATIONS_NEST})
+    return result, changes
+
+
+def _pointer_target(document: Any, pointer: str) -> Any:
+    node = document
+    for part in pointer.split("/")[1:]:
+        part = part.replace("~1", "/").replace("~0", "~")
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    return node
+
+
+def only_nested_annotations_context(before: Any, after: Any) -> Optional[str]:
+    """The invariant: each change is a ``"_annotations": "@nest"`` added where the transform may add one.
+
+    Removing those entries again must give back the stored artifact exactly, key order included, and
+    each added entry must stand where the writers put it. Returns the first offending pointer.
+    """
+    allowed = {f"{path}/@context/{ANNOTATIONS}" for path, _node in unnested_annotation_nodes(before, refuse=False)}
+    added: list[str] = []
+    for path, was, now in differences(before, after):
+        if path not in allowed or was is not ABSENT or type(now) is not str or now != ANNOTATIONS_NEST:
+            return path or "/"
+        added.append(path)
+    missing = allowed.difference(added)
+    if missing:
+        return min(missing)
+    instance = _is_template_instance(before)
+    restored = copy.deepcopy(after)
+    for path in added:
+        context_path = path[: -len(f"/{ANNOTATIONS}")]
+        context = _pointer_target(restored, context_path)
+        if list(_nested_context({k: v for k, v in context.items() if k != ANNOTATIONS}, instance)) != list(context):
+            return path
+        del context[ANNOTATIONS]
+    if json.dumps(restored, ensure_ascii=False) != json.dumps(before, ensure_ascii=False):
+        return "/"
+    return None
+
+
 REQUIRED_REMOVALS: dict[str, Any] = {}
 # ModelNodeNames.TEMPLATE_SCHEMA_ARTIFACT_JSON_SCHEMA_REQUIRED / ELEMENT_... in Java.
 PARENT_REQUIRED_BASE = {
@@ -10536,6 +10676,14 @@ REPAIRS = {
         summary="clear the requirement and recommendation a field written on its own states, which only a parent states",
         transform=clear_standalone_requirement,
         invariant=only_cleared_standalone_requirement,
+    ),
+    "nest-annotations-context": Repair(
+        name="nest-annotations-context",
+        condition="",
+        summary="map _annotations to @nest in the @context of every node whose annotations it does not nest",
+        transform=nest_annotations_context,
+        invariant=only_nested_annotations_context,
+        error_pattern=NEST_ANNOTATIONS_ERROR,
     ),
     "empty-derived-from": Repair(
         name="empty-derived-from",

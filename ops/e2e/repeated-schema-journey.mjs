@@ -21,6 +21,7 @@ export async function schemaFixture(args, kind, suffix) {
   const { user, name, created, designer } = args,
     folderId = await journeyFolder(args, suffix + " " + kind);
   const source = artifactBody(kind, name + " " + suffix + " " + kind);
+  source["@context"]._annotations = "@nest";
   source._annotations = {
     "https://example.org/structural/root": {
       "@value": "Retained root annotation",
@@ -28,6 +29,7 @@ export async function schemaFixture(args, kind, suffix) {
   };
   for (const key of ["Notes", "Keep"]) {
     const field = artifactBody("field", key);
+    field["@context"]._annotations = "@nest";
     field._annotations = {
       "https://example.org/structural/field": { "@value": "Retained " + key },
     };

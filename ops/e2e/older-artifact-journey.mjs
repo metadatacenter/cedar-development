@@ -39,6 +39,7 @@ export async function olderArtifactJourney({page, base, designer, user, folderId
   let templateId;
   for (const [kind, collection] of [["template", "templates"], ["element", "template-elements"], ["field", "template-fields"]]) {
     const source = artifactBody(kind, name + " older " + kind);
+    source["@context"]._annotations = "@nest";
     source._annotations = {"https://example.org/older/note": {"@value": "Preserved annotation"}};
     source["schema:identifier"] = "older-journey-" + kind;
     if (kind !== "field") {
