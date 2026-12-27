@@ -1710,24 +1710,6 @@ Before tightening any meta-schema rule, audit production with
 `ops/artifacts/cedar_artifact_rest_audit.py` and repair affected data first — `?verbatim=true`
 validates too, so a premature tightening blocks repairs.
 
-### Namespace-Bound Schema Metadata
-
-Both model libraries retain custom namespace prefixes from a schema's own `@context` and root
-properties qualified by those prefixes (`SchemaExtensions` in Java/TS), separate from instance
-`properties.@context`. Both full and compact YAML serialize them under:
-
-```yaml
-extensions:
-  prefixes:
-    openminds: "https://openminds.om-i.org/vocab/"
-  properties:
-    openminds:schemaVersion: "latest"
-```
-
-Extension properties must bind to a custom prefix (reserved CEDAR namespaces cannot be overridden).
-Prefixes and property names sort canonically (nested objects place integer-index keys first, then
-lexical; arrays retain order; opaque values preserve `null`, `{}` and `[]`).
-
 ### Comparing the Two Model Libraries
 
 `cedar-artifact-library` (Java) and `cedar-model-typescript-library` (TypeScript) implement the same
