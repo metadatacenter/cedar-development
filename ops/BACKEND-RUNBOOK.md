@@ -2010,6 +2010,18 @@ cedarcli ci status --post                               # publish cedar/local-ci
 docker rm -f $(docker ps -aq --filter label=org.metadatacenter.local-ci)
 ```
 
+- **Push ranges.** Path filters compare the commit before the entire push with the target.
+  The parent of the last commit may omit earlier changes in the push. With no matching push
+  event or recorded base, local CI includes every potentially triggered workflow and defers
+  jobs that need the exact base to GitHub. This can include design-token adoption, the
+  dependency scanner and release tooling jobs. `GITHUB` identifies these expected handoffs.
+  `DRIFT` means the registry does not explain a difference.
+- **Reusing evidence.** A local result records its push base or that it considered all paths.
+  A result scoped to a particular base only applies to that same range. Rerun older local
+  checks when no current Actions run answers. Posting a pre-range record again cannot
+  establish what ran. The two release attestations for verified mechanical changes start
+  with `release-v2` and the full commit SHA. Earlier attestations, empty descriptions and
+  unrecognized descriptions supply no evidence.
 - **Local substitutions:** A registry substitution can override individual step environment
   variables alongside its command. Other variables, conditions and outputs still come from the
   workflow. Template Designer compares with the exact parent locally. If that baseline cannot

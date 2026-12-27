@@ -9,7 +9,6 @@ import concurrent.futures
 import datetime as dt
 import hashlib
 import importlib.util
-import inspect
 import json
 import os
 from pathlib import Path
@@ -732,9 +731,6 @@ def _captured_npm_policy(workspace: Path):
     return module
 
 
-_LOCAL_CI_REGISTRY_MARK = re.compile(r"\bregistry ([0-9a-f]{8})\b")
-
-
 def _local_ci_profile_names(raw: dict) -> list[str]:
     value = raw.get("profile")
     if value is None:
@@ -792,20 +788,18 @@ def _local_ci_status_passes(
     status_context: str,
     registry_digest: str,
 ) -> bool:
-    local_ci_passed = getattr(policy, "local_ci_passed", None)
-    if local_ci_passed is None:
+    """A train has no source push payload. Require evidence valid without a known base.
+
+    A captured CLI predating range checks cannot authenticate this evidence.
+    In that case the preflight must use the repository's Actions results.
+    """
+    reader = getattr(policy, "newest_commit_status", None)
+    matches = getattr(policy, "status_matches", None)
+    if reader is None or matches is None:
         return False
-    if "registry_digest" in inspect.signature(local_ci_passed).parameters:
-        return bool(local_ci_passed(
-            repository, revision, status_context, registry_digest=registry_digest))
-    newest_commit_status = getattr(policy, "newest_commit_status", None)
-    if newest_commit_status is not None:
-        newest, _reason = newest_commit_status(repository, revision, status_context)
-        if newest is None or newest.get("state") != "success":
-            return False
-        named = _LOCAL_CI_REGISTRY_MARK.search(newest.get("description") or "")
-        return not (named and named[1] != registry_digest[:8])
-    return bool(local_ci_passed(repository, revision, status_context))
+    status, _ = reader(repository, revision, status_context)
+    return bool(status and status.get("state") == "success"
+                and matches(status, registry_digest, before=None, revision=revision))
 
 
 def _frontend_repositories(frontend_config: dict) -> list[str]:

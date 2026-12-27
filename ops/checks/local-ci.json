@@ -129,6 +129,27 @@
         "acceptance-harness-image.yml:build": {
           "uncovered": "builds and pushes the linux/amd64 pre-baked acceptance harness image to Nexus; GitHub answers for pushes that touch its Dockerfile or e2e lockfile"
         },
+        "angular-build-isolation-canary.yml:canary": {
+          "uncovered": "the Angular isolation canary exercises the hosted macOS and Linux runner configurations"
+        },
+        "frontend-performance-calibration.yml:control": {
+          "uncovered": "the calibration compares hosted runner measurements and publishes control artifacts"
+        },
+        "frontend-performance-review.yml:review": {
+          "uncovered": "the readiness review needs GitHub run history and calibration artifacts"
+        },
+        "java-fuzz-jazzer.yml:fuzz": {
+          "uncovered": "the Java parser fuzzing matrix uses the hosted Jazzer harness and retained corpora"
+        },
+        "realm-seed-hardening.yml:verify-realm-seed": {
+          "uncovered": "the realm seed check runs on the GitHub Linux runner with its own workflow setup"
+        },
+        "sast-semgrep.yml:semgrep": {
+          "uncovered": "GitHub runs the Semgrep invariant checks with the pinned scanner"
+        },
+        "secret-scan.yml:gitleaks": {
+          "uncovered": "GitHub runs the gitleaks scan over the checked-out history"
+        },
         "release-tooling-ci.yml:changes": {
           "skip": {
             "Find the last commit that passed": "it asks GitHub with the run's own token; without an answer every job runs, which is what a local record needs"

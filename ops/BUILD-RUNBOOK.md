@@ -97,7 +97,11 @@ fixes. A real dispatch stops after a local refusal.
   [local CI](BACKEND-RUNBOOK.md#local-ci) commit status (`cedar/local-ci`). Because the hosted
   runner holds no workstation records, dispatch refuses a commit whose only evidence is a local
   workstation record (such as one created with `--no-status`); publish it first with
-  `cedarcli ci status --post`. The exact-SHA probe (shared between local and hosted preflight)
+  `cedarcli ci status --post`. The hosted train cannot infer the starting commit of a
+  repository's push. It accepts local evidence covering all paths under the captured registry
+  entry, or a recognized release attestation. If the captured CLI predates push-range checks,
+  the train reads Actions results. The exact-SHA probe reads every page and rejects incomplete
+  responses. The probe (shared between local and hosted preflight)
   retries only a brief GitHub indexing absence and transient network or 500/502/503/504 errors,
   naming repository, SHA, attempt and delay. Pending (with workflow URL), red, 401/403, malformed
   data and persistently absent runs fail early. Each workflow answers for itself—one whose every
