@@ -1688,6 +1688,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
             )
         )
         add_both("group:users:get", "group", "GET", f"{gp}/users")
+        add_both("group:administrators:get", "group", "GET", f"{gp}/administrators")
         add_both(
             "group:users:put",
             "group",
@@ -1725,6 +1726,16 @@ def build_probes(res: MintedResources) -> list[Probe]:
                 id="group:membership-me:anon",
                 service="group",
                 method="GET",
+                path=f"{gp}/membership/me",
+                actor="anonymous",
+                expected_statuses=(401, 403),
+            )
+        )
+        probes.append(
+            Probe(
+                id="group:leave:anon",
+                service="group",
+                method="DELETE",
                 path=f"{gp}/membership/me",
                 actor="anonymous",
                 expected_statuses=(401, 403),

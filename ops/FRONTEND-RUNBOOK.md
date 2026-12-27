@@ -425,7 +425,8 @@ retired URLs return to the dashboard.
   implying non-membership on errors), and Privacy. The Groups address keeps the open group in
   `groupId` and the tab in `tab`, so a refresh, Back and a shared link return to them. Clicking the
   empty search box lists the person's own groups from `GET /groups/membership/me`. Leaving the page
-  or opening another group asks before it drops unsaved edits.
+  or opening another group asks before it drops unsaved edits. A member who does not administer the
+  open group sees its administrators' names and can leave it.
 - **Operation coordinator:** Owns listing, detail, menu, destination, description and preview
   requests by scope; replacing a selection or closing its owner invalidates late replies and
   failures. Folder navigation retains the last valid destination until a complete new listing

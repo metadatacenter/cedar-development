@@ -1451,6 +1451,14 @@ version) or delete the draft and create a new one.
   `Cache-Control: private, no-store` and no ETag, without reading the full group roster.
   `GET /groups/membership/me` returns the same two booleans for every group the caller belongs to or
   administers, with the same `Cache-Control`. It includes the built-in group.
+- **Leaving a group:** `DELETE /groups/{id}/membership/me` ends the caller's own membership and
+  answers 204, also when there was none to end. It takes no `If-Match`, because it changes nobody
+  else's entry. The membership revision advances, so an administrator's page read before the member
+  left gets 412 and cannot put them back. An administrator gets 409 and must give up the role first.
+  The built-in group gets 400.
+- **Who runs a group:** `GET /groups/{id}/administrators` returns the administrators' first and last
+  names, without identifiers or email addresses. Members and administrators of the group may read it.
+  Everyone belongs to the built-in group, so its members get 403.
 - **Reserved group names:** Creating a group as "Everybody", "Everyone" or "Mindenki", or renaming one
   to it, is refused with 409 and `groupAlreadyPresent`. The applications show the built-in group by
   those names. The comparison ignores case and surrounding spaces. A group that already has such a
