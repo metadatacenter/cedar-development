@@ -50,7 +50,7 @@ export async function collectPublicationWorkflows(session,record){
 // Reuse the behavioral journey: its assertions establish each checkpoint before capture.
 // Fixture creation goes through the capture ledger so identities are recorded before any write.
 export async function collectPublicationFailures(session,record,journey=publicationJourney){
- const {page}=session;
+ const {page}=session,tap=target=>pointer(session,target);
  for(const width of PAIRED_WIDTHS)await captureJourney(session,record,`publication-refusals-${width}`,async()=>{
   await page.setViewportSize({width,height:width===1440?1000:667});
   session.expectedNetworkFailures.add('Real owner-only publication and draft refusals');
