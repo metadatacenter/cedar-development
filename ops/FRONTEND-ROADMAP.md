@@ -302,10 +302,6 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 10. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
-  any CEF setting that uses it. The OpenView capture records six console errors because that key
-  applies only to `cedar-embeddable-field`; verify the ordinary template/instance views and recapture
-  them without suppressing configuration errors.
 - Make capture fixture folders unique across viewport and journey runs while preserving the
   fixture ownership ledger. Duplicate folder names return 409 in Designer and Metadata Editor permission journeys
   and Workspace publication-refusal journey at 375px, leaving required states uncaptured in

@@ -80,6 +80,8 @@ const added = {
   'folder-preview-tryout': 'The public template preview is in Try out mode with a typed Subject; nothing is saved.',
   'folder-preview-return': 'The same preview has returned from Try out to its ordinary read-only state.',
   'folder-empty': 'An empty public folder shows its normal empty-state message.',
+  'home': 'OpenView’s bare address, which says what OpenView is and links to its guide and to CEDAR.',
+  'unknown-address': 'An address OpenView has no page for, which stays as it was typed.',
 };
 const settings = new Set(['configuration','presentation','constraints','annotations','metadata','version']);
 export function describeScenario(app, scenario) {

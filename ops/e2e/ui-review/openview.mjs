@@ -27,7 +27,7 @@ export async function collectOpenView(session,record) {
     await page.setViewportSize({width,height:width===1440?1000:667});
     await r('template',()=>rendered(`/templates/${enc(f.template)}`,f.name+' open study'));
     await r('template-end',toEnd);
-    await r('instance',()=>rendered(`/template-instances/${enc(f.record)}`,f.name+' open study'));
+    await r('instance',()=>rendered(`/template-instances/${enc(f.record)}`,f.name+' open record'));
     await r('instance-repeated',()=>cee.locator('app-cedar-multi-pager').first().evaluate(element=>element.scrollIntoView({block:'center'})));
     await r('element',()=>rendered(`/template-elements/${enc(f.element)}`,'Open sample element'));
     await r('field',()=>rendered(`/template-fields/${enc(f.single)}`,'Open specimen field'));
@@ -41,6 +41,8 @@ export async function collectOpenView(session,record) {
     await r('missing',async()=>{await go(`/templates/${enc(f.template.replace(/[0-9a-f]{12}$/,'000000000000'))}`);await page.locator('app-artifact-error').waitFor();},
       'An identifier no artifact has.');
     session.expectedNetworkFailures.clear();
+    await r('home',()=>rendered('/','CEDAR OpenView'));
+    await r('unknown-address',()=>rendered('/no-such-page','Page not found'));
     });
   }
   // A row's preview in a folder, and the spinner while a page waits for its artifact.
@@ -87,7 +89,7 @@ export async function collectOpenView(session,record) {
   await makeOpen(session,'templates',rich.template);await makeOpen(session,'template-instances',rich.record);
   for(const width of PAIRED_WIDTHS)await captureJourney(session,record,`public-rich-${width}`,async()=>{
     await page.setViewportSize({width,height:width===1440?1000:667});
-    await rendered(`/template-instances/${enc(rich.record)}`,rich.name);
+    await rendered(`/template-instances/${enc(rich.record)}`,rich.recordName);
     for(const [slug,label] of RICH_FIELDS)await record(`rich-readonly-${slug}-${width}`,()=>showRichField(cee,slug,label),
       'The populated record rendered anonymously by OpenView. Stored authority labels are fixture data; image and rich text are embedded authored content.');
   });

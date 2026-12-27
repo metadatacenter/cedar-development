@@ -141,7 +141,7 @@ const workspaceOnce = [
 const openview = [
   ['template','artifact'], ['template-end','artifact'], ['instance','artifact'], ['instance-repeated','artifact'],
   ['element','artifact'], ['field','artifact'], ['folder','folder'], ['field-types','field-types'], ['field-types-end','field-types'],
-  ['not-open','error'], ['missing','error'],
+  ['not-open','error'], ['missing','error'], ['home','navigation'], ['unknown-address','error'],
 ];
 const metadata = [
   ...[0,1,2,5,6,12].map(n=>['occurrences-'+n,'occurrences']), ['last-page','pagination'], ['previous-page','pagination'],

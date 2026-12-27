@@ -30,7 +30,6 @@ export const UNCAPTURABLE = {
   'app-cedar-font-registrar': 'Registers the CEDAR fonts with the page and renders nothing of its own.',
   'ced-font-registrar': 'Registers the CEDAR fonts with the page and renders nothing of its own.',
   'cetp-font-registrar': 'Registers the CEDAR fonts with the page and renders nothing of its own.',
-  'app-dashboard': 'OpenView\'s root page, which sends the browser to the CEDAR home page as soon as it loads.',
   'cedar-logout-page': 'Shows only while the browser navigates to the authentication server, and a page cannot be read during a navigation.',
 };
 
