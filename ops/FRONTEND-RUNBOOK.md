@@ -2562,8 +2562,8 @@ criterion ratings): **218 Met, 137 Partial, 4 Fails and 24 Unverified** (plus 24
 | CED | 25 | 14 | 0 | 0 | 16 | 25 / 39 (64%) |
 | CEE | 28 | 13 | 1 | 5 | 8 | 28 / 47 (60%) |
 | CEVCD / Term picker | 27 | 12 | 0 | 0 | 16 | 27 / 39 (69%) |
-| Workspace | 30 | 17 | 0 | 0 | 8 | 30 / 47 (64%) |
-| OpenView | 27 | 20 | 1 | 6 | 1 | 27 / 54 (50%) |
+| Workspace | 30 | 17 | 0 | 1 | 7 | 30 / 48 (63%) |
+| OpenView | 27 | 20 | 1 | 5 | 2 | 27 / 53 (51%) |
 | Bridging | 27 | 21 | 1 | 6 | 0 | 27 / 55 (49%) |
 | Monitoring | 28 | 18 | 0 | 1 | 8 | 28 / 47 (60%) |
 | Template Designer host | 26 | 22 | 1 | 6 | 0 | 26 / 55 (47%) |
@@ -2575,7 +2575,7 @@ criterion ratings): **218 Met, 137 Partial, 4 Fails and 24 Unverified** (plus 24
   OpenView, Bridging and Template Designer inherit CEE's 5 Unverified media criteria and 1.3.5
   failure, and integrated keyboard order / spoken announcements remain Partial until verified end
   to end. Real Keycloak login/paste/session recovery is outside stubbed fixture suites, leaving
-  **3.3.8 Accessible Authentication** `Unverified` (and timing `Partial`) on OpenView, Bridging,
+  **3.3.8 Accessible Authentication** `Unverified` (and timing `Partial`) on Workspace, Bridging,
   Monitoring and Template Designer.
 - **Shared resolved baselines:** Every target is ≥24px (or has a ≥24px equivalent target),
   `control-border-default` measures ≥3.09:1 as drawn, selection never relies on tint alone
@@ -2711,7 +2711,7 @@ labels (`persistent-labels.spec.ts`).
 | 3.3.3 Error Suggestion | AA | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |
 | 3.3.4 Error Prevention | AA | Host | Host | Host | Partial | N/A | Partial | N/A | Partial |
 | 3.3.7 Redundant Entry | A | Met | Met | Met | Met | Met | Met | Met | Met |
-| 3.3.8 Accessible Authentication | AA | Host | Host | Host | N/A | Unverified | Unverified | Unverified | Unverified |
+| 3.3.8 Accessible Authentication | AA | Host | Host | Host | Unverified | N/A | Unverified | Unverified | Unverified |
 | 4.1.2 Name, Role, Value | A | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |
 | 4.1.3 Status Messages | AA | Partial | Met | Partial | Partial | Partial | Partial | Partial | Partial |
 
