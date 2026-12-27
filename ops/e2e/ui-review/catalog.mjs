@@ -153,9 +153,9 @@ const metadata = [
   ['empty-name-saved','save'], ['empty-template','empty'],
 ];
 const constraints = {
-  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion'],
-  'field-designer': ['vc-picker','vc-bound','vc-version','vc-detach'],
-  workspace: ['vc-usage'],
+  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion','vc-composed','vc-composed-expansion'],
+  'field-designer': ['vc-picker','vc-bound','vc-version','vc-detach','vc-default-picker'],
+  workspace: ['vc-usage','vc-tryout'],
   openview: ['vc-download','vc-keyboard'],
 };
 export function scenarios(app, profileName = 'chromium') {

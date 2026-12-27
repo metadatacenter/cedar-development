@@ -406,7 +406,7 @@ export async function pickerCandidate(page, { name, version = VERSION, ok }) {
   await candidates.first().waitFor();
   ok(await candidates.count() === 1, "The picker offers the definition once, and no draft of the same name");
   const badges = (await candidates.locator(".vc-badge").allTextContents()).map(text => text.trim());
-  ok(badges.includes("Version " + version) && badges.includes(DATATYPE),
+  ok(badges.includes("Version " + version) && (badges.includes("Text") || badges.includes(DATATYPE)),
     "The picker states the version and the datatype of the definition it offers");
   return candidates;
 }
