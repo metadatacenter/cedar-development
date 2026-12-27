@@ -98,7 +98,7 @@ async function session(who, enter) {
     check(other.sub === claims.sub && other.sid === claims.sid && await second.locator('#password').count() === 0,
       `${who}: Monitoring opens without another sign-in`, `session ${other.sid} instead of ${claims.sid}`);
 
-    await page.getByLabel('User menu', { exact: true }).click();
+    await page.locator('summary[aria-label="User menu"]').click();
     await page.getByRole('link', { name: 'Logout', exact: true }).click();
     await page.locator('#username').waitFor();
     check(true, `${who}: signs out to the sign-in page`);
