@@ -10730,6 +10730,133 @@ def only_dropped_csv2cedar_stray_keys(before: Any, after: Any) -> Optional[str]:
     return None
 
 
+LEGACY_AV_BOILERPLATE_PROPS = frozenset({"@type", "@value", "rdfs:label", "schema:isBasedOn"})
+
+
+def _legacy_editor_array_keys_to_drop(wrapper: dict) -> list[str]:
+    items = wrapper.get("items")
+    if wrapper.get("type") != "array" or not isinstance(items, dict):
+        return []
+    keys: list[str] = []
+    for key in ("pav:derivedFrom", "pav:previousVersion", "schema:identifier"):
+        if key in wrapper and isinstance(wrapper[key], str):
+            keys.append(key)
+    if "schema:schemaVersion" in wrapper and isinstance(wrapper["schema:schemaVersion"], str) \
+            and wrapper["schema:schemaVersion"] == items.get("schema:schemaVersion"):
+        keys.append("schema:schemaVersion")
+    if "skos:altLabel" in wrapper and isinstance(wrapper["skos:altLabel"], list) \
+            and all(isinstance(entry, str) for entry in wrapper["skos:altLabel"]):
+        keys.append("skos:altLabel")
+    return keys
+
+
+def _legacy_editor_node_keys_to_drop(node: dict) -> list[str]:
+    kind = node.get("@type")
+    if kind not in SCHEMA_CONTEXT_TYPES:
+        return []
+    keys: list[str] = []
+    if "_tmp" in node and isinstance(node["_tmp"], dict) and set(node["_tmp"].keys()) <= {"domId"} \
+            and ("domId" not in node["_tmp"] or isinstance(node["_tmp"]["domId"], str)):
+        keys.append("_tmp")
+    if kind == ELEMENT_AT_TYPE:
+        if "_valueConstraints" in node and node["_valueConstraints"] in ({}, {"requiredValue": False}):
+            keys.append("_valueConstraints")
+        if node.get("type") == "object":
+            for bound in ("minItems", "maxItems"):
+                value = node.get(bound)
+                if bound in node and isinstance(value, int) and not isinstance(value, bool):
+                    keys.append(bound)
+    elif kind == STATIC_AT_TYPE:
+        if "required" in node and node["required"] == ["_content"]:
+            keys.append("required")
+        if "_valueConstraints" in node and node["_valueConstraints"] == {"requiredValue": False}:
+            keys.append("_valueConstraints")
+    elif kind == FIELD_AT_TYPE and node.get("type") == "string" \
+            and isinstance(node.get("_ui"), dict) and node["_ui"].get("inputType") == "attribute-value":
+        if "_valueConstraints" in node and node["_valueConstraints"] == {"requiredValue": False}:
+            keys.append("_valueConstraints")
+        if "required" in node and node["required"] == ["@value"]:
+            keys.append("required")
+        if "properties" in node and isinstance(node["properties"], dict) \
+                and set(node["properties"].keys()) == LEGACY_AV_BOILERPLATE_PROPS:
+            keys.append("properties")
+    return keys
+
+
+def drop_legacy_schema_editor_keys(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove unrecognised keys left on schema nodes and array wrappers by older CEDAR editors.
+
+    Covers element/static default ``_valueConstraints``, legacy static ``required: ["_content"]``,
+    Angular ``_tmp`` scratch objects, non-array element ``minItems``/``maxItems``, literal-field
+    boilerplate on ``type: "string"`` attribute-value fields, and stray metadata stamped onto outer
+    ``type: "array"`` wrappers. Leaves custom prefixes, ``openminds:*`` keys, and JSON Schema
+    conditionals untouched.
+    """
+    if not isinstance(artifact, dict) or (
+        artifact.get("@type") not in SCHEMA_CONTEXT_TYPES
+        and not (artifact.get("type") == "array" and isinstance(artifact.get("items"), dict)
+                 and artifact["items"].get("@type") in SCHEMA_CONTEXT_TYPES)
+    ):
+        return copy.deepcopy(artifact), []
+
+    changes: list[dict[str, Any]] = []
+    result = copy.deepcopy(artifact)
+
+    def walk(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            for key in _legacy_editor_array_keys_to_drop(node):
+                changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                                "replaced": node[key], "wrote": None})
+                del node[key]
+            walk(node["items"], f"{path}/items")
+            return
+        if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in _legacy_editor_node_keys_to_drop(node):
+            changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                            "replaced": node[key], "wrote": None})
+            del node[key]
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                walk(properties.get(name), rest.child_path(path, name))
+
+    walk(result, "")
+    return result, changes
+
+
+def only_dropped_legacy_schema_editor_keys(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only permitted legacy editor stray keys disappeared from schema nodes/wrappers."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed_paths: set[str] = set()
+
+    def collect(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            for key in _legacy_editor_array_keys_to_drop(node):
+                allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+            collect(node["items"], f"{path}/items")
+            return
+        if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in _legacy_editor_node_keys_to_drop(node):
+            allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                collect(properties.get(name), rest.child_path(path, name))
+
+    collect(before, "")
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed_paths:
+            return path or "/"
+    return None
+
+
 # The repairs that delete something a person entered, and so apply only under --allow-value-deletion
 # with an explicit --only-ids scope.
 VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-unlisted-term-class",
@@ -10737,6 +10864,11 @@ VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-
                           "cut-link-at-quotation-mark", "choose-reviewed-joined-link"}
 
 REPAIRS = {
+    "drop-legacy-schema-editor-keys": Repair(
+        name="drop-legacy-schema-editor-keys", condition="legacy-schema-editor-keys",
+        summary="remove unrecognised keys left on schema nodes and array wrappers by older CEDAR editors",
+        transform=drop_legacy_schema_editor_keys, invariant=only_dropped_legacy_schema_editor_keys,
+    ),
     "drop-csv2cedar-stray-keys": Repair(
         name="drop-csv2cedar-stray-keys", condition="csv2cedar-stray-keys",
         summary="remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR and its copies",

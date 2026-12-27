@@ -3378,6 +3378,7 @@ and boundaries:
 
 | Repair | Permitted change and boundary |
 | --- | --- |
+| `drop-legacy-schema-editor-keys` | Remove unrecognised legacy editor keys from schema nodes and array wrappers (element/static default `_valueConstraints`, static `required: ["_content"]`, Angular `_tmp`, non-array element bounds, attribute-value literal boilerplate, wrapper provenance/identifier/altLabel) |
 | `drop-csv2cedar-stray-keys` | Remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR and its copies (`multiValued`, duplicate `schemaIdentifier`, `visibility`, top-level `hidden`, empty container `_valueConstraints`, template `skos:*`, non-array element `minItems`/`maxItems`, wrapper `schema:identifier`/`skos:altLabel`) |
 | `complete-child-required` | Append omitted non-static, non-attribute-value children to `required` in `_ui.order` order; validate all dependents first |
 | `complete-schema-bibo-context` | Add missing `"bibo": "http://purl.org/ontology/bibo/"` to schema-owned `@context` blocks |
