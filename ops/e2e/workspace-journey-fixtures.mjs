@@ -220,7 +220,7 @@ export async function permissionDone(p) {
 /** Gives Test User 2 a role in the open Permissions dialog, or changes the role they have, and closes it. */
 export async function setPermission(p, write, collection, role) {
   const rolePicker = modal(p).getByRole("combobox", { name: "Role for Test User 2", exact: true });
-  await modal(p).getByRole("heading", { name: "Owner and direct role assignments", exact: true }).waitFor();
+  await modal(p).getByRole("heading", { name: "Owner and roles", exact: true }).waitFor();
   if (await rolePicker.count()) {
     await write(p, "PUT", collection, () => rolePicker.selectOption(role), 200, true);
   } else {
