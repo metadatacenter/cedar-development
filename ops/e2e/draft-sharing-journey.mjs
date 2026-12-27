@@ -169,7 +169,7 @@ export async function workspaceDraftSharingJourney(args) {
       await dialog.getByRole("textbox", {name: part, exact: true}).fill(["1", "0", "1"][index]);
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/command/create-draft-artifact"),
-      dialog.getByRole("button", {name: "Ok", exact: true}).click(),
+      dialog.getByRole("button", {name: "Create Draft", exact: true}).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
     assert.equal(JSON.parse(response.request().postData()).propagateSharing, true);

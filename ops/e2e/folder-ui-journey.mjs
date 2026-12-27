@@ -102,7 +102,7 @@ export async function folderUiJourney(args) {
     { "schema:description": "Concurrent description" });
   assert.equal(external.status, 200, external.text);
   await write(page, "PATCH", /\/(?:templates|template-elements|template-fields|template-instances|folders)\/[^/]+$/,
-    () => modal(page).getByRole("button", { name: "Save", exact: true }).click(), 412, true);
+    () => modal(page).getByRole("button", { name: "Rename", exact: true }).click(), 412, true);
   // The dialog keeps the edit and says why once it has handled the refusal.
   await modal(page).getByRole("alert").filter({ hasText: "changed since" }).waitFor();
   assert.equal(await modal(page).getByLabel("Description", { exact: true }).inputValue(), "Unsaved local edit");

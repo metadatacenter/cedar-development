@@ -60,7 +60,7 @@ export async function combinedDeleteJourney(args) {
         .click();
       const dialog = page.getByRole("dialog"),
         confirm = dialog.getByRole("button", {
-          name: "Delete selected items and contents",
+          name: "Delete",
           exact: true,
         }),
         refresh = dialog.getByRole("button", {

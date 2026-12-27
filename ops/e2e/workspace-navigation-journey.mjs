@@ -85,7 +85,7 @@ export async function workspaceKeyboardSelectionJourney(args) {
   assert.deepEqual(await selected(page), fixtures.slice(0, 3).map(f => f.id));
   await page.getByRole("button", { name: "Delete (3)", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await modal(page).getByText("Do you want to delete these 3 items?", { exact: true }).waitFor();
+  await modal(page).getByText("Delete these 3 items permanently? This cannot be undone.", { exact: true }).waitFor();
   await modal(page).getByRole("button", { name: "Cancel", exact: true }).focus();
   await page.keyboard.press("Enter");
   await modal(page).waitFor({ state: "hidden" });
@@ -160,7 +160,7 @@ async function listingPreferences(args) {
   await change(page, folder.id, () => row(page, folder.title).getByRole("link", { name: folder.title, exact: true }).click());
   assert.deepEqual(await ids(page), [inner.id]);
   assert.equal((await type.innerText()).trim(), "Folder, Template");
-  // The profile keeps the choices, and the way back from an account page, which names none, opens with them.
+  // The profile keeps the choices, and an address that names none opens with them.
   const profile = "/users/" + enc(user.profile["@id"].split("/").at(-1));
   const saved = await poll(async () => {
     const read = await call(user.auth, "GET", profile, undefined, { base: USER_SERVER });
@@ -168,15 +168,21 @@ async function listingPreferences(args) {
     return { done: kept?.sortDirection === "desc" && kept?.resourceTypes?.join() === "folder,template", value: kept };
   });
   assert.equal(saved.done, true, "The profile keeps the filter and the sort: " + JSON.stringify(saved.value));
+  const kept = async () => {
+    await returned(page);
+    const address = new URL(page.url()).searchParams;
+    assert.equal(address.get("resource_types"), "folder,template");
+    assert.equal(address.get("sort"), "-name");
+    assert.equal((await type.innerText()).trim(), "Folder, Template");
+  };
+  // The way back from an account page opens the listing last left, not the home folder.
   await page.goto(base + "/profile");
-  await Promise.all([page.waitForResponse(listingOf(user.profile.homeFolderId)),
-    page.getByRole("link", { name: "Back to Workspace", exact: true }).click()]);
-  await returned(page);
-  const address = new URL(page.url()).searchParams;
-  assert.equal(address.get("resource_types"), "folder,template");
-  assert.equal(address.get("sort"), "-name");
-  assert.equal((await type.innerText()).trim(), "Folder, Template");
-  pass("listing-preferences-persist", "A type filter and a sort follow a folder link, the user profile keeps them, and the way back from an account page opens the Workspace with them");
+  await change(page, folder.id, () => page.getByRole("link", { name: "Back to Workspace", exact: true }).click());
+  await kept();
+  assert.deepEqual(await ids(page), [inner.id]);
+  await Promise.all([page.waitForResponse(listingOf(user.profile.homeFolderId)), page.goto(base + "/dashboard")]);
+  await kept();
+  pass("listing-preferences-persist", "A type filter and a sort follow a folder link, the user profile keeps them, the way back from an account page opens the folder last left with them, and so does an address that names none");
 }
 
 export async function workspacePaginationJourney(args) {

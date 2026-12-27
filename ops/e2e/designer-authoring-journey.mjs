@@ -99,7 +99,7 @@ export async function designerAuthoringJourney(args) {
     try {
       await menu(page, names[kind], "Delete");
       await write(page, "DELETE", "/" + collection,
-        () => modal(page).getByRole("button", { name: "Yes, delete it!", exact: true }).click(), 204, true);
+        () => modal(page).getByRole("button", { name: "Delete", exact: true }).click(), 204, true);
       await modal(page).waitFor({ state: "hidden" });
       if (deletedEditor) {
         const notes = deletedEditor.locator("cedar-embeddable-editor").getByLabel("Notes", { exact: false }).first();

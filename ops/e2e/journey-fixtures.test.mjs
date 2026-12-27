@@ -240,14 +240,15 @@ test("seeding creates, publishes and binds in dependency order, recording each c
   assert.ok(checks.includes("The field refers to the definition"));
 });
 
-// Workspace's Create Draft, driven through a scripted page and server. The dialog's OK sends the command
-// Workspace sends. `status` and `named` decide the reply, and `stored` alters the successor read back.
+// Workspace's Create Draft, driven through a scripted page and server. The row menu's Create Draft opens the dialog, and
+// the dialog's own sends the command Workspace sends. `status` and `named` decide the reply, and `stored` alters the successor read back.
 function draftRig({status = 201, named = draftId => draftId, stored = {}} = {}) {
   const host = "https://repo.metadatacenter.orgx";
   const source = `${host}/value-constraints/${uuid}`;
   const sentId = `${host}/value-constraints/1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b`;
   const name = "Draft source";
   const events = [], recorded = [], waiting = [];
+  let chosen = 0;
   const submit = () => {
     const request = {method: () => "POST", url: () => "https://resource.metadatacenter.orgx/command/create-draft-artifact",
       postDataJSON: () => ({"@id": `value-constraints/${uuid}`, newVersion: "1.0.1", folderId: "folders/x",
@@ -260,7 +261,7 @@ function draftRig({status = 201, named = draftId => draftId, stored = {}} = {}) 
   const locator = selector => ({
     waitFor: async options => { events.push(`wait ${selector}${options?.state ? ` ${options.state}` : ""}`); },
     locator: inner => locator(`${selector} ${inner}`),
-    getByRole: (role, {name: label}) => ({click: async () => { events.push(`click ${label}`); if (label === "Ok") submit(); }}),
+    getByRole: (role, {name: label}) => ({click: async () => { events.push(`click ${label}`); if (label === "Create Draft" && chosen++) submit(); }}),
   });
   const wait = kind => predicate => new Promise(resolve => waiting.push({kind, predicate, resolve}));
   const page = {locator, waitForRequest: wait("request"), waitForResponse: wait("response")};
@@ -291,7 +292,7 @@ test("Create Draft runs from the action menu, records the successor and checks w
   const encoded = encodeURIComponent(rig.sentId);
   assert.deepEqual(rig.events, [
     `wait tbody tr[data-resource-id="${rig.source}"]`, "click Actions for Draft source", "wait .resource-menu", "click Create Draft",
-    'wait cedar-resource-dialog dialog .folder-scroll[aria-busy="false"]', "click Ok", "wait cedar-resource-dialog detached",
+    'wait cedar-resource-dialog dialog .folder-scroll[aria-busy="false"]', "click Create Draft", "wait cedar-resource-dialog detached",
     `wait tbody tr[data-resource-id="${rig.sentId}"]`, `GET /value-constraints/${encoded}`,
     `GET /value-constraints/${encodeURIComponent(rig.source)}`, `GET /value-constraints/${encoded}/versions`,
   ]);

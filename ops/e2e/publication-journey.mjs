@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { actors, call, enc, mutate } from "./rest/lib.mjs";
 import { diseaseRecord } from "./metadata-journey-fixtures.mjs";
-import { enterVersion, listed, menu, modal, save, showInformation } from "./workspace-journey-fixtures.mjs";
+import { confirmLabel, enterVersion, listed, menu, modal, save, showInformation } from "./workspace-journey-fixtures.mjs";
 
 // The journey publishes a template and drafts its next version through Workspace's row actions. A
 // record made before publication stays based on the template it was made from, and the template's
@@ -32,7 +32,7 @@ export async function publicationJourney(args) {
       });
       assert.equal(grant.status, 200, grant.text);
       const refusal = await write(page, method, path,
-        () => activate(modal(page).getByRole("button", {name: "Ok", exact: true})), 403);
+        () => activate(modal(page).getByRole("button", {name: confirmLabel(method, path), exact: true})), 403);
       assert.equal(refusal?.errorKey, "versioningOnlyByOwner");
       await modal(page).getByRole("alert").filter({hasText: "Only the owner"}).waitFor();
       const parts = version.split(".");

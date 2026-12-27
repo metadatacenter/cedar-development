@@ -197,7 +197,7 @@ export async function createDraftInWorkspace(page, { call, enc, auth, constraint
   const [request, response] = await Promise.all([
     page.waitForRequest(isDraftCommand),
     page.waitForResponse(answer => isDraftCommand(answer.request())),
-    dialog.getByRole("button", { name: "Ok", exact: true }).click(),
+    dialog.getByRole("button", { name: "Create Draft", exact: true }).click(),
   ]);
   const sent = request.postDataJSON() ?? {};
   const body = await response.json().catch(() => undefined);

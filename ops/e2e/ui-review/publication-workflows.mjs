@@ -21,7 +21,7 @@ export async function collectPublicationWorkflows(session,record){
   await r('publication-version',async()=>{await menu(id,'Publish');await enterVersion(page,'1.0.0');});
   await r('published',async()=>{
    const response=page.waitForResponse(res=>res.request().method()==='PATCH'&&new URL(res.url()).pathname.endsWith('/publication'));
-   await tap(dialog.getByRole('button',{name:'Ok',exact:true}));assert.ok([200,201].includes((await response).status()));
+   await tap(dialog.getByRole('button',{name:'Publish',exact:true}));assert.ok([200,201].includes((await response).status()));
    await dialog.waitFor({state:'hidden'});await folderPage(session,folder,[id]);
    const stored=await session.request('GET','/templates/'+encodeURIComponent(id));assert.equal(stored.body['bibo:status'],'bibo:published');assert.equal(stored.body['pav:version'],'1.0.0');
   },'The temporary template published through Workspace and verified by backend readback.');
@@ -36,7 +36,7 @@ export async function collectPublicationWorkflows(session,record){
   let draft;
   await r('draft-created',async()=>{
    const response=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/command/create-draft-artifact');
-   await tap(dialog.getByRole('button',{name:'Ok',exact:true}));const reply=await response;assert.equal(reply.status(),201);draft=(await reply.json())['@id'];
+   await tap(dialog.getByRole('button',{name:'Create Draft',exact:true}));const reply=await response;assert.equal(reply.status(),201);draft=(await reply.json())['@id'];
    await dialog.waitFor({state:'hidden'});await folderPage(session,folder,[id,draft]);
    const stored=await session.request('GET','/templates/'+encodeURIComponent(draft));assert.equal(stored.body['pav:version'],'1.1.0');assert.equal(stored.body['bibo:status'],'bibo:draft');
   },'A new draft created through Workspace from the published template, with its identity registered before the write and read back afterward.');

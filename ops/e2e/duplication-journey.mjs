@@ -113,7 +113,7 @@ export async function duplicationJourney({page, base, designer, user, folderId, 
     // context-level response observer can register the actual collection.
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/command/copy-artifact-to-folder"),
-      dialog.getByRole("button", {name: "Save", exact: true}).click(),
+      dialog.getByRole("button", {name: "Copy", exact: true}).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
     const copyId = (await response.json())["@id"];

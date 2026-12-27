@@ -52,7 +52,7 @@ export async function selectionDeleteJourney(args) {
   for (const item of bulkCreated) assert.equal((await call(user.auth,"GET","/"+item.collection+"/"+enc(item.id))).status,200);
   await bulkAction.click();
   await modal(page).getByText("Total items to delete: 6.", {exact:false}).waitFor();
-  await modal(page).getByRole("button",{name:"Delete selected items and contents",exact:true}).click();
+  await modal(page).getByRole("button",{name:"Delete",exact:true}).click();
   await modal(page).waitFor({state:"hidden"});
   for (const item of bulkCreated.filter(item=>item.id!==bulkRoot)) {
     assert.equal((await call(user.auth,"GET","/"+item.collection+"/"+enc(item.id))).status,404);
