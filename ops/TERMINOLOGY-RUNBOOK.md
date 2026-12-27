@@ -743,7 +743,8 @@ BioPortal:
   `kinds` (`object`, `datatype`, `annotation`), and `limit` / `offset`. Unscoped search uses the
   index; a scoped request reads the requested ontology snapshot. Matches are ranked by how well the
   label fits the query, then by its length. Every hit reports the ontology
-  version that answered, including when the corpus index is behind the catalog.
+  version that answered, including when the corpus index is behind the catalog, and the ontology's
+  name as `sourceName` where the catalog holds one.
 - `GET /properties?source_acronym=...&version_id=...&property_iri=...&kind=...` — one property with
   its literal annotations and parent IRIs. `version_id` is the same ontology version used for
   classes; omitted means `latest`.
