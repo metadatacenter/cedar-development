@@ -121,7 +121,9 @@ async function pickFromTermPicker(page, picker, { tab, query, acronym }) {
     .first();
   await source.waitFor();
   await source.click();
-  const selectButton = picker.locator(".hierarchy-choice").getByRole("button", { name: "Select", exact: true });
+  // A term with others under it offers itself and its branch. A leaf, and a picker of one term, offer only Select.
+  const selectButton = picker.locator(".hierarchy-choice")
+    .getByRole("button", { name: tab === "Branches" ? "Select branch" : /^Select( term)?$/, exact: true });
   await selectButton.waitFor();
   await selectButton.click();
 }

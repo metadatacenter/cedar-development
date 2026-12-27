@@ -133,7 +133,7 @@ export async function pinnedBranchJourney(args) {
   await release.filter({ hasText: RELEASE.id.slice(0, 12) }).click();
   const chosen = source.locator(".version.pinned");
   await chosen.filter({ hasText: RELEASE.declaredVersion }).waitFor();
-  await picker.locator(".hierarchy-choice").getByRole("button", { name: "Select", exact: true }).click();
+  await picker.locator(".hierarchy-choice").getByRole("button", { name: "Select branch", exact: true }).click();
   const table = picker.locator(".constraint-table").first();
   await table.locator("tbody tr").filter({ hasText: BRANCH.label }).filter({ hasText: RELEASE.declaredVersion }).waitFor();
   assert.equal(await table.locator(".constraint-toggle").count(), 1, "the field has one constraint, the branch");
