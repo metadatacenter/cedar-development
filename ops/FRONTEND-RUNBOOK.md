@@ -307,8 +307,7 @@ cedarcli check design-tokens --runtime --json --repo cedar-workspace
 - **Integration-bundle gotchas:**
   - CED's browser suite enables real-sibling tests via `CEF_BUNDLE` and `PICKER_BUNDLE`; the reactor
     supplies both from its selected immutable packages and keeps extracted bundles **outside** CED's
-    checkout so Tailwind's JS scanner cannot pull sibling CSS into CED's bundle and trip its size
-    ceiling.
+    checkout, so a sibling's bundle cannot enter CED's build inputs.
   - CEE's container visual gate mounts `$CEDAR_HOME/.reactor/artifacts` read-only at its exact host
     path so `file:` tarballs in the generated lock resolve inside Docker.
   - Fresh model changes can surface mismatches hidden behind older pins (e.g. aligning producer/consumer
@@ -1650,9 +1649,10 @@ for authoring CEDAR templates, elements and standalone fields (the authoring cou
 
 **Host boundary:** CED is a UI component. The embedding host owns artifact persistence,
 authentication, permissions, server validation requests, publishing, version allocation, provenance,
-reusable-field storage and preference storage. CED imports
-`@org.metadatacenter/cedar-design-tokens/custom-properties.css` into `src/styles.css` for Tailwind
-`@theme` (see [Design Tokens and Surface Inventory](#design-tokens-and-surface-inventory)).
+reusable-field storage and preference storage. `src/styles.scss` styles the root of each designer
+element. It takes the shared tokens through `custom-properties.inherit`, so a value the page sets on
+an ancestor reaches the designer
+(see [Design Tokens and Surface Inventory](#design-tokens-and-surface-inventory)).
 
 ### Requirements, Running and Building
 
@@ -1989,10 +1989,10 @@ on-demand `cedar-rdf-*.js` chunks loaded only on RDF export; standalone scripts 
   resolves from Nexus; an install failure during a Nexus outage implicates nothing downstream.
 - **Stale bundle looks like a passing test:** Browser tests serve `dist-bundle/`, not `dist/`; run
   `npm run bundle` / `npm run dist` (or use commands that chain them).
-- **jsdom stylesheet & layout shims:** Tailwind 4 (`@layer`, `oklch()`, `@property`) fails jsdom's
-  CSS parser, and jsdom lacks `ResizeObserver` and modal `<dialog>` methods; `src/test-setup.ts`
-  filters that CSS noise and provides inert shims (real layout/focus/top-layer behavior belongs in
-  Playwright).
+- **jsdom stylesheet & layout shims:** jsdom's CSS parser cannot read the designer's `@layer`,
+  `@container` and `color-mix()` rules, and jsdom lacks `ResizeObserver` and modal `<dialog>`
+  methods; `src/test-setup.ts` filters that CSS noise and provides inert shims (real
+  layout/focus/top-layer behavior belongs in Playwright).
 - **Coverage-mode globbing:** Use workspace-root `import.meta.glob('/src/...')` for corpus fixtures
   (relative globs can silently load zero fixtures under coverage); keep the explicit 38-template
   count assertion in the container-codec spec.
@@ -2076,8 +2076,9 @@ cedarcli check design-tokens --repo <name> --prune-baseline  # drop resolved all
   diffs as code—never regenerate debt to pass CI.
 - **Shared recipes & `Consumer contracts`:** Opt-in `patterns` Sass recipes (`UI-CONTRACTS.md`)
   cover titles, menus, dialogs, forms, required marks, tabs, breadcrumbs, resource cards, table
-  cells and empty states; shadow-root components declare shared properties via
-  `custom-properties.declare`. Workspace imports scoped `native-choices.css` at its root. Token PRs
+  cells and empty states; shadow-root components take shared properties via
+  `custom-properties.inherit`, which keeps the values an ancestor sets. Workspace imports scoped
+  `native-choices.css` at its root. Token PRs
   and `develop` pushes run `Consumer contracts` across all eight consumers (byte-exact replacement
   into each locked graph, running pinned ARM64 visual suites for CEE/CED/CEVCD/Workspace and
   browser contracts for OpenView/Monitoring/Bridging/Designer host). Workspace's `npm run
