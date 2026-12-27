@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { artifactBody, call, enc } from "./rest/lib.mjs";
-import { journeyFolder } from "./journey-fixtures.mjs";
+import { deleteField, journeyFolder } from "./journey-fixtures.mjs";
 import { editorStatus } from "./metadata-journey-fixtures.mjs";
 
 const propertyIri = key => "https://example.org/deletion-journey/" + key;
@@ -77,7 +77,7 @@ export async function contentDeletionJourney({page, base, designer, user, folder
   async function deleteChildren() {
     const field = page.locator("app-field-card").first();
     assert.equal(await field.getByRole("textbox", {name: "Enter field name", exact: true}).inputValue(), "Notes");
-    await field.getByRole("button", {name: "Delete field", exact: true}).click();
+    await deleteField(field);
     await page.locator("#state").filter({hasText: /^Modified$/}).waitFor();
     await deleteElement.click();
     await dialog.getByRole("button", {name: "Delete", exact: true}).click();

@@ -140,6 +140,7 @@ export async function reusablePublicationJourney(ctx) {
     await page.route(target, intercept);
     try {
       await panel.getByRole('button', {name: publish ? 'Publish as reusable' : 'Save as reusable draft', exact: true}).click();
+      if (publish) await panel.getByRole('dialog', {name: 'Publish as reusable?'}).getByRole('button', {name: 'Publish', exact: true}).click();
       // Attachment changes the parent; readback settles a lost response under the same identity.
       await page.locator('#state').filter({hasText: /^Modified$/}).waitFor();
       const embedded = (await page.locator('cedar-embeddable-designer').evaluate(el => el.currentArtifact)).properties.Reused;

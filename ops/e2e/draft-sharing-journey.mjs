@@ -1,6 +1,6 @@
 import { withBrowserAuthentication } from "./auth-activity.mjs";
 import assert from "node:assert/strict";
-import {dashboardAddress, journeyFolder, listView} from "./journey-fixtures.mjs";
+import {dashboardAddress, deleteField, journeyFolder, listView} from "./journey-fixtures.mjs";
 import {actors, artifactBody, call, enc, mutate} from "./rest/lib.mjs";
 
 // A draft is shared as the version it is drafted from. Workspace's Create Draft and the Designer's
@@ -218,7 +218,7 @@ export async function designerDraftSharingJourney(args) {
     await page.locator("#state").filter({hasText: /^Unmodified$/}).waitFor();
     const field = page.locator("app-field-card").filter({has: page.getByRole("textbox", {name: "Enter field name", exact: true})}).first();
     assert.equal(await field.getByRole("textbox", {name: "Enter field name", exact: true}).inputValue(), "Notes");
-    await field.getByRole("button", {name: "Delete field", exact: true}).click();
+    await deleteField(field);
     await page.locator("#save").click();
     const dialog = page.locator("#version-dialog");
     await dialog.waitFor();

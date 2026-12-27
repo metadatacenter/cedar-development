@@ -220,6 +220,7 @@ export async function collectDesigner(session, record, options={}) {
     // The states that follow start from an empty, saved template.
     await action('Remove the sample field and save the template', async () => {
       await click(card().getByTitle('Delete field', {exact: true}));
+      await click(card().locator('dialog.delete-dialog[open]').getByRole('button', {name: 'Delete', exact: true}));
       await page.getByPlaceholder('Add description...', {exact: true}).first().fill('Template description');
       await click(page.locator('#save'));
       await waitForPage(page, () => document.getElementById('state')?.textContent === 'Saved');

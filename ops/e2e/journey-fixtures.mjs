@@ -259,3 +259,11 @@ export async function captureCreates(context, created, bodies = new Map()) {
   });
   return bodies;
 }
+
+/** Deletes a field in the Template Designer and answers Delete in the question it asks first. */
+export async function deleteField(card) {
+  await card.getByRole("button", {name: "Delete field", exact: true}).click();
+  const question = card.locator("dialog.delete-dialog[open]");
+  await question.getByRole("button", {name: "Delete", exact: true}).click();
+  await question.waitFor({state: "detached"});
+}

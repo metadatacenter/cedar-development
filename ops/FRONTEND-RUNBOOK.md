@@ -862,7 +862,9 @@ A running `ng serve` does not pick up a `node_modules` swap without a restart; i
 serves stale bytes after restarting, clear its Angular cache (`rm -rf cedar-openview-src/.angular/cache`)
 and restart again. Always verify the served bytes by SHA-256 against the matching variant in
 `dist-npm/` (standalone and `.host-fonts.js` intentionally differ; `window.cedarEmbeddableEditorVersion`
-reports only the version label, not content identity):
+reports only the version label, not content identity). In a reactor build the headers of CEE and CED
+show the base version and `-local`, as in `2.0.54-local`, because the package's own version carries
+the date and commit of the last published build:
 
 ```bash
 curl -s http://localhost:4220/node_modules/cedar-embeddable-editor/cedar-embeddable-editor.host-fonts.js | shasum -a 256
@@ -1513,6 +1515,9 @@ In the Designer:
   fully into view, and the table keeps its ordinary horizontal scrolling.
 - The Designer updates or retires its own validation-count announcement when the issue set changes,
   preserving queued action feedback and newer unrelated announcements.
+- The actions that add a field, an element or an import stay in view below the last card of the
+  document, and of an element while it is empty or being edited. Another element shows them on hover
+  or keyboard focus.
 - On a device that cannot hover, the actions between two cards show above the selected card, and
   tapping a card selects it. Their full wrapped height is reserved above the card, so they do not
   cover its identity, Delete action or the preceding card. Escape dismisses them without collapsing
@@ -1701,6 +1706,18 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
     between `_valueConstraints.defaultValue` and `selectedByDefault` (which Java accepts, e.g.
     `template-038.json`) until the author picks one or clears it (`choice-default.spec.ts`). Do not
     relax this; record any future intentional divergence here.
+- **Unfinished fields (`core/model/unfinished-settings.ts`):** Rules of the designer, not of the model.
+  A choice or list field without options, an image address that is not a web address and a maximum of
+  0 block Save. Other unfinished settings, such as a controlled-term field without a source, give a
+  warning. What a stored artifact already holds is only ever a warning, so it can be opened, edited
+  and saved. The report marks each with a code ending in `.unfinished`.
+- **Boxes judged once they are left (`shared/after-press.ts`):** An error shown while the pointer is
+  down can move the pressed control and lose its click. A name, option or address box therefore
+  reports its error when the press that left it has finished. A new box with such a rule takes
+  `AfterPress` too.
+- **Moving between containers (`features/child-drag/`):** One service holds every drop list, for the
+  cards and for the Overview, and decides whether a target accepts a child. A key the target already
+  holds is refused, with the reason announced.
 - **Reused artifact versions:** CED's Version tab classifies children as local, linked published,
   copied or inside a linked element. Upgrades/replacements target published releases only (never
   drafts) and preserve parent placement. Hosts supply `childSource.versions`, `compatibility`,
@@ -1858,6 +1875,12 @@ server mode it stops after writing `app/config` and staging bundles).
   update replies offer **Check whether it saved** (matching stored content/revision without calling
   `loadArtifact`). Clean read-only openings and denied create destinations offer **Recheck access**
   and **Sign in again**.
+- **Signing in again with unsaved changes:** **Sign in again** opens the sign-in page in a window of
+  its own, which ends at `signed-in.html` and closes. The page with the edits takes over the new
+  session and keeps them. It refuses the session of another account. With nothing to lose, the page
+  itself goes to sign in.
+- **Keyboard:** Command-S or Control-S saves. A new template, element or field starts in its name
+  box. **Create a new template version?** starts on **Keep editing**.
 - **No reload draft retention:** Tab-reload `sessionStorage` draft retention, component
   `captureDraft()` / `restoreDraft()` APIs, and **Restore changes** banners have been removed from
   Designer and the Workspace Metadata Editor (see [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#ced)).
