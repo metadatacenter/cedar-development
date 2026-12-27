@@ -441,6 +441,71 @@ class BuildTrainTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "CI concluded failure"):
                     build_train._github_ci_preflight(source, workspace, policy=policy)
 
+    def test_local_ci_status_must_match_the_captured_registry_digest(self):
+        registry = {
+            "schemaVersion": 1,
+            "statusContext": "cedar/local-ci",
+            "profiles": {"base": {"env": {"A": "1"}}},
+            "repositories": {"repository": {"jobs": {"build": {"profile": "base"}}}},
+        }
+        expected_digest = build_train._local_ci_entry_digest(registry, "repository")
+        with tempfile.TemporaryDirectory() as directory:
+            workspace, source, policy = self._commit_github_actions_failed(directory, registry)
+
+            # A policy accepting registry_digest receives the exact captured digest.
+            received = []
+
+            def local_ci_passed(repository, revision, context, *, registry_digest=None):
+                received.append((repository, revision, context, registry_digest))
+                return registry_digest == expected_digest
+
+            policy.local_ci_passed = local_ci_passed
+            with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False), patch("builtins.print"):
+                build_train._github_ci_preflight(source, workspace, policy=policy)
+            self.assertEqual([("repository", "a" * 40, "cedar/local-ci", expected_digest)], received)
+
+            # An older 3-arg policy with newest_commit_status rejects a status from an earlier registry,
+            # accepts one with the current digest, and still accepts a release attestation with no mark.
+            policy.local_ci_passed = lambda repo, rev, ctx: True
+            policy.newest_commit_status = lambda repo, rev, ctx: (
+                {"state": "success", "description": "1 job(s) passed locally in 1 min; registry 00000000"},
+                "",
+            )
+            with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False):
+                with self.assertRaisesRegex(RuntimeError, "CI concluded failure"):
+                    build_train._github_ci_preflight(source, workspace, policy=policy)
+
+            policy.newest_commit_status = lambda repo, rev, ctx: (
+                {"state": "success", "description": f"1 job(s) passed locally in 1 min; registry {expected_digest[:8]}"},
+                "",
+            )
+            with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False), patch("builtins.print"):
+                build_train._github_ci_preflight(source, workspace, policy=policy)
+
+            policy.newest_commit_status = lambda repo, rev, ctx: (
+                {"state": "success", "description": "release version and pin bump on verified tree"},
+                "",
+            )
+            with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False), patch("builtins.print"):
+                build_train._github_ci_preflight(source, workspace, policy=policy)
+
+    def test_local_ci_entry_digest_matches_cedar_cli_registry(self):
+        dev_root = Path(__file__).resolve().parents[2]
+        cli_root = dev_root.parent / "cedar-cli"
+        registry_path = dev_root / "ops" / "checks" / "local-ci.json"
+        if not (cli_root.is_dir() and registry_path.is_file()):
+            self.skipTest("requires sibling cedar-cli checkout and local-ci.json")
+        sys.path.insert(0, str(cli_root))
+        try:
+            from org.metadatacenter.local_ci.registry import load_registry
+            loaded = load_registry(cli_root.parent)
+        finally:
+            sys.path.remove(str(cli_root))
+        raw = json.loads(registry_path.read_text(encoding="utf-8"))
+        for repo in loaded.repositories():
+            with self.subTest(repository=repo):
+                self.assertEqual(loaded.digest(repo), build_train._local_ci_entry_digest(raw, repo))
+
     def test_exact_source_without_a_workflow_is_advisory(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
