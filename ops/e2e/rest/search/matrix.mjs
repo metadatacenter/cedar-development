@@ -16,6 +16,8 @@ export const accessConfigurations = [
   ...['direct', 'group', 'inherited'].flatMap(source => ['viewer', 'editor', 'manager'].map(role => ({ source, role }))),
   { source: 'everybody', role: 'viewer' },
   { source: 'everybody-inherited', role: 'viewer' },
+  // Given to the reader by name and to everybody, so it belongs in both sharing views.
+  { source: 'direct-and-everybody', role: 'viewer' },
 ];
 export const accessActors = ['owner', 'reader', 'observer'];
 export const accessStates = ['private', 'granted', 'revoked'];
@@ -25,9 +27,9 @@ export const accessMatrix = accessConfigurations.flatMap(config => accessStates.
   accessActors.flatMap(actor => accessQueries.flatMap(query => endpoints.flatMap(endpoint => sharingViews.map(sharing => ({
     id: `access/${config.source}/${config.role}/${state}/${actor}/${query}/${endpoint}/${sharing || 'all'}`,
     ...config, state, actor, query, endpoint, sharing,
-    visible: sharing === 'shared-with-everybody' ? state === 'granted' && config.source.startsWith('everybody')
+    visible: sharing === 'shared-with-everybody' ? state === 'granted' && config.source.includes('everybody')
       : sharing === 'shared-with-me' ? actor === 'reader' && state === 'granted' && !config.source.startsWith('everybody')
-      : actor === 'owner' || (state === 'granted' && (actor === 'reader' || config.source.startsWith('everybody'))),
+      : actor === 'owner' || (state === 'granted' && (actor === 'reader' || config.source.includes('everybody'))),
   })))))));
 export const pagingMatrix = ['field-literal', 'field-phrase', 'repeated-alpha', 'metadata-or-content', 'roles-read-content', 'metadata-nonmatch',
   'public-view-with-term', 'shared-view-with-term', 'literal-percent-quote', 'literal-percent-plus', 'literal-percent-nested', 'literal-braces']

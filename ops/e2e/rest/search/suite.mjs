@@ -96,7 +96,8 @@ export async function runRest({ fixtures, request, report, scope, check, workers
           const grant = state === 'granted';
           const target = config.source.includes('inherited') ? parent : alias;
           const kind = config.source === 'inherited' ? 'direct' : config.source === 'everybody-inherited' ? 'everybody' : config.source;
-          await fixtures.permissions(target, grant ? { [kind]: config.role } : {});
+          await fixtures.permissions(target, !grant ? {} : config.source === 'direct-and-everybody'
+            ? { direct: config.role, everybody: 'viewer' } : { [kind]: config.role });
           if (!grant) {
             // Security assertion is immediate; eventual index cleanup must not hide a disclosure.
             for (const endpoint of ['search', 'search-deep']) for (const actor of ['reader', 'observer'])

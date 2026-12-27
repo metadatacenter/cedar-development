@@ -31,8 +31,8 @@ export async function run({ user1, user2, folderId }) {
    * served with 200. Any other answer is undefined, because a failed search shows nothing about what
    * the user can find, and reading it as "not found" would pass every negative below.
    */
-  async function findsByTerm(auth, tag, id) {
-    const res = await call(auth, 'GET', `/search?q=${enc(tag)}&limit=50`);
+  async function findsByTerm(auth, tag, id, sharing) {
+    const res = await call(auth, 'GET', `/search?q=${enc(tag)}&limit=50${sharing ? `&sharing=${sharing}` : ''}`);
     if (res.status !== 200 || !Array.isArray(res.body?.resources)) return undefined;
     return res.body.resources.some(r => r['@id'] === id);
   }
@@ -168,6 +168,22 @@ export async function run({ user1, user2, folderId }) {
       const inView = await until(() => inSharingView(user2.auth, 'shared-with-everybody', toAll.id));
       check(inView.done, 'and it appears in what is shared with everybody',
           `it never appeared in shared-with-everybody after ${inView.attempts} attempts`);
+      check((await inSharingView(user2.auth, 'shared-with-me', toAll.id)) === false,
+          'and not in what is shared with them, since only everybody was given it',
+          'it was listed as shared with them although nobody gave it to them');
+
+      // The listing is answered from the graph and a search from the index, so each is asked.
+      if (checkStatus(await mutate(user1.auth, 'PUT', `${toAll.at}/permissions`,
+          permissions(u1, { users: [[u2, 'viewer']], groups: [[everybody['@id'], 'viewer']] })), 200,
+          'the template is then given to the second user by name as well')) {
+        for (const sharing of ['shared-with-me', 'shared-with-everybody']) {
+          const listed = await until(() => inSharingView(user2.auth, sharing, toAll.id));
+          check(listed.done, `it is listed in ${sharing}`, `it was not listed there after ${listed.attempts} attempts`);
+          const found = await until(() => findsByTerm(user2.auth, toAll.tag, toAll.id, sharing));
+          check(found.done, `and a search of ${sharing} finds it`,
+              `the search did not find it there after ${found.attempts} attempts`);
+        }
+      }
     }
   }
 

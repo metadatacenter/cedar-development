@@ -200,6 +200,15 @@ all the memory Neo4j allows for transactions, because finding each item's folder
 folder tree. The job then ends as `FAILED`, the log names `dbms.memory.transaction.total.max`, and the
 old index stays in service. This was seen on a workstation holding 77,000 items.
 
+### Search What Is Shared by Name and with Everyone After Upgrading From 3.0.13 or Earlier
+
+Shared with Me lists what a user was given by name or through a group, also where Everyone may view it.
+The listing needs no migration. A search of it reads the role from the search index, and releases up to
+3.0.13 leave a Viewer role out of the index where Everyone may view the resource. The rebuild for
+[listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) records it. Until that
+rebuild finishes, a search of Shared with Me misses those resources. It can also return resources that
+Everyone was given more than Viewer on, because the old index names every user on them.
+
 ### Before an Index Rebuild on 3.0.12
 
 A small OpenSearch heap can stop a search index rebuild on 3.0.12. The fault is corrected in 3.0.13. A

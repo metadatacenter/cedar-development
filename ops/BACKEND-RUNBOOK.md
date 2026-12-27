@@ -2404,8 +2404,10 @@ cedarcli test search --live --tier all --isolated --maintenance --workers 4  # e
   --maintenance` reports `PASS` with zero open gaps.
 - **Search semantics pinned (`resolvedContracts`):** Field selectors match `schema:name` and
   `skos:prefLabel` (not JSON keys or `_ui.propertyLabels`); Boolean AND spans the document (not
-  same-occurrence); full `http(s)` URLs target linked IDs; `shared-with-me` excludes caller-owned
-  and direct/inherited Everyone-readable items (both index and graph listing); `category_id` with
+  same-occurrence); full `http(s)` URLs target linked IDs; `shared-with-me` holds what the
+  caller was given by name or through a group, also where Everyone may read it, and leaves out what
+  reaches the caller only through Everyone and what the caller owns in a folder they can open (both
+  index and graph listing); `category_id` with
   sharing views uses indexed search even when `q` is absent; continuation tokens bind query,
   caller, category and sharing filter while rechecking live permissions on every hit.
 
