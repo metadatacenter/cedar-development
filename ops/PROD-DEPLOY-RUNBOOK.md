@@ -21,6 +21,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Move NCI caDSR under the CDE category | [CDE category](#nest-nci-cadsr-under-the-cde-category) |
 | List older copies and drafts among the artifacts an element affects | [Inclusion links](#rebuild-inclusion-links-after-upgrading-from-3012-or-earlier) |
 | Let people search value constraints and fields by a listed answer | [Listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) |
+| Let people search and sort names without accents | [Names without accents](#search-and-sort-names-without-accents-after-upgrading-from-3013-or-earlier) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -185,6 +186,19 @@ corrects both applies only to a new index.
 running. Then search the value constraints for an answer that a known list holds. Until the rebuild
 finishes, an answer search returns only what was saved since the upgrade. Other searches are
 unaffected.
+
+### Search and Sort Names Without Accents After Upgrading From 3.0.13 or Earlier
+
+A search for `etude` finds an item named `Étude`, and a list of search results places that name among
+the names that start with E. Both need a mapping that applies only to a new index. The rebuild for
+[listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) covers this too, so one
+rebuild is enough. Until it finishes, a search still tells `etude` from `Étude`, and everything else
+works.
+
+Start the rebuild only after the resource server has been upgraded. Up to 3.0.13 the rebuild can use
+all the memory Neo4j allows for transactions, because finding each item's folder can read the whole
+folder tree. The job then ends as `FAILED`, the log names `dbms.memory.transaction.total.max`, and the
+old index stays in service. This was seen on a workstation holding 77,000 items.
 
 ### Before an Index Rebuild on 3.0.12
 
