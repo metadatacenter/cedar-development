@@ -1183,6 +1183,10 @@ staging, see [Getting a Local Build into the Frontends](#cee-getting-a-local-bui
 
 ## Independent UI Review
 
+For a live feature audit, use the [UI review runbook](UI-REVIEW-RUNBOOK.md).
+It covers the user's first attempt, exploration and replay. The independent review of
+captured evidence follows the procedure below.
+
 Browser suites establish behavior; they cannot say whether a rendered screen serves the person
 using it. `cedarcli test ui-review` captures every state in a maintained catalog from the current
 local build, a fresh reviewer inspects the evidence without seeing the implementation, and the

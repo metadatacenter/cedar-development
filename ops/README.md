@@ -26,6 +26,9 @@ covers SSH, local sign-in, one-time jobs, result collection and integration.
 
 ## Audit helpers
 
+For a browser feature audit, follow the [UI review runbook](UI-REVIEW-RUNBOOK.md).
+It covers exploration, evidence, approval and replay against the fixed build.
+
 `artifacts/bridges/cedar_validation_bridge.java` keeps one JVM running while a Python audit sends
 JSON requests over stdin and reads verdicts from stdout. It delegates validation to
 `cedar-model-validation-library` and can also invoke the artifact-library reader. Keeping the JVM

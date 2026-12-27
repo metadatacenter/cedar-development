@@ -356,6 +356,10 @@ runs the current train.
 
 ## Screens, Accessibility and Independent Review
 
+For a feature audit, start with the [UI review runbook](UI-REVIEW-RUNBOOK.md).
+It explains how to find friction during ordinary browser tasks and turn confirmed problems
+into focused regressions and journey checks.
+
 Pixel regressions compare against an approved rendering. Run them in their prescribed container,
 inspect changed PNGs, and accept only intended differences. `ops/testing/review-visual-baselines.mjs`
 helps classify/crop changes; it cannot approve a design. See [visual execution](FRONTEND-RUNBOOK.md#cee-running-the-visual-baseline)

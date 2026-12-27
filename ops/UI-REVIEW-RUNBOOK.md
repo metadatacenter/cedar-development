@@ -1,0 +1,186 @@
+# CEDAR UI Review Runbook
+
+Use this guide to audit a feature through ordinary tasks in a real browser. Start with
+the person's goal. Capture the moment they have to make a decision, what actually happens
+and whether they can finish the task.
+
+> Audit [feature]. My goal is [what I want to accomplish]. Follow the UI review runbook.
+> Change no code yet.
+
+A feature name is enough. If no goal is supplied, infer three common tasks. For a fresh
+attempt, read only through the next section before exploring. Save the worked examples,
+previous findings and implementation details for the second pass.
+
+## First attempt
+
+Use the local test stack and disposable data. Follow the workspace environment instructions.
+Identify the running build, role, starting inventory, settings and cleanup plan. Keep private
+evidence and scratch scripts in a new directory under `$CEDAR_HOME/.cedar/reports/`.
+Leave product code, tracked tests and visual baselines untouched during the audit.
+
+Start at the ordinary entry point. Find the way using visible controls, labels and help.
+Avoid shortcuts such as internal selectors, direct routes and API hints. Disclose any prior
+knowledge of the workflow.
+
+1. **Choose.** What do you expect to happen? Which visible clue led you to this action?
+2. **Act.** Capture the first wrong turn, guess, backtrack or loss of context. Preserve
+   the original attempt even when the next one succeeds.
+3. **Continue immediately.** Try the most likely next action while feedback is still
+   visible. Inspect the screen before automation scrolls, retries or waits for a notice
+   to disappear. Record any intervention needed to continue.
+4. **Return.** Leave and reopen the result. Using the interface alone, show what changed,
+   who was affected and how you know it persisted. Record any question the screen leaves
+   unanswered.
+
+Keep friction on successful paths. Describe what you observed and distinguish any inference
+about how a person might react. Once the first attempt is recorded, continue below.
+
+## Map the feature
+
+Read the code, API, tests, roadmap and earlier audits. Map every entry point, role and
+permitted action. Check intentional removals and planned work before reporting new findings.
+Compare the [journey inventory](e2e/journey-scenarios.json) with what the tests actually do.
+A journey can set up through the API the very action you want to evaluate in the browser.
+
+Reuse existing sign-in, preference restoration, fixture, capture and cleanup helpers where
+appropriate. Inspect earlier scripts before adapting them. Record the steps, data, timing,
+coverage and assertions together so the entire exploration can be replayed on another build.
+
+## Explore in the browser
+
+**Spend at least half the browser actions on ordinary single-user work.** Open, browse,
+search, create, edit, rename, delete, cancel, correct a mistake, leave and return. Vary the
+order. Combine tasks. Follow surprises far enough to see whether recovery is possible without
+help. Then vary conditions across the applicable entry points.
+
+| Condition | What to try |
+| --- | --- |
+| Work in progress | Change selection, navigate away, refresh or press Back with unsaved edits. Cancel leaving, then finish the edit. |
+| Search and data | Add, rename and remove matches under an active filter. Try zero, one and hundreds of results, deep nesting, long, similar, duplicate and accented names. |
+| Refusals | Submit invalid input, reuse a name or delete something in use. Correct the problem without losing work. |
+| Access | Exercise every role, loss of a role while the page is open and two people editing the same item. Check the result as the other person. |
+| Timing and failure | Double-click, act as soon as a control appears, delay a response, simulate server errors, disconnect and expire a session. Isolate faults to the test setup. |
+| Input and layout | Use only the keyboard and follow focus. Exercise phone, laptop, large window, zoom and every offered language. Record actual combinations and gaps. |
+
+## Inspect each step
+
+Take and inspect a screenshot. Check whether the result is visible without scrolling, a message
+tells the person what to do next, the next control is usable and focus is sensible. Look for
+overlap, clipping, misalignment, confusing order and console errors. Compare the interface with
+a fresh server read. Verify that canceling or being refused left the relevant data unchanged.
+
+**Review a sequence around a decision.** Put the task above the images. Show the starting
+state, immediate response and next attempted action. Include the reopened result when persistence
+matters. Retain an interaction trace for timing problems.
+
+For example, a message saying “Permissions saved” can be accurate and still cover **Done**.
+A later screenshot can look perfect. Check whether the person can finish while the message
+is on screen. An eventual successful click can hide the wait.
+
+### Use the existing capture catalog
+
+After the first attempt, use the catalog to compare related screens, languages, layouts and
+builds. Start with a specific question such as “Which group now has access, and what on the
+screen proves it?” Inspect the relevant images in order. Capture any missing transition in
+the live browser. Keep exploratory evidence separate from immutable review packets.
+
+- Inspect the current catalog for the application with, for example,
+  `cedarcli test ui-review --app workspace --plan`.
+- Follow [Independent UI Review](FRONTEND-RUNBOOK.md#independent-ui-review) for capture
+  profiles, source identity, fresh review, sealing, calibration and the review board.
+  Keep the implementation narrative and proposed answers away from the independent reviewer.
+- Report automated checks, independent review and observed task outcomes separately.
+  A successful capture establishes which states were collected.
+
+## Confirm, clean up and report
+
+1. **Confirm each suspected defect** with a separate minimal reproduction at a human pace.
+   Isolate injected failures and rule out script artifacts. Check the same expectation on
+   sibling surfaces. Group related failures when one decision would resolve them.
+2. **Restore the starting state**, even after failure. Release simulated faults, remove only
+   this run's fixtures and restore settings. Verify owned IDs and compare counts with the
+   starting inventory. Explain unrelated drift. Report residual changes promptly.
+3. **Show the relevant screens inline** in the order encountered. Include the first point
+   of confusion. Keep the full sequence, replay instructions and cleanup evidence locally.
+4. **Give one numbered list, worst first.** For each finding give the user impact, shortest
+   reproduction, screen reference, expected and observed outcome, evidence and proposed fix.
+   Distinguish confirmed defects from usability concerns. Describe the visible before and
+   after for every proposed design change. Separately list anything left alone, unconfirmed
+   or untested.
+5. **Stop for approval.** Ask once which fixes and visible changes to make.
+
+## After approval
+
+An example follow-up request is
+
+> Fix 1, 3 and 5. Approve the visible change in 3. Verify, commit, push and wait for CI.
+
+- Fix only approved items. Preserve the existing design elsewhere. Add a regression for
+  each fix at the lowest layer that can catch it. Demonstrate failure before and success
+  after where feasible.
+- Follow the [testing runbook](TESTING-RUNBOOK.md) and the
+  [frontend reactor procedure](FRONTEND-RUNBOOK.md#the-reactor). Replay the **entire
+  exploration** on the verified new build, including ordinary, unchanged and recovery states.
+  Explain every difference. Resolve unintended changes and recheck.
+- Run the full applicable suites in every supported browser. Compare visual baselines and
+  inspect the new screens. Retain the first failure, repeat each failing test once and
+  establish the cause before calling it intermittent. A passing retry alone is insufficient.
+  Complete applicable capture and independent review procedures.
+- Separately propose the smallest journey extensions that would have caught issues earlier.
+  Include the setup, actions, decisive assertion and missed coverage. Say when a focused
+  regression already covers the risk.
+- Repeat cleanup. Show the new screens, test evidence, gaps and anything else left alone.
+  When explicitly requested, commit and push only approved files, wait for CI and report
+  the checked revisions and results.
+
+## Worked CEDAR journeys
+
+Use the bold goals for a first attempt. Save the setup and assertions for the second pass.
+These are candidate extensions. Check current coverage before implementing them.
+
+### Who did I actually give access to?
+
+**Let the members of one small lab edit this template. Make sure the rest of the
+organization still cannot see it.**
+
+Create a temporary group with a name similar to a broader group. Add one colleague.
+Keep a second person outside both groups, with no other access. Grant Editor through the
+phone UI. While the acknowledgement is visible, check the target under **Done** and try
+to finish immediately. Have the member edit, save and reopen. Have the outsider try a
+fresh read. Verify the stored group ID and the absence of a broader grant.
+
+The [group access journey](e2e/group-access-journey.mjs) creates a group through the UI
+and installs its grant by API. The [template sharing journey](e2e/template-sharing-journey.mjs)
+exercises a direct grant. Connect the actual group choice in Permissions to effective access
+for both people. The [Permissions browser tests](https://github.com/metadatacenter/cedar-workspace/blob/develop/browser/tests/permissions.spec.mjs)
+already check notification overlap across viewport sizes.
+
+### Did I lose my work?
+
+**Find a category far down the tree, rename it and show a colleague exactly where to find it.**
+
+Find it by an unaccented spelling. Start renaming it to something that no longer matches
+the filter. Try to navigate away, cancel leaving and finish the edit. Give the link to
+another authorized person. Verify in separate sessions that the same category ID opens,
+the new name persisted once and the parent stayed the same.
+
+The [page tests](https://github.com/metadatacenter/cedar-workspace/blob/develop/browser/tests/category-page.spec.mjs)
+cover search, navigation and edit protection. The [category journey](e2e/category-journey.mjs)
+exercises management and classification. Check the transition from a filtered edit to a
+fresh session on the real stack.
+
+### What will I lose if I leave?
+
+**You are leaving one study but staying in another. Leave the first group and keep working
+on the second study.**
+
+Use two temporary groups. Give the first group access to one template and give both
+groups Editor on another. Ensure the member has no other grants. Begin leaving the first
+group, cancel and verify that access remains unchanged. Then confirm departure. Reopen
+both templates in a fresh session. Verify the first is inaccessible and the second remains
+editable through the other group.
+
+The [Groups page tests](https://github.com/metadatacenter/cedar-workspace/blob/develop/browser/tests/groups-page.spec.mjs)
+check self-service departure. The [group access journey](e2e/group-access-journey.mjs)
+deliberately removes membership with no fallback grant. This variation protects access
+that should survive.

@@ -55,6 +55,8 @@ Choose the guide by task:
 
 - **Choose tests, understand the layers, inspect evidence or review results:**
   `cedar-development/ops/TESTING-RUNBOOK.md`
+- **Audit a UI feature through ordinary tasks in a real browser:**
+  [UI review runbook](ops/UI-REVIEW-RUNBOOK.md). Start with the first attempt before reading the worked examples.
 - **Delegate to another machine when requested:** read the
   [remote agents runbook](ops/REMOTE-AGENTS-RUNBOOK.md) first. Use the private settings under
   `$CEDAR_HOME/.cedar/remote-agents/` on each host. Verify the target checkout and commit, give
