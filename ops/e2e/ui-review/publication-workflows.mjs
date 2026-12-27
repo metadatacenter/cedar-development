@@ -66,21 +66,35 @@ export async function collectPublicationFailures(session,record,journey=publicat
      assert.ok((Array.isArray(status)?status:[status]).includes(response.status()),`${method} ${path}: ${response.status()} ${JSON.stringify(body)}`);
      return body;
     },
-    checkpoint:async(id,_page,artifact)=>record(`${id}-${width}`,async()=>{
-     if(id.endsWith('-recovered')){
-      await page.locator('dialog.action-dialog[open]').waitFor({state:'hidden'});
-      // A phone's navigation can push the result below the screenshot. Frame the exact
-      // artifact/version that the journey created, rather than accepting an offscreen result.
-      const row=page.locator(`[data-resource-id="${artifact.artifactId}"]`);
-      // List rows have a dedicated version cell. Cards put the release beside the icon.
-      const status=row.getByRole('gridcell',{name:artifact.version,exact:true}).or(row.locator('.explorer-release'));
-      assert.equal((await status.textContent()).replace(/\s*·\s*/u,' ').trim(),artifact.version);
-      await status.scrollIntoViewIfNeeded();
-      const box=await status.boundingBox(),viewport=page.viewportSize();
-      assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height,
-       `${id}: the recovered artifact version must be fully in the screenshot`);
+    checkpoint:async(id,_page,artifact)=>{
+     let restoreList=false;
+     try{
+      await record(`${id}-${width}`,async()=>{
+       if(!id.endsWith('-recovered'))return;
+       await page.locator('dialog.action-dialog[open]').waitFor({state:'hidden'});
+       // The phone list hides the version column. Show the existing card for the
+       // screenshot, then return to the same view the journey was using.
+       const grid=page.getByRole('button',{name:'Grid view',exact:true});
+       if(width===375&&await grid.getAttribute('aria-pressed')==='false'){
+        restoreList=true;
+        await tap(grid);
+        await page.getByRole('button',{name:'Grid view',exact:true,pressed:true}).waitFor();
+       }
+       const row=page.locator(`[data-resource-id="${artifact.artifactId}"]`);
+       const status=row.getByRole('gridcell',{name:artifact.version,exact:true}).or(row.locator('.explorer-release'));
+       assert.equal((await status.textContent()).replace(/\s*·\s*/u,' ').trim(),artifact.version);
+       await status.scrollIntoViewIfNeeded();
+       const box=await status.boundingBox(),viewport=page.viewportSize();
+       assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height,
+        `${id}: the recovered artifact version must be fully in the screenshot`);
+      },'A real owner-only refusal retains the requested version. Restoring ownership allows the same form to succeed.');
+     }finally{
+      if(restoreList){
+       await tap(page.getByRole('button',{name:'List view',exact:true}));
+       await page.getByRole('button',{name:'List view',exact:true,pressed:true}).waitFor();
+      }
      }
-    },'Shared publication journey: real owner-only refusal retains the requested version; restoring ownership allows the same form to succeed.'),
+    },
    });
   } finally {session.expectedNetworkFailures.clear();}
  });
