@@ -10569,6 +10569,167 @@ def remove_reviewed_extra_schema_context(artifact: Any) -> tuple[Any, list[dict[
     return result, copy.deepcopy(plan.get("changes", []))
 
 
+CSV2CEDAR_CREATOR = "https://metadatacenter.org/users/819b3cfd-49a9-4e72-b5d5-18166366f014"
+CSV2CEDAR_SIGNATURE_KEYS = frozenset({"multiValued", "schemaIdentifier", "visibility", "hidden"})
+CSV2CEDAR_ARRAY_SIGNATURE_KEYS = frozenset({"multiValued", "schemaIdentifier", "visibility"})
+CSV2CEDAR_VISIBILITY_VALUES = frozenset({"VISIBLE", "HIDDEN"})
+TEMPLATE_AT_TYPE = "https://schema.metadatacenter.org/core/Template"
+ELEMENT_AT_TYPE = "https://schema.metadatacenter.org/core/TemplateElement"
+
+
+def _is_csv2cedar_origin(artifact: Any) -> bool:
+    if not isinstance(artifact, dict):
+        return False
+    description = artifact.get("description")
+    if isinstance(description, str) and ("CSV2CEDAR" in description or "cedarcsv" in description.lower()):
+        return True
+    return artifact.get("pav:createdBy") == CSV2CEDAR_CREATOR
+
+
+def _schema_tree_has_csv2cedar_signature(node: Any) -> bool:
+    if not isinstance(node, dict):
+        return False
+    if node.get("type") == "array" and isinstance(node.get("items"), dict):
+        if any(key in node for key in CSV2CEDAR_ARRAY_SIGNATURE_KEYS):
+            return True
+        return _schema_tree_has_csv2cedar_signature(node["items"])
+    if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+        return False
+    if any(key in node for key in CSV2CEDAR_SIGNATURE_KEYS):
+        return True
+    properties = node.get("properties")
+    if isinstance(properties, dict):
+        for name, _, _ in container_children(node):
+            if _schema_tree_has_csv2cedar_signature(properties.get(name)):
+                return True
+    return False
+
+
+def _csv2cedar_array_keys_to_drop(wrapper: dict) -> list[str]:
+    items = wrapper.get("items")
+    if wrapper.get("type") != "array" or not isinstance(items, dict):
+        return []
+    keys: list[str] = []
+    if "multiValued" in wrapper and isinstance(wrapper["multiValued"], bool):
+        keys.append("multiValued")
+    if "schemaIdentifier" in wrapper and isinstance(wrapper["schemaIdentifier"], str) and (
+        wrapper["schemaIdentifier"] == wrapper.get("schema:identifier")
+        or wrapper["schemaIdentifier"] == items.get("schema:identifier")
+    ):
+        keys.append("schemaIdentifier")
+    if "visibility" in wrapper and wrapper["visibility"] in CSV2CEDAR_VISIBILITY_VALUES:
+        keys.append("visibility")
+    if "schema:identifier" in wrapper and isinstance(wrapper["schema:identifier"], str):
+        keys.append("schema:identifier")
+    if "skos:altLabel" in wrapper and wrapper["skos:altLabel"] == []:
+        keys.append("skos:altLabel")
+    return keys
+
+
+def _csv2cedar_node_keys_to_drop(node: dict) -> list[str]:
+    kind = node.get("@type")
+    if kind not in SCHEMA_CONTEXT_TYPES:
+        return []
+    keys: list[str] = []
+    if "multiValued" in node and isinstance(node["multiValued"], bool):
+        keys.append("multiValued")
+    if "schemaIdentifier" in node and isinstance(node["schemaIdentifier"], str) \
+            and node["schemaIdentifier"] == node.get("schema:identifier"):
+        keys.append("schemaIdentifier")
+    if "visibility" in node and node["visibility"] in CSV2CEDAR_VISIBILITY_VALUES:
+        keys.append("visibility")
+    if "hidden" in node and isinstance(node["hidden"], bool):
+        keys.append("hidden")
+    if kind in (TEMPLATE_AT_TYPE, ELEMENT_AT_TYPE) and "_valueConstraints" in node \
+            and node["_valueConstraints"] == {}:
+        keys.append("_valueConstraints")
+    if kind == TEMPLATE_AT_TYPE:
+        if "skos:prefLabel" in node and isinstance(node["skos:prefLabel"], str):
+            keys.append("skos:prefLabel")
+        if "skos:altLabel" in node and node["skos:altLabel"] == []:
+            keys.append("skos:altLabel")
+    if kind == ELEMENT_AT_TYPE and node.get("type") == "object":
+        for bound in ("minItems", "maxItems"):
+            value = node.get(bound)
+            if bound in node and isinstance(value, int) and not isinstance(value, bool):
+                keys.append(bound)
+    return keys
+
+
+def drop_csv2cedar_stray_keys(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR (and its copies).
+
+    Acts only on schema artifacts created by CSV2CEDAR or carrying one of its signature keys
+    (``multiValued``, ``schemaIdentifier``, ``visibility``, or top-level ``hidden``). Leaves every
+    canonical CEDAR property, value constraint, provenance field and child declaration untouched.
+    """
+    if not isinstance(artifact, dict) or (
+        artifact.get("@type") not in SCHEMA_CONTEXT_TYPES
+        and not (artifact.get("type") == "array" and isinstance(artifact.get("items"), dict)
+                 and artifact["items"].get("@type") in SCHEMA_CONTEXT_TYPES)
+    ):
+        return copy.deepcopy(artifact), []
+    if not (_is_csv2cedar_origin(artifact) or _schema_tree_has_csv2cedar_signature(artifact)):
+        return copy.deepcopy(artifact), []
+
+    changes: list[dict[str, Any]] = []
+    result = copy.deepcopy(artifact)
+
+    def walk(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            for key in _csv2cedar_array_keys_to_drop(node):
+                changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                                "replaced": node[key], "wrote": None})
+                del node[key]
+            walk(node["items"], f"{path}/items")
+            return
+        if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in _csv2cedar_node_keys_to_drop(node):
+            changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                            "replaced": node[key], "wrote": None})
+            del node[key]
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                walk(properties.get(name), rest.child_path(path, name))
+
+    walk(result, "")
+    return result, changes
+
+
+def only_dropped_csv2cedar_stray_keys(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only permitted CSV2CEDAR stray keys disappeared from schema nodes/wrappers."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed_paths: set[str] = set()
+    if _is_csv2cedar_origin(before) or _schema_tree_has_csv2cedar_signature(before):
+        def collect(node: Any, path: str) -> None:
+            if not isinstance(node, dict):
+                return
+            if node.get("type") == "array" and isinstance(node.get("items"), dict):
+                for key in _csv2cedar_array_keys_to_drop(node):
+                    allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+                collect(node["items"], f"{path}/items")
+                return
+            if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+                return
+            for key in _csv2cedar_node_keys_to_drop(node):
+                allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                for name, _, _ in container_children(node):
+                    collect(properties.get(name), rest.child_path(path, name))
+        collect(before, "")
+
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed_paths:
+            return path or "/"
+    return None
+
+
 # The repairs that delete something a person entered, and so apply only under --allow-value-deletion
 # with an explicit --only-ids scope.
 VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-unlisted-term-class",
@@ -10576,6 +10737,11 @@ VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-
                           "cut-link-at-quotation-mark", "choose-reviewed-joined-link"}
 
 REPAIRS = {
+    "drop-csv2cedar-stray-keys": Repair(
+        name="drop-csv2cedar-stray-keys", condition="csv2cedar-stray-keys",
+        summary="remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR and its copies",
+        transform=drop_csv2cedar_stray_keys, invariant=only_dropped_csv2cedar_stray_keys,
+    ),
     "remove-reviewed-extra-schema-context": Repair(
         name="remove-reviewed-extra-schema-context", condition="extra-schema-context",
         summary="remove Java-confirmed extra schema-context datatype mappings and unused prefixes",
