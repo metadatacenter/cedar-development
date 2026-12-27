@@ -150,6 +150,7 @@
         "secret-scan.yml:gitleaks": {
           "uncovered": "GitHub runs the gitleaks scan over the checked-out history"
         },
+        "rdf-comparison.yml:compare": {},
         "release-tooling-ci.yml:changes": {
           "skip": {
             "Find the last commit that passed": "it asks GitHub with the run's own token; without an answer every job runs, which is what a local record needs"
@@ -177,6 +178,7 @@
     },
     "cedar-embeddable-designer": {
       "jobs": {
+        "test.yml:rdf": {},
         "design-tokens.yml:adoption": {},
         "test.yml:test": {
           "requires": [
@@ -197,6 +199,7 @@
     },
     "cedar-embeddable-editor": {
       "jobs": {
+        "test.yml:rdf": {},
         "design-tokens.yml:adoption": {},
         "test.yml:prepare": {},
         "test.yml:gates": {},
@@ -281,6 +284,7 @@
     },
     "cedar-model-validation-library": {
       "jobs": {
+        "ci.yml:rdf": {},
         "ci.yml:test": {
           "profile": "maven",
           "substitute": {

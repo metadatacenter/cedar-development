@@ -1,0 +1,105 @@
+name: RDF graph comparison
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - .github/workflows/rdf-comparison.yml
+      - ops/rdf-comparison/**
+  pull_request:
+    branches: [develop]
+    paths:
+      - .github/workflows/rdf-comparison.yml
+      - ops/rdf-comparison/**
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare Java and CEE RDF graphs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NPM_CONFIG_STRICT_ALLOW_SCRIPTS: 'true'
+    steps:
+      # For a pull request the caller's SHA is the proposed merge. The other three
+      # repositories contribute their develop revisions, including the gate itself.
+      - name: Check out cedar-development
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-development
+          ref: ${{ github.repository == 'metadatacenter/cedar-development' && github.sha || 'develop' }}
+          path: cedar-development
+          persist-credentials: false
+
+      - name: Check out cedar-embeddable-designer
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-embeddable-designer
+          ref: ${{ github.repository == 'metadatacenter/cedar-embeddable-designer' && github.sha || 'develop' }}
+          path: cedar-embeddable-designer
+          persist-credentials: false
+
+      - name: Check out cedar-embeddable-editor
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-embeddable-editor
+          ref: ${{ github.repository == 'metadatacenter/cedar-embeddable-editor' && github.sha || 'develop' }}
+          path: cedar-embeddable-editor
+          persist-credentials: false
+
+      - name: Check out cedar-model-validation-library
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-model-validation-library
+          ref: ${{ github.repository == 'metadatacenter/cedar-model-validation-library' && github.sha || 'develop' }}
+          path: cedar-model-validation-library
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: cedar-model-validation-library/pom.xml
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: |
+            cedar-embeddable-editor/package-lock.json
+            cedar-embeddable-editor/harness/package-lock.json
+            cedar-embeddable-designer/package-lock.json
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the editor and designer test dependencies
+        run: |
+          (cd cedar-embeddable-editor && npm ci && npm --prefix harness ci)
+          (cd cedar-embeddable-designer && npm ci)
+
+      - name: Check the comparison harness
+        run: python3 -m unittest discover -s cedar-development/ops/rdf-comparison -v
+
+      - name: Compare both converters on the complete offline corpus
+        run: python3 cedar-development/ops/rdf-comparison/compare.py --gate --out rdf-results
+
+      - name: Retain the comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rdf-comparison
+          path: |
+            rdf-results/summary.json
+            rdf-results/revisions.json
+            rdf-results/runtime.json
+            rdf-results/results.jsonl
+            rdf-results/*.stderr
+          if-no-files-found: warn
+          retention-days: 14

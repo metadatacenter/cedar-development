@@ -3220,7 +3220,41 @@ both refused the same 693.
 
 ### Running the RDF Comparison
 
-After `cedarcli build java` (native profile + Java 21):
+The [RDF comparison job](../.github/workflows/rdf-comparison.yml) runs in the ordinary Java
+validation library, CEE and Designer workflows. It tests the calling commit, including the
+proposed merge on a pull request, with the other repositories at `develop`. It also runs on
+changes to the harness in cedar-development. Java snapshot publication and the CEE development
+package depend on this job. The job uses the checked-out Java classes ahead of the Maven
+dependencies and bundles CEE's actual export source. No deployment, inventory or API key is used.
+
+From the workspace root in a development checkout with Java 21, Node 24.24.0 and Python 3.12
+or later, install the locked dependencies and run the same offline check.
+
+```bash
+(cd cedar-embeddable-editor && npm ci && npm --prefix harness ci)
+(cd cedar-embeddable-designer && npm ci)
+python3 -m unittest discover -s cedar-development/ops/rdf-comparison -v
+python3 cedar-development/ops/rdf-comparison/compare.py --gate --out .cedar/audits/rdf-gate
+```
+
+The gate checks both committed copies of the authored corpus and requires the stored and
+editor-rendered case inventories. CEE cannot render cases 004 and 086, whose templates it
+refuses. Their stored instances still run. Case 030 stores an empty repeated element and must
+export the empty graph. Four stored documents have invalid contexts and must be refused.
+The Designer test also supplies a fresh all-field template and populated instance. Their minted
+identifiers vary, so both engines receive the same documents and must agree on all 120 statements.
+Inspect `summary.json` and the matching case in `results.jsonl` on failure. `revisions.json` and
+`runtime.json` identify the source revisions and compiled inputs.
+
+For the deployed test, run `npm run smoke:rest -- validation` in `ops/e2e` with the local
+development profile and the harness dependencies installed. The standard `cedarcli test e2e`
+REST tier includes the same checks. The journey creates a template and an instance in the
+run's folder. It checks the complete N-Quads dataset returned by conversion, negotiated
+read and download, including repeated elements, an attribute assigned on save, typed values
+and both forms of annotation. It checks that missing mappings fail and that exports leave the
+document and revision unchanged. The runner owns cleanup.
+
+For a separate optional audit after `cedarcli build java` (native profile + Java 21):
 
 ```bash
 # 1. Build Java comparison classpath

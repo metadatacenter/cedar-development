@@ -8,6 +8,7 @@ import {
   suite, check, checkStatus, skip, call, updateArtifact, artifactBody, cleanup, enc, RUN, BRIDGE, TERMINOLOGY, ARTIFACT_SERVER,
 } from '../lib.mjs';
 import { authoringInstance, authoringTemplate } from '../../rest-perf/authoring-model.js';
+import { rdfJourney } from '../rdf.mjs';
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'fixtures');
 const load = name => JSON.parse(readFileSync(resolve(FIXTURES, name), 'utf8'));
@@ -267,6 +268,7 @@ async function semanticVerificationOnWrite(auth, folderId) {
 
 export async function run({ user1, folderId }) {
   const auth = user1.auth;
+  await rdfJourney(auth, folderId);
   await numericRangeJourney(auth, folderId);
   await instanceWrapperParity(auth, folderId);
   await semanticVerification(auth);

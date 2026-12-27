@@ -16,6 +16,7 @@ import re
 import selectors
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 
 import fixtures
@@ -31,6 +32,71 @@ def write(path, data):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_gate_inputs(home, out):
+    """Use the checked-out converter, never a previously installed validation snapshot."""
+    validation = home / 'cedar-model-validation-library'
+    cee = home / 'cedar-embeddable-editor'
+    designer = home / 'cedar-embeddable-designer'
+    subprocess.run(['./mvnw', '-B', '-ntp', '-U', '-s', '.m2/nexus-settings.xml',
+                    'compile', 'dependency:build-classpath', '-DincludeScope=runtime',
+                    '-Dmdep.outputFile=target/rdf-classpath.txt'], cwd=validation, check=True)
+    target = validation / 'target'
+    deps = str(target / 'classes') + os.pathsep + (target / 'rdf-classpath.txt').read_text().strip()
+    bridge = out / 'bridge'
+    bridge.mkdir(exist_ok=True)
+    subprocess.run(['javac', '-proc:none', '-cp', deps, '-d', str(bridge),
+                    str(HERE / 'src/main/java/TitaniumBridge.java')], check=True)
+    # A previous run's rendered file must never satisfy a missing Vitest export.
+    with tempfile.TemporaryDirectory(dir=out) as directory:
+        rendered = Path(directory) / 'cee-rendered.json'
+        authored = Path(directory) / 'designer.json'
+        subprocess.run(['npm', '--prefix', 'harness', 'run', 'test', '--', 'harness/test/rdf-export.spec.ts'],
+                       cwd=cee, env={**os.environ, 'CEDAR_RDF_CORPUS_OUTPUT': str(rendered)}, check=True)
+        subprocess.run(['npm', 'test', '--', '--watch=false',
+                        '--include=src/app/core/services/property-iri-completeness.spec.ts'],
+                       cwd=designer, env={**os.environ, 'CEDAR_RDF_DESIGNER_OUTPUT': str(authored)}, check=True)
+        authored.replace(out / authored.name)
+        rendered.replace(out / rendered.name)
+    return str(bridge) + os.pathsep + deps, out / rendered.name
+
+
+def verify_inventory(home, records):
+    """Require every committed case. The two unrenderable templates still have stored instances."""
+    contracts = [r for r in records if r['group'] == 'synthetic']
+    stored = [r['id'].removeprefix('cee-') for r in records if r['group'] == 'cee-stored-fixture']
+    rendered = [r['id'].removeprefix('cee-rendered-') for r in records if r['group'] == 'cee-rendered-fixture']
+    if len(contracts) < 96 or len({r['id'] for r in contracts}) != len(contracts):
+        raise ValueError('incomplete or duplicate synthetic RDF cases')
+    if len(set(stored)) < 57 or len(stored) != len(set(stored)):
+        raise ValueError('incomplete or duplicate stored CEE instances')
+    # Template 004 is refused for its integer constraint. Template 086 is malformed JSON.
+    if sorted(rendered) != sorted(set(stored) - {'004', '086'}):
+        raise ValueError('rendered RDF fixtures do not match the stored cases with readable templates')
+
+    def contract(rows):
+        keys = ('id', 'source', 'template', 'expect', 'expectedNquads')
+        return [{k: row.get(k) for k in keys} for row in rows]
+
+    for path in ('cedar-model-validation-library/src/test/resources/rdf/corpus.json',
+                 'cedar-embeddable-editor/harness/fixtures/rdf-corpus.json'):
+        if contract(json.loads((home / path).read_text())) != contract(contracts):
+            raise ValueError(f'RDF fixtures differ from fixtures.py in {path}')
+
+
+def gate_expectations(records, authored):
+    # Agreement alone would let a common regression turn every successful export into a refusal.
+    # These four stored legacy contexts are invalid JSON-LD.
+    refused = {'cee-071', 'cee-072', 'cee-085', 'cee-086'}
+    for record in records:
+        if record['group'] != 'synthetic':
+            record['expect'] = 'reject' if record['id'] in refused else 'export'
+        if record['id'] == 'cee-030':
+            # This stored document contains just a context and an empty repeated element.
+            record.update(expect='dataset', expectedNquads='')
+    records.append(dict(id='designer-full', group='designer', source=authored['source'],
+                        template=authored['template'], expect='export', expectedQuads=120))
 
 
 class Bridge:
@@ -123,7 +189,7 @@ def compare(record, node, java):
         try:
             titanium.update(node.ask(dict(action='canonical', nquads=titanium['nquads'])))
             if titanium.get('turtleOk'):
-                titanium['turtleCanonical'] = node.ask(dict(action='canonical', nquads=titanium['turtle']))['canonical']
+                titanium['turtleCanonical'] = node.ask(dict(action='canonical', turtle=titanium['turtle']))['canonical']
         except RuntimeError as error:
             titanium['canonicalError'] = str(error)
     if 'canonicalError' in cee or 'canonicalError' in titanium:
@@ -151,6 +217,10 @@ def compare(record, node, java):
     if record.get('expect') == 'reject':
         result['ceeContract'] = not cee['ok']
         result['titaniumContract'] = not titanium['ok']
+    elif record.get('expect') == 'export':
+        for name, output in [('cee', cee), ('titanium', titanium)]:
+            count = len(output.get('canonical', '').splitlines())
+            result[name + 'Contract'] = output['ok'] and count > 0 and count == record.get('expectedQuads', count)
     elif record.get('expect') == 'dataset':
         expected = node.ask(dict(action='canonical', nquads=record['expectedNquads']))['canonical']
         result['expectedCanonical'] = expected
@@ -159,9 +229,17 @@ def compare(record, node, java):
     return result
 
 
+def failed(result):
+    return (result['status'] not in {'equal', 'both-reject'}
+            or any(result.get(key) is False for key in ('ceeContract', 'titaniumContract',
+                                                        'turtleParity', 'turtleContract', 'javaTurtleParity'))
+            or any(result.get(engine, {}).get('inputUnchanged') is False for engine in ('cee', 'titanium')))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cedar-home', type=Path, default=HERE.parents[2])
+    p.add_argument('--gate', action='store_true', help='build both checkouts and require the complete offline corpus')
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--inventory', type=Path)
     p.add_argument('--sample', type=int, default=0)
@@ -171,6 +249,9 @@ def main():
     p.add_argument('--replay', action='store_true')
     p.add_argument('--cee-rendered', type=Path, help='CEE harness export of instances after editor serialization')
     args = p.parse_args()
+    args.cedar_home = args.cedar_home.resolve()
+    if args.gate and (args.cee_rendered or args.sample or args.inventory or args.replay or args.api_key_file):
+        p.error('--gate uses only checked-in fixtures and fresh editor output')
     if args.sample < 0:
         p.error('--sample must be non-negative')
     if args.sample and not args.replay and (not args.inventory or not args.api_key_file):
@@ -180,6 +261,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     write(out/'summary.json', dict(complete=False, startedAt=datetime.now(timezone.utc).isoformat()))
     cee = args.cedar_home / 'cedar-embeddable-editor'
+    if args.gate:
+        classpath, args.cee_rendered = build_gate_inputs(args.cedar_home, out)
+    else:
+        classpath = str(HERE/'target/classes') + os.pathsep + (HERE/'target/classpath.txt').read_text().strip()
     source = cee / 'src/app/modules/shared/util/rdf-export.ts'
     bundle = out / 'cee-rdf.cjs'
     subprocess.run([str(cee/'node_modules/.bin/esbuild'), str(source), '--bundle', '--platform=node',
@@ -193,11 +278,22 @@ def main():
         for record in json.loads(args.cee_rendered.read_text()):
             records.append(dict(record, id='cee-rendered-'+record['id'], group='cee-rendered-fixture',
                                 sourceFile=str(args.cee_rendered), sourceSha256=digest(args.cee_rendered)))
-    records += production(args, out)
-    classpath = str(HERE/'target/classes') + ':' + (HERE/'target/classpath.txt').read_text().strip()
-    runtime = {str(Path(path)): digest(Path(path)) for path in classpath.split(':') if Path(path).is_file()}
-    for path in (HERE/'target/classes').glob('*.class'):
-        runtime[str(path)] = digest(path)
+    if args.gate:
+        verify_inventory(args.cedar_home, records)
+        gate_expectations(records, json.loads((out / 'designer.json').read_text()))
+        revisions = {repo: subprocess.check_output(['git', '-C', str(args.cedar_home / repo),
+                                                    'rev-parse', 'HEAD'], text=True).strip()
+                     for repo in ('cedar-model-validation-library', 'cedar-embeddable-editor',
+                                  'cedar-embeddable-designer', 'cedar-development')}
+        print('RDF gate inputs:', revisions, flush=True)
+        write(out / 'revisions.json', revisions)
+    else:
+        records += production(args, out)
+    runtime = {}
+    for entry in classpath.split(os.pathsep):
+        root = Path(entry)
+        for path in (root.rglob('*.class') if root.is_dir() else [root]):
+            runtime[str(path)] = digest(path)
     write(out/'runtime.json', dict(titanium=re.search(r'titanium-json-ld-([^/]+)\.jar', classpath)[1], jarsAndClasses=runtime,
         ceeHead=subprocess.check_output(['git', '-C', str(cee), 'rev-parse', 'HEAD'], text=True).strip(),
         ceeSourceSha256=digest(source), bundleSha256=digest(bundle),
@@ -230,16 +326,14 @@ def main():
             ceeContractFailures=[r['id'] for r in members if r.get('ceeContract') is False],
             titaniumContractFailures=[r['id'] for r in members if r.get('titaniumContract') is False],
             turtleDifferences=[r['id'] for r in members if r.get('turtleParity') is False or r.get('javaTurtleParity') is False],
+            turtleContractFailures=[r['id'] for r in members if r.get('turtleContract') is False],
+            disagreements=[r['id'] for r in members if r['status'] not in {'equal', 'both-reject'}],
             turtleRejectedAfterNquads=[r['id'] for r in members if r.get('cee', {}).get('ok') and not r['cee']['turtleOk']],
             mutatedInputs=[r['id'] for r in members if r.get('cee', {}).get('inputUnchanged') is False or r.get('titanium', {}).get('inputUnchanged') is False])
         groups[group]['doubleLexicalOnly'] = [r['id'] for r in members if r.get('doubleValueEquivalent')]
     write(out/'summary.json', dict(complete=True, groups=groups))
     print(json.dumps(groups, indent=2))
-    return int(any(r['status'] not in {'equal', 'both-reject'} or r.get('ceeContract') is False
-                   or r.get('titaniumContract') is False or r.get('turtleParity') is False
-                   or r.get('cee', {}).get('inputUnchanged') is False
-                   or r.get('turtleContract') is False or r.get('javaTurtleParity') is False
-                   or r.get('titanium', {}).get('inputUnchanged') is False for r in results))
+    return int(any(map(failed, results)))
 
 
 if __name__ == '__main__':
