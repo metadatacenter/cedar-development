@@ -206,7 +206,7 @@ test('matrix covers every declared query, identity and endpoint, with no absent 
   assert.equal(validateInventory(), true);
   assert.equal(queries.length, 103);
   assert.equal(contentMatrix.length, 412);
-  assert.equal(accessMatrix.length, 1188);
+  assert.equal(accessMatrix.length, 1296);
   assert.equal(pagingMatrix.length, 48);
   assert.equal(protocolMatrix.length, 16);
   for (const query of queries) for (const actor of ['owner', 'reader']) for (const endpoint of ['search', 'search-deep'])
@@ -227,6 +227,9 @@ test('sharing views have independent ownership, public and inherited-access expe
   const inheritedPublic = accessMatrix.filter(row => row.source === 'everybody-inherited' && row.sharing === 'shared-with-everybody');
   assert.equal(inheritedPublic.length, 36);
   assert.equal(inheritedPublic.filter(row => row.visible).length, 12);
+  const both = accessMatrix.filter(row => row.source === 'direct-and-everybody' && row.state === 'granted' && row.visible);
+  assert.deepEqual([...new Set(both.filter(row => row.sharing === 'shared-with-me').map(row => row.actor))], ['reader']);
+  assert.deepEqual([...new Set(both.filter(row => row.sharing === 'shared-with-everybody').map(row => row.actor))], ['owner', 'reader', 'observer']);
 });
 
 test('field-value fixture contrasts and exact permissions are independently pinned', () => {
