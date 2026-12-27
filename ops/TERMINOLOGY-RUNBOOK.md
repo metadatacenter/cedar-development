@@ -741,7 +741,8 @@ BioPortal:
 
 - `POST /properties/search` — `query`, optional `sources: [{sourceAcronym, versionId}]`, optional
   `kinds` (`object`, `datatype`, `annotation`), and `limit` / `offset`. Unscoped search uses the
-  index; a scoped request reads the requested ontology snapshot. Every hit reports the ontology
+  index; a scoped request reads the requested ontology snapshot. Matches are ranked by how well the
+  label fits the query, then by its length. Every hit reports the ontology
   version that answered, including when the corpus index is behind the catalog.
 - `GET /properties?source_acronym=...&version_id=...&property_iri=...&kind=...` — one property with
   its literal annotations and parent IRIs. `version_id` is the same ontology version used for
