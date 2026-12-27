@@ -35,7 +35,7 @@ test('the shape changes the picker would refuse are each named', () => {
   const cases = [
     [body => { delete body.results.class.collection[0].termIri; }, 'class hit 0 lacks its IRI or label'],
     [body => { body.results.branch.collection[0].termBaseLabel = 7; }, 'branch hit 0 lacks its base label'],
-    [body => { body.results.valueSet.collection[0].termBaseIri = '477'; }, 'valueSet hit 0 lacks its base IRI'],
+    [body => { body.results.valueSet.collection[0].termBaseIri = 477; }, 'valueSet hit 0 lacks its base IRI'],
     [body => { body.results.class.collection[0].path = [{ termLabel: 'cell type cancer' }]; },
       'class hit 0 has a malformed term reference'],
     [body => { body.results.class.collection[0].type = 'term'; }, 'class hit 0 lacks its type, acronym or system'],
@@ -50,9 +50,26 @@ test('the shape changes the picker would refuse are each named', () => {
   }
 });
 
+test('a term whose address is no identifier raises nothing, since the picker leaves it out', () => {
+  for (const change of [
+    body => { body.results.class.collection[0].termIri = 'http://example.org/Respiratory System'; },
+    body => { body.results.branch.collection[0].termBaseIri = 'DOID_1909'; },
+    body => { body.results.valueSet.collection[0].termBaseIri = '477'; },
+    body => { body.results.class.collection[0].path[0].termIri = 'http://example.org/Respiratory System'; },
+  ]) {
+    const body = answer();
+    change(body);
+    assert.deepEqual(refusals(body), []);
+  }
+  const body = properties();
+  body.items[0].property.iri = 'located in';
+  assert.deepEqual(propertyRefusals(body), []);
+});
+
 test('a property answer missing a field the picker maps is refused', () => {
   for (const change of [
     body => { delete body.items[0].versionId; },
+    body => { body.items[0].sourceName = 7; },
     body => { body.items[0].property.kind = 'relation'; },
     body => { delete body.items[0].property.hasChildren; },
   ]) {

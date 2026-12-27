@@ -66,15 +66,20 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 const iri = value => text(value) && /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|\\^`\u007f-\u009f]+$/.test(value)
   && !['', '//'].includes(value.slice(value.indexOf(':') + 1).split('#', 1)[0])
   && value.indexOf('#') === value.lastIndexOf('#');
+// The terms around another term need only text for an address. Vocabularies publish some that are no
+// identifier, and the picker shows such a term and refuses to record it.
 const refs = value => value === undefined || (Array.isArray(value) && value.every(ref =>
-  object(ref) && iri(ref.termIri) && (ref.termLabel === undefined || text(ref.termLabel))));
+  object(ref) && text(ref.termIri) && (ref.termLabel === undefined || text(ref.termLabel))));
 const labels = value => value === undefined
   || (Array.isArray(value) && value.every(label => object(label) && text(label.label)));
 const KINDS = ['class', 'branch', 'ontology', 'valueSet', 'property'];
+// The field that holds a hit's own address. An ontology hit has none.
+const ADDRESS = { class: 'termIri', property: 'termIri', branch: 'termBaseIri', valueSet: 'termBaseIri' };
 
 /**
  * What the picker's readSearchResponse refuses in an answer, one line per reason. The picker leaves
- * out a result kind it does not know rather than refusing the answer, so this does too.
+ * out a result kind it does not know, and a hit whose own address is text but no identifier, rather
+ * than refusing the answer, so this does too.
  * term-search.test.mjs feeds the same answers to this and to the picker's own source.
  */
 export function refusals(body) {
@@ -96,6 +101,8 @@ export function refusals(body) {
     }
     result.collection.forEach((hit, i) => {
       const where = `${kind} hit ${i}`;
+      const address = object(hit) ? hit[ADDRESS[kind]] : undefined;
+      if (text(address) && !iri(address)) return;
       if (!object(hit) || hit.type !== kind || !text(hit.sourceAcronym) || !text(hit.sourceSystem)) {
         found.push(`${where} lacks its type, acronym or system`);
         return;
@@ -129,7 +136,10 @@ export function hierarchyRefusals(body, acronym, termIri) {
   return found;
 }
 
-/** What searchProperties would map to nothing, one line per reason. */
+/**
+ * What makes searchProperties refuse an answer, one line per reason. It leaves out a property whose
+ * address is no identifier.
+ */
 export function propertyRefusals(body) {
   if (!object(body) || !count(body.totalCount) || !object(body.request) || !count(body.request.limit)
       || !count(body.request.offset) || !count(body.currentOffset) || !Array.isArray(body.items)) {
@@ -138,8 +148,9 @@ export function propertyRefusals(body) {
   const found = [];
   body.items.forEach((item, i) => {
     const property = item?.property;
-    if (!object(item) || !text(item.sourceAcronym) || !text(item.versionId) || !object(property)
-        || !iri(property.iri) || !text(property.label) || !['object', 'datatype', 'annotation'].includes(property.kind)
+    if (!object(item) || !text(item.sourceAcronym) || !(item.sourceName == null || text(item.sourceName))
+        || !text(item.versionId) || !object(property)
+        || !text(property.iri) || !text(property.label) || !['object', 'datatype', 'annotation'].includes(property.kind)
         || typeof property.obsolete !== 'boolean' || typeof property.hasChildren !== 'boolean') {
       found.push(`property item ${i} lacks a field the picker maps`);
     }
