@@ -173,8 +173,8 @@ This contract does not require a release, production deployment, or Git commit/p
   CEE, CED, the model library, Workspace, Monitoring, Bridging and OpenView (e.g. a Workspace unit
   spec edit reuses the production build and browser result). Optional cache subprocesses time out
   after 1 minute without turning failures into passes. Results requiring browser retries are never
-  cached. Pass `--no-reuse` to bypass reading and writing caches; remove `.reactor/results/`,
-  `.reactor/task-results/` and `.reactor/stage-results/` to discard cached evidence.
+  cached. Pass `--no-reuse` to bypass reading and writing caches; remove `.reactor/results/` and
+  `.reactor/task-results/` to discard cached evidence.
 - **Browser execution defaults:** All eight modern frontend suites run with **zero retries**, zero
   allowed differing screenshot pixels and a 0.02 color threshold. Workspace Firefox retains failure
   traces by default (action timings, DOM snapshots and network records; filmstrip and source copies
