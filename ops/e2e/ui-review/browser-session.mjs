@@ -15,22 +15,24 @@ import {hash} from './contract.mjs';
 import {regions, scenarios, profile as browserProfile} from './catalog.mjs';
 
 import {requireLocal,readOnlyResourcePost,ownedCategoryWrite,ownedDraftFixture} from './guards.mjs';
-export async function openBrowserSession(directory, app, {profile='chromium'}={}) {
+export async function openBrowserSession(directory, app, {profile='chromium', lockOwned=false, checkPreferences=true, registerClose=null}={}) {
   const {engine,context:contextOptions,defaultFontSize}=browserProfile(profile);
   const base=['designer','field-designer'].includes(app) ? process.env.CEDAR_DESIGNER_BASE||`https://designer.${HOST}`
     : app==='openview' ? process.env.CEDAR_OPENVIEW_FRONTEND||`https://openview.${HOST}`
     : process.env.CEDAR_WORKSPACE_BASE||`https://workspace.${HOST}`;
   for(const url of [base,RESOURCE,USER_SERVER,GROUP_SERVER])requireLocal(url);
   // Sharing and permission-recovery captures use the second account and hold its lock too.
-  const locks=(['workspace','designer','metadata-editor'].includes(app)?['ui-review-user1','ui-review-user2']:['ui-review-user1']).map(name=>join(process.env.CEDAR_HOME,'.cedar/locks',name));
-  await mkdir(join(process.env.CEDAR_HOME,'.cedar/locks'),{recursive:true});
+  const locks=lockOwned?[]:(['workspace','designer','metadata-editor'].includes(app)?['ui-review-user1','ui-review-user2']:['ui-review-user1']).map(name=>join(process.env.CEDAR_HOME,'.cedar/locks',name));
   const releaseLocks=held=>Promise.all(held.map(lock=>rm(lock,{recursive:true,force:true})));
-  for(const [index,lock] of locks.entries()){
-    try {await mkdir(lock);}catch(error){
-      await releaseLocks(locks.slice(0,index));
-      if(error.code==='EEXIST')throw new Error(`Another UI review owns the test account; inspect ${lock}/owner.json before recovering an abandoned lock`);throw error;
+  if(locks.length){
+    await mkdir(join(process.env.CEDAR_HOME,'.cedar/locks'),{recursive:true});
+    for(const [index,lock] of locks.entries()){
+      try {await mkdir(lock);}catch(error){
+        await releaseLocks(locks.slice(0,index));
+        if(error.code==='EEXIST')throw new Error(`Another UI review owns the test account; inspect ${lock}/owner.json before recovering an abandoned lock`);throw error;
+      }
+      await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app,directory,startedAt:new Date().toISOString()}));
     }
-    await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app,directory,startedAt:new Date().toISOString()}));
   }
   let browser,ledger,groups,categories,keys,closed,diagnostics,coveragePage=null,codeCoverage=null;
   const census={};
@@ -49,14 +51,18 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
   const states=[],actions=[],runtimeErrors=[],cleanupErrors=[],consoleMessages=[];
   const expectedNetworkFailures=new Set();
   const startedAt=new Date().toISOString();
-  let checkpoint=Promise.resolve();
-  const flush=()=>{const content=JSON.stringify({schemaVersion:1,app,startedAt,actions,states,
-    originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],categoryFixtures:categories?.items??[],keyFixtures:keys?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
-    runtimeErrors,cleanupErrors,consoleMessages,networkFailures:diagnostics?.networkFailures??[],navigations:diagnostics?.navigations??[],pageErrors:diagnostics?.pageErrors??[]},null,2)+'\n';
+  let checkpoint=Promise.resolve(), lastFlushed=0;
+  const flush=(force=true)=>{
+    const now=Date.now();
+    if(!force && now-lastFlushed<1000)return checkpoint;
+    lastFlushed=now;
+    const content=JSON.stringify({schemaVersion:1,app,startedAt,actions,states,
+      originalPreferences:ledger?.preferences,fixtures:ledger?.fixtures??[],groupFixtures:groups?.items??[],categoryFixtures:categories?.items??[],keyFixtures:keys?.items??[],cleanup:ledger?.cleanup??[],preferencesRestored:ledger?.preferencesRestored,
+      runtimeErrors,cleanupErrors,consoleMessages,networkFailures:diagnostics?.networkFailures??[],navigations:diagnostics?.navigations??[],pageErrors:diagnostics?.pageErrors??[]},null,2)+'\n';
     checkpoint=checkpoint.catch(()=>{}).then(async()=>{await writeFile(join(directory,'session.json.tmp'),content);await rename(join(directory,'session.json.tmp'),join(directory,'session.json'));});
     return checkpoint;
   };
-  const action=async(label,fn)=>{const row={label,at:new Date().toISOString()};try{const value=await fn();row.outcome='performed';return value;}catch(e){row.outcome='failed';row.error=e.message;throw e;}finally{actions.push(row);await flush();}};
+  const action=async(label,fn)=>{const row={label,at:new Date().toISOString()};let failed=false;try{const value=await fn();row.outcome='performed';return value;}catch(e){failed=true;row.outcome='failed';row.error=e.message;throw e;}finally{actions.push(row);await flush(failed);}};
   async function close(){
     if(closed)return closed;
     closed=(async()=>{
@@ -73,18 +79,19 @@ export async function openBrowserSession(directory, app, {profile='chromium'}={}
       // A category in use cannot be deleted, so the artifacts carrying one go first.
       try{await categories?.close();}catch(e){cleanupErrors.push('Category cleanup: '+e.message);}
       if(categories)cleanupErrors.push(...categories.cleanupErrors);
-      try {await flush();} finally {process.off('SIGINT',onInterrupt);process.off('SIGTERM',onTerminate);await releaseLocks(locks);}
+      try {await flush();} finally {unregisterClose?.();if(!registerClose){process.off('SIGINT',onInterrupt);process.off('SIGTERM',onTerminate);}await releaseLocks(locks);}
     })();return closed;
   }
   const interrupt=async code=>{cleanupErrors.push('Collection interrupted');await close();process.exit(code);};
   const onInterrupt=()=>void interrupt(130),onTerminate=()=>void interrupt(143);
-  process.once('SIGINT',onInterrupt);process.once('SIGTERM',onTerminate);
+  const unregisterClose=registerClose?registerClose(()=>{cleanupErrors.push('Collection interrupted');return close();}):null;
+  if(!registerClose){process.once('SIGINT',onInterrupt);process.once('SIGTERM',onTerminate);}
   try {
     const {user1:user,user2:otherUser,admin}=await actors();
     const request=(...args)=>call(user.auth,...args);
     // A read as an anonymous visitor of OpenView's server, with no CEDAR credential.
     const anonymousRead=path=>call(null,'GET',path,undefined,{base:OPENVIEW});
-    ledger=new FixtureLedger({request,persist:flush,mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER});
+    ledger=new FixtureLedger({request,persist:()=>flush(true),mint:mintId,userPath:'/users/'+enc(user.profile['@id'].split('/').at(-1)),preferences:user.profile.uiPreferences,userBase:USER_SERVER,checkPreferences});
     if(app==='workspace'){groups=new ReviewGroups(request,flush);keys=new ReviewKeys(request,flush,'/users/'+enc(user.profile['@id'].split('/').at(-1)));}
     if(app==='workspace'){
       categories=new ReviewCategories((...args)=>{

@@ -166,3 +166,26 @@ test('the Designer-only checks leave other applications alone', async t => {
   const found = await layout(t, `${BOXES}<section role="tabpanel"><input><input style="min-height:32px"></section><textarea rows="1">Top</textarea>`);
   assert.deepEqual(found.filter(v => ['unequal-box-heights', 'text-area-line-off-centre'].includes(v.rule)), []);
 });
+
+test('cached axe checks report the same violations across repeated runs and same-origin frames', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({viewport: {width: 600, height: 400}});
+  await context.route('https://cedar.example.test/**', route => route.fulfill({contentType: 'text/html',
+    body: route.request().url().endsWith('/child')
+      ? '<!doctype html><html lang="en"><title>Child</title><button class="child-nameless"></button>'
+      : '<!doctype html><html lang="en"><title>Host</title><main><h1>Host</h1><button class="host-nameless"></button><iframe title="Same" src="https://cedar.example.test/child"></iframe><iframe title="Foreign" src="https://other.example.test/embed"></iframe></main>'}));
+  await context.route('https://other.example.test/**', route => route.fulfill({contentType: 'text/html',
+    body: '<!doctype html><html lang="en"><title>Other</title><button class="foreign-nameless"></button>'}));
+  const page = await context.newPage();
+  await page.goto('https://cedar.example.test/');
+  await page.frameLocator('iframe[title="Same"]').locator('.child-nameless').waitFor({state: 'attached'});
+  await page.frameLocator('iframe[title="Foreign"]').locator('.foreign-nameless').waitFor({state: 'attached'});
+  const first = (await automaticChecks(page)).filter(v => v.source === 'axe');
+  const second = (await automaticChecks(page, {settled: true})).filter(v => v.source === 'axe');
+  assert.deepEqual(second, first);
+  assert.ok(first.some(v => v.rule === 'button-name' && v.target === 'button'));
+  assert.ok(first.some(v => v.rule === 'button-name' && v.target === 'iframe[title="Same"] >>> button'));
+  assert.ok(!first.some(v => v.target.includes('Foreign')));
+  assert.ok(first.every(v => v.detail.includes('Fix any of the following')));
+});
