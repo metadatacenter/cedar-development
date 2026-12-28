@@ -48,6 +48,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
   let cleaning = false;
+  const recordedRequests = [];
   try {
     const path = lockPath(fileURLToPath(new URL('../../', import.meta.url))), holder = holderOf();
     const taken = acquire(path, holder);
@@ -76,7 +77,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
           response = await api.call(credentials[actor], method, path, body, { ...opts, headers: { ...opts.headers, 'If-Match': etag } });
         } else response = await (conditional ? api.mutate : api.call)(credentials[actor], method, path, body, opts);
         // Synthetic corpus only. Never persist request headers, credentials or the user directory.
-        report.requests.push({ actor, method, path, server, status: response.status,
+        recordedRequests.push({ actor, method, path, server, status: response.status,
           ...(recordBody && path.startsWith('/search') ? { response: response.body } : {}) });
         return response;
       } finally { inFlight--; timings.elapsedMs += performance.now() - started; }
@@ -94,28 +95,31 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
         const { keepingListingPreferences } = await import('../../journey-fixtures.mjs');
         browser = await chromium.launch({ headless: true });
         const errors = [];
-        for (const [actor, user, number] of [['owner', user1, 1], ['reader', user2, 2]]) {
+        await Promise.all([['owner', user1, 1], ['reader', user2, 2]].map(async ([actor, user, number]) => {
           const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1000 } });
-          if (privateStack) await privateStack.prepareContext(context);
-          const page = await context.newPage();
-          page.setDefaultTimeout(25000);
-          const base = process.env.CEDAR_BASE || 'https://workspace.metadatacenter.orgx';
-          // The gate may still run the REST tier beside this one, so the sign-in holds the machine-wide
-          // authentication lock that every tier's sign-ins take.
-          await withAuthentication('search journey sign-in', async () => {
-            await page.goto(base + '/dashboard');
-            await page.locator('#username').waitFor();
-            await page.locator('#username').fill(process.env[`CEDAR_FRONTEND_local_USER${number}_LOGIN`] || `test${number}@test.com`);
-            await page.locator('#password').fill(process.env[`CEDAR_FRONTEND_local_USER${number}_PASSWORD`] || `test${number}`);
-            await page.locator('#kc-login').click();
-            await page.getByRole('button', { name: 'New', exact: true }).waitFor();
-          });
-          page.on('pageerror', error => errors.push(error.message));
-          // Restore each actor's listing preferences after exercising the existing filter UI.
-          await keepingListingPreferences(user, () => searchJourney({ page, base, fixtures, scope, actor,
-            check: (id, action) => check(actor === 'owner' ? id.replace('journey/', 'journey/owner/') : id, action) }), { as: `user${number}` });
-          await context.close();
-        }
+          try {
+            if (privateStack) await privateStack.prepareContext(context);
+            const page = await context.newPage();
+            page.setDefaultTimeout(25000);
+            const base = process.env.CEDAR_BASE || 'https://workspace.metadatacenter.orgx';
+            // The gate may still run the REST tier beside this one, so the sign-in holds the machine-wide
+            // authentication lock that every tier's sign-ins take.
+            await withAuthentication('search journey sign-in', async () => {
+              await page.goto(base + '/dashboard');
+              await page.locator('#username').waitFor();
+              await page.locator('#username').fill(process.env[`CEDAR_FRONTEND_local_USER${number}_LOGIN`] || `test${number}@test.com`);
+              await page.locator('#password').fill(process.env[`CEDAR_FRONTEND_local_USER${number}_PASSWORD`] || `test${number}`);
+              await page.locator('#kc-login').click();
+              await page.getByRole('button', { name: 'New', exact: true }).waitFor();
+            });
+            page.on('pageerror', error => errors.push(error.message));
+            // Restore each actor's listing preferences after exercising the existing filter UI.
+            await keepingListingPreferences(user, () => searchJourney({ page, base, fixtures, scope, actor,
+              check: (id, action) => check(actor === 'owner' ? id.replace('journey/', 'journey/owner/') : id, action) }), { as: `user${number}` });
+          } finally {
+            await context.close();
+          }
+        }));
         report.browserErrors = errors;
         if (errors.length) throw new Error(`Browser errors: ${errors.join('; ')}`);
         await browser.close();
@@ -156,6 +160,7 @@ export async function runLive({ isolated = false, maintenance = false, tier = 'r
       ? 'FAIL' : report.exclusions.length || report.openContracts.length ? 'IMPLEMENTED_CASES_PASS_WITH_DECLARED_GAPS' : 'PASS';
     report.finishedAt = new Date().toISOString();
     if (lock) release(lock.path, lock.holder);
+    report.requests = recordedRequests;
     checkpoint();
   }
   return report;

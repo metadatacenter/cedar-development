@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { artifact, collections, definitions, baseBody, byAlias, instanceContext } from './corpus.mjs';
+import { drainPool } from '../scheduler.mjs';
 
 const enc = encodeURIComponent;
 const status = (result, expected, what) => {
@@ -42,7 +43,7 @@ export class Fixtures {
     const read = status(await this.request(actor, 'GET', `/${collection}/${enc(id)}`, undefined, { server }), 200, `read ${alias}`);
     this.bodies.set(alias, read.body);
     intent.stored = read.body;
-    this.checkpoint();
+    this.checkpoint(false);
     return id;
   }
   async folder(alias, parent) {
@@ -75,17 +76,30 @@ export class Fixtures {
     this.everybody = groups.body.groups?.find(group => group.specialGroup === 'EVERYBODY')?.['@id'];
     assert.ok(this.everybody, 'Missing everybody group');
     await this.permissions('inherited-parent', { direct: 'viewer' });
-    for (const spec of definitions) {
-      const body = artifact(spec.alias, alias => this.bodies.get(alias), this.scope);
-      await this.create(spec.alias, collections[spec.kind], body,
-        { folder: this.id(spec.access === 'inherited' ? 'inherited-child' : 'root') });
-      if (spec.kind !== 'instance') {
-        if (!spec.private) await this.permissions(spec.alias, { direct: 'viewer' });
-      } else if (spec.access === 'direct') await this.permissions(spec.alias, { direct: 'viewer' });
-      else if (spec.access === 'group') await this.permissions(spec.alias, { group: 'viewer' });
-      else if (spec.access === 'everybody') await this.permissions(spec.alias, { everybody: 'viewer' });
-      else if (spec.access === 'editor' || spec.access === 'manager') await this.permissions(spec.alias, { direct: spec.access });
-      else if (spec.access === 'overlap') await this.permissions(spec.alias, { direct: 'viewer', group: 'viewer' });
+    const depsOf = spec => {
+      const refs = [];
+      if (spec.template) refs.push(spec.template);
+      if (spec.children) for (const child of Object.values(spec.children)) refs.push(typeof child === 'string' ? child : child.ref);
+      return refs;
+    };
+    const pending = [...definitions], ready = new Set();
+    while (pending.length) {
+      const wave = pending.filter(spec => depsOf(spec).every(ref => ready.has(ref)));
+      assert.ok(wave.length, 'Cyclic corpus dependency');
+      for (const spec of wave) pending.splice(pending.indexOf(spec), 1);
+      await drainPool(wave, 4, async spec => {
+        const body = artifact(spec.alias, alias => this.bodies.get(alias), this.scope);
+        await this.create(spec.alias, collections[spec.kind], body,
+          { folder: this.id(spec.access === 'inherited' ? 'inherited-child' : 'root') });
+        if (spec.kind !== 'instance') {
+          if (!spec.private) await this.permissions(spec.alias, { direct: 'viewer' });
+        } else if (spec.access === 'direct') await this.permissions(spec.alias, { direct: 'viewer' });
+        else if (spec.access === 'group') await this.permissions(spec.alias, { group: 'viewer' });
+        else if (spec.access === 'everybody') await this.permissions(spec.alias, { everybody: 'viewer' });
+        else if (spec.access === 'editor' || spec.access === 'manager') await this.permissions(spec.alias, { direct: spec.access });
+        else if (spec.access === 'overlap') await this.permissions(spec.alias, { direct: 'viewer', group: 'viewer' });
+      });
+      for (const spec of wave) ready.add(spec.alias);
     }
   }
   async mutable(alias, folder = this.id('root')) {
@@ -105,7 +119,7 @@ export class Fixtures {
     const stored = status(await this.request('owner', 'GET', this.path(alias)), 200, `updated read ${alias}`);
     this.bodies.set(alias, stored.body);
     this.report.mutations.push({ alias, body: stored.body });
-    this.checkpoint();
+    this.checkpoint(false);
   }
   async move(alias, folder) {
     const detail = status(await this.request('owner', 'GET', this.path(alias) + '/details'), 200, 'move revision');
@@ -119,17 +133,27 @@ export class Fixtures {
   }
   async cleanup() {
     const failures = [];
-    for (const item of [...this.created].reverse()) {
+    const removeOne = async item => {
       const path = `/${item.collection}/${enc(item.id)}`;
       try {
         const read = await this.request(item.actor ?? 'owner', 'GET', path, undefined, { server: item.server });
-        if (read.status === 404) continue;
+        if (read.status === 404) return;
         status(read, 200, `cleanup read ${item.alias}`);
         status(await this.request(item.actor ?? 'owner', 'DELETE', path, undefined, { server: item.server, conditional: true, current: read }),
           [200, 204, 404], `cleanup ${item.alias}`);
         status(await this.request(item.actor ?? 'owner', 'GET', path, undefined, { server: item.server }), 404, `cleanup verify ${item.alias}`);
       } catch (error) { failures.push({ alias: item.alias, id: item.id, message: error.message }); }
+    };
+    // Delete artifact waves in dependency order (instances -> templates -> elements -> fields ->
+    // value constraints) concurrently, then folders/groups/categories in strict reverse order.
+    const reverseCreated = [...this.created].reverse();
+    const parallelKinds = ['template-instances', 'templates', 'template-elements', 'template-fields', 'value-constraints'];
+    const parallelSet = new Set(parallelKinds);
+    for (const collection of parallelKinds) {
+      const wave = reverseCreated.filter(item => item.collection === collection);
+      if (wave.length) await drainPool(wave, 4, removeOne);
     }
+    for (const item of reverseCreated.filter(item => !parallelSet.has(item.collection))) await removeOne(item);
     for (const intent of this.report.fixtures.filter(item => item.state === 'requested'))
       failures.push({ alias: intent.alias, message: 'Create outcome unresolved; inspect this run root before retrying' });
     return failures;

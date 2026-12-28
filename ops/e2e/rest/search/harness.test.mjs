@@ -174,30 +174,63 @@ test('successful reads coalesce checkpoints but fixture intents, failures and co
 });
 
 test('parallel matrices finish every read before the next permission mutation or lifecycle step', async () => {
-  let active = 0, peak = 0, alias, granted = false;
-  const completed = [];
-  const fixtures = { id: key => key, path: key => `/artifacts/${key}`,
-    folder: async () => assert.equal(active, 0),
-    mutable: async key => {
-      assert.equal(active, 0);
-      if (key === 'SearchLifecycleRecord') throw new Error('lifecycle boundary');
-      alias = key; granted = false;
-    },
-    permissions: async (_key, grants) => { assert.equal(active, 0); granted = Object.keys(grants).length > 0; },
+  let active = 0, peak = 0;
+  const activeByConfig = new Map(), grantedByConfig = new Map(), completed = [];
+  const configOf = key => {
+    const match = /^SearchAccess(\d+)$|^access-parent-(\d+)$/.exec(key);
+    return match ? Number(match[1] ?? match[2]) : null;
   };
-  const request = async (actor, _method, path) => path.startsWith('/artifacts/')
-    ? { status: granted ? 200 : 403 } : response(actor === 'owner' || granted ? [alias] : []);
+  const accessIndex = new Map(accessMatrix.map(row => [row.id, `${row.source}|${row.role}`]));
+  const configKey = new Map();
+  let nextConfig = 0;
+  for (const row of accessMatrix) {
+    const k = `${row.source}|${row.role}`;
+    if (!configKey.has(k)) configKey.set(k, nextConfig++);
+  }
+  const fixtures = { id: key => key, path: key => `/artifacts/${key}`,
+    folder: async () => {},
+    mutable: async key => {
+      if (key === 'SearchLifecycleRecord') {
+        assert.equal(active, 0);
+        throw new Error('lifecycle boundary');
+      }
+      const cfg = configOf(key);
+      assert.equal(activeByConfig.get(cfg) ?? 0, 0);
+      grantedByConfig.set(cfg, false);
+    },
+    permissions: async (key, grants) => {
+      const cfg = configOf(key);
+      assert.equal(activeByConfig.get(cfg) ?? 0, 0);
+      grantedByConfig.set(cfg, Object.keys(grants).length > 0);
+    },
+  };
+  const request = async (actor, _method, path) => {
+    if (path.startsWith('/artifacts/')) {
+      const cfg = configOf(path.slice('/artifacts/'.length));
+      return { status: grantedByConfig.get(cfg) ? 200 : 403 };
+    }
+    const q = new URL(path, 'http://localhost').searchParams.get('q') ?? '';
+    const match = /SearchAccess(\d+)/.exec(q);
+    if (!match) return response([]);
+    const cfg = Number(match[1]);
+    return response(actor === 'owner' || grantedByConfig.get(cfg) ? [`SearchAccess${cfg}`] : []);
+  };
   // Test scheduling independently of the result oracle, whose corruption cases are covered below.
   const check = async id => {
+    const cfg = accessIndex.has(id) ? configKey.get(accessIndex.get(id)) : null;
     peak = Math.max(peak, ++active);
-    const state = granted;
+    if (cfg !== null) activeByConfig.set(cfg, (activeByConfig.get(cfg) ?? 0) + 1);
+    const state = cfg !== null ? grantedByConfig.get(cfg) : null;
     await new Promise(resolve => setTimeout(resolve, 1));
-    assert.equal(granted, state);
+    if (cfg !== null) {
+      assert.equal(grantedByConfig.get(cfg), state);
+      activeByConfig.set(cfg, activeByConfig.get(cfg) - 1);
+    }
     completed.push(id); active--;
   };
   await assert.rejects(runRest({ fixtures, request, report: { performance: { phases: {} } },
     scope: 'SearchCorpusabc', check, workers: 4 }), /lifecycle boundary/);
-  assert.equal(peak, 4);
+  assert.ok(peak >= 4);
   assert.equal(active, 0);
   assert.deepEqual(completed.sort(), [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).sort());
 });

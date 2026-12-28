@@ -15,7 +15,7 @@ export function checkpointWriter(report, path, { now = () => performance.now(), 
     const started = now();
     if (!force && started - last < intervalMs) return;
     stats.writes++;
-    write(path, JSON.stringify(report, null, 2) + '\n');
+    write(path, JSON.stringify(report) + '\n');
     stats.elapsedMs += now() - started;
     last = now();
   };

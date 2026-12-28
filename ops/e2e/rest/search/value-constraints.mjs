@@ -117,11 +117,8 @@ async function createBoundPair({ f, request, definition, field, folder, definiti
 }
 
 /** Finds a definition, and the field that holds a copy of its answers, by an answer. */
-async function runAnswerSearches({ fixtures: f, request, record, settle }) {
-  const scope = f.scope, name = kind => `${scope} ${ANSWER_MARKER} ${kind}`;
-  const pair = await createBoundPair({ f, request, definition: 'vc-answers', field: 'vc-answers-field', folder: f.id('root'),
-    definitionBody: codedDefinitionYaml(name('definition'), scope),
-    fieldBody: id => boundFieldYaml(name('field'), scope, id, VERSION, 'controlled-term-field') });
+async function runAnswerSearches({ fixtures: f, request, record, settle, pair }) {
+  const scope = f.scope;
   const types = typeCases.combined.types;
   const search = (actor, query, endpoint = 'search') => request(actor, 'GET', searchPath({ query, types }, scope, { endpoint }));
   const { word } = answerCases;
@@ -161,6 +158,10 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
   const folder = f.id('root');
   const [definitionId, fieldId] = await createBoundPair({ f, request, definition: 'vc-definition', field: 'vc-field', folder,
     definitionBody: definitionYaml(names.definition, scope), fieldBody: id => boundFieldYaml(names.field, scope, id) });
+  const answerName = kind => `${scope} ${ANSWER_MARKER} ${kind}`;
+  const answerPair = await createBoundPair({ f, request, definition: 'vc-answers', field: 'vc-answers-field', folder,
+    definitionBody: codedDefinitionYaml(answerName('definition'), scope),
+    fieldBody: id => boundFieldYaml(answerName('field'), scope, id, VERSION, 'controlled-term-field') });
 
   const idOf = { definition: definitionId, field: fieldId };
   const both = [definitionId, fieldId];
@@ -189,6 +190,8 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
   };
   const read = alias => request('owner', 'GET', f.path(alias));
 
+  await Promise.all([
+    (async () => {
   // ── stored identities ──────────────────────────────────────────────────────
   await record('identity/stored', async () => {
     assert.ok(definitionId.includes('/value-constraints/'), 'The created definition is not a value constraint');
@@ -335,5 +338,7 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
       }
     }
   });
-  await runAnswerSearches({ fixtures: f, request, record, settle });
+    })(),
+    runAnswerSearches({ fixtures: f, request, record, settle, pair: answerPair }),
+  ]);
 }

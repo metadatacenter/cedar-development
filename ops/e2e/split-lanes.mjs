@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { shuffled } from "./journey-contract.mjs";
 import { expandedJourneys } from "./journey-engines.mjs";
@@ -66,8 +67,8 @@ export const SCRIPTS = Object.freeze([
  * five took the tier from 144 to about 110 seconds at a peak load of 12; six saved ten seconds more at
  * a peak of 14, which leaves little room for anything else the machine is doing.
  */
-export const DEFAULT_LANES = 5;
-export const MAX_LANES = 6;
+export const MAX_LANES = 10;
+export const DEFAULT_LANES = availableParallelism() >= 18 ? 8 : 5;
 
 /**
  * How a unit's deadline follows from its measured duration:

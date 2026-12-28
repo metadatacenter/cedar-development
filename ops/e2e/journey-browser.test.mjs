@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
@@ -11,6 +11,7 @@ import { launchOptions } from "./firefox-launch.mjs";
 import { dashboardAddress, openListing, listingIdle, focused, rendered, waitForState, tabKey } from "./journey-fixtures.mjs";
 import { ready, listing, navigate } from "./workspace-journey-fixtures.mjs";
 
+describe("journey browser harness", { concurrency: 6 }, () => {
 test("listing setup in independent contexts never writes another journey's saved preferences", async () => {
   let preferences = {viewMode: "grid", resourceTypes: ["folder"], sortDirection: "desc"};
   const original = structuredClone(preferences), writes = [];
@@ -484,4 +485,6 @@ test("a background artifact report server error fails the journey after cleanup"
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
 });
