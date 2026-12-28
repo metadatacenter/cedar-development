@@ -370,7 +370,7 @@ def mark_community_folder_in_neo4j(
     payload = {
         "statements": [
             {
-                "statement": "MATCH (f {`@id`: $id}) SET f.specialFolder = 'community' RETURN f.`@id`",
+                "statement": "MATCH (f:Folder {_id: $id}) SET f.specialFolder = 'community' RETURN f._id",
                 "parameters": {"id": folder_id},
             }
         ]
