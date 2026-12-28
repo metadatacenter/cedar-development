@@ -1291,7 +1291,7 @@
         [
           "npm",
           "run",
-          "test:ci"
+          "test:ci:prebuilt"
         ]
       ],
       "integrationInputs": [
@@ -1305,6 +1305,13 @@
           "repository": "cedar-embeddable-value-constraint-designer",
           "bundle": "cedar-embeddable-value-constraint-designer.js"
         }
+      ],
+      "package": [
+        [
+          "npm",
+          "run",
+          "dist"
+        ]
       ]
     },
     {
@@ -1339,12 +1346,19 @@
         [
           "npm",
           "run",
-          "test:ci"
+          "test:ci:prebuilt"
         ],
         [
           "npm",
           "run",
           "test:visual"
+        ]
+      ],
+      "package": [
+        [
+          "npm",
+          "run",
+          "dist"
         ]
       ]
     }

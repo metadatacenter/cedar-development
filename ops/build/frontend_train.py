@@ -838,9 +838,11 @@ def verify_component_package(config, plan, component, root, workspace, workers=4
     for variable in ('CEDAR_TEST_WORKERS', 'VITEST_MAX_WORKERS', 'NG_BUILD_MAX_WORKERS'):
         environment[variable] = str(workers)
     if skip_browser_tests:
-        for command in assembly_commands(config, component['repository']):
+        assembly = assembly_commands(config, component['repository'])
+        for command in assembly:
             run_command(command, root, environment)
-        run_command(component['distCommand'], root, environment)
+        if component['distCommand'] not in assembly:
+            run_command(component['distCommand'], root, environment)
     else:
         for command in frontend_inventory.commands(config, component['repository']):
             run_command(command, root, environment)

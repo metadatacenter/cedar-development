@@ -136,19 +136,21 @@ def prepare_ced(args):
     # tarballs are fetched and verified inside check_ced when browser shards run.
     env = environment(args, plan, CED, include_integration=False)
     if skip_browser:
-        for command in train.assembly_commands(config, CED):
+        assembly = train.assembly_commands(config, CED)
+        for command in assembly:
             train.run_command(command, root, env)
-        train.run_command(component['distCommand'], root, env)
+        if component['distCommand'] not in assembly:
+            train.run_command(component['distCommand'], root, env)
         browser, visual = [], []
     else:
         commands = frontend_inventory.commands(config, CED)
-        if commands.count(['npm', 'run', 'test:ci']) != 1:
+        if commands.count(['npm', 'run', 'test:ci:prebuilt']) != 1:
             raise RuntimeError('CED gate recipe changed; update distributed coverage')
         for command in commands:
             if train.is_playwright_install(command):
                 continue
-            train.run_command(['node', 'scripts/test-gate.mjs', 'prepare']
-                              if command == ['npm', 'run', 'test:ci'] else command, root, env)
+            train.run_command(['node', 'scripts/test-gate.mjs', 'prepare:prebuilt']
+                              if command == ['npm', 'run', 'test:ci:prebuilt'] else command, root, env)
         list_env = _integration_list_env(config, CED, env)
         browser = inventory(root, list_env, 'browser')
         visual = inventory(root, {**list_env, 'CED_VISUAL': '1'}, 'browser', ['visual.spec.ts'])
