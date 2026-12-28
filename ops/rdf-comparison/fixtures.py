@@ -51,6 +51,13 @@ field('typed-double-string', {'@value': '120', '@type': 'xsd:double'}, literal('
 field('typed-double-number', {'@value': 120, '@type': 'xsd:double'}, literal('1.2E2', X+'double'))
 field('small-double', {'@value': 1.2e-20}, literal('1.2E-20', X+'double'))
 field('typed-float-string', {'@value': '120', '@type': 'xsd:float'}, literal('120', X+'float'))
+field('typed-float-number', {'@value': 120, '@type': 'xsd:float'}, literal('120', X+'float'))
+field('tiny-power-of-ten', {'@value': 1e-8}, literal('1.0E-8', X+'double'))
+field('negative-tiny-power', {'@value': -1e-7}, literal('-1.0E-7', X+'double'))
+field('negative-large-number', {'@value': -1e21}, literal('-1.0E21', X+'double'))
+field('round-half-even', {'@value': 123.45678901234565}, literal('1.234567890123456E2', X+'double'))
+case('null-language', {'@context': {'Field': P+'field'}, '@id': S,
+                       'Field': {'@value': 'text', '@language': None}}, why='A populated literal needs a language tag or no @language.')
 field('custom-datatype', {'@value': 'abc', '@type': 'https://example.org/custom'},
       literal('abc', 'https://example.org/custom'))
 for name, iri in [('link', 'https://example.org/link'), ('unicode-iri', 'https://example.org/é'),

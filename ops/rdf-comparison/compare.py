@@ -67,7 +67,7 @@ def verify_inventory(home, records):
     contracts = [r for r in records if r['group'] == 'synthetic']
     stored = [r['id'].removeprefix('cee-') for r in records if r['group'] == 'cee-stored-fixture']
     rendered = [r['id'].removeprefix('cee-rendered-') for r in records if r['group'] == 'cee-rendered-fixture']
-    if len(contracts) < 96 or len({r['id'] for r in contracts}) != len(contracts):
+    if len(contracts) < 102 or len({r['id'] for r in contracts}) != len(contracts):
         raise ValueError('incomplete or duplicate synthetic RDF cases')
     if len(set(stored)) < 57 or len(stored) != len(set(stored)):
         raise ValueError('incomplete or duplicate stored CEE instances')

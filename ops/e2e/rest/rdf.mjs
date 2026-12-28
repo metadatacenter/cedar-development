@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { canonize } from 'rdf-canonize';
-import { artifactBody, call, check, checkStatus, cleanup, enc, RUN, suite } from './lib.mjs';
+import { artifactBody, call, check, checkStatus, cleanup, enc, RUN, suite, updateArtifact } from './lib.mjs';
 
 const ns = 'https://example.org/rdf/';
 const xsd = 'http://www.w3.org/2001/XMLSchema#';
@@ -26,6 +26,8 @@ function answers(template, name) {
     'schema:description': 'RDF round trip',
     Code: [{ '@value': 'Alpha' }, { '@value': 'Béta' }],
     Empty: { '@value': null },
+    Radio: { '@value': 'Personal' },
+    List: { '@value': 'Complete' },
     Reference: { '@id': 'https://example.org/record' },
     Visit: ['7', '19'].map(value => ({
       '@context': { Count: ns + 'count' },
@@ -41,6 +43,7 @@ function answers(template, name) {
   });
   Object.assign(body['@context'], {
     Code: ns + 'code', Empty: ns + 'empty', Reference: ns + 'reference',
+    Radio: ns + 'radio', List: ns + 'list',
     Visit: ns + 'visit', _annotations: '@nest', 'pav:derivedFrom': { '@type': '@id' },
   });
   return body;
@@ -61,6 +64,8 @@ export function expectedGraph(stored, template, name) {
     [pav + 'lastUpdatedOn', `"${stored['pav:lastUpdatedOn']}"^^<${xsd}dateTime>`],
     [ns + 'code', '"Alpha"'],
     [ns + 'code', '"Béta"'],
+    [ns + 'radio', '"Personal"'],
+    [ns + 'list', '"Complete"'],
     [ns + 'reference', '<https://example.org/record>'],
     [ns + 'visit', `<${first}>`],
     [ns + 'visit', `<${second}>`],
@@ -115,8 +120,20 @@ export async function rdfJourney(auth, folderId) {
   const unnested = structuredClone(stored);
   delete unnested['@context']._annotations;
   checkStatus(await convert(unnested), 400, 'conversion refuses annotations without a nesting context');
+  for (const key of ['Radio', 'List']) {
+    const invalid = { '@value': null, 'rdfs:label': stored[key]['@value'] };
+    const title = name + ' invalid ' + key;
+    const created = await call(auth, 'POST', '/template-instances' + query, { ...answers(id, title), [key]: invalid });
+    if (created.status === 201) cleanup('instance', '/template-instances/' + enc(created.body['@id']), title);
+    const updated = await updateArtifact(auth, path, { ...stored, [key]: invalid }, { current: read });
+    for (const [operation, result] of [['create', created], ['update', updated]]) {
+      check(result.status === 400 && result.text.includes('/' + key + '/rdfs:label'),
+        operation + ' rejects a label on a blank ' + key + ' answer at its path',
+        'expected HTTP 400 with the label path, got ' + result.status + ' ' + result.text.slice(0, 300));
+    }
+  }
   const after = await call(auth, 'GET', path);
   check(after.status === 200 && isDeepStrictEqual(after.body, stored) &&
-    after.headers.get('etag') === read.headers.get('etag'), 'RDF exports leave the saved instance unchanged',
+    after.headers.get('etag') === read.headers.get('etag'), 'RDF exports and rejected writes leave the saved instance unchanged',
     'the document or its revision changed');
 }

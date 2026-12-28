@@ -17,6 +17,22 @@ children:
     name: Empty
     configuration:
       propertyIri: https://example.org/rdf/empty
+  - key: Radio
+    name: Radio
+    type: radio-field
+    values:
+      - label: Personal
+      - label: Other
+    configuration:
+      propertyIri: https://example.org/rdf/radio
+  - key: List
+    name: List
+    type: single-select-list-field
+    values:
+      - label: Draft
+      - label: Complete
+    configuration:
+      propertyIri: https://example.org/rdf/list
   - key: Reference
     type: link-field
     name: Reference

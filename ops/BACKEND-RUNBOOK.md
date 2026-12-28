@@ -3231,9 +3231,11 @@ label next to a null literal, an unmapped populated field or a malformed IRI can
 lossless conversion. Inspect the source with its template before planning a repair. Adding
 `@nest` alone cannot supply a missing field mapping or establish what a label identifies.
 
-Measured parity across 96 synthetic boundary contracts, 57 stored CEE fixtures and 55 CEE-rendered
-fixtures under RDFC-1.0 canonicalization: zero dataset or refusal disagreements, and every Turtle
-output matches its N-Quads. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
+The RDF gate covers 102 synthetic cases, 57 stored CEE instances, 55 instances rendered by CEE
+and one instance authored from a Designer template. It compares complete graphs under RDFC-1.0
+canonicalization and checks which inputs both converters must refuse. The numeric cases cover
+small powers of ten, the magnitude boundary at 10²¹, decimal rounding and the distinction between
+numbers and typed strings. A populated literal with a null language tag must fail in both engines. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
 On 2026-12-24 Titanium 2.0.1 exported 149,906 production instances byte for byte as 1.7.0 did, and
 both refused the same 693.
 
@@ -3270,8 +3272,10 @@ development profile and the harness dependencies installed. The standard `cedarc
 REST tier includes the same checks. The journey creates a template and an instance in the
 run's folder. It checks the complete N-Quads dataset returned by conversion, negotiated
 read and download, including repeated elements, an attribute assigned on save, typed values
-and both forms of annotation. It checks that missing mappings fail and that exports leave the
-document and revision unchanged. The runner owns cleanup.
+radio and list answers and both forms of annotation. It checks that missing mappings fail.
+Creating or updating an instance with a label on an unanswered literal must return HTTP 400
+and identify the field. A rejected write and an export must both leave the stored document and
+revision unchanged. The runner owns cleanup.
 
 For a separate optional audit after `cedarcli build java` (native profile + Java 21):
 

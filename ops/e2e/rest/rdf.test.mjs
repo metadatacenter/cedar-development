@@ -15,7 +15,7 @@ const expected = expectedGraph(source, 'https://example.org/template', 'Answer')
 
 test('RDF compares statements independently of order and blank node spelling', async () => {
   const lines = expected.trim().split('\n');
-  assert.equal(lines.length, 17);
+  assert.equal(lines.length, 19);
   assert.equal(await graphDifference(lines.reverse().join('\n'), expected), '');
   const blank = '_:a <https://example.org/visit> _:b .\n_:b <https://example.org/count> "7" .';
   assert.equal(await graphDifference(blank.replaceAll('_:b', '_:other'), blank), '');
