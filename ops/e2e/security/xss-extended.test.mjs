@@ -209,6 +209,8 @@ describe("Monitor account", () => {
       mkdirSync(join(home, ".cedar", "secrets"), { recursive: true });
       writeFileSync(join(home, ".cedar", "secrets", "frontend-perf-monitor.json"), JSON.stringify({ username: "file@test.com", password: "File-Secret-1" }));
       assert.deepEqual(monitorAccount(options, {}), { login: "file@test.com", password: "File-Secret-1", source: join(home, ".cedar", "secrets", "frontend-perf-monitor.json") });
+      writeFileSync(join(home, ".cedar", "secrets", "frontend-perf-monitor-docker.json"), JSON.stringify({ username: "docker@test.com", password: "Docker-Secret-1" }));
+      assert.deepEqual(monitorAccount(options, { CEDAR_DOCKER_MODE: "full" }), { login: "docker@test.com", password: "Docker-Secret-1", source: join(home, ".cedar", "secrets", "frontend-perf-monitor-docker.json") });
       assert.equal(monitorAccount(options, { CEDAR_PERF_MONITOR_LOGIN: "env@test.com", CEDAR_PERF_MONITOR_PASSWORD: "x" }).login, "env@test.com");
       assert.equal(monitorAccount({ ...options, monitorLogin: "cli@test.com", monitorPassword: "y" }, { CEDAR_PERF_MONITOR_LOGIN: "env@test.com", CEDAR_PERF_MONITOR_PASSWORD: "x" }).login, "cli@test.com");
       writeFileSync(join(home, ".cedar", "secrets", "frontend-perf-monitor.json"), JSON.stringify({ username: "file@test.com" }));

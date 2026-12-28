@@ -26,7 +26,7 @@
 // HEADED=1 to watch it.
 
 import { chromium } from 'playwright';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as S from './selectors.mjs';
@@ -48,7 +48,9 @@ function monitorAccount() {
   const password = process.env.CEDAR_PERF_MONITOR_PASSWORD;
   if (user && password) return { user, password };
   const home = process.env.CEDAR_HOME ?? fileURLToPath(new URL('../../../', import.meta.url));
-  const file = join(home, '.cedar/secrets/frontend-perf-monitor.json');
+  const dockerMode = Boolean(process.env.CEDAR_DOCKER_MODE)
+    || existsSync(join(home, '.cedar', 'docker-deployment.json'));
+  const file = join(home, '.cedar/secrets', dockerMode ? 'frontend-perf-monitor-docker.json' : 'frontend-perf-monitor.json');
   try {
     const stored = JSON.parse(readFileSync(file, 'utf8'));
     if (typeof stored.username === 'string' && typeof stored.password === 'string')
