@@ -45,7 +45,7 @@ async function fixtures(session, app) {
     const {constraintId, fieldId} = await seedBoundField({...options, names});
     const baseId = await publishCoded('base branch constraint', branchDefinitionYaml('Capillary base ' + tag, TERMS.capillary));
     const composedId = await publishCoded('composed coded constraint', composedDefinitionYaml('Composed anomalies ' + tag, baseId));
-    if (app === 'workspace') return {folderId, constraintId, fieldId, composedId, names};
+    if (app === 'workspace') return {folderId, constraintId, fieldId, baseId, composedId, names};
     const successorId = await draftSuccessor({...options, sourceId: constraintId});
     await publishSuccessor({...options, sourceId: constraintId, successorId});
     const emptyId = await session.put('template-fields', artifactBody('field', 'New identifier'), folderId);
@@ -147,10 +147,10 @@ async function fieldDesigner({page, base}, record, {name, fieldId, emptyId, comp
   await page.keyboard.press('Escape');
 }
 
-async function workspace(session, record, {folderId, constraintId, fieldId, composedId, names}) {
+async function workspace(session, record, {folderId, constraintId, fieldId, baseId, composedId, names}) {
   const {page} = session;
   await record('vc-usage', async () => {
-    await folderPage(session, folderId, [constraintId, fieldId, composedId]);
+    await folderPage(session, folderId, [constraintId, fieldId, baseId, composedId]);
     await selectWorkspaceRow(session, page.locator('tr[data-resource-id="' + constraintId + '"]'));
     const toggle = page.locator('[aria-controls="workspace-information"]');
     if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
