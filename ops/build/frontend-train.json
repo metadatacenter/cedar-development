@@ -612,7 +612,7 @@
       "repository": "cedar-embeddable-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "a4e0315dcfdf0d221cd91a39f61b00e5c69d20f70e5016a52758230263a96d49",
+      "sha256": "42bbff7d4f5060124533ae13665598cd49ff1bc50287f47f5ee0b054ebb5c5cb",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
