@@ -55,19 +55,25 @@ help. Then vary conditions across the applicable entry points.
 
 | Condition | What to try |
 | --- | --- |
-| Work in progress | Change selection, navigate away, refresh or press Back with unsaved edits. Cancel leaving, then finish the edit. |
+| Work in progress | Change selection, navigate away, refresh or press Back with unsaved edits. Cancel leaving, verify both server data and the triggering control (select, checkbox, input, dirty flag, focus) rolled back, try choosing the same option again, then finish the edit. |
+| Cross-surface and mode transitions | Combine two surfaces on the same item in one session (rename then edit Details; edit then Preview/Try out then return; switch tabs and come back; toggle read-only/edit; navigate via header menus while dirty). Verify state survives or resets cleanly without stale ETags, lost queries or full-page reloads. |
 | Search and data | Add, rename and remove matches under an active filter. Try zero, one and hundreds of results, deep nesting, long, similar, duplicate and accented names. |
-| Refusals | Submit invalid input, reuse a name or delete something in use. Correct the problem without losing work. |
-| Access | Exercise every role, loss of a role while the page is open and two people editing the same item. Check the result as the other person. |
+| Refusals | Submit invalid input, reuse a name or delete something in use. Correct the problem without losing work. Check that errors triggered inside an open dialog or popover render inside that top-layer surface rather than behind it. |
+| Access | Exercise every role, loss of a role while the page is open and two people editing the same item. Check the result as the other person, and confirm ordinary non-admin browsing triggers no unexpected `4xx` responses. |
 | Timing and failure | Double-click, act as soon as a control appears, delay a response, simulate server errors, disconnect and expire a session. Isolate faults to the test setup. |
-| Input and layout | Use only the keyboard and follow focus. Exercise phone, laptop, large window, zoom and every offered language. Record actual combinations and gaps. |
+| Input and layout | Use only the keyboard and follow focus, especially whenever an action removes or disables the triggering control (Save, Delete, Remove row, Add at max, Close dialog, Retry). Run at least one full task pass in the longest offered language (`hu-HU`) at `375×667`, plus laptop, large window and zoom. Record actual combinations and gaps. |
+| Embedded component hosts | Where a page hosts a CEDAR web component (CED, CEE, CEF, CEVCD), verify host-owned fields stay in sync with exports and previews, host shortcuts (`Cmd/Ctrl+S`, `Escape`) respect open dialogs inside Shadow DOM, and host toasts or scroll checks pierce Shadow DOM. |
 
 ## Inspect each step
 
 Take and inspect a screenshot. Check whether the result is visible without scrolling, a message
-tells the person what to do next, the next control is usable and focus is sensible. Look for
-overlap, clipping, misalignment, confusing order and console errors. Compare the interface with
-a fresh server read. Verify that canceling or being refused left the relevant data unchanged.
+tells the person what to do next, the next control is usable and focus is sensible (piercing
+Shadow DOM so `document.activeElement` never drops to `document.body`, an off-screen node or a
+destructive button after a control disappears or becomes disabled). Check `scrollWidth <= clientWidth`
+on the viewport, every open `<dialog>` and popovers, and look for overlap, clipping, misalignment,
+confusing order, console errors and unexpected `4xx`/`5xx` network responses on happy paths. Compare
+the interface with a fresh server read. Verify that canceling or being refused left both the server
+data and the triggering UI control unchanged.
 
 **Review a sequence around a decision.** Put the task above the images. Show the starting
 state, immediate response and next attempted action. Include the reopened result when persistence
