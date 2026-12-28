@@ -22,6 +22,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | List older copies and drafts among the artifacts an element affects | [Inclusion links](#rebuild-inclusion-links-after-upgrading-from-3012-or-earlier) |
 | Let people search value constraints and fields by a listed answer | [Listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) |
 | Let people search and sort names without accents | [Names without accents](#search-and-sort-names-without-accents-after-upgrading-from-3013-or-earlier) |
+| Stop the Back button from needing two presses | [Keycloak's cookie check](#keep-the-cookie-check-out-of-the-browsers-history) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -255,6 +256,22 @@ NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWO
 
 See [When a Graph Write Waits for a Lock](BACKEND-RUNBOOK.md#when-a-graph-write-waits-for-a-lock)
 for runtime behavior once the limit is active.
+
+### Keep the Cookie Check Out of the Browser's History
+
+A sign-in host set up before 3.0.14 serves Keycloak's cookie check unchanged, and the next press of Back
+after a page load can then appear to do nothing. Staging and production each need one `location` block in
+their sign-in site. Copy it from
+[the repository's copy of staging's site](../os-mirror/staging-ubuntu/etc/nginx/sites-enabled/server-auth.inc.conf)
+to the host's own file, above `location /`, with the upstream name that file already uses. Then
+[test and reload nginx](DEPLOYMENT-RUNBOOK.md#when-to-reload-nginx). It needs no other part of the release
+and can go in at any time. The host has it when this prints `window.location.replace("step2.html");`:
+
+```bash
+curl -s https://auth.metadatacenter.org/realms/CEDAR/protocol/openid-connect/3p-cookies/step1.html | grep step2.html
+```
+
+[Keycloak's cookie check](BACKEND-RUNBOOK.md#keycloaks-cookie-check-and-the-back-button) explains the rule.
 
 ### OpenSearch Request Statistics
 
