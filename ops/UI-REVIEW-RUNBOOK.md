@@ -55,14 +55,14 @@ help. Then vary conditions across the applicable entry points.
 
 | Condition | What to try |
 | --- | --- |
-| Work in progress | Change selection, navigate away, refresh or press Back with unsaved edits. Cancel leaving, verify both server data and the triggering control (select, checkbox, input, dirty flag, focus) rolled back, try choosing the same option again, then finish the edit. |
+| Work in progress | Change selection, navigate away, refresh, export or download, or press Back with unsaved edits (and verify Back takes a single press right after sign-in). Confirm exports or downloads either reflect current edits or warn before using saved server data; cancel leaving, verify both server data and the triggering control (select, checkbox, input, dirty flag, focus) rolled back, try choosing the same option again, then finish the edit. |
 | Cross-surface and mode transitions | Combine two surfaces on the same item in one session (rename then edit Details; edit then Preview/Try out then return; switch tabs and come back; toggle read-only/edit; navigate via header menus while dirty). Verify state survives or resets cleanly without stale ETags, lost queries or full-page reloads. |
 | Search and data | Add, rename and remove matches under an active filter. Try zero, one and hundreds of results, deep nesting, long, similar, duplicate and accented names. |
 | Empty and degenerate data | Exercise empty trees, blank descriptions, whitespace-only edits, missing optional fields (such as a user record with only `schema:name`) and null or empty arrays. Verify empty states remain actionable, whitespace-only edits do not create phantom dirty state or save blank values, and missing fields degrade without broken labels or crashes. |
 | Multi-item and duplicate bindings | Exercise two or more instances of the same field, section or row in one view (for example multi-value controlled fields, repeated elements or adjacent member rows). Verify each control writes only to its own item, keeps unique ARIA IDs, isolates its draft and error state and moves focus predictably when an item is removed. |
 | Refusals | Submit invalid input, reuse a name or delete something in use. Correct the problem without losing work. Check that errors triggered inside an open dialog or popover render inside that top-layer surface rather than behind it. |
 | Access | Exercise every role, loss of a role while the page is open and two people editing the same item. Check the result as the other person, and confirm ordinary non-admin browsing triggers no unexpected `4xx` responses. |
-| Timing and failure | Double-click, act as soon as a control appears, switch tabs or modes rapidly (verifying embedded sub-component state survives), type or filter faster than responses return so stale responses abort or are discarded, delay a response, simulate server errors, disconnect and expire a session. For web components, verify same-turn initialization when properties and events bind immediately. Isolate faults to the test setup. |
+| Timing and failure | Double-click, act as soon as a control appears, switch tabs or modes rapidly (verifying embedded sub-component state survives), type or filter faster than responses return so stale responses abort or are discarded, delay a response, simulate server errors, disconnect and expire a session (including signing back in from another tab and returning to the dirty tab without a redirect wiping unsaved edits). For web components, verify same-turn initialization when properties and events bind immediately. Isolate faults to the test setup. |
 | Input and layout | Use only the keyboard and follow focus, especially whenever an action removes, closes, resizes or disables the triggering control (Save, Delete, Remove row, Add at max, Close dialog, Retry). Run at least one full task pass in the longest offered language (`hu-HU`) at `320px` and `375×667`, plus laptop, large window and 400% zoom (`320×256`, `360×180`). Record actual combinations and gaps. |
 | Embedded component hosts | Where a page hosts a CEDAR web component (CED, CEE, CEF, CEVCD), verify host-owned fields stay in sync with exports and previews, host shortcuts (`Cmd/Ctrl+S`, `Escape`) respect open dialogs inside Shadow DOM, and host toasts or scroll checks pierce Shadow DOM. |
 
@@ -135,8 +135,9 @@ An example follow-up request is
 - Run the full applicable suites in every supported browser, including automated assertions for
   horizontal overflow (`scrollWidth <= clientWidth` at `320px`/`375px` in English and `hu-HU`),
   toast and tooltip non-overlap through 400% zoom, focus placement after remove/disable/close/resize
-  and zero unintended `4xx`/`5xx` responses. Run design-token adoption (`check_adoption.py --strict`)
-  and formatting (`prettier --check`) checks where configured. Compare visual baselines and
+  and zero unintended `4xx`/`5xx` responses. Run design-token adoption (`check_adoption.py --strict`),
+  formatting (`prettier --check`) and production build checks (with zero bundle or stylesheet
+  budget warnings) where configured. Compare visual baselines and
   inspect the new screens. Retain the first failure, repeat each failing test once and
   establish the cause before calling it intermittent. A passing retry alone is insufficient.
   Complete applicable capture and independent review procedures.
