@@ -47,7 +47,7 @@ SOURCES = {
 }
 ARCHIVE = Path(__file__).resolve().parents[1] / "e2e" / "fixtures" / "cedar-term-fixture.tar.gz"
 # The archive's SHA-256, so an archive changed by anything but a rebuild is refused.
-SHA256 = "671876c738d483ba24894ea61703be57ddb732f7d7ce6dc3a9aab59b01cd5a86"
+SHA256 = "074b959c42968d4448208bea143761d84a0b6133e50791c0ce594a32cae0fc48"
 
 
 def sha256(path: Path) -> str:
@@ -122,6 +122,7 @@ def build(args: argparse.Namespace) -> None:
             for path in sorted(staged.rglob("*")):
                 if path.is_file():
                     info = tar.gettarinfo(path, arcname=str(path.relative_to(staged)))
+                    info.mode = 0o644
                     info.uid = info.gid = 0
                     info.uname = info.gname = ""
                     info.mtime = 0
@@ -150,12 +151,17 @@ def verify_archive(archive: Path | None = None, expected: str | None = None) -> 
                          "its new digest recorded as SHA256 in terminology_fixture.py")
     try:
         with tarfile.open(archive) as tar:
-            names = set(tar.getnames())
+            members = tar.getmembers()
+            names = {member.name for member in members}
     except (OSError, tarfile.TarError) as error:
         raise SystemExit(f"{archive} is not a readable archive: {error}") from error
     missing = [name for name in REQUIRED_MEMBERS if name not in names]
     if missing:
         raise SystemExit(f"{archive} holds no {', '.join(missing)}; rebuild it with terminology_fixture.py build")
+    unreadable = [member.name for member in members if member.isfile() and (member.mode & 0o444) != 0o444]
+    if unreadable:
+        raise SystemExit(f"{archive} holds non-world-readable files ({', '.join(unreadable)}); "
+                         "rebuild it with terminology_fixture.py build so non-root containers can read them")
 
 
 def verify(args: argparse.Namespace) -> None:
@@ -171,6 +177,13 @@ def install(args: argparse.Namespace) -> None:
     store.mkdir(parents=True, exist_ok=True)
     with tarfile.open(ARCHIVE) as tar:
         tar.extractall(store, filter="data")
+    # Ensure non-root container UIDs can traverse and read every unpacked fixture store.
+    store.chmod(0o755)
+    for path in store.rglob("*"):
+        if path.is_dir():
+            path.chmod(0o755)
+        elif path.is_file():
+            path.chmod(0o644)
     print(f"Installed the {', '.join(SOURCES)} releases into {store}")
 
 

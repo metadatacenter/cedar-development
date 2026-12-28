@@ -30,12 +30,16 @@ export const BRIDGE = env.CEDAR_BRIDGE_BASE ?? `https://bridge.${HOST}`;
 // as well as user authentication. Production and this host answer 404 on the public vhost.
 // Internal contract probes carry the installation service key; explicit
 // boundary probes omit it to prove a user credential alone cannot access storage.
+// Published Docker ports (OpenView, Worker, Keycloak) are reachable on host loopback even when
+// cedar-profile-docker.sh exports container bridge IPs (unreachable from macOS Docker Desktop).
+// server-artifact is intentionally NOT published to host loopback; on Linux (--network host) it
+// is reached directly at CEDAR_ARTIFACT_SERVER_HOST on cedarnet, so keep its configured host.
 const DOCKER_MODE = Boolean(env.CEDAR_DOCKER_MODE)
   || Boolean(env.CEDAR_HOME && existsSync(resolve(env.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
 const hostFor = (configured, fallback) => (DOCKER_MODE ? fallback : (configured ?? fallback));
 
 export const ARTIFACT_SERVER = env.CEDAR_ARTIFACT_BASE
-  ?? `http://${hostFor(env.CEDAR_ARTIFACT_SERVER_HOST, 'localhost')}:${env.CEDAR_ARTIFACT_HTTP_PORT ?? '9001'}`;
+  ?? `http://${env.CEDAR_ARTIFACT_SERVER_HOST ?? 'localhost'}:${env.CEDAR_ARTIFACT_HTTP_PORT ?? '9001'}`;
 export const TERMINOLOGY = env.CEDAR_TERMINOLOGY_BASE ?? `https://terminology.${HOST}`;
 // The OpenView *server*, not the OpenView frontend. `openview.${HOST}` is the AngularJS app; the API
 // has no vhost of its own, so it is addressed directly on its port.

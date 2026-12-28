@@ -14,12 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'terminology'))
 import terminology_fixture as fixture  # noqa: E402
 
 
-def archive(directory, members):
+def archive(directory, members, mode=0o644):
     path = Path(directory) / 'cedar-term-fixture.tar.gz'
     with tarfile.open(path, 'w:gz') as tar:
         for name in members:
             info = tarfile.TarInfo(name)
             info.size = 1
+            info.mode = mode
             tar.addfile(info, io.BytesIO(b'x'))
     return path
 
@@ -60,6 +61,12 @@ class VerifyArchiveTest(unittest.TestCase):
                 fixture.install(args)
             self.assertFalse((Path(directory) / 'store').exists())
 
+
+    def test_an_archive_with_a_private_file_mode_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = archive(directory, fixture.REQUIRED_MEMBERS, mode=0o600)
+            with self.assertRaisesRegex(SystemExit, 'non-world-readable'):
+                fixture.verify_archive(path, fixture.sha256(path))
 
 if __name__ == '__main__':
     unittest.main()
