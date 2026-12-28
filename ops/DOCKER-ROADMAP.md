@@ -41,20 +41,7 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    on-disk format needs a migration and rollback plan. Keep destructive volume removal clearly
    separate from ordinary stop and restart commands.
 
-4. **Publish images for both architectures.** Every image the train publishes carries a single
-   `linux/amd64` manifest, so the whole estate runs emulated on Apple Silicon. Measured 2026-08-25
-   against a 32 GB virtual machine, a native `arm64` terminology server answered corpus-wide
-   searches 1.4 to 1.6 times faster across five queries, and the gain was uniform rather than
-   concentrated in one query shape. Every layer already supports the change: the Temurin base
-   publishes `arm64`, the two CEDAR base images only install packages and copy scripts, the
-   application arrives as a jar, and the one native dependency, the SQLite JDBC driver, already
-   ships an `aarch64` library. Building the chain locally on an Apple Silicon host therefore
-   produces working `arm64` images today, but they carry a train's tag while holding something the
-   train never published, which is a trap rather than a route. Build with `buildx` for both
-   architectures and publish one manifest list a tag, so a host pulls its own architecture and the
-   train stays a single set of digests.
-
-5. **Run the TLS edge as a non-root nginx.** `infra-nginx` is the last container whose nginx master
+4. **Run the TLS edge as a non-root nginx.** `infra-nginx` is the last container whose nginx master
    runs as root, kept that way because its vhosts listen on 80 and 443. Converting it means moving
    every vhost — a dozen include files plus the split-routing rehearsal configs — to 8080/8443,
    remapping the published ports in the infrastructure Compose file, keeping the certificate
@@ -62,7 +49,7 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    the routing-switch rehearsal before it reaches a shared environment. The seven frontend nginx
    containers already run unprivileged; this item finishes the estate.
 
-6. **Publish stable CEDAR releases to Docker Hub.** Extend the train-backed release route so the
+5. **Publish stable CEDAR releases to Docker Hub.** Extend the train-backed release route so the
    tested runtime image manifests and layer bytes are copied to the public `metadatacenter`
    namespace without rebuilding them. Give every image an immutable CEDAR-version tag, verify the
    complete public inventory by digest, and move `latest` only after every versioned tag and its
@@ -77,7 +64,7 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    pulled without CEDAR registry credentials, resolves to the recorded release digests, and starts
    with the matching Compose and configuration version.
 
-7. **Build every image on a schedule, not only when a train runs.** The image set is exercised only
+6. **Build every image on a schedule, not only when a train runs.** The image set is exercised only
    by a train, so a base image that rots between trains is discovered by the release that needs it.
    Debian bullseye's security suite expired 27 hours before a train ran and took two images with it.
    `apt-get update` treats an expired Release file as fatal, so the two Dockerfiles that ran apt on

@@ -1697,69 +1697,127 @@ jobs:
 
   java-base:
     needs: record-backend-plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         image: ${{ fromJSON(needs.record-backend-plan.outputs.java_base) }}
+        arch:
+          - name: amd64
+            runner: ubuntu-latest
+          - name: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: controller
-      - name: Build and publish ${{ matrix.image }}
+      - name: Build and publish ${{ matrix.image }} (${{ matrix.arch.name }})
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}" "${{ matrix.arch.name }}"
 
-  microservice-base:
+  merge-java-base:
     needs: [record-backend-plan, java-base]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      matrix:
-        image: ${{ fromJSON(needs.record-backend-plan.outputs.microservice_base) }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: controller
-      - name: Build and publish ${{ matrix.image }}
+      - name: Publish multi-arch java-base manifest
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: |
+          trap 'docker logout "$CEDAR_DOCKER_REGISTRY_HOST" >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST"             --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          python3 controller/ops/build/docker_train.py publish-manifest             --version "$TRAIN_VERSION" --group javaBase
+
+  microservice-base:
+    needs: [record-backend-plan, merge-java-base]
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.record-backend-plan.outputs.microservice_base) }}
+        arch:
+          - name: amd64
+            runner: ubuntu-latest
+          - name: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+      - name: Build and publish ${{ matrix.image }} (${{ matrix.arch.name }})
+        env:
+          BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+          BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}" "${{ matrix.arch.name }}"
+
+  merge-microservice-base:
+    needs: [record-backend-plan, microservice-base]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+      - name: Publish multi-arch microservice-base manifest
+        env:
+          BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+          BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+        run: |
+          trap 'docker logout "$CEDAR_DOCKER_REGISTRY_HOST" >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST"             --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          python3 controller/ops/build/docker_train.py publish-manifest             --version "$TRAIN_VERSION" --group microserviceBase
 
   infrastructure:
     needs: record-backend-plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 14
       matrix:
         image: ${{ fromJSON(needs.record-backend-plan.outputs.infrastructure) }}
+        arch:
+          - name: amd64
+            runner: ubuntu-latest
+          - name: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: controller
-      - name: Build and publish ${{ matrix.image }}
+      - name: Build and publish ${{ matrix.image }} (${{ matrix.arch.name }})
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}" "${{ matrix.arch.name }}"
 
   microservices:
-    needs: [record-backend-plan, microservice-base]
-    runs-on: ubuntu-latest
+    needs: [record-backend-plan, merge-microservice-base]
+    runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 10
       matrix:
         image: ${{ fromJSON(needs.record-backend-plan.outputs.microservices) }}
+        arch:
+          - name: amd64
+            runner: ubuntu-latest
+          - name: arm64
+            runner: ubuntu-24.04-arm
     env:
       # The jar-fetch stage of each server image starts from this repository. It holds the Maven
       # plugin that stage runs, kept between trains, so about fifteen images building at once no
@@ -1798,36 +1856,60 @@ jobs:
             mvn -q -B --settings /seed-settings.xml -Dmaven.repo.local=/seed \
             org.apache.maven.plugins:maven-dependency-plugin:3.5.0:get \
             -Dtransitive=false -Dartifact=junit:junit:4.13.2
-      - name: Build and publish ${{ matrix.image }}
+      - name: Build and publish ${{ matrix.image }} (${{ matrix.arch.name }})
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}" "${{ matrix.arch.name }}"
 
   frontends:
     needs: record-docker-plan
     if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 14
       matrix:
         image: ${{ fromJSON(needs.record-docker-plan.outputs.frontends) }}
+        arch:
+          - name: amd64
+            runner: ubuntu-latest
+          - name: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: controller
-      - name: Build and publish ${{ matrix.image }}
+      - name: Build and publish ${{ matrix.image }} (${{ matrix.arch.name }})
         env:
           BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
           BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
-        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}"
+        run: bash controller/ops/build/publish-docker-image-ci.sh "${{ matrix.image }}" "${{ matrix.arch.name }}"
+
+  merge-runtime-manifests:
+    needs: [record-docker-plan, infrastructure, microservices, frontends]
+    if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' && needs.infrastructure.result == 'success' && needs.microservices.result == 'success' && needs.frontends.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+      - name: Publish multi-arch runtime manifests
+        env:
+          BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+          BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+        run: |
+          trap 'docker logout "$CEDAR_DOCKER_REGISTRY_HOST" >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$BMIR_NEXUS_PASSWORD" | docker login "$CEDAR_DOCKER_REGISTRY_HOST"             --username "$BMIR_NEXUS_USERNAME" --password-stdin
+          python3 controller/ops/build/docker_train.py publish-manifest             --version "$TRAIN_VERSION"             --group infrastructure --group microservices --group frontends
 
   verify-docker-train:
-    needs: [record-docker-plan, java-base, microservice-base, infrastructure, microservices, frontends]
-    if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' && needs.java-base.result == 'success' && needs.microservice-base.result == 'success' && needs.infrastructure.result == 'success' && needs.microservices.result == 'success' && needs.frontends.result == 'success' }}
+    needs: [record-docker-plan, merge-java-base, merge-microservice-base, merge-runtime-manifests]
+    if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' && needs.merge-java-base.result == 'success' && needs.merge-microservice-base.result == 'success' && needs.merge-runtime-manifests.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:

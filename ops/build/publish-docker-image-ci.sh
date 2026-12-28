@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-image=${1:?usage: publish-docker-image-ci.sh IMAGE}
+image=${1:?usage: publish-docker-image-ci.sh IMAGE [ARCH]}
+arch=${2:-${TARGET_ARCH:-}}
 : "${TRAIN_VERSION:?TRAIN_VERSION is required}"
 : "${BMIR_NEXUS_USERNAME:?BMIR_NEXUS_USERNAME is required}"
 : "${BMIR_NEXUS_PASSWORD:?BMIR_NEXUS_PASSWORD is required}"
@@ -25,7 +26,12 @@ trap 'docker logout "${CEDAR_DOCKER_REGISTRY_HOST}" >/dev/null 2>&1 || true' EXI
 printf '%s' "${BMIR_NEXUS_PASSWORD}" | docker login "${CEDAR_DOCKER_REGISTRY_HOST}" \
   --username "${BMIR_NEXUS_USERNAME}" --password-stdin
 
-python3 "${controller}/ops/build/docker_train.py" publish-image \
-  --version "${TRAIN_VERSION}" \
-  --image "${image}" \
+publish_args=(
+  --version "${TRAIN_VERSION}"
+  --image "${image}"
   --workspace "${workspace}"
+)
+if [ -n "${arch}" ]; then
+  publish_args+=(--arch "${arch}")
+fi
+python3 "${controller}/ops/build/docker_train.py" publish-image "${publish_args[@]}"

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { env } from 'node:process';
 
-import { RESOURCE, intArg } from './lib.mjs';
+import { RESOURCE, intArg, isDockerDeployment } from './lib.mjs';
 
 const localHosts = new Set(['localhost', '127.0.0.1', 'resource.metadatacenter.orgx']);
 const targetHost = new URL(RESOURCE).hostname;
@@ -16,8 +16,11 @@ if (!localHosts.has(targetHost)) {
 
 const cedarHome = env.CEDAR_HOME;
 if (!cedarHome) throw new Error('CEDAR_HOME is required for resource fault injection');
+const dockerMode = isDockerDeployment(env);
 const controller = resolve(cedarHome, 'cedar-development/ops/runtime/cedar-services.sh');
-if (!existsSync(controller)) throw new Error(`CEDAR service controller not found: ${controller}`);
+if (!dockerMode && !existsSync(controller)) {
+  throw new Error(`CEDAR service controller not found: ${controller}`);
+}
 
 const startEpochMs = intArg('start-epoch-ms', 0, { min: 1 });
 const downtimeSeconds = intArg('downtime-seconds', 5, { min: 1, max: 60 });
@@ -29,6 +32,14 @@ let recoveryPromise;
 let interrupted = false;
 
 function controllerAction(action) {
+  if (dockerMode) {
+    const args = action === 'stop' ? ['stop', '-t', '2', 'server-resource'] : [action, 'server-resource'];
+    return spawnSync('docker', args, {
+      cwd: cedarHome,
+      env,
+      stdio: 'inherit',
+    }).status ?? 1;
+  }
   return spawnSync('bash', [controller, action, 'resource'], {
     cwd: cedarHome,
     env,
@@ -39,12 +50,22 @@ function controllerAction(action) {
 async function waitForHealth(deadline) {
   let last = 'no response';
   while (Date.now() < deadline) {
-    try {
-      const response = await fetch('http://127.0.0.1:9107/healthcheck');
-      last = `HTTP ${response.status}`;
-      if (response.status === 200) return;
-    } catch (error) {
-      last = error.message;
+    if (dockerMode) {
+      const probe = spawnSync(
+        'docker',
+        ['exec', 'server-resource', 'curl', '-sf', 'http://127.0.0.1:9107/healthcheck'],
+        { encoding: 'utf8' },
+      );
+      if (probe.status === 0) return;
+      last = (probe.stderr || probe.stdout || `exit ${probe.status}`).trim();
+    } else {
+      try {
+        const response = await fetch('http://127.0.0.1:9107/healthcheck');
+        last = `HTTP ${response.status}`;
+        if (response.status === 200) return;
+      } catch (error) {
+        last = error.message;
+      }
     }
     await delay(1000);
   }

@@ -10,7 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { drainPool } from './scheduler.mjs';
 import { env } from 'node:process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { noteFixture } from '../split-steps.mjs';
@@ -30,17 +30,21 @@ export const BRIDGE = env.CEDAR_BRIDGE_BASE ?? `https://bridge.${HOST}`;
 // as well as user authentication. Production and this host answer 404 on the public vhost.
 // Internal contract probes carry the installation service key; explicit
 // boundary probes omit it to prove a user credential alone cannot access storage.
+const DOCKER_MODE = Boolean(env.CEDAR_DOCKER_MODE)
+  || Boolean(env.CEDAR_HOME && existsSync(resolve(env.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
+const hostFor = (configured, fallback) => (DOCKER_MODE ? fallback : (configured ?? fallback));
+
 export const ARTIFACT_SERVER = env.CEDAR_ARTIFACT_BASE
-  ?? `http://${env.CEDAR_ARTIFACT_SERVER_HOST ?? 'localhost'}:${env.CEDAR_ARTIFACT_HTTP_PORT ?? '9001'}`;
+  ?? `http://${hostFor(env.CEDAR_ARTIFACT_SERVER_HOST, 'localhost')}:${env.CEDAR_ARTIFACT_HTTP_PORT ?? '9001'}`;
 export const TERMINOLOGY = env.CEDAR_TERMINOLOGY_BASE ?? `https://terminology.${HOST}`;
 // The OpenView *server*, not the OpenView frontend. `openview.${HOST}` is the AngularJS app; the API
 // has no vhost of its own, so it is addressed directly on its port.
 export const OPENVIEW = env.CEDAR_OPENVIEW_BASE
-  ?? `http://${env.CEDAR_OPENVIEW_SERVER_HOST ?? 'localhost'}:${env.CEDAR_OPENVIEW_HTTP_PORT ?? '9013'}`;
+  ?? `http://${hostFor(env.CEDAR_OPENVIEW_SERVER_HOST, 'localhost')}:${env.CEDAR_OPENVIEW_HTTP_PORT ?? '9013'}`;
 export const WORKER = env.CEDAR_WORKER_BASE
-  ?? `http://${env.CEDAR_WORKER_SERVER_HOST ?? 'localhost'}:${env.CEDAR_WORKER_HTTP_PORT ?? '9011'}`;
+  ?? `http://${hostFor(env.CEDAR_WORKER_SERVER_HOST, 'localhost')}:${env.CEDAR_WORKER_HTTP_PORT ?? '9011'}`;
 const KEYCLOAK = env.CEDAR_KEYCLOAK_BASE
-  ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
+  ?? `http://${hostFor(env.CEDAR_KEYCLOAK_HOST, '127.0.0.1')}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
 const REALM = env.CEDAR_KEYCLOAK_REALM ?? 'CEDAR';
 
 // The local stack serves self-signed leaves from the CEDAR CA.

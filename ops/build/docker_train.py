@@ -10,6 +10,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import platform as std_platform
 from pathlib import Path
 import re
 import subprocess
@@ -74,13 +75,18 @@ def run(arguments: list[str], cwd: Path | None = None, capture: bool = False,
 def docker_transfer(action: str, reference: str, *, attempts: int = 3,
                     timeout_seconds: float = 900, backoff_seconds: float = 5.0,
                     environment: dict[str, str] | None = None,
+                    platform: str | None = None,
                     runner=None, sleeper=time.sleep) -> None:
     """Pull or push an OCI reference with bounded timeout and exponential backoff."""
     exec_run = runner or run
+    command = ["docker", action]
+    if action == "pull" and platform:
+        command.extend(["--platform", platform])
+    command.append(reference)
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
-            exec_run(["docker", action, reference], environment=environment, timeout=timeout_seconds)
+            exec_run(command, environment=environment, timeout=timeout_seconds)
             return
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             last_error = error
@@ -197,6 +203,52 @@ def prefix_for(config: dict, image: str) -> str:
 
 def reference_for(config: dict, image: str, version: str) -> str:
     return f"{prefix_for(config, image)}/{image}:{version}"
+
+
+def configured_architectures(config: dict) -> list[str]:
+    arches = config.get("architectures") or ["amd64"]
+    valid = []
+    for arch in arches:
+        if arch not in ("amd64", "arm64") or arch in valid:
+            raise RuntimeError(f"invalid Docker train architecture {arch!r}")
+        valid.append(arch)
+    return valid
+
+
+def arch_reference_for(config: dict, image: str, version: str, arch: str) -> str:
+    return f"{reference_for(config, image, version)}-{arch}"
+
+
+def host_architecture() -> str:
+    machine = std_platform.machine().lower()
+    if machine in ("x86_64", "amd64"):
+        return "amd64"
+    if machine in ("aarch64", "arm64"):
+        return "arm64"
+    raise RuntimeError(f"unsupported Docker host architecture {machine!r}")
+
+
+def inspect_manifest_platforms(reference: str) -> dict[str, str]:
+    """Return {os/arch: digest} for every concrete platform entry in a remote manifest list/index."""
+    result = run(["docker", "buildx", "imagetools", "inspect", "--raw", reference], capture=True)
+    payload = json.loads(result.stdout)
+    manifests = payload.get("manifests")
+    if not isinstance(manifests, list):
+        raise RuntimeError(f"{reference} is not a multi-architecture manifest list or OCI image index")
+    platforms: dict[str, str] = {}
+    for entry in manifests:
+        if not isinstance(entry, dict):
+            continue
+        plat = entry.get("platform") or {}
+        os_name = plat.get("os")
+        arch = plat.get("architecture")
+        if not os_name or not arch or os_name == "unknown" or arch == "unknown":
+            continue
+        digest = entry.get("digest", "")
+        if not DIGEST_RE.fullmatch(digest):
+            raise RuntimeError(f"{reference} has invalid manifest digest {digest!r} for {os_name}/{arch}")
+        platforms[f"{os_name}/{arch}"] = digest
+    return platforms
 
 
 def manifest_sha(content: bytes) -> str:
@@ -399,12 +451,23 @@ def remote_exists(reference: str) -> bool:
     return result.returncode == 0
 
 
+def verify_architecture(reference: str, inspected: dict, expected_arch: str | None) -> None:
+    if not expected_arch:
+        return
+    actual = inspected.get("Architecture")
+    if actual != expected_arch:
+        raise RuntimeError(f"{reference} has architecture {actual!r}, expected {expected_arch!r}")
+
+
 def publish_image(args: argparse.Namespace) -> None:
     config = load_json(args.config)
     version = validate_train(args.version)
     images = core_images(config)
     if args.image not in images:
         raise RuntimeError(f"{args.image} is not one of the 27 core images")
+    arch = getattr(args, "arch", None)
+    if arch is not None and arch not in configured_architectures(config):
+        raise RuntimeError(f"unsupported Docker train architecture {arch!r}")
     source_hash_path = args.workspace / ".cedar-train-manifest-sha256"
     if not source_hash_path.exists():
         raise RuntimeError("Docker workspace has no source-manifest digest; run checkout first")
@@ -414,13 +477,16 @@ def publish_image(args: argparse.Namespace) -> None:
     frontend_hash_path = args.workspace / '.cedar-frontend-manifest-sha256'
     frontend_hash = frontend_hash_path.read_text().strip() if frontend_hash_path.exists() else None
     expected = expected_labels(args.image, version, source_hash, frontend_hash, backend_hash)
-    reference = reference_for(config, args.image, version)
+    local_reference = reference_for(config, args.image, version)
+    target_reference = arch_reference_for(config, args.image, version, arch) if arch else local_reference
 
-    if remote_exists(reference):
-        docker_transfer("pull", reference)
-        verify_labels(reference, inspect_image(reference), expected)
-        verify_embedded_manifest(args.image, reference, frontend_hash)
-        print(f"Verified already-published image {reference}.")
+    if remote_exists(target_reference):
+        docker_transfer("pull", target_reference)
+        inspected = inspect_image(target_reference)
+        verify_architecture(target_reference, inspected, arch)
+        verify_labels(target_reference, inspected, expected)
+        verify_embedded_manifest(args.image, target_reference, frontend_hash)
+        print(f"Verified already-published image {target_reference}.")
         return
 
     environment = os.environ.copy()
@@ -450,13 +516,80 @@ def publish_image(args: argparse.Namespace) -> None:
         "--train",
         version,
     ], environment=environment)
-    verify_labels(reference, inspect_image(reference), expected)
-    verify_embedded_manifest(args.image, reference, frontend_hash)
-    docker_transfer("push", reference)
-    docker_transfer("pull", reference)
-    verify_labels(reference, inspect_image(reference), expected)
-    verify_embedded_manifest(args.image, reference, frontend_hash)
-    print(f"Published and verified {reference}.")
+    inspected = inspect_image(local_reference)
+    verify_architecture(local_reference, inspected, arch)
+    verify_labels(local_reference, inspected, expected)
+    verify_embedded_manifest(args.image, local_reference, frontend_hash)
+    if target_reference != local_reference:
+        run(["docker", "tag", local_reference, target_reference])
+    docker_transfer("push", target_reference)
+    docker_transfer("pull", target_reference)
+    pulled = inspect_image(target_reference)
+    verify_architecture(target_reference, pulled, arch)
+    verify_labels(target_reference, pulled, expected)
+    verify_embedded_manifest(args.image, target_reference, frontend_hash)
+    print(f"Published and verified {target_reference}.")
+
+
+def publish_manifest_for_image(config: dict, image: str, version: str, *,
+                               attempts: int = 3, backoff_seconds: float = 5.0,
+                               sleeper=time.sleep) -> dict[str, str]:
+    """Assemble and push one multi-architecture OCI image index from its per-arch tags."""
+    arches = configured_architectures(config)
+    reference = reference_for(config, image, version)
+    sources = [arch_reference_for(config, image, version, arch) for arch in arches]
+    command = ["docker", "buildx", "imagetools", "create", "--tag", reference, *sources]
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            run(command, timeout=300)
+            platforms = inspect_manifest_platforms(reference)
+            missing = [f"linux/{arch}" for arch in arches if f"linux/{arch}" not in platforms]
+            if missing:
+                raise RuntimeError(f"{reference} manifest index is missing platforms: {', '.join(missing)}")
+            return platforms
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            last_error = error
+            if attempt >= attempts:
+                break
+            delay = backoff_seconds * (2 ** (attempt - 1))
+            print(
+                f"Retrying manifest index publish for {reference} in {delay:g}s "
+                f"(attempt {attempt}/{attempts} failed: {error})",
+                flush=True,
+            )
+            sleeper(delay)
+    raise RuntimeError(f"manifest index publish failed for {reference} after {attempts} attempt(s): {last_error}")
+
+
+def publish_manifest(args: argparse.Namespace) -> None:
+    config = load_json(args.config)
+    version = validate_train(args.version)
+    images: list[str] = []
+    for group in (args.group or []):
+        if group not in config["groups"]:
+            raise RuntimeError(f"unknown Docker train group {group}")
+        images.extend(config["groups"][group])
+    for image in (args.image or []):
+        if image not in core_images(config):
+            raise RuntimeError(f"{image} is not one of the 27 core images")
+        images.append(image)
+    # Preserve order while removing duplicates.
+    ordered = list(dict.fromkeys(images))
+    if not ordered:
+        raise RuntimeError("publish-manifest requires at least one --group or --image")
+    workers = getattr(args, "workers", 4)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(publish_manifest_for_image, config, image, version) for image in ordered]
+        try:
+            for image, future in zip(ordered, futures):
+                platforms = future.result()
+                print(f"Published multi-arch manifest {reference_for(config, image, version)} "
+                      f"({', '.join(sorted(platforms))}).")
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
 
 
 def repository_digest(reference: str, inspected: dict) -> str:
@@ -501,27 +634,66 @@ def verify(args: argparse.Namespace) -> None:
     keep_runtime = bool(getattr(args, "keep_runtime_images", False))
     internal_bases = frozenset({"cedar-java", "cedar-microservice"})
 
+    arches = configured_architectures(config)
+    multi_arch = len(arches) > 1
+    native_arch = host_architecture() if multi_arch else arches[0]
+    expected_platforms = [f"linux/{arch}" for arch in arches]
+    secondary_platforms = [p for p in expected_platforms if p != f"linux/{native_arch}"]
+
     def verify_one(image):
         started = time.monotonic()
         reference = reference_for(config, image, version)
+        expected = expected_labels(image, version, source_hash, frontend_hash,
+                                   backend_hash if image not in FRONTEND_IMAGES else None)
         run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
         verified_ok = False
         try:
+            manifests = None
+            secondary_digests: list[str] = []
+            if multi_arch:
+                manifests = inspect_manifest_platforms(reference)
+                missing = [plat for plat in expected_platforms if plat not in manifests]
+                if missing:
+                    raise RuntimeError(f"{reference} is missing required platform manifest(s): {', '.join(missing)}")
+                for plat in secondary_platforms:
+                    docker_transfer("pull", reference, platform=plat)
+                    sec_inspected = inspect_image(reference)
+                    sec_plat = f"{sec_inspected.get('Os')}/{sec_inspected.get('Architecture')}"
+                    if sec_plat != plat:
+                        raise RuntimeError(f"{reference} pulled {sec_plat} when {plat} was requested")
+                    verify_labels(reference, sec_inspected, expected)
+                    secondary_digests.append(repository_digest(reference, sec_inspected))
+                    run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
+
             docker_transfer("pull", reference)
             inspected = inspect_image(reference)
-            verify_labels(reference, inspected, expected_labels(image, version, source_hash, frontend_hash,
-                          backend_hash if image not in FRONTEND_IMAGES else None))
+            if multi_arch:
+                native_plat = f"{inspected.get('Os')}/{inspected.get('Architecture')}"
+                if native_plat != f"linux/{native_arch}":
+                    raise RuntimeError(f"{reference} pulled {native_plat} on a linux/{native_arch} host")
+            verify_labels(reference, inspected, expected)
             verify_embedded_manifest(image, reference, frontend_hash)
+            digest = repository_digest(reference, inspected)
+            for sec_digest in secondary_digests:
+                if sec_digest != digest:
+                    raise RuntimeError(
+                        f"{reference} resolved to different manifest list digests across architectures: "
+                        f"{digest} vs {sec_digest}"
+                    )
             verified_ok = True
-            return {
+            entry = {
                 "image": image,
                 "reference": reference,
-                "digest": repository_digest(reference, inspected),
+                "digest": digest,
                 "platform": f"{inspected.get('Os')}/{inspected.get('Architecture')}",
                 "sourceRevision": (inspected.get("Config", {}).get("Labels") or {}).get(
                     "org.opencontainers.image.revision"),
                 "seconds": round(time.monotonic() - started, 3),
             }
+            if manifests is not None:
+                entry["platforms"] = list(expected_platforms)
+                entry["manifests"] = {plat: manifests[plat] for plat in expected_platforms}
+            return entry
         finally:
             if not (keep_runtime and verified_ok and image not in internal_bases):
                 run(["docker", "image", "rm", "--force", reference], check=False, capture=True)
@@ -606,7 +778,15 @@ def parser() -> argparse.ArgumentParser:
     publish_parser.add_argument("--version", required=True)
     publish_parser.add_argument("--image", required=True)
     publish_parser.add_argument("--workspace", type=Path, required=True)
+    publish_parser.add_argument("--arch", choices=("amd64", "arm64"))
     publish_parser.set_defaults(handler=publish_image)
+
+    manifest_parser = commands.add_parser("publish-manifest")
+    manifest_parser.add_argument("--version", required=True)
+    manifest_parser.add_argument("--group", action="append", default=[])
+    manifest_parser.add_argument("--image", action="append", default=[])
+    manifest_parser.add_argument("--workers", type=int, choices=range(1, 9), default=4)
+    manifest_parser.set_defaults(handler=publish_manifest)
 
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--version", required=True)

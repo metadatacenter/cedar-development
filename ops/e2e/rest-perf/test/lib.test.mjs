@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  burstRecoveryAssessment, durationSeconds, performanceResourceDescriptor,
+  burstRecoveryAssessment, defaultTerminologyLog, durationSeconds, isDockerDeployment, performanceResourceDescriptor, resolveHostPath,
   PERF_PREFIX, parallelLimit, request, runId, runTimestampFromRootName, servedStore, storeMismatch, tokenSubject,
 } from '../lib.mjs';
 
@@ -125,4 +125,22 @@ test('a run refuses a store other than the one being served, and an unknown stor
   assert.match(storeMismatch('large', { store: 'native' }), /serve/);
   assert.match(storeMismatch('native', { store: 'large' }), /--store=large/);
   assert.match(storeMismatch('big', { store: 'native' }), /native or large/);
+});
+
+test('Docker deployment detection maps container paths and terminology log', () => {
+  const home = mkdtempSync(join(tmpdir(), 'cedar-docker-perf-'));
+  try {
+    assert.equal(isDockerDeployment({ CEDAR_HOME: home }), false);
+    assert.equal(defaultTerminologyLog({ CEDAR_HOME: home }), join(home, 'log', 'cedar-terminology-server.log'));
+    mkdirSync(join(home, '.cedar'), { recursive: true });
+    writeFileSync(join(home, '.cedar', 'docker-deployment.json'), '{"mode":"full"}\n');
+    assert.equal(isDockerDeployment({ CEDAR_HOME: home }), true);
+    assert.equal(defaultTerminologyLog({ CEDAR_HOME: home }), 'docker:server-terminology');
+    mkdirSync(join(home, 'cedar-term'), { recursive: true });
+    const hostIndex = join(home, 'cedar-term', 'search-index.sqlite');
+    writeFileSync(hostIndex, '');
+    assert.equal(resolveHostPath('/cedar/term/search-index.sqlite', { CEDAR_HOME: home }), hostIndex);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

@@ -122,6 +122,14 @@ test('observer provisioning is local, refuses unrelated accounts, and reuses pro
     calls.length = 0;
     await observerIdentity({ env, fetchImpl, authenticate });
     assert.ok(calls.every(([url]) => !url.includes('/admin/') && !url.includes('/master/')));
+    // Docker deployments keep a separate receipt so switching modes never collides with native Keycloak.
+    calls.length = 0;
+    await observerIdentity({
+      env: { ...env, CEDAR_DOCKER_MODE: 'full', CEDAR_KEYCLOAK_HOST: '192.168.17.206' },
+      fetchImpl, authenticate,
+    });
+    assert.equal(statSync(join(home, '.cedar/test-identities/search-observer-docker.json')).mode & 0o777, 0o600);
+    assert.ok(calls.some(([url]) => url.startsWith('http://127.0.0.1:8080/')));
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 

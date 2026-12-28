@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata, resultAuthority } from './assertions.mjs';
@@ -63,12 +65,15 @@ export const valueConstraintChecks = [
 ].map(id => `value-constraint/${id}`);
 
 export function localStackAddresses(api, env = process.env) {
+  const dockerMode = Boolean(env.CEDAR_DOCKER_MODE)
+    || Boolean(env.CEDAR_HOME && existsSync(join(env.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
+  const keycloakHost = dockerMode ? '127.0.0.1' : (env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1');
   return {
     'resource server': api.RESOURCE,
     'user server': api.USER_SERVER,
     'group server': api.GROUP_SERVER,
     Keycloak: env.CEDAR_KEYCLOAK_BASE
-      ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`,
+      ?? `http://${keycloakHost}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`,
   };
 }
 

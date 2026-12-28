@@ -1,15 +1,35 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { env } from 'node:process';
 import { jsonContentType } from '../content-type.js';
 import { liveToken, signIn } from '../keycloak-session.mjs';
+
+export function isDockerDeployment(environment = env) {
+  if (environment.CEDAR_DOCKER_MODE) return true;
+  return Boolean(environment.CEDAR_HOME
+      && existsSync(resolve(environment.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
+}
+
+export function resolveHostPath(path, environment = env) {
+  if (!path || existsSync(path)) return path;
+  if (path.startsWith('/cedar/term/') && environment.CEDAR_HOME) {
+    const mapped = resolve(environment.CEDAR_HOME, 'cedar-term', path.slice('/cedar/term/'.length));
+    if (existsSync(mapped)) return mapped;
+  }
+  return path;
+}
+
+export function defaultTerminologyLog(environment = env) {
+  if (isDockerDeployment(environment)) return 'docker:server-terminology';
+  return environment.CEDAR_HOME ? resolve(environment.CEDAR_HOME, 'log', 'cedar-terminology-server.log') : '';
+}
 
 export const HOST = env.CEDAR_HOST ?? 'metadatacenter.orgx';
 export const RESOURCE = env.CEDAR_RESOURCE_BASE ?? `https://resource.${HOST}`;
 export const USER_SERVER = env.CEDAR_USER_BASE ?? `https://user.${HOST}`;
 export const GROUP_SERVER = env.CEDAR_GROUP_BASE ?? `https://group.${HOST}`;
 export const KEYCLOAK = env.CEDAR_KEYCLOAK_BASE
-  ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
+  ?? `http://${isDockerDeployment(env) ? '127.0.0.1' : (env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1')}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
 export const REALM = env.CEDAR_KEYCLOAK_REALM ?? 'CEDAR';
 export const PERF_PREFIX = 'CEDAR REST PERF';
 
