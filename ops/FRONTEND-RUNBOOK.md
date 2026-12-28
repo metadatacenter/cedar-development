@@ -337,7 +337,8 @@ Components are declared under `components` in `cedar-development/ops/build/front
   published to Nexus under `--tag dev` (manifest/lock are temporarily stamped during build and
   restored afterward so nothing is left to commit in the component itself).
 - **Followed from CI (`model`, CEE):** Never built or published by `publish components`. Each repo's
-  CI publishes `<base>-dev.<date>.<sha7>` on `develop` pushes; the CLI checks Nexus and moves
+  CI publishes `<base>-dev.<date>.<sha7>` on `develop` pushes. CEE's CI writes that version into the
+  sources before it builds, so the form's header names the package it came in. The CLI checks Nexus and moves
   declared consumers (`cee.additionalModelConsumers` for model, `ceeConsumer` +
   `additionalCeeConsumers` for CEE). If a run moves a followed component's own pins (e.g. CEE's
   design tokens), it skips following that component until those pin changes are pushed and CI

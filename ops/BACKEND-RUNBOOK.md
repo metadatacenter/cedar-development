@@ -932,6 +932,25 @@ the file a host serves:
 grep worker_rlimit_nofile /opt/homebrew/etc/nginx/nginx.conf
 ```
 
+### Keycloak's Cookie Check and the Back Button
+
+When a page starts, `keycloak-js` opens a hidden frame on the sign-in host to learn whether the browser lets
+that host store cookies there. The frame's first page, `3p-cookies/step1.html`, stores one and moves on to
+`step2.html`, which reads it back. Keycloak makes that move with `window.location`, so after the application
+has loaded it becomes a step in the browser's history, and the next press of Back appears to do nothing.
+Every sign-in site therefore serves the first page with `window.location.replace` in its place. The rule is
+in `server-auth.inc.conf` for macOS, staging and Docker. A host whose sign-in site is not one of these, such
+as production, needs the same `location` block. The rule changes one line of Keycloak's page and does nothing
+if a later Keycloak writes that line differently. Check it after a Keycloak upgrade:
+
+```bash
+curl -sk https://auth.metadatacenter.orgx/realms/CEDAR/protocol/openid-connect/3p-cookies/step1.html | grep step2.html
+```
+
+Where the check finds that nothing can be stored, `keycloak-js` sends the whole page to the sign-in host and
+back. Workspace, the Template Designer, Monitoring and Bridging make that trip by replacing the page, so it
+adds no step either.
+
 ### Where the Durations Are Recorded
 
 Every server's `config.yml` appends `%D` (elapsed milliseconds) to `server.requestLog` in
