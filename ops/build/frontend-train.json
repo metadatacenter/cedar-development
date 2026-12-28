@@ -432,7 +432,7 @@
       "repository": "cedar-template-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "ea4bc6cbf1667f7030a74369404e292a10f8ee0ad313738a0f16c1a4f418fe4c",
+      "sha256": "c3c09025f8cd3e5b09e2a182ec64bb3fdb65269c7621a1afc1e856769455c68b",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
