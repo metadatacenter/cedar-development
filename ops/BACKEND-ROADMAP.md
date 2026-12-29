@@ -317,8 +317,8 @@ provenance:
   save an instance with an answer from it.
 
 - **6. Surface answer search across designer pickers, Workspace and MCP, and decide on revision grouping.**
-  Value-set answer search (`[pv]`, `[pv]=`, `value_count`, `min_values`, `max_values`) is live in the
-  backend index and `/search` API, but authoring clients and AI agents do not yet expose or guide users to it:
+  Make the `/search` answer operators (`[pv]`, `[pv]=`) and count filters (`value_count`,
+  `min_values`, `max_values`) discoverable across the authoring clients.
 
   - **Embeddable designer search pickers (CED and CEVCD).** Search inputs in
     `cedar-embeddable-designer` and `cedar-embeddable-value-constraint-designer` currently advertise
@@ -333,11 +333,10 @@ provenance:
     `resource_types=value-constraint` scoping, and add a concise syntax help link/popover in the search bar
     (plus render returned `valueCount` and `matchedValues` metadata on results so authors can tell lists
     apart without opening them).
-  - **MCP artifact search tool (`mcp/cedar-artifact-rest-mcp`).** `cedar-artifact-rest-mcp` currently has
-    no resource-search tool, forcing AI agents to fall back to raw HTTP calls to discover existing value
-    constraints or fields. Add a `search_resources` tool exposing `q` (documenting `[pv]` / `[pv]=`),
-    `resource_types`, `datatype`, `value_count`, `min_values`, `max_values`, `category_id`, `sharing`,
-    `version`, `publication_status`, `sort`, `limit` and `offset`.
+  - **MCP resource search.** Ship `search_resources` in `cedar-artifact-rest-mcp` and verify the
+    running client against a local CEDAR stack. Compare answer matches, counts, paging and
+    permission filtering with `GET /search` for the same user. Check the default page with no
+    arguments and reconcile the OpenAPI summary, which says a search criterion is required.
   - **Near-duplicate and revision grouping.** Decide whether revisions of one value constraint (or near-duplicate
     caDSR/FHIR families sharing the same answer set) should group into one result row, and whether ordinary
     non-`[pv]` searches should ever match answers.
