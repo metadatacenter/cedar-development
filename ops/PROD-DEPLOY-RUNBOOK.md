@@ -23,6 +23,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Let people search value constraints and fields by a listed answer | [Listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) |
 | Let people search and sort names without accents | [Names without accents](#search-and-sort-names-without-accents-after-upgrading-from-3013-or-earlier) |
 | Stop the Back button from needing two presses | [Keycloak's cookie check](#keep-the-cookie-check-out-of-the-browsers-history) |
+| Upgrade Keycloak to the version 3.0.15 starts | [Keycloak 26.8.4](#upgrade-keycloak-to-2684-before-it-next-starts) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -273,6 +274,44 @@ curl -s https://auth.metadatacenter.org/realms/CEDAR/protocol/openid-connect/3p-
 
 [Keycloak's cookie check](BACKEND-RUNBOOK.md#keycloaks-cookie-check-and-the-back-button) explains the rule.
 
+### Upgrade Keycloak to 26.8.4 Before It Next Starts
+
+From 3.0.15 the native controller starts only the Keycloak version that
+`cedar-cli/org/metadatacenter/release_support/toolchain.json` declares, 26.8.4. A deployment leaves
+Keycloak running, so a host on 26.8.2 still deploys 3.0.15. The next start of Keycloak there is
+refused, including the start after a reboot, and every service then fails its `keycloak-signing-keys`
+check. Staging runs 26.8.4. Production runs 26.8.2, so upgrade it with or soon after its 3.0.15
+deployment.
+
+The same declaration names MySQL 8.4 and Redis 7.2.17, which neither host runs, so
+`cedarcli native start infra` and `cedarcli native start all` refuse on both. Start Keycloak with
+`cedarcli native start keycloak`, which checks only Keycloak's version.
+
+The upgrade migrates the realm database in place. On staging it applied one schema change and
+started in 6 seconds. The schema keeps its name, so `keycloak.conf` needs no change. Work as `cedar`
+in a login shell, with `JAVA_HOME` exported as JDK 21 and its `bin` first on `PATH`:
+
+1. Stop Keycloak with `cedarcli native stop keycloak`. Confirm that `$CEDAR_KEYCLOAK_HOME` holds
+   26.8.2 and note the schema its `conf/keycloak.conf` selects in `db-url-database`.
+2. Record the counts of users, credentials and identity-provider links in that schema, and a SHA-256
+   digest of the sorted user identifiers. Dump the schema with `mysqldump --single-transaction
+   --no-tablespaces` as the Keycloak database user, into a file under `$CEDAR_HOME/.cedar/` with mode
+   0600.
+3. Download `keycloak-26.8.4.tar.gz` from Keycloak's GitHub releases. Stop unless its SHA-256 equals
+   `keycloakSha256` in `toolchain.json`.
+4. Extract it beside the current installation. Copy `conf/keycloak.conf`, `themes/cedar-03` and
+   `providers/cedar-keycloak-event-listener.jar` into it. Compare `conf/cache-ispn.xml` with the new
+   default, and stop to review any difference.
+5. Rename the current installation to `keycloak-26.8.2` and the new one to `keycloak`. The profile
+   always selects `$CEDAR_HOME/keycloak`.
+6. Run `cedarcli dev copy-keycloak-listener`, then `cedarcli native start keycloak`.
+7. Confirm that the console log reports `Keycloak 26.8.4 on JVM`, that `cedarcli check toolchain`
+   finds 26.8.4, and that the counts and the digest match step 2. Then run
+   `cedarcli native health --group microservices`.
+
+To back out, stop 26.8.4 and restore the dump into the schema before starting the retained
+`keycloak-26.8.2`. Never start 26.8.2 against a schema that 26.8.4 has opened.
+
 ### OpenSearch Request Statistics
 
 Compare the running OpenSearch version with the approved version and inspect the current setting
@@ -421,6 +460,10 @@ MySQL 8.0.46. CEDAR stayed on 3.0.11. Registration is open on both. Check the se
 installation, its `conf/keycloak.conf` setting `db-url-database`, the running server's database
 connection and the schema's migration version before backup, restore or restart. The profile
 alone can still identify the old database.
+
+Staging moved to 26.8.4 on Java 21 on 2026-12-29, on the same schema, whose name still reads 2682.
+It keeps 26.8.2 as `$CEDAR_HOME/keycloak-26.8.2`. Production runs 26.8.2 on Java 21 until its
+[upgrade](#upgrade-keycloak-to-2684-before-it-next-starts).
 
 | Environment | Active schema | Time to start on the migrated copy | Browser coverage |
 | --- | --- | --- | --- |

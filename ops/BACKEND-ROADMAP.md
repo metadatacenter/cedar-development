@@ -641,18 +641,24 @@ provenance:
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock, and governs where
   the two disagree on order.
 
-  Staging and production ran the same versions on 2026-12-24. Each target is the newest patch of the
-  chosen release line on that date, except MariaDB's, which names only the line.
+  Staging and production ran the same versions on 2026-12-24. Staging's Keycloak has since reached its
+  target. Each target is the newest patch of the chosen release line on that date, except MariaDB's,
+  which names only the line.
 
   | Server            | Installed | Target  | Hosts                  |
   |-------------------|-----------|---------|------------------------|
-  | Keycloak          | 26.8.2    | 26.8.4  | Staging and production |
+  | Keycloak          | 26.8.2    | 26.8.4  | Production             |
   | Redis             | 7.0.15    | 7.2.17  | Staging and production |
   | MySQL             | 8.0.46    | 8.4.13  | Staging and production |
   | MariaDB log store | 10.6      | 11.4    | `cedr-prd-db-01`       |
 
   The Docker images and the development installations are pinned to the Keycloak, Redis and MySQL
   targets. OpenSearch 2.19.9, Neo4j 5.26.35 and MongoDB 8.0.40 need no work on the hosts.
+
+  From 3.0.15 the native controller refuses to start an infrastructure server whose version differs
+  from `toolchain.json`. `cedarcli native start infra` therefore refuses on both hosts until Redis and
+  MySQL are upgraded, and production's Keycloak will not start again, after a reboot for example,
+  until it runs 26.8.4.
 
   **Upgrade the hosts, lowest risk first.** Rehearse each upgrade on a copy of production data
   and gate it on the end-to-end smoke. Ubuntu 24.04 ships only MySQL 8.0 and Redis 7.0, so both
@@ -661,7 +667,8 @@ provenance:
 
   - **Keycloak.** 26.8.3 and 26.8.4 fix several vulnerabilities in authentication and authorization,
     so this upgrade is worth taking first. It migrates the realm database in place, so back that up
-    first. A deployment installs the listener on any Keycloak 26, so CEDAR can be deployed before or
+    first, as [the upgrade procedure](PROD-DEPLOY-RUNBOOK.md#upgrade-keycloak-to-2684-before-it-next-starts)
+    does. A deployment installs the listener on any Keycloak 26, so CEDAR can be deployed before or
     after it.
   - **Redis.** Move to 7.2.17 or later. Early 7.2 releases lack security fixes that Ubuntu has already
     applied to the installed 7.0.15, among them the one for CVE-2025-49844, which allows remote code

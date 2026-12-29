@@ -248,7 +248,9 @@ makes the command refuse the copy. The automated deploy records the mismatch and
 listener. Neither copying the listener nor restarting microservices activates a new listener in a
 running Keycloak process. Schedule a Keycloak restart for activation and verify the loaded version.
 
-Both native servers use Keycloak 26.8.2. Preserve the host's explicit `db-url-database` in
+Staging runs Keycloak 26.8.4 and production 26.8.2. From 3.0.15 the native controller starts only
+26.8.4, so [upgrade production's Keycloak](PROD-DEPLOY-RUNBOOK.md#upgrade-keycloak-to-2684-before-it-next-starts)
+before it next starts. Preserve the host's explicit `db-url-database` in
 `keycloak.conf` during rebuilds and configuration updates. Check it against the
 [active schema](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before any restart.
 Keep provider changes separate from application deployment. A successful release receipt
