@@ -327,36 +327,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 10. Agree the Remaining Presentation Choices
-
-The independent reviews left these product choices open. They are not permission to add controls,
-hide information or rearrange the interface. Any approved change needs rendered review, relevant
-regression checks and current-source acceptance.
-
-**Workspace.**
-
-- Develop and agree a more legible tablet arrangement for very long ancestor paths with both panels
-  explicitly open. The center column is about 238 pixels and requires extra scrolling. Preserve
-  full ancestor names and explicit panel control; do not automatically hide information or panels.
-
-The sealed review evidence and this proposal are linked from the frontend runbook.
-
-**Designer.**
-
-- Agree whether expandable term rows need a visible disclosure cue and whether release-count labels
-  should explicitly name releases instead of saying “of 2”.
-- Decide whether ontology names should remain visible while their release histories scroll, through
-  a retained or repeated heading. Preserve the current scrolling behavior until agreed.
-- Agree whether missing Image and YouTube notices should include each complete authored field name.
-
-The frontend runbook links the complete calibrated Designer review and focused follow-up evidence.
-
-**OpenView.**
-
-- The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
-  given to the findings of its coordinated reviews, and record it there.
-
-### 11. Extend Meaningful State Coverage and Reviewer Calibration
+### 10. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
@@ -378,7 +349,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 12. Finish Frontend Cache Delivery
+### 11. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -464,7 +435,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 13. Take the Held Frontend Dependency Upgrades
+### 12. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
