@@ -1600,6 +1600,13 @@ rejects any different DOI, and is idempotent for the exact stored DOI.
    not).
 3. Proceed with any pending conditional `PUT ?verbatim=true` repair using the current strong ETag.
 
+After reconciliation, an ordinary update to a draft template or an editable instance must
+preserve the exact DOI annotation. Send the current strong ETag in `If-Match`. A successful
+JSON `PUT` returns a resource record whose ETag has a `-resource-record` suffix and identifies
+the same new revision as the document ETag. If the update removes or replaces the DOI, the
+resource server returns HTTP 400 (`doiCanNotBeAltered`) before forwarding a write. The
+document, its ETag and the graph DOI stay unchanged.
+
 Note: both Java and TypeScript annotation readers reject scalar/array/null annotation entries,
 empty annotation objects and stray element-instance `@id` keys inside `_annotations`, and reject
 raw ASCII spaces/control characters in identifiers without trimming or auto-encoding.

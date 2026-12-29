@@ -171,11 +171,10 @@ end to end on a deployed stack, against DataCite's test API with the deployment'
 
 Establish how historical document/graph DOI disagreements arose; do not assume they prove a
 minting timeout. Find the DOIs published at DataCite before the bridge kept records that no artifact
-carries, and attach or report each, since nothing reconciles them automatically. Extend the resource
-server's offline regression coverage to an ordinary unchanged-DOI update after reconciliation, and to
-continued rejection of DOI replacement or deletion through ordinary updates after it. The admin
-tool's schema rebuild drops the bridge's uniqueness constraint on DOI records without recreating it,
-so teach it the constraint or restart the bridge after every rebuild. The verified recovery
+carries, and attach or report each, since nothing reconciles them automatically.
+
+The admin tool's schema rebuild drops the bridge's uniqueness constraint on DOI records without
+recreating it, so teach it the constraint or restart the bridge after every rebuild. The recovery
 procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
 
 <a id="cee"></a>
