@@ -132,10 +132,17 @@ otherwise guard it.
 No suite needs a key or a server. `bioportal-term-mcp` replays answers recorded from BioPortal,
 which `tests/record_bioportal_answers.py` records again when BioPortal's shapes are in question.
 `cedar-artifact-rest-mcp` meets a real server in the whole-stack smoke instead: the REST tier's
-`mcp` suite starts its built jar over stdio as the first test user and takes templates through
-validation, creation, reading, update and deletion on the local stack. That suite fails when the
-jar is older than its sources, so run `mvn package` in `mcp/cedar-artifact-rest-mcp` before a smoke
-run.
+`mcp` suite starts the packaged jar over stdio on the local stack. It checks validation and artifact
+creation, reading, updates and deletion. Run `mvn package` in `mcp/cedar-artifact-rest-mcp` first
+if the jar is missing or older than its sources.
+
+For a focused check, run `npm run smoke:rest -- mcp` from `cedar-development/ops/e2e` with
+the local profile loaded. Both test users need distinct enabled API keys. Separate MCP sessions
+exercise `search_resources` against temporary value constraints with one, two and three answers.
+The suite checks label and exact IRI queries, answer counts, page order and access before sharing,
+while shared and after revocation. It compares MCP and direct REST results with the expected
+fixture IDs. Index totals may take time to settle, but the first search after revocation must
+already withhold the private results.
 
 `cedar-cee-mcp` also has a production-browser gate. After `mvn verify`, run `npm ci` and
 `npx playwright install chromium firefox webkit` in its `browser/` directory, then `npm test`.
