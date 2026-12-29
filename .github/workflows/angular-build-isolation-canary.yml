@@ -69,6 +69,15 @@ jobs:
           ref: develop
           path: CEDAR/cedar-monitoring
 
+      # A development build compiles its local package producers from source, and Monitoring
+      # consumes the design tokens.
+      - name: Check out the design tokens
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-design-tokens
+          ref: develop
+          path: CEDAR/cedar-design-tokens
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v6
         with:
