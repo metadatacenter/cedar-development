@@ -78,6 +78,9 @@ not change.
 
 ## Making a Change
 
+Use the existing checkout under `$CEDAR_HOME`. Do not create linked Git worktrees. For
+concurrent work that needs isolation, follow the [machine isolation procedure](ops/REMOTE-AGENTS-RUNBOOK.md#machine-isolation).
+
 Several repositories may be under edit at once. Check `git status` before staging, stage the specific files
 your change touches, and never `git add -A` across a repository you did not read. `cedarcli git status`
 reports the whole estate at once.

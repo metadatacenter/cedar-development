@@ -49,6 +49,14 @@ failure; do not make them the interface. The full command reference is the
 [cedarcli Manual](https://metadatacenter.readthedocs.io/en/latest/developer-guide/cedarcli/), and
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the contributor path end to end.
 
+## Use the existing checkout on each Mac
+
+**Do not create or use linked Git worktrees in any CEDAR repository.** Use the normal checkout
+under `$CEDAR_HOME` for local and remote tasks, including reviews, experiments and unattended jobs.
+Check running jobs and `cedarcli git status` first. Keep one writer per checkout. If work needs
+isolation, use another available Mac when authorized or run the tasks in sequence. Preserve existing
+edits and local commits. See [machine isolation](ops/REMOTE-AGENTS-RUNBOOK.md#machine-isolation).
+
 ## Managing the local CEDAR system → read the runbook
 
 Choose the guide by task:
@@ -59,8 +67,8 @@ Choose the guide by task:
   [UI review runbook](ops/UI-REVIEW-RUNBOOK.md). Start with the first attempt before reading the worked examples.
 - **Delegate to another machine when requested:** read the
   [remote agents runbook](ops/REMOTE-AGENTS-RUNBOOK.md) first. Use the private settings under
-  `$CEDAR_HOME/.cedar/remote-agents/` on each host. Verify the target checkout and commit, give
-  each writer a separate checkout, and review the returned diff and tests before integration.
+  `$CEDAR_HOME/.cedar/remote-agents/` on each host. Verify the target checkout and commit,
+  and review the returned diff and tests before integration.
   Keep machine identities, settings, prompts and job output out of Git.
 - **Native backend and native stack:** `cedar-development/ops/BACKEND-RUNBOOK.md`
 - **Open work for the main browser applications:** `cedar-development/ops/FRONTEND-ROADMAP.md`
