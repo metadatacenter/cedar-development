@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {searchUntilListed} from "./workspace-journey-fixtures.mjs";
 import {captureCreates, createAttempt, createdFixture, fixtureAt, keepingListingPreferences} from "./journey-fixtures.mjs";
 
 // Every runner cleans up what a journey created from the fixtures these rules record. A rule that
@@ -326,4 +327,41 @@ test("the value-constraint fixtures refuse a stack that is not local before any 
   const {assertLocal} = await import("./value-constraint-fixtures.mjs");
   for (const address of ["https://workspace.example.org", "https://10.0.0.5", "https://metadatacenter.org"])
     await assert.rejects(assertLocal("Workspace", address), /not a loopback or local \.orgx address/, address);
+});
+
+test("a search retry follows the settled page when another lane removes the last row", async () => {
+  for (const secondPage of [true, false]) {
+    const clicks = [];
+    let offset = 0, found = false, answer;
+    const page = {
+      url: () => "https://workspace.example/dashboard?search=unique&offset=" + offset,
+      waitForResponse: predicate => new Promise(resolve => {
+        answer = () => {
+          assert.ok(predicate({url: () => "https://resource.example/search?q=unique",
+            request: () => ({method: () => "GET"}), status: () => 200}));
+          resolve();
+        };
+      }),
+      getByRole: (_role, {name}) => ({
+        fill: async query => assert.equal(query, "unique"),
+        waitFor: async () => {},
+        getAttribute: async () => "true",
+        count: async () => 1,
+        isDisabled: async () => clicks.length > 1,
+        click: async () => {
+          clicks.push(name);
+          offset = name === "Next" && secondPage ? 50 : 0;
+          found = clicks.length === 3;
+          answer();
+        },
+      }),
+      locator: () => ({
+        waitFor: async () => {},
+        filter: () => ({first: () => ({count: async () => Number(found)})}),
+      }),
+    };
+    const result = await searchUntilListed(page, "a unique template", {query: "unique", tries: 2, delayMs: 0});
+    assert.deepEqual(clicks, ["Search", "Next", secondPage ? "Search" : "Refresh workspace"]);
+    assert.ok(result.done);
+  }
 });

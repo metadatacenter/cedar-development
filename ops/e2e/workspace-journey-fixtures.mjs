@@ -279,21 +279,22 @@ const searchAnswer = query => response => {
 export async function searchUntilListed(p, name, { tries = 21, delayMs = 1000, query = name } = {}) {
   const answered = searchAnswer(query);
   await p.getByRole("textbox", { name: "Search workspace", exact: true }).fill(query);
-  let paged = false;
+  const offset = () => Number(new URL(p.url()).searchParams.get('offset') ?? 0);
   return poll(async attempt => {
-    // Searching again from a later page returns to the first one. Searching again on the first page
-    // changes no route, so a later attempt there refreshes the listing instead.
-    const control = attempt === 1 || paged ? "Search" : "Refresh workspace";
+    // Concurrent removals can send Next straight back to the first page. Submitting the same
+    // query there changes no route and produces no response, so use the settled URL.
+    const control = attempt === 1 || offset() > 0 ? "Search" : "Refresh workspace";
     await Promise.all([p.waitForResponse(answered), p.getByRole("button", { name: control, exact: true }).click()]);
     await ready(p);
-    paged = false;
     for (;;) {
       if (await row(p, name).count()) return { done: true };
       const next = p.getByRole("button", { name: "Next", exact: true });
-      if (await next.isDisabled()) return { done: false };
+      if (!(await next.count()) || await next.isDisabled()) return { done: false };
+      const before = offset();
       await Promise.all([p.waitForResponse(answered), next.click()]);
       await listingIdle(p);
-      paged = true;
+      // Bound a scan even if another lane keeps adding and removing the last row.
+      if (offset() <= before) return { done: Boolean(await row(p, name).count()) };
     }
   }, { tries, delayMs });
 }
