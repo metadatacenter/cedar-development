@@ -743,8 +743,7 @@ provenance:
   production's structure: check for orphan rows the foreign keys would refuse, convert the messaging
   tables to InnoDB in production's character set, add the four keys, drop the duplicate indexes and
   match the column precision. Decide separately whether production's log timestamps should gain
-  microseconds, and have staging follow whichever production keeps. Compare the two dumps again
-  afterwards, and keep that comparison as a check run before any staging rehearsal.
+  microseconds, and have staging follow whichever production keeps.
 
   **Take the DDL grants away from the application accounts.** Validation stops a service from
   asking for DDL, but its account can still run it. Every application account holds `ALL
