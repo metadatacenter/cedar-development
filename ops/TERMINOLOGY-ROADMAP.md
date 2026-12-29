@@ -64,12 +64,12 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
    exchange cases require, including the report of pin precision losses. Add
    authorized VSAC examples to the synthetic VSAC-shaped cases.
 
-6. **Roll out the FHIR corpus to staging and production.** Ingest the bundled HL7
-   CodeSystems and the seven open-standard `external:*` CodeSystems into each
-   store, serve `fhir:*` and `external:*`, then run the
-   [Community Folders import](https://github.com/metadatacenter/cedar-research/blob/main/FHIRImport.md),
-   dry run first. Keep the SNOMED CT and AMA CPT exclusions, check every download
-   in both FHIR versions and confirm that a rerun creates nothing new.
+6. **Roll out the FHIR corpus to staging and production.** Follow the
+   [corpus procedure](TERMINOLOGY-RUNBOOK.md#fhir-valueset-corpus) on each target:
+   ingest the bundled HL7 CodeSystems and the seven open-standard `external:*`
+   CodeSystems into a candidate store, promote it, then run the Community Folders
+   import, dry run first. Compare the counts with the local import of 28 December,
+   check downloads in both FHIR versions and confirm that a rerun creates nothing new.
 
 <a id="store-ingest-and-identity"></a>
 

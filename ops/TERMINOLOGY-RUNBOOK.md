@@ -36,7 +36,7 @@ Sibling runbooks:
 | Refresh ontology ranking signals, tune toggles, or inspect shadow telemetry | [Ontology Ranking Signals and Shadow Telemetry](#ontology-ranking-signals-and-shadow-telemetry), [Safe Signal Refresh and Prior Materialization](#safe-signal-refresh-and-prior-materialization) |
 | Benchmark lookups, inspect companion label indexes, run differential tests, or diagnose slow queries | [What a Lookup Costs](#what-a-lookup-costs), [Companion Label Indexes](#companion-label-indexes), [Terminology Differential Testing Corpus](#terminology-differential-testing-corpus), [When a Lookup Is Slow](#when-a-lookup-is-slow) |
 | Run, build, test, and publish CEVCD and the term picker | [Value Constraint Designer and Term Picker (CEVCD)](#value-constraint-designer-and-term-picker-cevcd), [Building and Testing the Picker](#building-and-testing-the-picker), [Releasing the Picker](#releasing-the-picker) |
-| Build or verify the offline FHIR ValueSet corpus and coverage study | [Research and analytics](#research-and-analytics), [FHIR ValueSet corpus](#fhir-valueset-corpus), [FHIR coverage experiment](#fhir-coverage-experiment) |
+| Build, ingest or import the FHIR ValueSet corpus, or run its coverage study | [Research and analytics](#research-and-analytics), [FHIR ValueSet corpus](#fhir-valueset-corpus), [FHIR coverage experiment](#fhir-coverage-experiment) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
 
@@ -2678,20 +2678,32 @@ domain IRI, members and defaults even if one stored count matches. Review retire
 separately from unsupported domains. An unreadable child schema leaves coverage
 incomplete even when the parent was read. Resolve those locations before removal.
 
-### FHIR ValueSet corpus
+### FHIR ValueSet Corpus
 
-For the terminology store, ingest the five pinned packages into a fresh candidate in order:
-`hl7.fhir.r4.core@4.0.1`, `hl7.fhir.r5.core@5.0.0`, `hl7.fhir.us.core@7.0.0`,
-`hl7.fhir.uv.genomics-reporting@3.0.0`, `hl7.fhir.uv.ips@2.0.0`. Verify package digests with
-`FhirPinnedCorpusVerificationTest`. This set yields 1,299 nonempty canonical sources and 1,351
-distinct snapshots. R4 and R5 `message-events` and R4 `v3-policyHolderRole` declare complete
-content without publishing any concepts; the `3.0.10` ingester can register two empty snapshots from
-those entries. Use the corrected ingester and run `--verify --deep` before activation. Replaying
-into a populated catalog alone cannot remove a previously registered empty snapshot; inventory any
-references before reconciling historical entries.
+The public HL7 FHIR ValueSets can be offered as published value constraints under
+`Community Folders / FHIR`. They come from eight `CC0-1.0` HL7 packages, pinned by digest in
+[the shared contract](https://github.com/metadatacenter/cedar-test-artifacts/tree/develop/contracts/fhir):
 
-Use [the shared contract](https://github.com/metadatacenter/cedar-test-artifacts/tree/develop/contracts/fhir)
-and [fhir_corpus.py](terminology/fhir_corpus.py) with Python 3 and `curl` from `$CEDAR_HOME`:
+| Key | Package | FHIR | ValueSets |
+| --- | --- | --- | ---: |
+| `tho` | `hl7.terminology@7.5.0` | R5 | 2,540 |
+| `r4` | `hl7.fhir.r4.core@4.0.1` | R4 | 1,316 |
+| `r5` | `hl7.fhir.r5.core@5.0.0` | R5 | 788 |
+| `extensions` | `hl7.fhir.uv.extensions@5.4.1` | R5 | 80 |
+| `uscore` | `hl7.fhir.us.core@7.0.0` | R4 | 29 |
+| `ips` | `hl7.fhir.uv.ips@2.0.0` | R4 | 36 |
+| `genomics` | `hl7.fhir.uv.genomics-reporting@3.0.0` | R4 | 19 |
+| `mcode` | `hl7.fhir.us.mcode@4.0.0` | R4 | 103 |
+
+Together they hold 4,911 ValueSets under 3,763 canonical URLs. A deployment receives them in three
+steps. The corpus is built and verified on disk, the code systems the ValueSets draw on are
+ingested into the terminology store, and the ValueSets are imported as value constraints. The
+[import summary](https://github.com/metadatacenter/cedar-research/blob/main/FHIRImport.md) in the
+research notebook gives the counts per package and the reason for every ValueSet left out.
+
+#### Building and Verifying the Corpus
+
+Run [fhir_corpus.py](terminology/fhir_corpus.py) with Python 3 and `curl` from `$CEDAR_HOME`:
 
 ```bash
 python3 cedar-development/ops/terminology/fhir_corpus.py fixtures
@@ -2710,6 +2722,99 @@ relative to the printed snapshot directory (each row gives canonical and busines
 key, original resource SHA-256, relative `path` under `value-sets/`, and optional `expansion_path`
 pointing to publisher-supplied expansions under `expansions/`); package metadata lives in
 `indexes/packages.json`. The tool never calls a terminology service.
+
+#### Ingesting the Code Systems
+
+The importer accepts a ValueSet only when the terminology server holds every code system it
+draws on, so ingest those first. Two sources supply them: the CodeSystems bundled in the HL7
+packages, and seven open standards that no package carries. Ingest both into a candidate catalog
+and promote it as any other ingest, through [staged promotion](#verified-snapshot-promotion-local--staging--production).
+
+The bundled CodeSystems go in with `IngestJob --source fhir-package`, one package archive at a
+time. Ingest the five packages `FhirPinnedCorpusVerificationTest` replays in its order (`r4`, `r5`,
+`uscore`, `genomics`, `ips`), then `tho`, `extensions` and `mcode`. The test covers only those
+five, so the other three are checked by their digests alone. Build `CP` as in
+[ingesting](#ingesting), and set `CATALOG` and `SNAPSHOTS` to the
+candidate:
+
+```bash
+MANIFEST="$CEDAR_HOME/cedar-test-artifacts/contracts/fhir/packages.json"
+for key in r4 r5 uscore genomics ips tho extensions mcode; do
+  sha=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["packages"][sys.argv[2]]["sha256"])' "$MANIFEST" "$key")
+  java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.IngestJob "$CATALOG" "$SNAPSHOTS" \
+      --source fhir-package --set-latest \
+      --package "$CEDAR_HOME/.cedar/corpora/fhir/packages/$sha.tgz" || break
+done
+```
+
+Each package prints how many CodeSystems it ingested and reused. A CodeSystem identical to one
+already held is reused rather than stored again. The five original packages yield 1,299 nonempty
+canonical sources and 1,351 distinct snapshots. THO then added 316 and reused 603, the Extensions
+Pack added 45 and reused 7, and mCODE bundles none. R4 and R5 `message-events` and R4
+`v3-policyHolderRole` declare complete content without publishing any concepts. The `3.0.10`
+ingester can register two empty snapshots from those entries, and replaying into a populated
+catalog cannot remove one. Inventory any references to such a snapshot before reconciling it.
+
+The open standards are UCUM, BCP 47, BCP 13, ISO 3166, ISO 4217, CVX and the NUCC provider
+taxonomy, served as `external:*`. [build_open_standard_codesystems.py](terminology/build_open_standard_codesystems.py)
+fetches each from an open authoritative release, writes it as a FHIR CodeSystem, and with `--ingest` runs
+`IngestJob --source fhir-codesystem --source-system external --set-latest`. The
+`--augment-from-fhir-packages` option adds the compound units, regional language tags and media
+types the HL7 packages enumerate, without replacing the publishers' displays:
+
+```bash
+python3 cedar-development/ops/terminology/build_open_standard_codesystems.py \
+    --augment-from-fhir-packages "$CEDAR_HOME/.cedar/corpora/fhir/packages" \
+    --ingest --catalog "$CATALOG" --snapshots-dir "$SNAPSHOTS" --ingest-classpath "$CP"
+```
+
+Run `IngestJob CATALOG SNAPSHOTS --verify --deep` on the candidate before activating it.
+`fhir:*` and `external:*` are already in `CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES` (see
+[serving the store](#serving-the-store)), so restarting `terminology`
+on the promoted store is enough to serve them.
+
+#### Importing the ValueSets Into Community Folders
+
+[import_fhir_valuesets.py](terminology/import_fhir_valuesets.py) creates the `FHIR` Community
+Folder, shared read-only with Everybody, and one subfolder per package. It also creates a `FHIR`
+category with one child per package. It then runs the artifact library's
+`FhirValueSetDirectoryImporter` on each package in dependency order and publishes every ValueSet it
+accepts, attached to both categories. ValueSets that use SNOMED CT or AMA CPT are always left out,
+and `--exclude-system` leaves out another code system. The script takes the newest
+`cedar-artifact-library` jar with dependencies under `target/`. Build it with
+`./mvnw package -DskipTests` in that repository, or pass `--jar`.
+
+The script has three modes. `--offline` plans against the terminology server alone and writes
+nothing. `--dry-run` also reads the deployment, still writing nothing, and plans a package whose
+subfolder does not yet exist as `--offline` does. `--apply` creates the folders and categories and
+imports and publishes the value constraints. Always plan before applying, with the same work
+directory:
+
+```bash
+WORK="$CEDAR_HOME/.cedar/fhir-import/$(date +%Y%m%d)"
+python3 cedar-development/ops/terminology/import_fhir_valuesets.py --dry-run --work-dir "$WORK"
+python3 cedar-development/ops/terminology/import_fhir_valuesets.py --apply --work-dir "$WORK"
+```
+
+The admin key comes from `--api-key`, `CEDAR_API_KEY` or `CEDAR_ADMIN_USER_API_KEY`. The service
+addresses default to the local `.orgx` stack. For another deployment, pass `--terminology-url`, `--resource-url`,
+`--user-url` and `--group-url`, and add `--insecure` only for local certificates. The Community
+Folder flag is set through Neo4j's HTTP endpoint, by default on `127.0.0.1:7474` with
+`CEDAR_NEO4J_USER_PASSWORD`. Against a remote deployment, run the script where that endpoint is
+reachable, or pass `--skip-community-mark`.
+
+The work directory keeps `published-refs.json`, which records each published ValueSet by canonical
+URL and by canonical URL with business version. A ValueSet that includes another resolves the
+reference through it, across packages, and a rerun with the same work directory publishes nothing
+twice. Keep the directory for as long as the imported value constraints exist. Each package's
+plan and results are under its key, and `overall-summary.json` totals them.
+
+The 28 December 2026 import on a local stack published 4,440 of the 4,911 ValueSets and left out
+471, 301 of them for SNOMED CT or CPT. Compare a new run with those counts and with the import
+summary. Then check that a sample of value constraints downloads in both FHIR versions through
+`GET /value-constraints/{id}/download?format=fhir-r4` and `format=fhir-r5`.
+
+#### Changing a Pin
 
 On a digest mismatch, retain the suspect archive for diagnosis and retry in an isolated cache.
 Review the upstream release before changing a pin, update selected cases and expected counts
