@@ -58,6 +58,9 @@ state branch.
 
 ## Create a Train
 
+A request to run a train authorizes committing and pushing verified fixes needed to pass
+its gates. Follow [Release fixes](RELEASE-RUNBOOK.md#release-fixes) without asking again.
+
 Optionally rehearse the side-effect-free local preflight from a configured CEDAR shell:
 
 ```bash
