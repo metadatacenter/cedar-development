@@ -540,9 +540,11 @@ provenance:
 
 ## Maintenance
 
-- **13. Requests for the sysadmin: MySQL backups, the Java 21 selection and the OpenSearch heap.** The
-  first restores the nightly backups on production and staging. The other two put in Puppet the
-  settings CEDAR 3.0.12 needs on its hosts. None of the three interrupts a running service.
+- **13. Requests for the sysadmin: MySQL backups, the JDKs, the OpenSearch heap and the server
+  upgrades.** The first restores the nightly backups on production and staging. The second and third
+  put in Puppet the settings CEDAR's releases need on its hosts. The last brings every server on the
+  hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR move from
+  Java 21 to Java 25. Only the upgrades interrupt a running service.
 
   **Nightly MySQL backups.** **Production consequence:** a one-line settings change with no restart.
   Until it is made, a lost MySQL database can only be restored from an occasional manual dump. That
@@ -565,7 +567,7 @@ provenance:
   - Confirm that the MySQL and MongoDB backups are copied off the host.
   - Check the backups of the log store on `cedr-prd-db-01`. This job excludes `cedar_log`.
 
-  **Java 21 selection.** **Production consequence:** after a reboot, CEDAR cannot be started from an
+  **The JDKs.** **Production consequence:** after a reboot, CEDAR cannot be started from an
   ordinary `cedar` login, because that login selects Java 17. The setting takes effect at the next
   login.
 
@@ -583,6 +585,9 @@ provenance:
   - Set `JAVA_HOME` to `/usr/lib/jvm/java-21-openjdk-amd64` in Puppet's copy of the profile, for both hosts.
   - Put that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
   - Declare the `openjdk-21-jdk-headless` package in Puppet, so a rebuilt host has it.
+  - Declare `openjdk-25-jdk-headless` beside it. Ubuntu 24.04 ships it in `noble-updates`. Leave the
+    selection on JDK 21 until a CEDAR release built for Java 25 is deployed, then move `JAVA_HOME`
+    and `PATH` to JDK 25 in the same change that deploys it.
   - Decide whether CEDAR should start by itself after a reboot.
 
   Until Puppet has the change, `/home/cedar/.profile.local` can carry the two settings. The profile loads
@@ -603,33 +608,34 @@ provenance:
   - Record the required size with the other host prerequisites in
     [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md).
 
-  Done when both hosts write a MySQL dump every night, one has been restored successfully, a missed
-  night raises an alert, and copies exist on another host. The two settings are done when, after a
-  Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and
-  finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
-  2 GB on production after an OpenSearch restart.
-
-- **14. Upgrade the persistence and infrastructure servers.** **Production consequence:** each
-  upgrade restarts a store, and an older engine cannot be relied on to open the files afterwards.
-  Each one needs a backup, a rehearsal on a copy of production data and a maintenance window.
+  **Server upgrades.** **Production consequence:** each upgrade restarts a store, and an older engine
+  cannot be relied on to open the files afterwards. Each one needs a backup, a rehearsal on a copy of
+  production data and a maintenance window.
 
   This item owns the upgrades of the servers on the native hosts. The
   [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock, and governs where
   the two disagree on order.
 
   Staging and production ran the same versions on 2026-12-24. Staging's Keycloak has since reached its
-  target. Each target is the newest patch of the chosen release line on that date, except MariaDB's,
-  which names only the line.
+  target. Each target is the newest patch of the chosen release line at the end of December 2026,
+  except MariaDB's, which names only the line.
 
-  | Server            | Installed | Target  | Hosts                  |
-  |-------------------|-----------|---------|------------------------|
-  | Keycloak          | 26.8.2    | 26.8.4  | Production             |
-  | Redis             | 7.0.15    | 7.2.17  | Staging and production |
-  | MySQL             | 8.0.46    | 8.4.13  | Staging and production |
-  | MariaDB log store | 10.6      | 11.4    | `cedr-prd-db-01`       |
+  | Server            | Installed | Target    | Hosts                  |
+  |-------------------|-----------|-----------|------------------------|
+  | Keycloak          | 26.8.2    | 26.8.4    | Production             |
+  | Redis             | 7.0.15    | 7.2.17    | Staging and production |
+  | MySQL             | 8.0.46    | 8.4.13    | Staging and production |
+  | MariaDB log store | 10.6      | 11.4      | `cedr-prd-db-01`       |
+  | OpenSearch        | 2.19.9    | 3.10.1    | Staging and production |
+  | Neo4j             | 5.26.35   | 2026.11.0 | Staging and production |
 
   The Docker images and the development installations are pinned to the Keycloak, Redis and MySQL
-  targets. OpenSearch 2.19.9, Neo4j 5.26.35 and MongoDB 8.0.40 need no work on the hosts.
+  targets. MongoDB 8.0.40 needs no work on the hosts.
+
+  The first four upgrades are due now, and Java 25 waits on the last two. OpenSearch 2.19 and
+  Neo4j 5.26 run on nothing newer than Java 21, while OpenSearch supports Java 25 from 3.4 and Neo4j
+  from 2025.10. Keycloak supports Java 25 from 26.6, so 26.8.4 needs nothing further. Redis, MySQL,
+  MariaDB and MongoDB do not run on Java.
 
   From 3.0.15 the native controller refuses to start an infrastructure server whose version differs
   from `toolchain.json`. `cedarcli native start infra` therefore refuses on both hosts until Redis and
@@ -659,6 +665,18 @@ provenance:
     whether its package still receives security fixes, because the 2026-12-24 check did not cover this
     host. It holds the log schemas of both deployments, so staging cannot be upgraded ahead of
     production.
+  - **OpenSearch.** This is a major version, so CEDAR's side moves with it. The OpenSearch client
+    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 18 holds behind this one,
+    so the upgrade ships with the CEDAR release built for it. CEDAR's index can be rebuilt from the
+    stores, so install 3.10.1 beside 2.19.9 with the same heap setting, rebuild the index, and
+    remove 2.19.9 once the release is accepted. OpenSearch 3 bundles its own JDK, so the host's
+    selection does not affect it.
+  - **Neo4j.** 5.26 upgrades in place to any 2025 or 2026 release, and nothing downgrades it, so a
+    dump taken before the upgrade is the only way back. Changing the store format is optional and
+    can follow later. Neo4j runs on the host's JDK, which must be 21 or 25. The driver moves from
+    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 18 also holds behind
+    this one, so this upgrade also ships with a CEDAR release. Run every Cypher query CEDAR issues
+    against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
 
   **nginx stays on Ubuntu's package.** It holds no data, and Ubuntu applies security fixes to 1.24.0.
 
@@ -674,11 +692,16 @@ provenance:
   test on kernel 7.0.12 covered MongoDB 8.0.16. Verify the current embedded binary on the
   target kernel before changing the runners.
 
-  Done when staging, production and the log host run the target versions, each upgrade was rehearsed
-  on a copy of production data and passed the end-to-end smoke, and no image pin is older than the
-  version the hosts run.
+  Done when both hosts write a MySQL dump every night, one has been restored successfully, a missed
+  night raises an alert, and copies exist on another host. The JDK and heap settings are done when,
+  after a Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and finds
+  JDK 21 with `java -version`, JDK 25 is installed beside it, and
+  `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports 2 GB on production after an
+  OpenSearch restart. The upgrades are done when staging, production and the log host run the
+  target versions, each upgrade was rehearsed on a copy of production data and passed the
+  end-to-end smoke, and no image pin is older than the version the hosts run.
 
-- **15. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **14. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -775,7 +798,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **16. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **15. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -834,7 +857,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **17. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
+- **16. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
   consequence:** diagnostic detail drops after rollout, so choose the size limits against production
   capacity before deploying. Nothing migrates.
 
@@ -846,7 +869,7 @@ provenance:
   2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
   on their application log and 30 on their second appender.
 
-  Nothing connects these files to the Redis queue of item 16. `AppLogger` hands every message to
+  Nothing connects these files to the Redis queue of item 15. `AppLogger` hands every message to
   `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
   shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
   files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
@@ -858,7 +881,7 @@ provenance:
   a whole package, every file appender carries both limits, and the retention policy is recorded
   where the deployment is documented.
 
-- **18. Choose the response timeouts from the durations the request log now carries, and give a
+- **17. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -919,7 +942,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **19. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+- **18. Take the remaining dependency upgrades when what holds them moves.** The versions that could
   move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
   age. The rest follow something else, or have no final release to move to.
 
@@ -939,7 +962,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 14 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 13 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5.
@@ -1007,7 +1030,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **20. Resolve the remaining production artifact defects, review semantic migrations, and decide
+- **19. Resolve the remaining production artifact defects, review semantic migrations, and decide
   what happens to existing instances when a draft template changes.**
   Classify the remaining invalid instances by their actual schema declarations, then repair only
   transformations whose meaning is established. A missing `@id` in a controlled-term field is a
@@ -1394,7 +1417,7 @@ provenance:
   have written, each kind of draft-template edit has a stated policy for the instances it affects,
   and an author sees that effect before the save lands.
 
-- **21. Withdraw the first-generation terminology routes and the value recommendation field when the
+- **20. Withdraw the first-generation terminology routes and the value recommendation field when the
   legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
   routes breaks any caller still on them, so it waits for the editor's retirement and for the
   anonymous search caller to be known. Removing the field from the meta-schema invalidates every
@@ -1438,7 +1461,7 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **22. Give the accounts without a home folder theirs.** **Production consequence:** a person who
+- **21. Give the accounts without a home folder theirs.** **Production consequence:** a person who
   registered with the same first and last name as an earlier one has an account without a home folder.
   Releases from 3.0.10 to 3.0.12 are affected.
 
