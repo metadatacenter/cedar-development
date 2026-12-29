@@ -27,10 +27,18 @@ from typing import Any
 HOME = Path(os.environ.get("CEDAR_HOME", Path(__file__).resolve().parents[3]))
 MANIFEST_DEFAULT = HOME / "cedar-test-artifacts/contracts/fhir/packages.json"
 PACKAGES_DIR_DEFAULT = HOME / ".cedar/corpora/fhir/packages"
-JAR_DEFAULT = (
-    HOME
-    / "cedar-artifact-library/target/cedar-artifact-library-3.0.14-SNAPSHOT-jar-with-dependencies.jar"
-)
+
+
+def default_jar(home: Path = HOME) -> Path:
+    """Return the newest artifact library jar with dependencies, whatever its version."""
+    target = home / "cedar-artifact-library/target"
+    jars = list(target.glob("cedar-artifact-library-*-jar-with-dependencies.jar"))
+    if jars:
+        return max(jars, key=lambda p: p.stat().st_mtime)
+    return target / "cedar-artifact-library-jar-with-dependencies.jar"
+
+
+JAR_DEFAULT = default_jar()
 
 DEFAULT_EXCLUDED_SYSTEMS: tuple[str, ...] = (
     "http://snomed.info/sct",
@@ -490,6 +498,11 @@ def main(argv: list[str] | None = None) -> int:
     pkg_keys = ordered_package_keys(manifest, selected)
 
     excluded_systems = list(dict.fromkeys([*DEFAULT_EXCLUDED_SYSTEMS, *args.extra_excluded_systems]))
+    if not args.jar.is_file():
+        raise FileNotFoundError(
+            f"Missing artifact library jar: {args.jar}. Run ./mvnw package -DskipTests in "
+            "cedar-artifact-library, or pass --jar."
+        )
     args.work_dir.mkdir(parents=True, exist_ok=True)
     refs_file = args.work_dir / "published-refs.json"
 

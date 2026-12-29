@@ -1,8 +1,10 @@
 """Unit tests for ops/terminology/import_fhir_valuesets.py."""
 
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "terminology"))
@@ -59,6 +61,23 @@ class ImportFhirValueSetsTest(unittest.TestCase):
         self.assertIn("http://www.ama-assn.org/go/cpt", cmd)
         self.assertIn("--refs-file", cmd)
         self.assertEqual(cmd.count("--category-id"), 2)
+
+    def test_default_jar_follows_the_built_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            target = home / "cedar-artifact-library/target"
+            target.mkdir(parents=True)
+            older = target / "cedar-artifact-library-3.0.15-SNAPSHOT-jar-with-dependencies.jar"
+            newer = target / "cedar-artifact-library-3.0.16-SNAPSHOT-jar-with-dependencies.jar"
+            older.write_bytes(b"")
+            newer.write_bytes(b"")
+            os.utime(older, (1_000, 1_000))
+            os.utime(newer, (2_000, 2_000))
+            self.assertEqual(imp.default_jar(home), newer)
+
+    def test_default_jar_without_a_build_names_a_missing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(imp.default_jar(Path(tmp)).exists())
 
 
 if __name__ == "__main__":
