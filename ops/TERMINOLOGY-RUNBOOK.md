@@ -2819,8 +2819,9 @@ twice. Keep the directory for as long as the imported value constraints exist. E
 plan and results are under its key, and `overall-summary.json` totals them.
 
 The 28 December 2026 import on a local stack published 4,440 of the 4,911 ValueSets and left out
-471, 301 of them for SNOMED CT or CPT. Compare a new run with those counts and with the import
-summary. Then check that a sample of value constraints downloads in both FHIR versions through
+471, 301 of them for SNOMED CT or CPT. The 29 December imports on staging and production, whose
+stores held the HL7 code systems but none of the open standards, each published 4,152. Compare a
+new run with those counts and with the import summary. Then check that a sample of value constraints downloads in both FHIR versions through
 `GET /value-constraints/{id}/download?format=fhir-r4` and `format=fhir-r5`.
 
 #### Changing a Pin
