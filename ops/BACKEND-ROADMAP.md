@@ -970,8 +970,8 @@ provenance:
   when a Metrics release is built against 5.7.
 
   Maven 3.9.16 to 3.10.3 is a sweep rather than a version. Each of the 27 repositories with a Maven
-  wrapper, three of them under `mcp/`, carries its own wrapper at 3.9.16 (while `toolchain.json`
-  pins 3.9.14 and `cedar-images-base.sh` pins 3.9.11), so the move is one change across all of them,
+  wrapper, three of them under `mcp/`, carries its own wrapper at 3.9.16, as do `toolchain.json`, the
+  local CI runner and the images' jar-fetch builder. The move is one change across all of them,
   gated on the full build and a train dry run and made just after a release.
 
   Dropwizard holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.18.Final, Jersey
