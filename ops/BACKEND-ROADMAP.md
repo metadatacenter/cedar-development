@@ -316,29 +316,34 @@ provenance:
   and, for the categories chosen, an author can select the value set in the term picker and a user can
   save an instance with an answer from it.
 
-- **6. Decide how answer matches rank and group, and which other questions about answers to serve.** A
-  search for `[pv]` and an answer finds the value constraints and the fields that list it. These
-  questions remain:
+- **6. Surface answer search across designer pickers, Workspace and MCP, and decide on revision grouping.**
+  Value-set answer search (`[pv]`, `[pv]=`, `value_count`, `min_values`, `max_values`) is live in the
+  backend index and `/search` API, but authoring clients and AI agents do not yet expose or guide users to it:
 
-  - Which value constraints list exactly these answers and no others. Compare the identifiers of the
-    answers. Lists can share a label and differ in meaning.
-  - Which value constraints admit this term. A list can be stated as an ontology branch, or can
-    reference and exclude other value constraints, so its stored rules do not name every member.
-    `GET /value-constraints/{id}/expand` resolves the members of one value constraint at a time.
-  - Which value constraints are near duplicates. caDSR publishes many revisions and families with the
-    same answers.
+  - **Embeddable designer search pickers (CED and CEVCD).** Search inputs in
+    `cedar-embeddable-designer` and `cedar-embeddable-value-constraint-designer` currently advertise
+    name-only lookup (`Search value constraints by name`, `Enter a name to find reusable fields.`,
+    `Value constraint name`) and do not mention `[pv]` syntax or provide an optional answer-search toggle
+    or cardinality filter. Update the placeholders and helper hints, and agree on any explicit answer-search
+    picker affordance (keeping the visual design cohesive).
+  - **Workspace search bar and `answerSearch()` ergonomics.** `cedar-workspace` only builds `[pv]` queries
+    from its `answerSearch()` helper for selected labels/strings, drops incompatible filters rather than
+    preserving `resource_types=value-constraint`, and provides no search-bar syntax help link. Update
+    `answerSearch()` to emit `[pv]=` for pasted `https?://` IRIs and CURIEs, preserve compatible
+    `resource_types=value-constraint` scoping, and add a concise syntax help link/popover in the search bar
+    (plus render returned `valueCount` and `matchedValues` metadata on results so authors can tell lists
+    apart without opening them).
+  - **MCP artifact search tool (`mcp/cedar-artifact-rest-mcp`).** `cedar-artifact-rest-mcp` currently has
+    no resource-search tool, forcing AI agents to fall back to raw HTTP calls to discover existing value
+    constraints or fields. Add a `search_resources` tool exposing `q` (documenting `[pv]` / `[pv]=`),
+    `resource_types`, `datatype`, `value_count`, `min_values`, `max_values`, `category_id`, `sharing`,
+    `version`, `publication_status`, `sort`, `limit` and `offset`.
+  - **Near-duplicate and revision grouping.** Decide whether revisions of one value constraint (or near-duplicate
+    caDSR/FHIR families sharing the same answer set) should group into one result row, and whether ordinary
+    non-`[pv]` searches should ever match answers.
 
-  **Settle how the results read.** Many fields share one list, so a search for a common answer returns
-  far more fields than lists. An unquoted search for `Vital Status` matches 1,341 value constraints,
-  because either word is enough. Decide how to rank the results, whether revisions of one value
-  constraint group into one result, and what a result shows so that an author can tell two lists apart
-  without opening them.
-
-  **Decide where an author learns of the syntax.** Nothing in Workspace or in the value constraint
-  designer's search dialog mentions `[pv]`. A control that builds the query is a change to the
-  interface and needs agreement first. So does matching answers in an ordinary search.
-
-  Done when the decision is recorded and results group and rank as decided.
+  Done when CED/CEVCD pickers, Workspace `answerSearch()` and help affordances, and the MCP
+  `search_resources` tool are shipped and verified, and the grouping decision is recorded.
 
 ## Security
 
