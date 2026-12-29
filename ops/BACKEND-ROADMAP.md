@@ -540,11 +540,11 @@ provenance:
 
 ## Maintenance
 
-- **13. Requests for the sysadmin: MySQL backups, the JDKs, the OpenSearch heap and the server
+- **13. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
   upgrades.** The first restores the nightly backups on production and staging. The second and third
   put in Puppet the settings CEDAR's releases need on its hosts. The last brings every server on the
-  hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR move from
-  Java 21 to Java 25. Only the upgrades interrupt a running service.
+  hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR run on
+  Java 25. Only the upgrades interrupt a running service.
 
   **Nightly MySQL backups.** **Production consequence:** a one-line settings change with no restart.
   Until it is made, a lost MySQL database can only be restored from an occasional manual dump. That
@@ -567,27 +567,26 @@ provenance:
   - Confirm that the MySQL and MongoDB backups are copied off the host.
   - Check the backups of the log store on `cedr-prd-db-01`. This job excludes `cedar_log`.
 
-  **The JDKs.** **Production consequence:** after a reboot, CEDAR cannot be started from an
-  ordinary `cedar` login, because that login selects Java 17. The setting takes effect at the next
-  login.
+  **JDK 25.** **Production consequence:** the selection takes effect at the next login. Until it is
+  made, a `cedar` login selects Java 17, so after a reboot CEDAR cannot be started from an ordinary
+  login until an operator selects the JDK the running release needs.
 
-  CEDAR 3.0.12 needs JDK 21, and `/home/cedar/.bash_profile` sets `JAVA_HOME` to
-  JDK 17 on both native hosts. The running services use JDK 21 only because the deployment scripts
-  selected it. The native controller refuses JDK 17 before it stops anything, so an attempted restart
-  leaves the services up. After a reboot nothing starts CEDAR automatically, and a manual start is refused
-  until the operator selects JDK 21.
+  `/home/cedar/.bash_profile` sets `JAVA_HOME` to JDK 17 on both native hosts, and `/usr/bin/java`,
+  which `cedarat` uses, is 17 as well. The running services use a newer JDK only because the
+  deployment scripts select it. The native controller refuses a JDK other than the one the release
+  requires before it stops anything, so an attempted restart leaves the services up. After a reboot
+  nothing starts CEDAR automatically.
 
-  An edit on the host does not last. On 2026-12-24 the line was changed to JDK 21 on staging. Within ten
-  minutes, on Puppet's half-hourly schedule, the file was back to its earlier content. Puppet's own record
-  has not been read. The JDK 21 package was still installed on production after two later Puppet runs.
-  `/usr/bin/java` remains 17 on both hosts, and `cedarat` uses it.
+  An edit on the host does not last. On 2026-12-24 the `JAVA_HOME` line was changed on staging.
+  Within ten minutes, on Puppet's half-hourly schedule, the file was back to its earlier content.
+  Puppet's own record has not been read.
 
-  - Set `JAVA_HOME` to `/usr/lib/jvm/java-21-openjdk-amd64` in Puppet's copy of the profile, for both hosts.
-  - Put that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
-  - Declare the `openjdk-21-jdk-headless` package in Puppet, so a rebuilt host has it.
-  - Declare `openjdk-25-jdk-headless` beside it. Ubuntu 24.04 ships it in `noble-updates`. Leave the
-    selection on JDK 21 until a CEDAR release built for Java 25 is deployed, then move `JAVA_HOME`
-    and `PATH` to JDK 25 in the same change that deploys it.
+  - Declare the `openjdk-25-jdk-headless` package in Puppet for both hosts, so a rebuilt host has it.
+    Ubuntu 24.04 ships it in `noble-updates`.
+  - Set `JAVA_HOME` to `/usr/lib/jvm/java-25-openjdk-amd64` in Puppet's copy of the profile, and put
+    that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
+    Make this change with the deployment of the first CEDAR release built for Java 25, because
+    earlier releases refuse it.
   - Decide whether CEDAR should start by itself after a reboot.
 
   Until Puppet has the change, `/home/cedar/.profile.local` can carry the two settings. The profile loads
@@ -631,7 +630,7 @@ provenance:
   The Docker images and the development installations are pinned to the Redis and MySQL targets. MongoDB 8.0.40 needs no work on the hosts.
 
   The first three upgrades are due now, and Java 25 waits on the last two. OpenSearch 2.19 and
-  Neo4j 5.26 run on nothing newer than Java 21, while OpenSearch supports Java 25 from 3.4 and Neo4j
+  Neo4j 5.26 do not run on Java 25, while OpenSearch supports it from 3.4 and Neo4j
   from 2025.10. Keycloak supports Java 25 from 26.6, so the 26.8.4 both hosts run needs nothing further. Redis, MySQL,
   MariaDB and MongoDB do not run on Java.
 
@@ -666,7 +665,7 @@ provenance:
     selection does not affect it.
   - **Neo4j.** 5.26 upgrades in place to any 2025 or 2026 release, and nothing downgrades it, so a
     dump taken before the upgrade is the only way back. Changing the store format is optional and
-    can follow later. Neo4j runs on the host's JDK, which must be 21 or 25. The driver moves from
+    can follow later. Neo4j runs on the host's JDK 25. The driver moves from
     5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 18 also holds behind
     this one, so this upgrade also ships with a CEDAR release. Run every Cypher query CEDAR issues
     against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
@@ -688,7 +687,7 @@ provenance:
   Done when both hosts write a MySQL dump every night, one has been restored successfully, a missed
   night raises an alert, and copies exist on another host. The JDK and heap settings are done when,
   after a Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and finds
-  JDK 21 with `java -version`, JDK 25 is installed beside it, and
+  JDK 25 with `java -version`, and
   `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports 2 GB on production after an
   OpenSearch restart. The upgrades are done when staging, production and the log host run the
   target versions, each upgrade was rehearsed on a copy of production data and passed the
