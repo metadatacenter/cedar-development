@@ -1032,6 +1032,12 @@
       "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
       "name": "and it finds CEDARVS value sets for \"type\"",
       "reason": "Renamed when the freeze and term-search suites moved from CEDARVS, a BioPortal value-set collection CEDAR no longer serves, to EPA-PFAS, which it serves from its own store. The same check runs against EPA-PFAS under the matching name."
+    },
+    {
+      "suite": "validation",
+      "section": "RDF: complete stored graph",
+      "name": "RDF exports leave the saved instance unchanged",
+      "reason": "Renamed to “RDF exports and rejected writes leave the saved instance unchanged” when the Radio and List rejection checks were added. The same readback still compares the entire saved document and its ETag after the exports and now also covers the rejected writes."
     }
   ]
 }
