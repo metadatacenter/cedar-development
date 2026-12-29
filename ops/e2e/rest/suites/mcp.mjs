@@ -5,7 +5,7 @@
 // validation, creation, reading, update and deletion. It then does the same for one element, one
 // field and one sparse instance of a created template, since each kind has tools and a path of its
 // own. Each step is confirmed through the resource server directly rather than taken from the
-// tool's word.
+// tool's word. Two independent stdio sessions then search the same private and shared answers.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,8 @@ import { dirname, join, resolve } from 'node:path';
 import { env } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { suite, check, call, cleanup, artifactBody, enc, RESOURCE, RUN } from '../lib.mjs';
+import { assertLocalHosts } from '../value-constraint-guard.mjs';
+import { searchResources } from '../mcp-search.mjs';
 
 export const name = 'mcp';
 
@@ -205,7 +207,7 @@ function validates(text) {
   }
 }
 
-export async function run({ user1 }) {
+export async function run({ user1, user2, folderId }) {
   suite('mcp: the REST MCP takes templates through the resource server');
 
   const { problem } = builtJar();
@@ -213,6 +215,7 @@ export async function run({ user1 }) {
   const apiKey = user1.profile.apiKeys?.find(key => key.enabled)?.key;
   if (!check(!!apiKey, 'the first test user has an enabled API key', 'its profile lists none')) return;
 
+  await assertLocalHosts([['resource server', RESOURCE]]);
   const server = startServer(apiKey);
   try {
     const initialized = await server.initialize();
@@ -318,6 +321,21 @@ export async function run({ user1 }) {
           'value_constraint: list_value_constraint_references reports zero dependents',
           refs.text.slice(0, 400));
       await remove(server, user1.auth, vcMade, 'value_constraint', 'value_constraint');
+    }
+
+    suite('mcp: search_resources');
+    const readerKey = user2.profile.apiKeys?.find(key => key.enabled)?.key;
+    if (!check(readerKey && readerKey !== apiKey && user1.profile['@id'] && user2.profile['@id']
+        && user1.profile['@id'] !== user2.profile['@id'], 'the second user has a distinct enabled API key',
+        'missing or duplicate test identity or key')) return;
+    const reader = startServer(readerKey);
+    try {
+      const reply = await reader.initialize();
+      if (!check(reply.result?.serverInfo?.name === 'cedar-artifact-rest-mcp',
+          'the second user initializes a separate REST MCP session', 'unexpected initialize response')) return;
+      await searchResources({ user1, user2, folderId, owner: server, reader });
+    } finally {
+      reader.stop();
     }
   } catch (error) {
     check(false, 'the REST MCP answers every request', error.message);
