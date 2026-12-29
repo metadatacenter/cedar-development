@@ -2270,9 +2270,7 @@ cedarcli native start infra
 ### Keycloak 26.8.4 and Theme Deployment
 
 Native development and the Docker build use Keycloak 26.8.4 (`keycloak-core`/SPIs 26.8.4,
-`keycloak-admin-client` 26.0.13). Development and staging run it on Java 21. Production still runs
-26.8.2, on Java 21, until its
-[upgrade](PROD-DEPLOY-RUNBOOK.md#upgrade-keycloak-to-2684-before-it-next-starts). Check the
+`keycloak-admin-client` 26.0.13). Development, staging and production run it on Java 21. Check the
 [native deployment baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before selecting
 a database for backup or recovery. The two servers use separate upgraded schemas.
 

@@ -261,8 +261,8 @@ for runtime behavior once the limit is active.
 ### Keep the Cookie Check Out of the Browser's History
 
 A sign-in host set up before 3.0.14 serves Keycloak's cookie check unchanged, and the next press of Back
-after a page load can then appear to do nothing. Staging and production each need one `location` block in
-their sign-in site. Copy it from
+after a page load can then appear to do nothing. Staging and production have had the fix since 2026-12-29.
+Another native host needs one `location` block in its sign-in site. Copy it from
 [the repository's copy of staging's site](../os-mirror/staging-ubuntu/etc/nginx/sites-enabled/server-auth.inc.conf)
 to the host's own file, above `location /`, with the upstream name that file already uses. Then
 [test and reload nginx](DEPLOYMENT-RUNBOOK.md#when-to-reload-nginx). It needs no other part of the release
@@ -280,34 +280,40 @@ From 3.0.15 the native controller starts only the Keycloak version that
 `cedar-cli/org/metadatacenter/release_support/toolchain.json` declares, 26.8.4. A deployment leaves
 Keycloak running, so a host on 26.8.2 still deploys 3.0.15. The next start of Keycloak there is
 refused, including the start after a reboot, and every service then fails its `keycloak-signing-keys`
-check. Staging runs 26.8.4. Production runs 26.8.2, so upgrade it with or soon after its 3.0.15
-deployment.
+check. Staging and production moved to 26.8.4 on 2026-12-29. Follow these steps on any native host
+still on 26.8.2.
 
 The same declaration names MySQL 8.4 and Redis 7.2.17, which neither host runs, so
 `cedarcli native start infra` and `cedarcli native start all` refuse on both. Start Keycloak with
 `cedarcli native start keycloak`, which checks only Keycloak's version.
 
-The upgrade migrates the realm database in place. On staging it applied one schema change and
-started in 6 seconds. The schema keeps its name, so `keycloak.conf` needs no change. Work as `cedar`
-in a login shell, with `JAVA_HOME` exported as JDK 21 and its `bin` first on `PATH`:
+The upgrade migrates the realm database in place. On each host it applied one schema change, and
+Keycloak started in about 6 seconds. Production's sign-in was down for 16 seconds, because the new
+installation was prepared while the old one ran. The schema keeps its name, so `keycloak.conf` needs
+no change. Work as `cedar` in a login shell, with `JAVA_HOME` exported as JDK 21 and its `bin` first on
+`PATH`:
 
-1. Stop Keycloak with `cedarcli native stop keycloak`. Confirm that `$CEDAR_KEYCLOAK_HOME` holds
-   26.8.2 and note the schema its `conf/keycloak.conf` selects in `db-url-database`.
-2. Record the counts of users, credentials and identity-provider links in that schema, and a SHA-256
+1. Confirm that `$CEDAR_KEYCLOAK_HOME` holds 26.8.2 and note the schema its `conf/keycloak.conf`
+   selects in `db-url-database`.
+2. Download `keycloak-26.8.4.tar.gz` from Keycloak's GitHub releases. Stop unless its SHA-256 equals
+   `keycloakSha256` in `toolchain.json`.
+3. Extract it beside the current installation. Copy `conf/keycloak.conf`, `themes/cedar-03` and
+   `providers/cedar-keycloak-event-listener.jar` into it. Compare `conf/cache-ispn.xml` with the new
+   default, and stop to review any difference.
+4. Stop Keycloak with `cedarcli native stop keycloak` and confirm that its process has exited.
+5. Record the counts of users, credentials and identity-provider links in the schema, and a SHA-256
    digest of the sorted user identifiers. Dump the schema with `mysqldump --single-transaction
    --no-tablespaces` as the Keycloak database user, into a file under `$CEDAR_HOME/.cedar/` with mode
    0600.
-3. Download `keycloak-26.8.4.tar.gz` from Keycloak's GitHub releases. Stop unless its SHA-256 equals
-   `keycloakSha256` in `toolchain.json`.
-4. Extract it beside the current installation. Copy `conf/keycloak.conf`, `themes/cedar-03` and
-   `providers/cedar-keycloak-event-listener.jar` into it. Compare `conf/cache-ispn.xml` with the new
-   default, and stop to review any difference.
-5. Rename the current installation to `keycloak-26.8.2` and the new one to `keycloak`. The profile
+6. Rename the current installation to `keycloak-26.8.2` and the new one to `keycloak`. The profile
    always selects `$CEDAR_HOME/keycloak`.
-6. Run `cedarcli dev copy-keycloak-listener`, then `cedarcli native start keycloak`.
-7. Confirm that the console log reports `Keycloak 26.8.4 on JVM`, that `cedarcli check toolchain`
-   finds 26.8.4, and that the counts and the digest match step 2. Then run
+7. Run `cedarcli dev copy-keycloak-listener`, then `cedarcli native start keycloak`.
+8. Confirm that the console log reports `Keycloak 26.8.4 on JVM`, that `cedarcli check toolchain`
+   finds 26.8.4, and that the counts and the digest match step 5. Then run
    `cedarcli native health --group microservices`.
+
+If a step before the rename fails after the stop, restart 26.8.2 with
+`$CEDAR_UTIL_BIN/services-generic/startkeycloak.sh`, because the controller refuses to start it.
 
 To back out, stop 26.8.4 and restore the dump into the schema before starting the retained
 `keycloak-26.8.2`. Never start 26.8.2 against a schema that 26.8.4 has opened.
@@ -461,9 +467,10 @@ installation, its `conf/keycloak.conf` setting `db-url-database`, the running se
 connection and the schema's migration version before backup, restore or restart. The profile
 alone can still identify the old database.
 
-Staging moved to 26.8.4 on Java 21 on 2026-12-29, on the same schema, whose name still reads 2682.
-It keeps 26.8.2 as `$CEDAR_HOME/keycloak-26.8.2`. Production runs 26.8.2 on Java 21 until its
-[upgrade](#upgrade-keycloak-to-2684-before-it-next-starts).
+Both deployments [moved to 26.8.4](#upgrade-keycloak-to-2684-before-it-next-starts) on Java 21 on
+2026-12-29, on the same schemas, whose names still read 2682. Each keeps 26.8.2 as
+`$CEDAR_HOME/keycloak-26.8.2`, and the dump taken before the upgrade under
+`$CEDAR_HOME/.cedar/keycloak-2684-upgrade-20261229/`.
 
 | Environment | Active schema | Time to start on the migrated copy | Browser coverage |
 | --- | --- | --- | --- |
