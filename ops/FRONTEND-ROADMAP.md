@@ -171,12 +171,10 @@ end to end on a deployed stack, against DataCite's test API with the deployment'
 
 Establish how historical document/graph DOI disagreements arose; do not assume they prove a
 minting timeout. Find the DOIs published at DataCite before the bridge kept records that no artifact
-carries, and attach or report each, since nothing reconciles them automatically. Extend the resource
-server's offline regression coverage to an ordinary unchanged-DOI update after reconciliation, and to
-continued rejection of DOI replacement or deletion through ordinary updates after it. The admin
-tool's schema rebuild drops the bridge's uniqueness constraint on DOI records without recreating it,
-so teach it the constraint or restart the bridge after every rebuild. The verified recovery
-procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
+carries, and attach or report each, since nothing reconciles them automatically.
+
+For a missing graph attachment, follow the
+[recovery procedure](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
 
 <a id="cee"></a>
 
@@ -352,20 +350,12 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 11. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Make capture fixture folders unique across viewport and journey runs while preserving the
-  fixture ownership ledger. Duplicate folder names return 409 in Designer and Metadata Editor permission journeys
-  and Workspace publication-refusal journey at 375px, leaving required states uncaptured in
-  `ui-review/automatic/20261210T201017Z-721f59ff` under the local reports root. Rerun those states
-  after correcting fixture isolation; do not delete or reuse folders whose ownership is unknown.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
 - Inventory remaining account-wide authentication routes, password reset, registration and cross-tab
   isolation, plus Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog
   and component census are not denominators for the whole frontend estate.
-- Extend state-specific visibility checks to remaining captures where an image could omit its intended
-  subject. Verify the actual named target and retain diagnostic evidence when it is
-  absent; screenshot existence alone does not establish the intended state was reached.
 - Identify Chromium's underlying compositor failure if `Page.captureScreenshot: Unable to capture
   screenshot` recurs. Correlate the retained first-error/recovery timestamps and browser version
   with host resource pressure; a recovered screenshot does not establish the native cause.

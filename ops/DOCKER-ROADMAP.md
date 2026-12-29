@@ -25,9 +25,8 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
 
 2. **Make every published image reproducible and verifiable.** Pin external base images by digest,
    avoid blanket package upgrades, pin operating-system packages where practical, and verify every
-   downloaded distribution. Replace the remaining plain-HTTP MongoDB package source even though
-   its packages are signature-checked. Generate an SBOM and build provenance for every image, scan
-   its operating-system and application layers, sign the published digest, and make these checks
+   downloaded distribution. Generate an SBOM and build provenance for every image, scan its
+   operating-system and application layers, sign the published digest, and make these checks
    publication gates. Vulnerability exceptions need a named owner, justification, and expiry date.
    Keep automated dependency updates as reviewed changes that rebuild and exercise the complete
    affected image set. The public nginx edge and Temurin 17 runtime were brought to current stable

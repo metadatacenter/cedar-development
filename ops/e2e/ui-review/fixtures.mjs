@@ -4,6 +4,24 @@ import {join} from 'node:path';
 import {artifactBody, enc} from '../rest/lib.mjs';
 import {WIDTHS, PAIRED_WIDTHS} from './catalog.mjs';
 
+// Journey roots share a home across captures. Use the random tail of the folder UUID the
+// ledger already reserved. Nested listings and artifact titles keep their exact labels.
+export function reviewFolder(session, name, parent = session.user.profile.homeFolderId, description = 'Temporary review folder') {
+  return session.put('folders', id => ({
+    '@id': id, folderId: parent, 'schema:name': name + ' ' + id.slice(-12), 'schema:description': description,
+  }));
+}
+
+// Adapt the shared journeys' fixture writer without putting the folder tag in their name.
+export function journeyFixtures(session, name) {
+  return {
+    folderId: session.user.profile.homeFolderId, name, created: [],
+    createFixture: (collection, body, ...args) => collection === 'folders'
+      ? reviewFolder(session, body['schema:name'], body.folderId, body['schema:description'])
+      : session.put(collection, body, ...args),
+  };
+}
+
 export const longLabel='Specimen collection and environmental observation notes from collaborating research institutions';
 export const propertyIri=key=>'https://example.org/ui-review/'+encodeURIComponent(key);
 export const textValue=value=>({'@value':value});

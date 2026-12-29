@@ -1278,6 +1278,12 @@ Designer supplemental writes require the `UI review pilot <suffix>` naming prefi
 unowned writes. Cleanup deletes fixtures in reverse order with conditional ETags, verifies 404,
 and restores/reads back account preferences; any cleanup failure blocks acceptance.
 
+Use `reviewFolder` for journey folders in the review account's home and `journeyFixtures` when
+adapting a shared journey. Each folder name keeps the journey and viewport and adds the last
+12 characters of the ID reserved by the fixture ledger. Artifact titles and nested folder names
+stay unchanged. If creation returns 409, fail the journey and check the reserved ID in
+`session.json`. Never reuse or delete a folder based on its name.
+
 Ctrl-C allows up to 60 seconds for cleanup. After a force-kill, confirm the PID in
 `ui-review-user1/owner.json` is dead, remove only identities listed in that run's `session.json`,
 restore its recorded preferences, and then remove the abandoned lock.
@@ -1294,6 +1300,24 @@ modules, Playwright release and uploaded corpus templates) and `reviewer-brief.m
   expected live-reload socket console messages are annotated rather than counted as errors).
 - Screenshots cover the viewport only; below-fold content requires recorded scrolling. Keyboard
   stops in the viewport capture focus crops (`<state>-focus-<n>.png`).
+- For a checkpoint with a particular subject, name it in
+  [capture-subjects.mjs](e2e/ui-review/capture-subjects.mjs). Use a unique locator for the
+  actual warning, field, selected value or version. Supply `expectedValue` for an input when
+  the value is part of the claim. For a resource minted during the action, pass its scoped
+  locator through the fourth argument to `record` as in `recordVersion`. Use fixed labels
+  without fixture data. Whole-layout captures can omit subjects.
+- Prepare the view through the ordinary controls before capture. For example, Workspace's phone
+  list hides version numbers, so publication checkpoints show the matching card and restore the
+  list afterward. The check itself never scrolls, dismisses an overlay or moves focus.
+- After animations settle, the collector checks each subject immediately before and after the
+  screenshot. It requires a single match, a stable rendered box inside the viewport and clipping
+  ancestors (0.5 CSS pixel tolerance), and nine hit tests per rendered fragment through open
+  shadow roots. Inspect `subjects` in `<state>.json` for both measurements. Hit tests sample
+  the surface and can miss overlays that ignore pointer events. Review the image for readability.
+- A failed check marks the checkpoint incomplete. Inspect `<state>.subjects.json` for the failing
+  phase, label, reason and available geometry. The collector discards the primary PNG and attempts
+  a separate `<state>-unreached` capture under the usual credential guard. This diagnostic earns
+  no credit for the missing state.
 - Every region declared in `REGIONS` must match in at least one state, preventing silent thinning
   after a class rename. Collectors click controls at displayed positions without auto-scrolling
   (logging `"Displayed pointer target"`); covered/disabled controls fail the state. Workspace row

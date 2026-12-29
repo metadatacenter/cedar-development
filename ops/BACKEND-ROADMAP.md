@@ -32,9 +32,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   projection so that search follows. Offer it on a draft in the Workspace, with the version
   validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
 
-  Extend `cedarcli check artifact-versioning`, which reads only the graph, to compare each schema
-  artifact's document with its node on `pav:version`, `bibo:status` and `pav:previousVersion`, and
-  replace the runbook's account of the retired procedure with the command.
+  Once the renumbering command is available, replace the runbook's account of the retired
+  procedure with instructions for using the command.
 
   Done when an author can renumber a draft from the Workspace, the document, graph and search
   agree afterwards, and the command refuses a published artifact, a draft with a successor and a
@@ -316,9 +315,9 @@ provenance:
   and, for the categories chosen, an author can select the value set in the term picker and a user can
   save an instance with an answer from it.
 
-- **6. Surface answer search across designer pickers, Workspace and MCP, and decide on revision grouping.**
-  Value-set answer search (`[pv]`, `[pv]=`, `value_count`, `min_values`, `max_values`) is live in the
-  backend index and `/search` API, but authoring clients and AI agents do not yet expose or guide users to it:
+- **6. Surface answer search in designer pickers and Workspace, and decide on revision grouping.**
+  Help authors find value constraints and fields by possible answer (`[pv]`, `[pv]=`) and
+  answer count (`value_count`, `min_values`, `max_values`).
 
   - **Embeddable designer search pickers (CED and CEVCD).** Search inputs in
     `cedar-embeddable-designer` and `cedar-embeddable-value-constraint-designer` currently advertise
@@ -333,17 +332,12 @@ provenance:
     `resource_types=value-constraint` scoping, and add a concise syntax help link/popover in the search bar
     (plus render returned `valueCount` and `matchedValues` metadata on results so authors can tell lists
     apart without opening them).
-  - **MCP artifact search tool (`mcp/cedar-artifact-rest-mcp`).** `cedar-artifact-rest-mcp` currently has
-    no resource-search tool, forcing AI agents to fall back to raw HTTP calls to discover existing value
-    constraints or fields. Add a `search_resources` tool exposing `q` (documenting `[pv]` / `[pv]=`),
-    `resource_types`, `datatype`, `value_count`, `min_values`, `max_values`, `category_id`, `sharing`,
-    `version`, `publication_status`, `sort`, `limit` and `offset`.
   - **Near-duplicate and revision grouping.** Decide whether revisions of one value constraint (or near-duplicate
     caDSR/FHIR families sharing the same answer set) should group into one result row, and whether ordinary
     non-`[pv]` searches should ever match answers.
 
-  Done when CED/CEVCD pickers, Workspace `answerSearch()` and help affordances, and the MCP
-  `search_resources` tool are shipped and verified, and the grouping decision is recorded.
+  Done when the CED/CEVCD pickers, Workspace `answerSearch()` and search help are shipped
+  and verified, and the grouping decision is recorded.
 
 ## Security
 
@@ -743,8 +737,7 @@ provenance:
   production's structure: check for orphan rows the foreign keys would refuse, convert the messaging
   tables to InnoDB in production's character set, add the four keys, drop the duplicate indexes and
   match the column precision. Decide separately whether production's log timestamps should gain
-  microseconds, and have staging follow whichever production keeps. Compare the two dumps again
-  afterwards, and keep that comparison as a check run before any staging rehearsal.
+  microseconds, and have staging follow whichever production keeps.
 
   **Take the DDL grants away from the application accounts.** Validation stops a service from
   asking for DDL, but its account can still run it. Every application account holds `ALL
@@ -786,10 +779,10 @@ provenance:
   Put the policy in the build and release gates. A change to a persistence mapping, Hibernate schema
   setting or migration directory must carry the target database and table, generated or expected
   DDL, compatibility window, production row-count and size evidence, expected algorithm and locking,
-  timing, execution order and recovery plan. CI should reject automatic DDL outside test resources
-  and reject a persistence-model change with neither a migration nor an explicit no-schema-change
-  declaration. `cedarcli release start` should refuse a train whose required migrations are absent or
-  unverified, and the production deploy should record exactly which migration checksums it applied.
+  timing, execution order and recovery plan. CI should reject a persistence-model change with
+  neither a migration nor an explicit no-schema-change declaration. `cedarcli release start`
+  should refuse a train whose required migrations are absent or unverified, and the production
+  deploy should record exactly which migration checksums it applied.
 
   Test upgrades rather than only installations: build the previous schema with representative data,
   apply every pending migration, start the new applications in validation mode, and prove the data

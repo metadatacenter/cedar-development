@@ -9,6 +9,7 @@ import {ReviewGroups} from './group-fixtures.mjs';
 import {ReviewCategories} from './category-fixtures.mjs';
 import {FixtureLedger} from './lifecycle.mjs';
 import {browserDiagnostics} from './diagnostics.mjs';
+import {captureSubjects} from './capture-subjects.mjs';
 import {captureState} from './evidence.mjs';
 import {renderedComponents, ScriptCoverageAccumulator} from './ui-coverage.mjs';
 import {hash} from './contract.mjs';
@@ -175,7 +176,11 @@ export async function openBrowserSession(directory, app, {profile='chromium', lo
     const pendingCrops=[];
     const descriptions=new Map(scenarios(app,profile).map(s=>[s.id,s]));
     // Each state's census of the components it renders is kept apart from the state's evidence.
-    const capture=async(id,note)=>{await captureState({page,directory,states,actions,flush,regions:regions(app),pendingCrops,fullPage:false,scenario:descriptions.get(id)},id,note);census[id]=await renderedComponents(page);
+    const capture=async(id,note,additional=[])=>{
+      const subjects=[...captureSubjects(page,app,id),...additional];
+      await captureState({page,directory,states,actions,flush,regions:regions(app),pendingCrops,fullPage:false,
+        scenario:descriptions.get(id),subjects},id,note);
+      census[id]=await renderedComponents(page);
       // Long catalogs navigate through many copies of the large editor bundle. Release the V8
       // profiler's retained scripts regularly, preserving their combined executed ranges in Node.
       if(coveragePage&&states.length%25===0)await drainCoverage(true);

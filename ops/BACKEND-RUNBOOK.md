@@ -119,6 +119,21 @@ profile and test environment set `update` because they build both schemas from e
 staging or production host sets nothing, so schema changes reach it only as reviewed SQL run before
 services start (see [Database Migrations](PROD-DEPLOY-RUNBOOK.md#7--database-migrations)).
 
+The three applications ship a fallback of `update` in `hibernate.properties`. Each depends on
+`CedarHibernateBundle` passing the explicit schema action from `cedar-main.yml` to Dropwizard.
+A competing JPA schema action can override that setting. If a check fails, inspect
+`messagingServer.properties` for Messaging and `dbLogging.properties` for Monitor and Worker.
+
+Release Tooling CI checks the shared defaults, application resources, bundle registration and
+profiles. It runs the profiles in a temporary home with empty installation files. Each service's
+inherited configuration test checks its classpath, and `CedarHibernateBundleTest` checks the
+properties Dropwizard receives. These tests do not connect to a database or inspect a deployed
+host. To run the policy from `cedar-development` with the sibling checkouts present, use
+
+```bash
+../cedar-cli/.venv/bin/python -m unittest ops.tests.test_hibernate_schema_action_policy
+```
+
 ### A Configuration Entry Nothing Reads
 
 Every place a CEDAR setting can be written is held to a reader at startup or in a build:
@@ -1415,13 +1430,37 @@ and records `CedarVersionProjection` jobs for eventual document-link/index conve
 
 ### Audit and Deployment
 
-Run `cedarcli check artifact-versioning` before rollout to scan every graph schema artifact for
-invalid versions/states, missing predecessors, branches, multiple drafts, non-increasing versions,
-flag mismatches and active/parked deletion jobs (read-only). After deployment,
-`cedarcli check artifact-versioning --apply` repairs unambiguous flags under the lifecycle lock;
-broken history requires backup/document evidence rather than guessing. Regression suites:
-`VersionChainTransactionTest`, `VersionProjectionServiceTest`, `ArtifactLifecycleMatrixTest` and
-REST `versioning`.
+Before rollout, confirm the target with `cedarcli env status`, then run
+`cedarcli check artifact-versioning`. The default audit is read-only. The selected profile
+needs Neo4j HTTP access and a MongoDB shell (prefer `mongosh`) with permission to list and
+read the artifact collections. Keep the JSON report private because it names artifacts.
+
+The audit pairs each Neo4j schema node with its MongoDB document by identifier and type,
+across all folders and owners. It covers templates, elements, fields and standalone value
+constraints. It excludes instances and embedded children. It compares `pav:version`,
+`bibo:status` and `pav:previousVersion`. Equivalent numeric spellings such as `1` and `1.0.0`
+agree, though graph versions still need three parts. A legacy document predecessor without
+an IRI scheme counts as absent when the graph has no predecessor. Actual links must match
+exactly. The graph checks also catch malformed versions and states, missing predecessors,
+branches, multiple drafts, non-increasing versions, inconsistent edges and incorrect latest flags.
+
+Read `scope.byType` for the node, document, unique pair and match counts. If `complete` is
+false, resolve the reported scan, collection or identifier problem and rerun. A complete audit
+still exits nonzero for any finding, pending projection, pending deletion or parked deletion.
+Because the two reads are separate, repeat the audit once concurrent writes and projections
+settle. For a persistent `lifecycle-mismatch`, compare the named field in both stores with
+the version history and backups. An `unknown-target` predecessor points outside the scanned
+graph. The report alone cannot determine which record to change.
+
+After deployment, `cedarcli check artifact-versioning --apply` takes the lifecycle lock and
+repairs only derived latest flags on templates, elements and fields. It skips histories with
+conflicting evidence from either store and commits no repairs on an incomplete scan. It leaves
+documents, predecessor links and standalone value constraints unchanged. Reindexing is queued
+in the same transaction and can keep the exit status nonzero. Rerun the read-only check after
+the queue drains.
+
+The server regression suites are `VersionChainTransactionTest`, `VersionProjectionServiceTest`,
+`ArtifactLifecycleMatrixTest` and REST `versioning`.
 
 ### Renumbering a Draft by Hand
 
@@ -1560,9 +1599,20 @@ active run.
 
 ### DOI Records
 
-Bridge tracks each artifact's DOI registration in Neo4j as a `CedarDoiRegistration` node (unique
-constraint on `sourceArtifactId`, created on first use — restart bridge if a schema rebuild drops
-constraints) so retries after timeouts continue with the same DOI:
+The bridge stores each artifact's DOI registration in a Neo4j `CedarDoiRegistration` node.
+The `cedar_doi_registration_source` constraint makes `sourceArtifactId` unique so retries after
+a timeout use the same registration. The bridge checks the constraint on first use.
+
+The admin tool's `graphDb-createIndices` task checks for duplicate source artifact IDs before
+removing any constraints or indexes. If it finds duplicates, it reports the source and Neo4j
+element IDs and stops without changing the graph. Reconcile those registrations before retrying.
+
+The task recreates the constraint immediately after removing the old schema and verifies its
+name, type, label and property. A concurrent write can introduce a duplicate in that interval.
+If restoration fails, resolve the reported error and rerun the task before resuming DOI writes.
+A successful rebuild needs no bridge restart.
+
+The registration state tells you how far the request progressed.
 
 | State | Meaning |
 | --- | --- |
@@ -1599,6 +1649,13 @@ rejects any different DOI, and is idempotent for the exact stored DOI.
    and the graph `doi` matches (graph modification provenance advances; document provenance does
    not).
 3. Proceed with any pending conditional `PUT ?verbatim=true` repair using the current strong ETag.
+
+After reconciliation, an ordinary update to a draft template or an editable instance must
+preserve the exact DOI annotation. Send the current strong ETag in `If-Match`. A successful
+JSON `PUT` returns a resource record whose ETag has a `-resource-record` suffix and identifies
+the same new revision as the document ETag. If the update removes or replaces the DOI, the
+resource server returns HTTP 400 (`doiCanNotBeAltered`) before forwarding a write. The
+document, its ETag and the graph DOI stay unchanged.
 
 Note: both Java and TypeScript annotation readers reject scalar/array/null annotation entries,
 empty annotation objects and stray element-instance `@id` keys inside `_annotations`, and reject

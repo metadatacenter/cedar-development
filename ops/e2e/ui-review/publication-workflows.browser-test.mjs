@@ -9,8 +9,10 @@ test('a phone capture shows the recovered card and restores the list even when r
   page.setDefaultTimeout(3000);
   const session={page,user:{profile:{}},actions:[],flush:async()=>{},expectedNetworkFailures:new Set()};
   const artifact={artifactId:'target',version:'1.0.0 Published'};
-  const record=async(id,prepare)=>{
+  const record=async(id,prepare,note,subjects)=>{
     await prepare();
+    assert.equal(subjects.length,1);
+    assert.equal(await subjects[0].locator.evaluate(el=>el.closest('[data-resource-id]').dataset.resourceId),'target');
     if(id.endsWith('-375')){
       assert.ok(await page.locator('.explorer-release').isVisible());
       throw new Error('capture interrupted');
@@ -21,10 +23,11 @@ test('a phone capture shows the recovered card and restores the list even when r
     await page.goto('about:blank');
     await page.setContent(`<button aria-pressed="true">List view</button>
       <button aria-pressed="false">Grid view</button>
+      <div data-resource-id="other"><span role="gridcell">1.0.0 Published</span></div>
       <div data-resource-id="target"><span role="gridcell" ${phone?'hidden':''}>1.0.0 Published</span></div>
       <script>
         const [list,grid]=document.querySelectorAll('button');
-        const row=document.querySelector('[data-resource-id]');
+        const row=document.querySelector('[data-resource-id="target"]');
         grid.onclick=()=>{
           list.setAttribute('aria-pressed','false');grid.setAttribute('aria-pressed','true');
           row.innerHTML='<span class="explorer-release">1.0.0 <span aria-hidden="true"> · </span>Published</span>';

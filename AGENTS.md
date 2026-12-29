@@ -474,6 +474,20 @@ passes both before it lands.
   behavior, not whether that behavior belongs in the interface. Review the actual screen against
   the agreed design; tests and screenshots that merely encode a new implementation are not approval.
 
+## Commit and push release fixes
+
+**A request to run a train, a platform release or an npm release explicitly asks you to commit
+and push the fixes needed to complete it.** Do this without asking for separate confirmation,
+including for intermittent tests, incorrect fixtures, CI, build or release tooling, and the
+usual version, consumer pin and lockfile updates. This applies on the assigned Mac through
+[post-release follow-through](ops/RELEASE-RUNBOOK.md#watching-and-finishing).
+
+Verify the cause, test the fix, inspect the diff, commit only the relevant paths and verify
+the push to the intended branch. Follow the [release procedure](ops/RELEASE-RUNBOOK.md#release-fixes)
+and source freeze. Preserve other work, checks, thresholds and product design. Report the
+fix and evidence in the next update. A read-only check, plan or dry run alone grants no such
+authorization.
+
 ## Conventions
 
 - Keep repository roots for README/license files, established guides, agent instructions,
@@ -481,8 +495,8 @@ passes both before it lands.
   assets, helper scripts and examples in the repository's existing `src/`, `assets/`, `scripts/`,
   `tools/` or `examples/` directories. Update imports, commands and packaging references when
   moving a file; do not leave compatibility copies at the root merely to avoid updating callers.
-- Commit/push only when asked. Several `cedar-*` repos may be edited by parallel sessions —
-  check `git status` and stage specific files; never blanket `git add -A`.
+- Commit and push when asked, including the [standing authorization for trains and releases](#commit-and-push-release-fixes).
+  Check `git status` and stage specific files to protect parallel work. Never use blanket `git add -A`.
 - `cedarcli` is the control CLI and the first thing to reach for. It runs headless on every platform:
   the Terminal-tab behaviour is gone, and the CLI's own tests assert that no `osascript` reaches a
   command line.
