@@ -80,5 +80,15 @@ class ImportFhirValueSetsTest(unittest.TestCase):
             self.assertFalse(imp.default_jar(Path(tmp)).exists())
 
 
+    def test_fhir_folder_goes_in_the_home_folder_unless_a_parent_is_given(self):
+        home = "https://repo.example.org/folders/home"
+        shared = "https://repo.example.org/folders/hl7"
+        self.assertEqual(home, imp.fhir_parent_folder(imp.parse_args(["--work-dir", "w"]), home))
+        self.assertEqual(
+            shared,
+            imp.fhir_parent_folder(imp.parse_args(["--work-dir", "w", "--parent-folder", shared]), home),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

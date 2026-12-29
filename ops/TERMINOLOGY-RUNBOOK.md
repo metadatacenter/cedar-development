@@ -2801,7 +2801,16 @@ addresses default to the local `.orgx` stack. For another deployment, pass `--te
 `--user-url` and `--group-url`, and add `--insecure` only for local certificates. The Community
 Folder flag is set through Neo4j's HTTP endpoint, by default on `127.0.0.1:7474` with
 `CEDAR_NEO4J_USER_PASSWORD`. Against a remote deployment, run the script where that endpoint is
-reachable, or pass `--skip-community-mark`.
+reachable, or pass `--skip-community-mark` and set the flag afterwards as `cedar` on the host, with
+`MATCH (f:Folder {_id: $id}) SET f.specialFolder = 'community'`.
+
+The account that owns the key owns everything the import creates. The `FHIR` folder goes in that
+account's home folder unless `--parent-folder` gives the identifier of another folder; production
+keeps it at `/Shared/HL7/FHIR`. The account must also be able to create categories under `FHIR`.
+Only the owner of the root category, CEDAR Admin, can create a top-level category. When another
+account runs the import, have CEDAR Admin create the `FHIR` category first and grant that account
+the editor role on it. The script finds the category by name and creates the package categories
+beneath it.
 
 The work directory keeps `published-refs.json`, which records each published ValueSet by canonical
 URL and by canonical URL with business version. A ValueSet that includes another resolves the

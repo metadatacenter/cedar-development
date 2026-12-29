@@ -153,6 +153,10 @@ def fhir_version_flag(spec: dict[str, Any]) -> str:
     return "fhir-r5" if ver.startswith("5.") else "fhir-r4"
 
 
+# Cloudflare in front of production refuses Python's default User-Agent.
+USER_AGENT = "CEDAR-fhir-valueset-import/1"
+
+
 class CedarRestClient:
     def __init__(
         self,
@@ -178,6 +182,7 @@ class CedarRestClient:
         hdrs = {
             "Authorization": f"apiKey {self.api_key}",
             "Accept": "application/json",
+            "User-Agent": USER_AGENT,
         }
         data: bytes | None = None
         if body is not None:
@@ -473,6 +478,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--neo4j-http-url", default="http://127.0.0.1:7474")
     p.add_argument("--neo4j-user", default=os.environ.get("CEDAR_NEO4J_USER_NAME", "neo4j"))
     p.add_argument("--neo4j-password", default=os.environ.get("CEDAR_NEO4J_USER_PASSWORD"))
+    p.add_argument(
+        "--parent-folder",
+        help="Identifier of the folder to hold the FHIR folder (default: the key owner's home folder)",
+    )
     p.add_argument("--skip-community-mark", action="store_true", help="Do not set specialFolder='community' in Neo4j")
     p.add_argument("--no-categories", action="store_true", help="Skip creating/attaching FHIR categories")
     p.add_argument("--no-publish", action="store_true", help="Leave imported value constraints as drafts")
@@ -488,6 +497,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if not (args.offline or args.dry_run or args.apply):
         args.offline = True
     return args
+
+
+def fhir_parent_folder(args: argparse.Namespace, home_folder_id: str) -> str:
+    """Return the folder that holds the FHIR folder: --parent-folder if given, else the home folder."""
+    return args.parent_folder or home_folder_id
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -534,7 +548,7 @@ def main(argv: list[str] | None = None) -> int:
 
         existing_fhir = client.find_special_folder(FHIR_ROOT_FOLDER_NAME)
         fhir_folder_id = client.ensure_folder(
-            home_folder_id,
+            fhir_parent_folder(args, home_folder_id),
             FHIR_ROOT_FOLDER_NAME,
             FHIR_ROOT_FOLDER_DESCRIPTION,
             owner_id,
