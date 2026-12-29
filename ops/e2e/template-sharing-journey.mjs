@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { actors, call, enc, mutate } from "./rest/lib.mjs";
 import { dashboardAddress, journeyFolder } from "./journey-fixtures.mjs";
 import { diseaseTemplate } from "./metadata-journey-fixtures.mjs";
@@ -15,10 +16,10 @@ import {
 // authentication reason.
 
 /** Makes a template with the fields the full smoke authors in Designer, in a folder the second user cannot read. */
-async function sharedTemplate(args, suffix) {
+async function sharedTemplate(args, suffix, word = "template") {
   const { user, name, created } = args;
   const folderId = await journeyFolder(args, suffix);
-  const templateName = name + " " + suffix + " template";
+  const templateName = name + " " + suffix + " " + word;
   const made = await call(user.auth, "POST", "/templates?folder_id=" + enc(folderId), diseaseTemplate(templateName));
   assert.equal(made.status, 201, made.text);
   created.push({ collection: "templates", id: made.body["@id"] });
@@ -162,7 +163,10 @@ export async function templateSharingJourney(args) {
 export async function ownershipTransferJourney(args) {
   const { page, base, user, write, pass } = args;
   const { user2 } = await actors();
-  const { folderId, templateName, templateId } = await sharedTemplate(args, "ownership");
+  // Search on a single word unique to this template. Other lanes create and delete templates
+  // with the same run prefix and the same common words during the transfer.
+  const query = "transfer" + randomBytes(10).toString("hex");
+  const { folderId, templateName, templateId } = await sharedTemplate(args, "ownership", query);
   const permissionPath = "/templates/" + enc(templateId) + "/permissions";
   const transferOwnership = async (p, toName, toUser) => {
     const confirmation = p.locator("dialog.confirmation-dialog");
@@ -186,7 +190,7 @@ export async function ownershipTransferJourney(args) {
     await menu(page, templateName, "Permissions");
     await transferOwnership(page, "Test User 2", user2);
     // The index follows the transfer, so the new owner searches again until the template is found.
-    const transferred = await searchUntilListed(reader, templateName);
+    const transferred = await searchUntilListed(reader, templateName, { query });
     assert.ok(!transferred.timedOut,
       `the transferred template never appeared in ${transferred.attempts} of the new owner's searches`);
     await menu(reader, templateName, "Permissions");

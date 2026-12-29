@@ -396,12 +396,12 @@
       "repository": "cedar-template-editor",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "d3e28ef555311f9ea667098d0f58392f409a624103aa5afc845e6515a57745f0",
+      "sha256": "bffa1eac6b21fbd46b51e1347ab64adba915476d84f15d7142bd252d6b7e033f",
       "vulnerabilities": {
-        "low": 4,
-        "moderate": 13,
-        "high": 37,
-        "critical": 9
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0
       }
     },
     {
@@ -552,11 +552,11 @@
       "repository": "cedar-component-demo",
       "lock": "cedar-cee-demo-ember-src/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "067d00d85a75ae1af3927339f3d73e0ea3a1d653daeee93ca664a7d27392b3e2",
+      "sha256": "801baef0735db3409e0abf26ad2c8941f9d613cb1226ce0d27b48a38aa939c6a",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
-        "high": 5,
+        "high": 0,
         "critical": 0
       }
     },
