@@ -157,3 +157,35 @@ test('credential refusal precedes even a missing subject diagnostic', async t =>
   await assert.rejects(capture('login', [{label: 'missing', locator: page.locator('button')}]), /nonempty password/);
   assert.deepEqual(await readdir(directory), []);
 });
+
+test('a modal escapes page overflow but still clips content within its own scrollport', async t => {
+  const {page, capture} = await fixture(t, `
+    <section style="overflow:hidden;width:10px;height:10px">
+      <dialog style="width:180px;height:100px;overflow:hidden">
+        <button>Text</button><div style="height:120px"></div><button>Hidden</button>
+      </dialog>
+    </section><script>document.querySelector('dialog').showModal()</script>`);
+  const button = name => [{label: 'Choice', locator: page.getByRole('button', {name})}];
+  await capture('modal', button('Text'));
+  await assert.rejects(capture('clipped', button('Hidden')), /clipped by ancestor/);
+});
+
+test('a still visible subject cannot change position or value during capture', async t => {
+  const {page, directory, capture, read} = await fixture(t, '<input value="private-before">');
+  const screenshot = page.screenshot.bind(page);
+  const input = page.locator('input');
+  const subjects = [{label: 'Selection', locator: input, expectedValue: 'private-before'}];
+  for (const [id, reason] of [['moved', /subject moved/], ['changed', /unexpected control value/]]) {
+    page.screenshot = async options => {
+      const png = await screenshot(options);
+      if (id === 'moved') await input.evaluate(el => {el.style.marginLeft = '10px';});
+      else await input.fill('private-after');
+      return png;
+    };
+    await assert.rejects(capture(id, subjects), reason);
+    const report = await read(id + '.subjects.json');
+    assert.equal(report.phase, 'after');
+    assert.doesNotMatch(JSON.stringify(report), /private/);
+  }
+  assert.deepEqual((await readdir(directory)).sort(), ['changed.subjects.json', 'moved.subjects.json']);
+});

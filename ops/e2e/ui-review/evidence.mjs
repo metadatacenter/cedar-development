@@ -119,7 +119,13 @@ async function primaryScreenshot(page, directory, id, fullPage, subjects) {
   const measurements = subjects.map(({label}) => ({label}));
   const verify = async phase => {
     const results = await measureSubjects(page, subjects);
-    results.forEach((result, i) => {measurements[i][phase] = result;});
+    results.forEach((result, i) => {
+      const entry = measurements[i];
+      if (phase === 'after' && !result.reason &&
+          Object.keys(result.box).some(key => Math.abs(entry.before.box[key] - result.box[key]) > 0.5))
+        result.reason = 'subject moved during capture';
+      entry[phase] = result;
+    });
     const failed = measurements.find(entry => entry[phase].reason);
     if (!failed) return;
     const report = {id, phase, subjects: measurements};

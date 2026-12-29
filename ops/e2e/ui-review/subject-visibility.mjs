@@ -1,10 +1,10 @@
 // Resolve and inspect in one browser call per locator, without waiting for a match
 // or asking Playwright to bring anything into view.
 export function measureSubjects(page, subjects) {
-  return Promise.all(subjects.map(async ({locator}) => {
+  return Promise.all(subjects.map(async ({locator, expectedValue}) => {
     try {
       if (locator.page() !== page) return {reason: 'subject belongs to another page'};
-      return await locator.evaluateAll(measure);
+      return await locator.evaluateAll(measure, expectedValue);
     } catch {
       // Playwright errors can include selectors and excerpts of the page.
       return {reason: 'could not evaluate subject locator'};
@@ -12,7 +12,7 @@ export function measureSubjects(page, subjects) {
   }));
 }
 
-function measure(matches) {
+function measure(matches, expectedValue) {
   if (matches.length !== 1) return {reason: `expected one match, found ${matches.length}`};
   if (window !== window.top) return {reason: 'cannot verify frame visibility in the page viewport'};
   const [target] = matches;
@@ -21,12 +21,19 @@ function measure(matches) {
   const {x, y, width, height} = box;
   const result = {box: {x, y, width, height}};
   const fail = reason => ({...result, reason});
+  if (expectedValue !== undefined && target.value !== expectedValue)
+    return fail('unexpected control value');
   const bounds = {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
   // Client dimensions round to CSS pixels. Allow only subpixel edge differences.
   const outside = () => box.left < bounds.left - 0.5 || box.top < bounds.top - 0.5 ||
     box.right > bounds.right + 0.5 || box.bottom > bounds.bottom + 0.5;
   if (outside()) return {...fail('outside viewport'), bounds};
+  // A modal or open popover is painted in the browser's top layer. Its own
+  // scrollport still clips descendants, but the DOM behind it cannot clip it.
+  let inTopLayer = false;
   for (let node = target; node; node = parent(node)) {
+    if (inTopLayer) break;
+    inTopLayer = node.matches(':modal, :popover-open');
     const css = getComputedStyle(node);
     if (css.display === 'none' || css.visibility !== 'visible' || css.contentVisibility === 'hidden')
       return fail('hidden subject or ancestor');
