@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {artifactBody, call, enc, poll} from '../rest/lib.mjs';
 import {awaitPickerCandidate, bindingCard, draftSuccessor, pickerCandidate, publishSuccessor,
   seedBoundField, seedPublishedDefinition, shownBinding, VERSION, YAML} from '../value-constraint-fixtures.mjs';
-import {branchDefinitionYaml, TERMS} from '../value-constraint-composition.mjs';
+import {branchDefinitionYaml, composedDefinitionYaml, controlledBindingYaml, TERMS} from '../value-constraint-composition.mjs';
 import {PAIRED_WIDTHS} from './catalog.mjs';
 import {makeOpen} from './fixtures.mjs';
 import {folderPage, selectWorkspaceRow} from './interactions.mjs';
@@ -31,33 +31,42 @@ async function fixtures(session, app) {
     assert.equal(response.body['@id'], id);
     return response;
   };
+  const publishCoded = async (label, yaml) => {
+    const draft = await create('value-constraints', null, yaml, YAML);
+    const id = draft.body['@id'];
+    expect('Publish ' + label, await request('PATCH', '/value-constraints/' + enc(id) + '/publication',
+      {newVersion: VERSION}, {headers: {'If-Match': draft.headers.get('etag')}}), 200);
+    return id;
+  };
   const name = 'Sample code ' + tag;
   const options = {folderId, create, call, auth: user.auth, enc, ok: assert.ok, expect};
   if (app === 'workspace' || app === 'field-designer') {
     const names = {constraint: name, field: 'Specimen identifier'};
     const {constraintId, fieldId} = await seedBoundField({...options, names});
-    if (app === 'workspace') return {folderId, constraintId, fieldId, names};
+    const baseId = await publishCoded('base branch constraint', branchDefinitionYaml('Capillary base ' + tag, TERMS.capillary));
+    const composedId = await publishCoded('composed coded constraint', composedDefinitionYaml('Composed anomalies ' + tag, baseId));
+    if (app === 'workspace') return {folderId, constraintId, fieldId, baseId, composedId, names};
     const successorId = await draftSuccessor({...options, sourceId: constraintId});
     await publishSuccessor({...options, sourceId: constraintId, successorId});
     const emptyId = await session.put('template-fields', artifactBody('field', 'New identifier'), folderId);
+    const composedField = await create('template-fields', null, controlledBindingYaml('Vascular anomaly', composedId), YAML);
     const search = 'Participant code ' + tag;
     const candidate = await seedPublishedDefinition({...options, name: search});
     await awaitPickerCandidate({...options, name: search, constraintId: candidate, poll});
-    return {name, emptyId, fieldId, search};
+    return {name, emptyId, fieldId, composedFieldId: composedField.body['@id'], search};
   }
   const constraintId = await seedPublishedDefinition({...options, name});
   if (app === 'openview') {
     await makeOpen(session, 'value-constraints', constraintId);
     return {constraintId};
   }
-  const coded = await create('value-constraints', null, branchDefinitionYaml('Vascular anomalies', TERMS.communication), YAML);
-  const codedId = coded.body['@id'];
-  expect('Publish coded constraint', await request('PATCH', '/value-constraints/' + enc(codedId) + '/publication',
-    {newVersion: VERSION}, {headers: {'If-Match': coded.headers.get('etag')}}), 200);
-  return {folderId, constraintId, codedId};
+  const codedId = await publishCoded('coded constraint', branchDefinitionYaml('Vascular anomalies', TERMS.communication));
+  const baseId = await publishCoded('base branch constraint', branchDefinitionYaml('Capillary base ' + tag, TERMS.capillary));
+  const composedId = await publishCoded('composed coded constraint', composedDefinitionYaml('Composed anomalies ' + tag, baseId));
+  return {folderId, constraintId, codedId, composedId};
 }
 
-async function designer({page, base}, record, {folderId, constraintId, codedId}) {
+async function designer({page, base}, record, {folderId, constraintId, codedId, composedId}) {
   const editor = page.locator('cedar-embeddable-value-constraint-designer');
   const name = editor.locator('textarea[name="vcName"]');
   const maximum = editor.getByLabel('Maximum length');
@@ -90,9 +99,19 @@ async function designer({page, base}, record, {folderId, constraintId, codedId})
     // On a phone the first member is below the filter, outside the initial viewport.
     if (page.viewportSize()?.width === 375) await first.evaluate(cell => cell.scrollIntoView({block: 'center', inline: 'nearest'}));
   });
+  await record('vc-composed', async () => {
+    await published(composedId);
+    await editor.locator('.vc-composition--readonly').waitFor();
+  });
+  await record('vc-composed-expansion', async () => {
+    await editor.locator('#vc-tab-preview').click();
+    const first = editor.locator('.vc-term-table td.vc-term-iri').first();
+    await first.waitFor();
+    if (page.viewportSize()?.width === 375) await first.evaluate(cell => cell.scrollIntoView({block: 'center', inline: 'nearest'}));
+  });
 }
 
-async function fieldDesigner({page, base}, record, {name, fieldId, emptyId, search}) {
+async function fieldDesigner({page, base}, record, {name, fieldId, emptyId, composedFieldId, search}) {
   const open = async id => {
     await page.goto(base + '/fields/edit/' + enc(id));
     await page.locator('#state').filter({hasText: /^Unmodified$/}).waitFor();
@@ -120,17 +139,32 @@ async function fieldDesigner({page, base}, record, {name, fieldId, emptyId, sear
     await page.getByRole('button', {name: 'Detach binding', exact: true}).waitFor();
   });
   await page.keyboard.press('Escape');
+  await record('vc-default-picker', async () => {
+    await open(composedFieldId);
+    await page.getByRole('button', {name: 'Select default term', exact: true}).click();
+    await page.locator('cedar-embeddable-term-picker input[type=search]').waitFor();
+  });
+  await page.keyboard.press('Escape');
 }
 
-async function workspace(session, record, {folderId, constraintId, fieldId, names}) {
+async function workspace(session, record, {folderId, constraintId, fieldId, baseId, composedId, names}) {
   const {page} = session;
   await record('vc-usage', async () => {
-    await folderPage(session, folderId, [constraintId, fieldId]);
+    await folderPage(session, folderId, [constraintId, fieldId, baseId, composedId]);
     await selectWorkspaceRow(session, page.locator('tr[data-resource-id="' + constraintId + '"]'));
     const toggle = page.locator('[aria-controls="workspace-information"]');
     if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
     await page.locator('.information .vc-references').filter({hasText: names.field}).scrollIntoViewIfNeeded();
   });
+  await record('vc-tryout', async () => {
+    await page.locator('[data-preview-id="' + composedId + '"]').click();
+    await page.locator('dialog.artifact-preview section[aria-busy="false"]').waitFor();
+    await page.locator('dialog.artifact-preview .try-out').click();
+    await page.locator('dialog.artifact-preview section[aria-busy="false"]').waitFor();
+    await page.locator('dialog.artifact-preview cedar-embeddable-field').waitFor();
+  });
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.artifact-preview').waitFor({state: 'hidden'});
 }
 
 async function openview({page, base}, record, {constraintId}) {

@@ -188,7 +188,7 @@ jobs:
       # hosted runners, so the suite passed without asking for them, and would have started failing
       # on whichever runner image dropped them first.
       - name: Set up Node 24.24.0
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 24.24.0
 
@@ -457,7 +457,7 @@ jobs:
           python-version: "3.12"
 
       - name: Set up Node 24.24.0
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 24.24.0
 

@@ -9844,6 +9844,146 @@ def only_added_schema_bibo_context(before: Any, after: Any) -> Optional[str]:
     return None
 
 
+# --------------------------------------------------------------------------------------------------
+# Annotations nested into their node
+#
+# Every node that carries a non-empty ``_annotations`` object must map ``_annotations`` to ``@nest`` in
+# its own ``@context``; without it JSON-LD reads the annotations as an undefined term rather than as
+# statements about the node, and the validator refuses the artifact. The rule and its scope mirror
+# CedarValidator.collectAnnotationErrors: a ``properties`` object is a set of JSON Schema declarations,
+# so the ``_annotations`` it declares is a schema rather than annotations, and an annotation's own value
+# is never searched for further annotations.
+# --------------------------------------------------------------------------------------------------
+
+ANNOTATIONS = "_annotations"
+ANNOTATIONS_NEST = "@nest"
+NEST_ANNOTATIONS_ERROR = r".*@context must map _annotations to @nest.*"
+# The last of the standard terms a template instance's @context carries, after which the writers put
+# the nesting term and before which no child property mapping stands.
+INSTANCE_CONTEXT_LAST_STANDARD_TERM = "skos:notation"
+
+
+def _nests_annotations(context: Any) -> bool:
+    return isinstance(context, dict) and context.get(ANNOTATIONS) == ANNOTATIONS_NEST \
+        and type(context.get(ANNOTATIONS)) is str
+
+
+def unnested_annotation_nodes(artifact: Any, refuse: bool = True) -> Iterator[tuple[str, dict]]:
+    """Every node whose non-empty ``_annotations`` its own ``@context`` does not nest, with its pointer.
+
+    A node whose ``@context`` is missing, is not an object, or maps ``_annotations`` to anything but
+    ``@nest`` is not one this repair can speak for: adding a context, or overwriting a mapping someone
+    wrote, would change what the artifact says. Under ``refuse`` it raises TransformRefused; otherwise
+    it is passed over, which is how the invariant enumerates the places a transform may have written.
+    """
+    schema = not _is_template_instance(artifact)
+
+    def walk(node: Any, path: str, declarations: bool = False) -> Iterator[tuple[str, dict]]:
+        if isinstance(node, list):
+            for index, value in enumerate(node):
+                yield from walk(value, f"{path}/{index}")
+            return
+        if not isinstance(node, dict):
+            return
+        annotations = node.get(ANNOTATIONS)
+        if not declarations and isinstance(annotations, dict) and annotations:
+            context = node.get("@context")
+            if not _nests_annotations(context):
+                where = f"{path}/@context"
+                if not isinstance(context, dict):
+                    if refuse:
+                        raise TransformRefused(f"{where or '/'}: a node with annotations has no @context object "
+                                               "to nest them in")
+                elif ANNOTATIONS in context:
+                    if refuse:
+                        raise TransformRefused(f"{where}/{ANNOTATIONS}: maps _annotations to "
+                                               f"{json.dumps(context[ANNOTATIONS])}, not @nest")
+                else:
+                    yield path, node
+        for name, value in node.items():
+            if name == ANNOTATIONS:
+                continue
+            # A child itself can be called "properties", including in an instance.
+            yield from walk(value, f"{path}/{rest.json_pointer_component(name)}",
+                            schema and not declarations and name == "properties")
+
+    yield from walk(artifact, "")
+
+
+def _is_template_instance(artifact: Any) -> bool:
+    return isinstance(artifact, dict) and "schema:isBasedOn" in artifact
+
+
+def _nested_context(context: dict, instance: bool) -> dict:
+    """The context with the nesting term where the JSON writers put it, every other entry in its place.
+
+    A template instance's writers put it right after the last standard term, ``skos:notation``, so it
+    precedes the child property mappings; with no ``skos:notation`` it goes last. A schema artifact's
+    and a value constraint's go last.
+    """
+    result: dict = {}
+    placed = False
+    for name, value in context.items():
+        result[name] = value
+        if instance and not placed and name == INSTANCE_CONTEXT_LAST_STANDARD_TERM:
+            result[ANNOTATIONS] = ANNOTATIONS_NEST
+            placed = True
+    if not placed:
+        result[ANNOTATIONS] = ANNOTATIONS_NEST
+    return result
+
+
+def nest_annotations_context(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Map ``_annotations`` to ``@nest`` in the ``@context`` of every node whose annotations it does not nest.
+
+    Each such ``@context`` gains one entry, placed where the JSON writers place it, and nothing else
+    changes. A second run over a repaired artifact finds nothing.
+    """
+    result = copy.deepcopy(artifact)
+    instance = _is_template_instance(result)
+    changes: list[dict[str, Any]] = []
+    for path, node in list(unnested_annotation_nodes(result)):
+        node["@context"] = _nested_context(node["@context"], instance)
+        changes.append({"path": f"{path}/@context/{ANNOTATIONS}", "replaced": None, "wrote": ANNOTATIONS_NEST})
+    return result, changes
+
+
+def _pointer_target(document: Any, pointer: str) -> Any:
+    node = document
+    for part in pointer.split("/")[1:]:
+        part = part.replace("~1", "/").replace("~0", "~")
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    return node
+
+
+def only_nested_annotations_context(before: Any, after: Any) -> Optional[str]:
+    """The invariant: each change is a ``"_annotations": "@nest"`` added where the transform may add one.
+
+    Removing those entries again must give back the stored artifact exactly, key order included, and
+    each added entry must stand where the writers put it. Returns the first offending pointer.
+    """
+    allowed = {f"{path}/@context/{ANNOTATIONS}" for path, _node in unnested_annotation_nodes(before, refuse=False)}
+    added: list[str] = []
+    for path, was, now in differences(before, after):
+        if path not in allowed or was is not ABSENT or type(now) is not str or now != ANNOTATIONS_NEST:
+            return path or "/"
+        added.append(path)
+    missing = allowed.difference(added)
+    if missing:
+        return min(missing)
+    instance = _is_template_instance(before)
+    restored = copy.deepcopy(after)
+    for path in added:
+        context_path = path[: -len(f"/{ANNOTATIONS}")]
+        context = _pointer_target(restored, context_path)
+        if list(_nested_context({k: v for k, v in context.items() if k != ANNOTATIONS}, instance)) != list(context):
+            return path
+        del context[ANNOTATIONS]
+    if json.dumps(restored, ensure_ascii=False) != json.dumps(before, ensure_ascii=False):
+        return "/"
+    return None
+
+
 REQUIRED_REMOVALS: dict[str, Any] = {}
 # ModelNodeNames.TEMPLATE_SCHEMA_ARTIFACT_JSON_SCHEMA_REQUIRED / ELEMENT_... in Java.
 PARENT_REQUIRED_BASE = {
@@ -10429,13 +10569,448 @@ def remove_reviewed_extra_schema_context(artifact: Any) -> tuple[Any, list[dict[
     return result, copy.deepcopy(plan.get("changes", []))
 
 
+CSV2CEDAR_CREATOR = "https://metadatacenter.org/users/819b3cfd-49a9-4e72-b5d5-18166366f014"
+CSV2CEDAR_SIGNATURE_KEYS = frozenset({"multiValued", "schemaIdentifier", "visibility", "hidden"})
+CSV2CEDAR_ARRAY_SIGNATURE_KEYS = frozenset({"multiValued", "schemaIdentifier", "visibility"})
+CSV2CEDAR_VISIBILITY_VALUES = frozenset({"VISIBLE", "HIDDEN"})
+TEMPLATE_AT_TYPE = "https://schema.metadatacenter.org/core/Template"
+ELEMENT_AT_TYPE = "https://schema.metadatacenter.org/core/TemplateElement"
+
+
+def _is_csv2cedar_origin(artifact: Any) -> bool:
+    if not isinstance(artifact, dict):
+        return False
+    description = artifact.get("description")
+    if isinstance(description, str) and ("CSV2CEDAR" in description or "cedarcsv" in description.lower()):
+        return True
+    return artifact.get("pav:createdBy") == CSV2CEDAR_CREATOR
+
+
+def _schema_tree_has_csv2cedar_signature(node: Any) -> bool:
+    if not isinstance(node, dict):
+        return False
+    if node.get("type") == "array" and isinstance(node.get("items"), dict):
+        if any(key in node for key in CSV2CEDAR_ARRAY_SIGNATURE_KEYS):
+            return True
+        return _schema_tree_has_csv2cedar_signature(node["items"])
+    if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+        return False
+    if any(key in node for key in CSV2CEDAR_SIGNATURE_KEYS):
+        return True
+    properties = node.get("properties")
+    if isinstance(properties, dict):
+        for name, _, _ in container_children(node):
+            if _schema_tree_has_csv2cedar_signature(properties.get(name)):
+                return True
+    return False
+
+
+def _csv2cedar_array_keys_to_drop(wrapper: dict) -> list[str]:
+    items = wrapper.get("items")
+    if wrapper.get("type") != "array" or not isinstance(items, dict):
+        return []
+    keys: list[str] = []
+    if "multiValued" in wrapper and isinstance(wrapper["multiValued"], bool):
+        keys.append("multiValued")
+    if "schemaIdentifier" in wrapper and isinstance(wrapper["schemaIdentifier"], str) and (
+        wrapper["schemaIdentifier"] == wrapper.get("schema:identifier")
+        or wrapper["schemaIdentifier"] == items.get("schema:identifier")
+    ):
+        keys.append("schemaIdentifier")
+    if "visibility" in wrapper and wrapper["visibility"] in CSV2CEDAR_VISIBILITY_VALUES:
+        keys.append("visibility")
+    if "schema:identifier" in wrapper and isinstance(wrapper["schema:identifier"], str):
+        keys.append("schema:identifier")
+    if "skos:altLabel" in wrapper and wrapper["skos:altLabel"] == []:
+        keys.append("skos:altLabel")
+    return keys
+
+
+def _csv2cedar_node_keys_to_drop(node: dict) -> list[str]:
+    kind = node.get("@type")
+    if kind not in SCHEMA_CONTEXT_TYPES:
+        return []
+    keys: list[str] = []
+    if "multiValued" in node and isinstance(node["multiValued"], bool):
+        keys.append("multiValued")
+    if "schemaIdentifier" in node and isinstance(node["schemaIdentifier"], str) \
+            and node["schemaIdentifier"] == node.get("schema:identifier"):
+        keys.append("schemaIdentifier")
+    if "visibility" in node and node["visibility"] in CSV2CEDAR_VISIBILITY_VALUES:
+        keys.append("visibility")
+    if "hidden" in node and isinstance(node["hidden"], bool):
+        keys.append("hidden")
+    if kind in (TEMPLATE_AT_TYPE, ELEMENT_AT_TYPE) and "_valueConstraints" in node \
+            and node["_valueConstraints"] == {}:
+        keys.append("_valueConstraints")
+    if kind == TEMPLATE_AT_TYPE:
+        if "skos:prefLabel" in node and isinstance(node["skos:prefLabel"], str):
+            keys.append("skos:prefLabel")
+        if "skos:altLabel" in node and node["skos:altLabel"] == []:
+            keys.append("skos:altLabel")
+    if kind == ELEMENT_AT_TYPE and node.get("type") == "object":
+        for bound in ("minItems", "maxItems"):
+            value = node.get(bound)
+            if bound in node and isinstance(value, int) and not isinstance(value, bool):
+                keys.append(bound)
+    return keys
+
+
+def drop_csv2cedar_stray_keys(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR (and its copies).
+
+    Acts only on schema artifacts created by CSV2CEDAR or carrying one of its signature keys
+    (``multiValued``, ``schemaIdentifier``, ``visibility``, or top-level ``hidden``). Leaves every
+    canonical CEDAR property, value constraint, provenance field and child declaration untouched.
+    """
+    if not isinstance(artifact, dict) or (
+        artifact.get("@type") not in SCHEMA_CONTEXT_TYPES
+        and not (artifact.get("type") == "array" and isinstance(artifact.get("items"), dict)
+                 and artifact["items"].get("@type") in SCHEMA_CONTEXT_TYPES)
+    ):
+        return copy.deepcopy(artifact), []
+    if not (_is_csv2cedar_origin(artifact) or _schema_tree_has_csv2cedar_signature(artifact)):
+        return copy.deepcopy(artifact), []
+
+    changes: list[dict[str, Any]] = []
+    result = copy.deepcopy(artifact)
+
+    def walk(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            for key in _csv2cedar_array_keys_to_drop(node):
+                changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                                "replaced": node[key], "wrote": None})
+                del node[key]
+            walk(node["items"], f"{path}/items")
+            return
+        if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in _csv2cedar_node_keys_to_drop(node):
+            changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                            "replaced": node[key], "wrote": None})
+            del node[key]
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                walk(properties.get(name), rest.child_path(path, name))
+
+    walk(result, "")
+    return result, changes
+
+
+def only_dropped_csv2cedar_stray_keys(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only permitted CSV2CEDAR stray keys disappeared from schema nodes/wrappers."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed_paths: set[str] = set()
+    if _is_csv2cedar_origin(before) or _schema_tree_has_csv2cedar_signature(before):
+        def collect(node: Any, path: str) -> None:
+            if not isinstance(node, dict):
+                return
+            if node.get("type") == "array" and isinstance(node.get("items"), dict):
+                for key in _csv2cedar_array_keys_to_drop(node):
+                    allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+                collect(node["items"], f"{path}/items")
+                return
+            if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+                return
+            for key in _csv2cedar_node_keys_to_drop(node):
+                allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                for name, _, _ in container_children(node):
+                    collect(properties.get(name), rest.child_path(path, name))
+        collect(before, "")
+
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed_paths:
+            return path or "/"
+    return None
+
+
+LEGACY_AV_BOILERPLATE_PROPS = frozenset({"@type", "@value", "rdfs:label", "schema:isBasedOn"})
+
+
+def _legacy_editor_array_keys_to_drop(wrapper: dict) -> list[str]:
+    items = wrapper.get("items")
+    if wrapper.get("type") != "array" or not isinstance(items, dict):
+        return []
+    keys: list[str] = []
+    for key in ("pav:derivedFrom", "pav:previousVersion", "schema:identifier"):
+        if key in wrapper and isinstance(wrapper[key], str):
+            keys.append(key)
+    if "schema:schemaVersion" in wrapper and isinstance(wrapper["schema:schemaVersion"], str) \
+            and wrapper["schema:schemaVersion"] == items.get("schema:schemaVersion"):
+        keys.append("schema:schemaVersion")
+    if "skos:altLabel" in wrapper and isinstance(wrapper["skos:altLabel"], list) \
+            and all(isinstance(entry, str) for entry in wrapper["skos:altLabel"]):
+        keys.append("skos:altLabel")
+    return keys
+
+
+def _legacy_editor_node_keys_to_drop(node: dict) -> list[str]:
+    kind = node.get("@type")
+    if kind not in SCHEMA_CONTEXT_TYPES:
+        return []
+    keys: list[str] = []
+    if "_tmp" in node and isinstance(node["_tmp"], dict) and set(node["_tmp"].keys()) <= {"domId"} \
+            and ("domId" not in node["_tmp"] or isinstance(node["_tmp"]["domId"], str)):
+        keys.append("_tmp")
+    if kind == ELEMENT_AT_TYPE:
+        if "_valueConstraints" in node and node["_valueConstraints"] in ({}, {"requiredValue": False}):
+            keys.append("_valueConstraints")
+        if node.get("type") == "object":
+            for bound in ("minItems", "maxItems"):
+                value = node.get(bound)
+                if bound in node and isinstance(value, int) and not isinstance(value, bool):
+                    keys.append(bound)
+    elif kind == STATIC_AT_TYPE:
+        if "required" in node and node["required"] == ["_content"]:
+            keys.append("required")
+        if "_valueConstraints" in node and node["_valueConstraints"] == {"requiredValue": False}:
+            keys.append("_valueConstraints")
+    elif kind == FIELD_AT_TYPE and node.get("type") == "string" \
+            and isinstance(node.get("_ui"), dict) and node["_ui"].get("inputType") == "attribute-value":
+        if "_valueConstraints" in node and node["_valueConstraints"] == {"requiredValue": False}:
+            keys.append("_valueConstraints")
+        if "required" in node and node["required"] == ["@value"]:
+            keys.append("required")
+        if "properties" in node and isinstance(node["properties"], dict) \
+                and set(node["properties"].keys()) == LEGACY_AV_BOILERPLATE_PROPS:
+            keys.append("properties")
+    return keys
+
+
+def drop_legacy_schema_editor_keys(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove unrecognised keys left on schema nodes and array wrappers by older CEDAR editors.
+
+    Covers element/static default ``_valueConstraints``, legacy static ``required: ["_content"]``,
+    Angular ``_tmp`` scratch objects, non-array element ``minItems``/``maxItems``, literal-field
+    boilerplate on ``type: "string"`` attribute-value fields, and stray metadata stamped onto outer
+    ``type: "array"`` wrappers. Leaves custom prefixes, ``openminds:*`` keys, and JSON Schema
+    conditionals untouched.
+    """
+    if not isinstance(artifact, dict) or (
+        artifact.get("@type") not in SCHEMA_CONTEXT_TYPES
+        and not (artifact.get("type") == "array" and isinstance(artifact.get("items"), dict)
+                 and artifact["items"].get("@type") in SCHEMA_CONTEXT_TYPES)
+    ):
+        return copy.deepcopy(artifact), []
+
+    changes: list[dict[str, Any]] = []
+    result = copy.deepcopy(artifact)
+
+    def walk(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            for key in _legacy_editor_array_keys_to_drop(node):
+                changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                                "replaced": node[key], "wrote": None})
+                del node[key]
+            walk(node["items"], f"{path}/items")
+            return
+        if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in _legacy_editor_node_keys_to_drop(node):
+            changes.append({"path": f"{path}/{rest.json_pointer_component(key)}",
+                            "replaced": node[key], "wrote": None})
+            del node[key]
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                walk(properties.get(name), rest.child_path(path, name))
+
+    walk(result, "")
+    return result, changes
+
+
+def only_dropped_legacy_schema_editor_keys(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only permitted legacy editor stray keys disappeared from schema nodes/wrappers."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed_paths: set[str] = set()
+
+    def collect(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            for key in _legacy_editor_array_keys_to_drop(node):
+                allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+            collect(node["items"], f"{path}/items")
+            return
+        if node.get("@type") not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in _legacy_editor_node_keys_to_drop(node):
+            allowed_paths.add(f"{path}/{rest.json_pointer_component(key)}")
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                collect(properties.get(name), rest.child_path(path, name))
+
+    collect(before, "")
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed_paths:
+            return path or "/"
+    return None
+
+
+OPENMINDS_PREFIX = "openminds"
+OPENMINDS_NAMESPACE = "https://openminds.om-i.org/vocab/"
+OPENMINDS_KEYS = frozenset({
+    "openminds:generatedAt",
+    "openminds:schemaVersion",
+    "openminds:sourceType",
+    "openminds:termMappings",
+})
+DRAFT07_CONDITIONAL_KEYS = frozenset({"if", "then", "dependentRequired"})
+TEMPLATE_UNUSED_SKOS_CTX_KEYS = frozenset({"skos", "skos:prefLabel", "skos:altLabel"})
+REJECTED_TERM_DEFAULTS: dict[str, list[str]] = {}
+
+
+def _noncedar_extension_paths(artifact: Any) -> set[str]:
+    allowed: set[str] = set()
+
+    def collect(node: Any, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            collect(node["items"], f"{path}/items")
+            return
+        kind = node.get("@type")
+        if kind not in SCHEMA_CONTEXT_TYPES:
+            return
+        for key in OPENMINDS_KEYS:
+            if key in node:
+                allowed.add(f"{path}/{rest.json_pointer_component(key)}")
+        if kind == TEMPLATE_AT_TYPE:
+            for key in DRAFT07_CONDITIONAL_KEYS:
+                if key in node:
+                    allowed.add(f"{path}/{rest.json_pointer_component(key)}")
+        ctx = node.get("@context")
+        if isinstance(ctx, dict):
+            if ctx.get(OPENMINDS_PREFIX) == OPENMINDS_NAMESPACE:
+                allowed.add(f"{path}/@context/{OPENMINDS_PREFIX}")
+            if kind == TEMPLATE_AT_TYPE and "skos:prefLabel" not in node and "skos:altLabel" not in node:
+                if ctx.get("skos") == "http://www.w3.org/2004/02/skos/core#":
+                    allowed.add(f"{path}/@context/skos")
+                if ctx.get("skos:prefLabel") == "http://www.w3.org/2004/02/skos/core#prefLabel":
+                    allowed.add(f"{path}/@context/skos:prefLabel")
+                if ctx.get("skos:altLabel") == "http://www.w3.org/2004/02/skos/core#altLabel":
+                    allowed.add(f"{path}/@context/skos:altLabel")
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, _, _ in container_children(node):
+                collect(properties.get(name), rest.child_path(path, name))
+
+    collect(artifact, "")
+    return allowed
+
+
+def drop_noncedar_schema_extensions(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove non-CEDAR openminds:* extensions, Draft-07 if/then/dependentRequired, and unused template skos context."""
+    if not isinstance(artifact, dict) or artifact.get("@type") not in SCHEMA_CONTEXT_TYPES:
+        return copy.deepcopy(artifact), []
+    result = copy.deepcopy(artifact)
+    changes: list[dict[str, Any]] = []
+    for path in sorted(_noncedar_extension_paths(artifact)):
+        parent_path, encoded_key = path.rsplit("/", 1)
+        key = encoded_key.replace("~1", "/").replace("~0", "~")
+        container = result if not parent_path else value_at(result, parent_path)
+        if isinstance(container, dict) and key in container:
+            changes.append({"path": path, "replaced": container[key], "wrote": None})
+            del container[key]
+    return result, changes
+
+
+def only_dropped_noncedar_schema_extensions(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only openminds extensions, Draft-07 conditionals, or unused template skos context went."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed = _noncedar_extension_paths(before)
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed:
+            return path or "/"
+    return None
+
+
+def _allowed_rejected_default_paths(artifact: Any) -> set[str]:
+    if not isinstance(artifact, dict):
+        return set()
+    listed = REJECTED_TERM_DEFAULTS.get(artifact.get("@id"))
+    if not isinstance(listed, list):
+        return set()
+    allowed: set[str] = set()
+    for path in listed:
+        if not isinstance(path, str) or not path.endswith("/_valueConstraints/defaultValue"):
+            continue
+        try:
+            current = value_at(artifact, path)
+        except (KeyError, IndexError, TypeError):
+            continue
+        if isinstance(current, dict) and isinstance(current.get("termUri"), str):
+            allowed.add(path)
+    return allowed
+
+
+def drop_rejected_term_defaults(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove server-rejected controlled-term defaultValue entries named by --rejected-term-defaults."""
+    if not isinstance(artifact, dict):
+        return copy.deepcopy(artifact), []
+    if artifact.get("@id") not in REJECTED_TERM_DEFAULTS:
+        raise TransformRefused("artifact is not listed in --rejected-term-defaults")
+    result = copy.deepcopy(artifact)
+    changes: list[dict[str, Any]] = []
+    for path in sorted(_allowed_rejected_default_paths(artifact)):
+        parent_path, key = path.rsplit("/", 1)
+        container = value_at(result, parent_path)
+        if isinstance(container, dict) and key in container:
+            changes.append({"path": path, "replaced": container[key], "wrote": None})
+            del container[key]
+    return result, changes
+
+
+def only_dropped_rejected_term_defaults(before: Any, after: Any) -> Optional[str]:
+    """The invariant: only approved controlled-term defaultValue entries disappeared."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "/" if before != after else None
+    allowed = _allowed_rejected_default_paths(before)
+    for path, _old, new in differences(before, after):
+        if new is not ABSENT or path not in allowed:
+            return path or "/"
+    return None
+
+
 # The repairs that delete something a person entered, and so apply only under --allow-value-deletion
 # with an explicit --only-ids scope.
 VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-unlisted-term-class",
                           "drop-stamped-class-list", "drop-text-beside-term", "apply-reviewed-instance-mapping",
-                          "cut-link-at-quotation-mark", "choose-reviewed-joined-link"}
+                          "cut-link-at-quotation-mark", "choose-reviewed-joined-link",
+                          "drop-rejected-term-defaults"}
 
 REPAIRS = {
+    "drop-noncedar-schema-extensions": Repair(
+        name="drop-noncedar-schema-extensions", condition="noncedar-schema-extensions",
+        summary="remove non-CEDAR openminds extensions, Draft-07 if/then/dependentRequired, and unused template skos context",
+        transform=drop_noncedar_schema_extensions, invariant=only_dropped_noncedar_schema_extensions,
+    ),
+    "drop-rejected-term-defaults": Repair(
+        name="drop-rejected-term-defaults", condition="rejected-term-defaults",
+        summary="remove controlled-term defaultValue entries rejected by server controlledTermMembership checks",
+        transform=drop_rejected_term_defaults, invariant=only_dropped_rejected_term_defaults,
+    ),
+    "drop-legacy-schema-editor-keys": Repair(
+        name="drop-legacy-schema-editor-keys", condition="legacy-schema-editor-keys",
+        summary="remove unrecognised keys left on schema nodes and array wrappers by older CEDAR editors",
+        transform=drop_legacy_schema_editor_keys, invariant=only_dropped_legacy_schema_editor_keys,
+    ),
+    "drop-csv2cedar-stray-keys": Repair(
+        name="drop-csv2cedar-stray-keys", condition="csv2cedar-stray-keys",
+        summary="remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR and its copies",
+        transform=drop_csv2cedar_stray_keys, invariant=only_dropped_csv2cedar_stray_keys,
+    ),
     "remove-reviewed-extra-schema-context": Repair(
         name="remove-reviewed-extra-schema-context", condition="extra-schema-context",
         summary="remove Java-confirmed extra schema-context datatype mappings and unused prefixes",
@@ -10536,6 +11111,14 @@ REPAIRS = {
         summary="clear the requirement and recommendation a field written on its own states, which only a parent states",
         transform=clear_standalone_requirement,
         invariant=only_cleared_standalone_requirement,
+    ),
+    "nest-annotations-context": Repair(
+        name="nest-annotations-context",
+        condition="",
+        summary="map _annotations to @nest in the @context of every node whose annotations it does not nest",
+        transform=nest_annotations_context,
+        invariant=only_nested_annotations_context,
+        error_pattern=NEST_ANNOTATIONS_ERROR,
     ),
     "empty-derived-from": Repair(
         name="empty-derived-from",
@@ -11862,6 +12445,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Java-reviewed nullable @id/UI-order changes keyed by artifact IRI, "
                              "with beforeSha256, afterSha256 and changes (path, before, after)")
     parser.add_argument("--schema-context-removal-plan", help="Java-reviewed schema-context removal plan with pinned fingerprints")
+    parser.add_argument("--rejected-term-defaults",
+                        help="JSON mapping {artifactId: [pointerToDefaultValue]} of server-rejected controlled-term "
+                             "defaultValue entries for drop-rejected-term-defaults")
     parser.add_argument("--standard-context-plan",
                         help="fingerprint-pinned standard context additions and dependent-instance checks")
     parser.add_argument("--context-object-plan",
@@ -12036,6 +12622,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         parser.error("apply-reviewed-schema-shapes requires --schema-shape-plan")
     if "remove-reviewed-extra-schema-context" in names and not arguments.schema_context_removal_plan:
         parser.error("remove-reviewed-extra-schema-context requires --schema-context-removal-plan")
+    if "drop-rejected-term-defaults" in names and not arguments.rejected_term_defaults:
+        parser.error("drop-rejected-term-defaults requires --rejected-term-defaults")
     if "complete-reviewed-standard-context" in names and not arguments.standard_context_plan:
         parser.error("complete-reviewed-standard-context requires --standard-context-plan")
     if "complete-reviewed-context-object-types" in names and not arguments.context_object_plan:
@@ -12147,6 +12735,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                                  ("--context-object-plan", arguments.context_object_plan, CONTEXT_OBJECT_PLANS),
                                  ("--standard-context-plan", arguments.standard_context_plan, STANDARD_CONTEXT_PLANS),
                                  ("--schema-context-removal-plan", arguments.schema_context_removal_plan, SCHEMA_CONTEXT_REMOVAL_PLANS),
+                                 ("--rejected-term-defaults", arguments.rejected_term_defaults, REJECTED_TERM_DEFAULTS),
                                  ("--acronyms", arguments.acronyms, ACRONYMS),
                                  ("--branches", arguments.branches, BRANCHES),
                                  ("--terms", arguments.terms, TERMS),

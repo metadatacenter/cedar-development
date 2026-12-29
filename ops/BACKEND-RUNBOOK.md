@@ -38,10 +38,10 @@ Three tiers:
   modes deliberately do not include native JVMs over an independently assembled Docker data tier.
 - **Microservices** — eleven Dropwizard JVMs, one per `cedar-<name>-server` repo. Each is launched as
   `java -jar cedar-<name>-server-application-<version>.jar server .../config.yml`.
-- **Frontends** — the AngularJS monolith (`cedar-template-editor`) is served locally by `gulp` on
-  port 4200 and proxied by nginx to `https://cedar.metadatacenter.orgx`. During its extraction,
-  Angular Workspace (`cedar-workspace`, 4201) and `cedar-template-designer` (4202) run beside it.
-  The auxiliary UIs are OpenView, Monitoring, Bridging and Content. See the
+- **Frontends** — Angular Workspace (`cedar-workspace`, port 4201, `https://workspace.metadatacenter.orgx`)
+  and Template Designer (`cedar-template-designer`, port 4202, `https://designer.metadatacenter.orgx`)
+  are the primary CEDAR web applications, alongside OpenView, Monitoring, Bridging and Content (with the
+  legacy AngularJS monolith `cedar-template-editor` still on port 4200 in the local reactor). See the
   [frontend runbook](FRONTEND-RUNBOOK.md#modern-split-workspace) for current host implementation
   and the [production runbook](PROD-DEPLOY-RUNBOOK.md) for production routing.
 
@@ -172,7 +172,7 @@ cedarcli native start all
 cedarcli native status
 
 # Log in (/etc/hosts must map *.metadatacenter.orgx to 127.0.0.1)
-open https://cedar.metadatacenter.orgx    # test1@test.com / test1   (also test2@test.com / test2)
+open https://workspace.metadatacenter.orgx    # test1@test.com / test1   (also test2@test.com / test2)
 
 # After confirming a current frontend reactor selection, run every smoke tier:
 cedarcli test e2e
@@ -384,11 +384,11 @@ every archive before emptying either store so it refuses such an export untouche
   expired**. The `*.metadatacenter.orgx` sites are served by nginx with self-signed leaves issued by
   the CEDAR CA. The CA lives in `$CEDAR_CA_HOME` (`$HOME/CEDAR/CEDAR_CA`), is valid ~10 years,
   and is already trusted in your login keychain — but the **leaves last only ~824 days** and Chrome
-  hard-blocks an expired cert (won't even offer "proceed"). `curl -sk https://cedar.metadatacenter.orgx/`
+  hard-blocks an expired cert (won't even offer "proceed"). `curl -sk https://workspace.metadatacenter.orgx/`
   still returns 200 because `-k` ignores expiry, which is the tell. Diagnose:
 
   ```bash
-  echo | openssl s_client -connect cedar.metadatacenter.orgx:443 -servername cedar.metadatacenter.orgx 2>/dev/null \
+  echo | openssl s_client -connect workspace.metadatacenter.orgx:443 -servername workspace.metadatacenter.orgx 2>/dev/null \
     | openssl x509 -noout -dates
   ```
   Fix — re-issue every subdomain leaf from the existing CA and reload nginx (do **not** regenerate
@@ -878,6 +878,12 @@ registry. Internal CEDAR-to-CEDAR hops use no circuit breaker.
 - **Nginx 502 error passthrough:** Keep `proxy_intercept_errors off` in the nginx global include
   (`cedar-global-settings.inc.conf` / Docker / `os-mirror`) so live upstream 502 responses preserve
   their structured `CedarError` JSON instead of being replaced by static `/errors/502.json`.
+- **Over-long requests:** nginx refuses an address or a header line over 8 KB before any service sees
+  the request. `inc/request-too-long.conf`, which every service's site includes, answers with a `414` or
+  `431` and a `CedarError` instead of nginx's HTML page. On staging the file is
+  `snippets/cedar-request-too-long.conf`. The Keycloak site keeps nginx's own answers. Each service reads
+  up to 40 KB of address and headers together, so it accepts everything nginx passes on.
+  `test_nginx_rate_limits.py` and `test_nginx_staging.py` test these answers.
 - **HTTPS link generation:** All eleven microservices enable `useForwardedHeaders: true` on their
   application connectors, paired with the trusted nginx global include clearing `Forwarded` and
   overwriting `X-Forwarded-*` so pagination and `apiDocs` links always emit `https://`.
@@ -912,6 +918,38 @@ List every other difference between a workstation's files and the repository's c
 ```bash
 (cd os-mirror/development-macos/opt/homebrew/etc/nginx/cedar && for f in *.conf inc/*.conf domains/*.conf; do sed "s#/Users/cedar-dev/CEDAR#$CEDAR_HOME#g" "$f" | diff - "/opt/homebrew/etc/nginx/cedar/$f"; done)
 ```
+
+### The nginx Open-File Limit
+
+Each proxied request holds two files open in nginx. macOS gives a process 256 unless the shell that
+starts it asked for more, and a command run over SSH does not ask. A workstation's `nginx.conf`
+therefore sets `worker_rlimit_nofile 8192`. Without it, an nginx started over SSH or at login passes
+every health check and then fails under the end-to-end tests: connections are reset, static files
+answer 500, and a site's `nginx-error.log` under `$CEDAR_HOME/log` says `Too many open files`. Check
+the file a host serves:
+
+```bash
+grep worker_rlimit_nofile /opt/homebrew/etc/nginx/nginx.conf
+```
+
+### Keycloak's Cookie Check and the Back Button
+
+When a page starts, `keycloak-js` opens a hidden frame on the sign-in host to learn whether the browser lets
+that host store cookies there. The frame's first page, `3p-cookies/step1.html`, stores one and moves on to
+`step2.html`, which reads it back. Keycloak makes that move with `window.location`, so after the application
+has loaded it becomes a step in the browser's history, and the next press of Back appears to do nothing.
+Every sign-in site therefore serves the first page with `window.location.replace` in its place. The rule is
+in `server-auth.inc.conf` for macOS, staging and Docker. A host whose sign-in site is not one of these, such
+as production, needs the same `location` block. The rule changes one line of Keycloak's page and does nothing
+if a later Keycloak writes that line differently. Check it after a Keycloak upgrade:
+
+```bash
+curl -sk https://auth.metadatacenter.orgx/realms/CEDAR/protocol/openid-connect/3p-cookies/step1.html | grep step2.html
+```
+
+Where the check finds that nothing can be stored, `keycloak-js` sends the whole page to the sign-in host and
+back. Workspace, the Template Designer, Monitoring and Bridging make that trip by replacing the page, so it
+adds no step either.
 
 ### Where the Durations Are Recorded
 
@@ -1085,7 +1123,9 @@ answer.
 - **Search-permission outbox & projection:** Resource and group persist permission events to
   `CedarSearchPermissionOutbox` in Neo4j and signal their asynchronous background relay (100-event
   batches, 5 s idle poll / failure backoff, `CedarSearchPermissionOutboxRelayLock` mutex,
-  `CedarSearchPermissionOutboxDeadLetter` quarantine for malformed nodes). The worker claims up to
+  `CedarSearchPermissionOutboxDeadLetter` quarantine for malformed nodes). The signal follows the
+  commit, because a relay that looks before it finds no event and waits out the 5 s. A grant that takes
+  about 5 s to reach search on an idle stack means the signal is not arriving. The worker claims up to
   512 events, coalesces overlapping targets, projects across up to 8 workers in up to 4 concurrent
   32-document OpenSearch bulks (preserving indexed content while updating graph-derived fields,
   cleaning legacy generated-ID copies, and re-checking Neo4j after full rebuilds so concurrent
@@ -1175,23 +1215,15 @@ cd "$CEDAR_HOME/cedar-monitor-server"
 
 Only one search rebuild runs at a time; a second request returns `409` naming the active job and
 its `Location: /jobs/{id}`. All job-running servers share one `/jobs` contract: `GET /jobs/{id}`
-for one job, `GET /jobs?kind=search-index` or `?kind=value-sets-import` (and worker
-`?kind=inclusion-subgraph`) newest first, relayed by Monitor. History is in memory (last 20 per
-kind on resource, last 100 on worker; interrupted rebuilds report `INTERRUPTED` after restart).
-
-**Legacy caDSR possible-value ontology (`CADSR-VS.owl`).** Standalone value constraints from the
-direct importer bypass this catalog, but legacy caDSR value-set fields require
-`$CEDAR_CADSR_ONTOLOGIES_FOLDER/CADSR-VS.owl` in **both** the resource server and worker processes
-(read via Java XML streaming). Both load it lazily; a missing/unreadable file fails that projection
-rather than writing empty possible values. Run the ontology-load command to reload in resource,
-restart worker to reload in worker, and run a controlled search rebuild to populate already-indexed
-fields.
+for one job, `GET /jobs?kind=search-index` (and worker `?kind=inclusion-subgraph`) newest first,
+relayed by Monitor. History is in memory (last 20 on resource, last 100 on worker; interrupted
+rebuilds report `INTERRUPTED` after restart).
 
 **Resetting an overdue claim.** A rebuild claim becomes `overdue` 1 hour after its last progress
-report; a value-sets import claim becomes `overdue` after 6 hours. Claims never auto-expire on a
-timer — an abandoned job blocks new starts indefinitely until reset. Confirm in the resource log
-that the job has truly stopped progressing, then release its claim (requires the same permission as
-starting the job; returns 409 if still within deadline or already finished):
+report. Claims never expire on a timer. An abandoned job blocks new starts until its claim is reset.
+Confirm in the resource log that the job has truly stopped progressing, then release its claim
+(requires the same permission as starting the job; returns 409 if still within deadline or already
+finished):
 
 ```bash
 curl -s -X POST http://localhost:9007/jobs/<jobId>/reset -H "Authorization: apiKey $CEDAR_ADMIN_USER_API_KEY"
@@ -1216,6 +1248,23 @@ keyword `path` and boolean `values`). Rebuild the search index to populate histo
 (and reindex affected instances if a template's declarations change in place), verify cohort counts
 against `info.schema:isBasedOn`, and never retry without the filter if coverage is incomplete.
 
+## Answer Search
+
+`q=[pv]Female` finds the value constraints and fields that list an answer containing the word, and
+`q=[pv]=Female` those that list exactly that answer. The
+[user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
+the syntax. Both `/search` and `/search-deep` accept it.
+
+The index holds these answers under `possibleValues`: the labels, and the identifiers of the terms.
+`ListedAnswers` reads them from the rules in the artifact's own document. It leaves out an answer the
+rules exclude, and it records nothing for a branch, an ontology or a referenced value constraint. A
+template or element records none, although its fields do when they are artifacts of their own. No search
+response returns the answers.
+
+An index created before this mapping holds no answers. Rebuild it as
+[the admin command](#the-redis-queues-and-where-failed-permission-events-go) describes. An ordinary save also
+records the answers of the artifact saved.
+
 ## How the REST API Changes
 
 CEDAR ships a single unversioned REST API. Prefer additive changes; when a breaking change is
@@ -1236,7 +1285,7 @@ alignment and explicit `additionalProperties` on every object request body.
 
 All routes follow uniform rules:
 
-- **Naming layers:** kebab-case noun path segments (`/template-instances`, `/value-sets`,
+- **Naming layers:** kebab-case noun path segments (`/template-instances`, `/value-constraints`,
   `/api-keys`); `snake_case` query params (comma-separated lists, literal `true`/`false` booleans);
   `camelCase` JSON body properties (JSON-LD artifact keys excepted); semantic path variables
   (`{id}` at leaf, `{<kind>_id}` on parent, `{acronym}`/`{server}`/`{column}` for non-IDs). Use
@@ -1257,7 +1306,7 @@ All routes follow uniform rules:
   `cursor`, refusing out-of-range limits and `page`/`pageSize`/`page_size` with 400. Principal
   collections (`GET /users`, `GET /groups`) page by identifier (`GET /groups/{id}/users` returns the
   full revisioned roster). `GET /users?q=` returns the users whose display name, or first and last
-  name, contains the text without regard to case, paged by name. A blank `q` lists every user. Every
+  name, contains the text without regard to case or accents, paged by name. A blank `q` lists every user. Every
   signed-in user can read this listing, so it carries no email address. A picker searches with `q`
   as the person types and never reads the whole user collection. A server that predates `q` ignores
   it and answers with every user, so deploy the resource server before a frontend that searches.
@@ -1419,6 +1468,20 @@ version) or delete the draft and create a new one.
 - **Caller group membership:** `GET /groups/{id}/membership/me` (requires `GROUP_READ`, 404 if
   missing) returns only the caller's own `member` and `administrator` booleans with
   `Cache-Control: private, no-store` and no ETag, without reading the full group roster.
+  `GET /groups/membership/me` returns the same two booleans for every group the caller belongs to or
+  administers, with the same `Cache-Control`. It includes the built-in group.
+- **Leaving a group:** `DELETE /groups/{id}/membership/me` ends the caller's own membership and
+  answers 204, also when there was none to end. It takes no `If-Match`, because it changes nobody
+  else's entry. The membership revision advances, so an administrator's page read before the member
+  left gets 412 and cannot put them back. An administrator gets 409 and must give up the role first.
+  The built-in group gets 400.
+- **Who runs a group:** `GET /groups/{id}/administrators` returns the administrators' first and last
+  names, without identifiers or email addresses. Members and administrators of the group may read it.
+  Everyone belongs to the built-in group, so its members get 403.
+- **Reserved group names:** Creating a group as "Everybody", "Everyone" or "Mindenki", or renaming one
+  to it, is refused with 409 and `groupAlreadyPresent`. The applications show the built-in group by
+  those names. The comparison ignores case and surrounding spaces. A group that already has such a
+  name keeps it.
 
 ### Validation and Semantic Verification
 
@@ -1666,24 +1729,6 @@ Before tightening any meta-schema rule, audit production with
 `ops/artifacts/cedar_artifact_rest_audit.py` and repair affected data first — `?verbatim=true`
 validates too, so a premature tightening blocks repairs.
 
-### Namespace-Bound Schema Metadata
-
-Both model libraries retain custom namespace prefixes from a schema's own `@context` and root
-properties qualified by those prefixes (`SchemaExtensions` in Java/TS), separate from instance
-`properties.@context`. Both full and compact YAML serialize them under:
-
-```yaml
-extensions:
-  prefixes:
-    openminds: "https://openminds.om-i.org/vocab/"
-  properties:
-    openminds:schemaVersion: "latest"
-```
-
-Extension properties must bind to a custom prefix (reserved CEDAR namespaces cannot be overridden).
-Prefixes and property names sort canonically (nested objects place integer-index keys first, then
-lexical; arrays retain order; opaque values preserve `null`, `{}` and `[]`).
-
 ### Comparing the Two Model Libraries
 
 `cedar-artifact-library` (Java) and `cedar-model-typescript-library` (TypeScript) implement the same
@@ -1817,9 +1862,16 @@ corpus, vendored into TypeScript and synced via `npm run sync:concordance` / `np
 ### Regex Evaluation and Compatibility
 
 Field regexes use ECMAScript syntax, no implicit flags, and full-value wrapping `^(?:pattern)$`
-(evaluated via Rhino in Java; never substitute `java.util.regex` or add `u`/`i` flags). Normative
-cases live in `regex-policy.json` with commit/hash provenance. For browser `RegexPolicy` Web Worker
-budgets and failure limits, see [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md).
+(never substitute `java.util.regex` or a browser's own engine, or add `u`/`i` flags). Both libraries
+answer a pattern with one matcher written twice, `PatternMatcher.java` in
+`cedar-model-validation-library` and `PatternMatcher.ts` in the TypeScript model library. They take the
+same steps in the same order, so they also agree on the pattern that takes too much work, which is any
+that needs more than 1,000,000 steps. A change to one is made to the other in the same way.
+
+Normative cases live in `regex-policy.json` in the validation library, each with its answer and its
+number of steps. The TypeScript library holds a copy with commit/hash provenance, which
+`npm run sync:concordance -- --matrix regex-policy` refreshes. A change that moves any count fails both
+suites until the cases are recorded again.
 
 ### Offline Compatibility Replay
 
@@ -1959,7 +2011,27 @@ cedarcli ci status --post                               # publish cedar/local-ci
 docker rm -f $(docker ps -aq --filter label=org.metadatacenter.local-ci)
 ```
 
-- **`cedar-project` Error Prone & NullAway:** `cedarcli ci run cedar-project` runs both Maven
+- **Push ranges.** Path filters compare the commit before the entire push with the target.
+  The parent of the last commit may omit earlier changes in the push. With no matching push
+  event or recorded base, local CI includes every potentially triggered workflow and defers
+  jobs that need the exact base to GitHub. This can include design-token adoption, the
+  dependency scanner and release tooling jobs. `GITHUB` identifies these expected handoffs.
+  `DRIFT` means the registry does not explain a difference.
+- **Reusing evidence.** A local result records its push base or that it considered all paths.
+  A result scoped to a particular base only applies to that same range. Rerun older local
+  checks when no current Actions run answers. Posting a pre-range record again cannot
+  establish what ran. The two release attestations for verified mechanical changes start
+  with `release-v2` and the full commit SHA. Earlier attestations, empty descriptions and
+  unrecognized descriptions supply no evidence.
+- **Local substitutions:** A registry substitution can override individual step environment
+  variables alongside its command. Other variables, conditions and outputs still come from the
+  workflow. Template Designer compares with the exact parent locally. If that baseline cannot
+  build, use GitHub for the comparison with a proven passing ancestor. The local job receives
+  no GitHub token. The three Java MCP servers resolve their dependency trees locally with
+  `./mvnw dependency:tree`. Only GitHub submits those trees to the dependency graph.
+- **`cedar-project` Error Prone & NullAway:** Pushes changing `pom.xml` or the CodeQL workflow
+  require GitHub for the full reactor CodeQL analysis and security report. On other pushes
+  `cedarcli ci run cedar-project` runs both Maven
   verification and `error-prone.yml:analyze` (NullAway compile, clean Error Prone compile, blocking
   warning check) against committed `develop` sibling checkouts; inspect
   `error-prone-reactor-log/error-prone.log` (check `Compiling` vs `Nothing to compile` across
@@ -2333,8 +2405,10 @@ cedarcli test search --live --tier all --isolated --maintenance --workers 4  # e
   --maintenance` reports `PASS` with zero open gaps.
 - **Search semantics pinned (`resolvedContracts`):** Field selectors match `schema:name` and
   `skos:prefLabel` (not JSON keys or `_ui.propertyLabels`); Boolean AND spans the document (not
-  same-occurrence); full `http(s)` URLs target linked IDs; `shared-with-me` excludes caller-owned
-  and direct/inherited Everyone-readable items (both index and graph listing); `category_id` with
+  same-occurrence); full `http(s)` URLs target linked IDs; `shared-with-me` holds what the
+  caller was given by name or through a group, also where Everyone may read it, and leaves out what
+  reaches the caller only through Everyone and what the caller owns in a folder they can open (both
+  index and graph listing); `category_id` with
   sharing views uses indexed search even when `q` is absent; continuation tokens bind query,
   caller, category and sharing filter while rechecking live permissions on every hit.
 
@@ -2567,7 +2641,7 @@ npm run perf:rest:value-constraints:contention -- --rounds=3 --contention-writer
 ```
 
 - **REST & Search inventory contracts ([`value-constraint-checks.json`](e2e/rest/value-constraint-checks.json),
-  [`search/value-constraints.mjs`](e2e/rest/search/value-constraints.mjs)):** All 46 checks are
+  [`search/value-constraints.mjs`](e2e/rest/search/value-constraints.mjs)):** All 70 checks are
   required in the standard REST and full search tiers (excluded in journey-only runs). Standalone
   validation must refuse definitions with unresolved references (matching create status).
   `?exact_version=` returns the exact published revision and `304` on matching `If-None-Match`
@@ -2643,9 +2717,8 @@ CEDAR_VC_FUZZ_SEED=<seed> npx --no-install jest ValueConstraintGenerated.spec.ts
   [Mutation Testing](#mutation-testing)).
 - **Restore rehearsal:** Record archive preflight, restore and search-rebuild populations
   separately; verify the resource server handling reindex actually points at the restored stores
-  (overriding DB ports on `cedarat` alone does not redirect running services); wait for terminal job
-  status; and remember legacy caDSR references require `CADSR-VS.owl` in both resource and worker
-  (see [A Rebuild That Answers 409, and Taking the Index Back](#a-rebuild-that-answers-409-and-taking-the-index-back)).
+  (overriding DB ports on `cedarat` alone does not redirect running services); and wait for terminal job
+  status (see [A Rebuild That Answers 409, and Taking the Index Back](#a-rebuild-that-answers-409-and-taking-the-index-back)).
 
 ### Code Coverage
 
@@ -2679,6 +2752,9 @@ cedarcli test mutate <repo> --plan
 cedarcli test mutate <repo> --since origin/develop
 cedarcli test mutate <repo> --target org.metadatacenter.model.validation.*
 ```
+
+A Java run leaves out the `*IT` classes, as the default build does. They need an OpenSearch of their own,
+and on a workstation they would write to the one the running stack uses.
 
 **Manual PIT scratch reference (when custom configuration is needed):** Export a commit via
 `git archive HEAD | tar -x -C "$SCRATCH"`, add `org.pitest:pitest-maven:1.30.2` with
@@ -2762,6 +2838,10 @@ set explicitly (resilience is always local-only). Node harness self-test: `npm r
     `/opt/homebrew/var` from Spotlight Search Privacy so indexing does not distort load timings.
     Frequent Neo4j `"Discarded stale query"` messages on the tiny native graph are expected
     statistics churn, not a defect.
+  - **Warm services:** A restarted service answers more slowly until the JVM has compiled its busy
+    code. On 25 December 2026 the `finding` profile had a 95th percentile of 60.9 ms right after a
+    restart and 31.2 ms after 40 seconds of searches. Serving or releasing the large store restarts
+    every service. Compare only runs that started in the same state.
   - **Teardown & janitor:** Wrappers clean up automatically (even on failure or first signal). For
     crashed runs, sweep leftover `CEDAR REST PERF User` roots (`--min-age-hours=0` for recent runs):
 
@@ -2804,7 +2884,11 @@ template names), and logs any skipped malformed bodies in `excluded.json`. `load
 `graphDb-createGlobalObjects` (root category). First `serve` triggers a search rebuild; state lives
 under `$CEDAR_HOME/.cedar/large-store/state.json`. Containers have no restart policy — restart via
 `docker compose up -d` from the large-store directory after a Docker Desktop restart. Run profiles
-explicitly with `--store=large` (default `--store=native` refuses when large store is served):
+explicitly with `--store=large` (default `--store=native` refuses when large store is served).
+
+`release` starts the native stores as child processes. Under a `launchd` job, macOS stops them when the
+job ends, and every service then reports itself unhealthy because Neo4j is down. Run `release` from a
+shell instead. To run the load profiles on the large store:
 
 ```bash
 cd ops/e2e && npm run perf:rest:finding -- --store=large
@@ -3134,15 +3218,66 @@ Titanium 2.0.1 writes only the integer part of a Java `Double`, wraps an integer
 and lowercases language tags. `RdfConverter` therefore passes each number as text with its datatype,
 and replaces each language tag before the conversion and restores it afterwards.
 
-Measured parity across 82 synthetic boundary contracts, 57 stored CEE fixtures and 55 CEE-rendered
-fixtures under RDFC-1.0 canonicalization: zero dataset or refusal disagreements, and every Turtle
-output matches its N-Quads. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
+For an instance use `toNQuads` or `toTurtle`, passing the template when available. When supplying
+a different JSON-LD processor, prepare the instance first with Java `RdfConverter.prepare` or CEE
+`toRdfReady`. A term containing a slash or colon can be read as an IRI even if its context assigns
+it a different predicate. The preparation step aliases that term only in the export document.
+To export annotations from a schema, pass `schemaAnnotationGraph(schema)` to the converter. It
+collects statements on each annotated subject, including repeated definitions, without treating
+JSON Schema declarations as data. Each subject needs its own `_annotations` mapping to `@nest`.
+
+A passing validation audit measures storage eligibility. Check export separately. A nonempty
+label next to a null literal, an unmapped populated field or a malformed IRI can prevent a
+lossless conversion. Inspect the source with its template before planning a repair. Adding
+`@nest` alone cannot supply a missing field mapping or establish what a label identifies.
+
+The RDF gate covers 102 synthetic cases, 57 stored CEE instances, 55 instances rendered by CEE
+and one instance authored from a Designer template. It compares complete graphs under RDFC-1.0
+canonicalization and checks which inputs both converters must refuse. The numeric cases cover
+small powers of ten, the magnitude boundary at 10²¹, decimal rounding and the distinction between
+numbers and typed strings. A populated literal with a null language tag must fail in both engines. Titanium 1.7.0 also agreed with CEE on 100 sampled production instances.
 On 2026-12-24 Titanium 2.0.1 exported 149,906 production instances byte for byte as 1.7.0 did, and
 both refused the same 693.
 
 ### Running the RDF Comparison
 
-After `cedarcli build java` (native profile + Java 21):
+The [RDF comparison job](../.github/workflows/rdf-comparison.yml) runs in the ordinary Java
+validation library, CEE and Designer workflows. It tests the calling commit, including the
+proposed merge on a pull request, with the other repositories at `develop`. It also runs on
+changes to the harness in cedar-development. Java snapshot publication and the CEE development
+package depend on this job. The job uses the checked-out Java classes ahead of the Maven
+dependencies and bundles CEE's actual export source. No deployment, inventory or API key is used.
+
+From the workspace root in a development checkout with Java 21, Node 24.24.0 and Python 3.12
+or later, install the locked dependencies and run the same offline check.
+
+```bash
+(cd cedar-embeddable-editor && npm ci && npm --prefix harness ci)
+(cd cedar-embeddable-designer && npm ci)
+python3 -m unittest discover -s cedar-development/ops/rdf-comparison -v
+python3 cedar-development/ops/rdf-comparison/compare.py --gate --out .cedar/audits/rdf-gate
+```
+
+The gate checks both committed copies of the authored corpus and requires the stored and
+editor-rendered case inventories. CEE cannot render cases 004 and 086, whose templates it
+refuses. Their stored instances still run. Case 030 stores an empty repeated element and must
+export the empty graph. Four stored documents have invalid contexts and must be refused.
+The Designer test also supplies a fresh all-field template and populated instance. Their minted
+identifiers vary, so both engines receive the same documents and must agree on all 120 statements.
+Inspect `summary.json` and the matching case in `results.jsonl` on failure. `revisions.json` and
+`runtime.json` identify the source revisions and compiled inputs.
+
+For the deployed test, run `npm run smoke:rest -- validation` in `ops/e2e` with the local
+development profile and the harness dependencies installed. The standard `cedarcli test e2e`
+REST tier includes the same checks. The journey creates a template and an instance in the
+run's folder. It checks the complete N-Quads dataset returned by conversion, negotiated
+read and download, including repeated elements, an attribute assigned on save, typed values
+radio and list answers and both forms of annotation. It checks that missing mappings fail.
+Creating or updating an instance with a label on an unanswered literal must return HTTP 400
+and identify the field. A rejected write and an export must both leave the stored document and
+revision unchanged. The runner owns cleanup.
+
+For a separate optional audit after `cedarcli build java` (native profile + Java 21):
 
 ```bash
 # 1. Build Java comparison classpath
@@ -3300,6 +3435,10 @@ and boundaries:
 
 | Repair | Permitted change and boundary |
 | --- | --- |
+| `drop-noncedar-schema-extensions` | Remove non-CEDAR `openminds:*` keys/context, Draft-07 `if`/`then`/`dependentRequired`, and unused template `skos` context entries |
+| `drop-rejected-term-defaults` | Remove server-rejected controlled-term `defaultValue` entries listed via `--rejected-term-defaults` (`--allow-value-deletion`, `--only-ids`) |
+| `drop-legacy-schema-editor-keys` | Remove unrecognised legacy editor keys from schema nodes and array wrappers (element/static default `_valueConstraints`, static `required: ["_content"]`, Angular `_tmp`, non-array element bounds, attribute-value literal boilerplate, wrapper provenance/identifier/altLabel) |
+| `drop-csv2cedar-stray-keys` | Remove non-CEDAR top-level and array-wrapper keys emitted by CSV2CEDAR and its copies (`multiValued`, duplicate `schemaIdentifier`, `visibility`, top-level `hidden`, empty container `_valueConstraints`, template `skos:*`, non-array element `minItems`/`maxItems`, wrapper `schema:identifier`/`skos:altLabel`) |
 | `complete-child-required` | Append omitted non-static, non-attribute-value children to `required` in `_ui.order` order; validate all dependents first |
 | `complete-schema-bibo-context` | Add missing `"bibo": "http://purl.org/ontology/bibo/"` to schema-owned `@context` blocks |
 | `drop-reviewed-required-entries` | Remove Java-confirmed stray `required` entries via `--required-removals` (pinned SHA-256) |
@@ -3360,6 +3499,11 @@ Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authorit
 terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
 EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
 
+The plan holds back a field whose set no source lists, because its answers are unknown. Obtain the
+list, or decide to make the field plain text. For plain text, remove its vocabulary rules and any
+length limit that described the codes, and replace `@id` with `@value`. Check first whether anyone
+has filled in the form, because a saved answer would need the same change.
+
 Before converting a deployment:
 
 1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
@@ -3415,6 +3559,13 @@ its conversion. The new value constraints stay published.
 
 Validate the converted documents with `cedar_snapshot_read_audit.py --fail-on-disagreement`, and
 compare each verdict with the one from before the conversion.
+
+Delete the legacy importer's fields only after the conversion and from an approved list. List those
+that no template, element, instance or other field identifies in a fresh snapshot, and check again
+for documents changed since it. Delete each field under the ETag of a body that still matches the
+snapshot, and record every result so that a stopped run can continue. On production, 74,402
+deletions with four workers took 32 minutes. Sharing the importer's folders at the same time slowed
+them by about a third.
 
 ### Compose, Verify and Resume
 

@@ -347,7 +347,8 @@ finish. For stale browser content, check
 shared settings, and the sites of the services in use and of the browser applications. Puppet owns
 `nginx.conf`, so make changes in `sites-enabled` and `snippets`. nginx refuses a second value for a directive
 at the same level. A timeout that `nginx.conf` sets for the whole server can therefore be changed only inside
-a site, which is why each service's site includes `snippets/cedar-api.conf`. Production has the same
+a site, which is why each service's site includes `snippets/cedar-api.conf`. That file includes the others
+a service needs, so copy the whole `snippets` folder to a host at once. Production has the same
 snippets and settings, and `snippets/cedar-cloudflare.conf` as well. Its
 [address limits](BACKEND-RUNBOOK.md#which-limits-apply-where) are on trial, and its files are not kept here.
 

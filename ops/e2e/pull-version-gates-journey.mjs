@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {actors, artifactBody, call, enc, mutate, RESOURCE} from "./rest/lib.mjs";
 import {fixtureAt, recordFixture, waitForState} from "./journey-fixtures.mjs";
-import {collection, insert, open, setup, versionPanel} from "./pull-version-journey.mjs";
+import {insert} from "./pull-version-fixtures.mjs";
+import {collection, open, setup, versionPanel} from "./pull-version-journey.mjs";
 import {designerShows} from "./uncertain-create-journey.mjs";
 
 // A linked or copied child's Version tab reads its origin's history, loads the newest published

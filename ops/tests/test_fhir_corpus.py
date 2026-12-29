@@ -137,3 +137,22 @@ class CorpusTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "listed_codes"):
             corpus.run("build", self.contract, self.cache)
         self.assertFalse(list((self.cache / "snapshots").iterdir()))
+
+    def test_terminology_hl7_url_allowed_and_untrusted_rejected(self):
+        archive = self.package()
+        archive.unlink()
+        path = self.contract / "packages.json"
+        manifest = corpus.read(path)
+        manifest["packages"]["demo"]["url"] = "https://terminology.hl7.org/7.5.0/package.tgz"
+        path.write_bytes(corpus.encode(manifest))
+        with patch("fhir_corpus.subprocess.run") as curl:
+            with self.assertRaisesRegex(ValueError, "expected"):
+                corpus.run("build", self.contract, self.cache)
+            curl.assert_called_once()
+
+        manifest["packages"]["demo"]["url"] = "https://example.invalid/evil.tgz"
+        path.write_bytes(corpus.encode(manifest))
+        with patch("fhir_corpus.subprocess.run") as curl:
+            with self.assertRaisesRegex(ValueError, "Unexpected HL7 package URL"):
+                corpus.run("build", self.contract, self.cache)
+            curl.assert_not_called()

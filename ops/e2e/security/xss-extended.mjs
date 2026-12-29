@@ -53,7 +53,7 @@
 // and API keys never reach the console or the report.
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { liveToken, signIn } from "../keycloak-session.mjs";
@@ -278,7 +278,10 @@ export function monitorAccount(options, environment = process.env) {
   const login = environment.CEDAR_PERF_MONITOR_LOGIN, password = environment.CEDAR_PERF_MONITOR_PASSWORD;
   if (login && password) return { login, password, source: "environment" };
   if (!options.cedarHome) return { missing: "no Monitor account, and no CEDAR home holding its secrets file" };
-  const file = join(options.cedarHome, ".cedar", "secrets", "frontend-perf-monitor.json");
+  const dockerMode = Boolean(environment.CEDAR_DOCKER_MODE)
+    || existsSync(join(options.cedarHome, ".cedar", "docker-deployment.json"));
+  const file = join(options.cedarHome, ".cedar", "secrets",
+    dockerMode ? "frontend-perf-monitor-docker.json" : "frontend-perf-monitor.json");
   try {
     const stored = JSON.parse(readFileSync(file, "utf8"));
     if (typeof stored.username === "string" && typeof stored.password === "string")

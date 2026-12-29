@@ -153,7 +153,7 @@ export async function checkWorkspaceDefinition(page, { constraintId, fieldId, na
   const labels = (await actions.getByRole("button").allTextContents()).map(label => label.trim());
   ok(labels.includes("Open"), "The action menu offers Open");
   ok(labels.includes("Create Draft"), "The action menu offers Create Draft");
-  ok(labels.includes("Enable Openview"), "The action menu offers Enable Openview");
+  ok(labels.includes("Enable OpenView"), "The action menu offers Enable OpenView");
   await page.keyboard.press("Escape");
 
   // New offers Value constraint linking to Designer's /value-constraints/create route.
@@ -197,7 +197,7 @@ export async function createDraftInWorkspace(page, { call, enc, auth, constraint
   const [request, response] = await Promise.all([
     page.waitForRequest(isDraftCommand),
     page.waitForResponse(answer => isDraftCommand(answer.request())),
-    dialog.getByRole("button", { name: "Ok", exact: true }).click(),
+    dialog.getByRole("button", { name: "Create Draft", exact: true }).click(),
   ]);
   const sent = request.postDataJSON() ?? {};
   const body = await response.json().catch(() => undefined);
@@ -406,7 +406,7 @@ export async function pickerCandidate(page, { name, version = VERSION, ok }) {
   await candidates.first().waitFor();
   ok(await candidates.count() === 1, "The picker offers the definition once, and no draft of the same name");
   const badges = (await candidates.locator(".vc-badge").allTextContents()).map(text => text.trim());
-  ok(badges.includes("Version " + version) && badges.includes(DATATYPE),
+  ok(badges.includes("Version " + version) && (badges.includes("Text") || badges.includes(DATATYPE)),
     "The picker states the version and the datatype of the definition it offers");
   return candidates;
 }

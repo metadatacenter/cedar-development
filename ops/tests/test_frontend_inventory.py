@@ -102,9 +102,11 @@ class FrontendInventoryTest(unittest.TestCase):
 
     def test_designer_installs_all_three_engines_before_its_complete_gate(self):
         commands = frontend_inventory.commands(self.config, 'cedar-embeddable-designer')
+        dist = commands.index(['npm', 'run', 'dist'])
         self.assertLess(commands.index(['./browser/node_modules/.bin/playwright', 'install',
                                         '--with-deps', 'chromium', 'firefox', 'webkit']),
-                        commands.index(['npm', 'run', 'test:ci']))
+                        dist)
+        self.assertLess(dist, commands.index(['npm', 'run', 'test:ci:prebuilt']))
 
     def test_all_three_framework_demos_have_lint_and_tests(self):
         for directory in ('cedar-cee-demo-angular-src','cedar-cee-demo-ember-src','cedar-cee-demo-react'):

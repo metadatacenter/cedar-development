@@ -20,6 +20,9 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Deploy standalone value constraints and backfill references | [Standalone value constraints](#first-deployment-with-standalone-value-constraints), [reference backfill](#backfill-value-constraint-references) |
 | Move NCI caDSR under the CDE category | [CDE category](#nest-nci-cadsr-under-the-cde-category) |
 | List older copies and drafts among the artifacts an element affects | [Inclusion links](#rebuild-inclusion-links-after-upgrading-from-3012-or-earlier) |
+| Let people search value constraints and fields by a listed answer | [Listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) |
+| Let people search and sort names without accents | [Names without accents](#search-and-sort-names-without-accents-after-upgrading-from-3013-or-earlier) |
+| Stop the Back button from needing two presses | [Keycloak's cookie check](#keep-the-cookie-check-out-of-the-browsers-history) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -173,21 +176,50 @@ links. Rebuild them once, after the upgraded services are running:
 
 The rebuild reads every template and element and writes only the links. A second run is harmless.
 
+### Record Listed Answers After Upgrading From 3.0.13 or Earlier
+
+A search for `[pv]` and an answer finds the value constraints and fields that list the answer.
+Releases up to 3.0.13 record no answers in the search index. They also leave out any artifact whose
+description is longer than 32,766 bytes, because OpenSearch refuses the document. The mapping that
+corrects both applies only to a new index.
+
+[Rebuild the search index](BACKEND-RUNBOOK.md#the-redis-queues-and-where-failed-permission-events-go) once, after the upgraded services are
+running. Then search the value constraints for an answer that a known list holds. Until the rebuild
+finishes, an answer search returns only what was saved since the upgrade. Other searches are
+unaffected.
+
+### Search and Sort Names Without Accents After Upgrading From 3.0.13 or Earlier
+
+A search for `etude` finds an item named `Étude`, and a list of search results places that name among
+the names that start with E. Both need a mapping that applies only to a new index. The rebuild for
+[listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) covers this too, so one
+rebuild is enough. Until it finishes, a search still tells `etude` from `Étude`, and everything else
+works.
+
+Start the rebuild only after the resource server has been upgraded. Up to 3.0.13 the rebuild can use
+all the memory Neo4j allows for transactions, because finding each item's folder can read the whole
+folder tree. The job then ends as `FAILED`, the log names `dbms.memory.transaction.total.max`, and the
+old index stays in service. This was seen on a workstation holding 77,000 items.
+
+### Search What Is Shared by Name and with Everyone After Upgrading From 3.0.13 or Earlier
+
+Shared with Me lists what a user was given by name or through a group, also where Everyone may view it.
+The listing needs no migration. A search of it reads the role from the search index, and releases up to
+3.0.13 leave a Viewer role out of the index where Everyone may view the resource. The rebuild for
+[listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) records it. Until that
+rebuild finishes, a search of Shared with Me misses those resources. It can also return resources that
+Everyone was given more than Viewer on, because the old index names every user on them.
+
 ### Before an Index Rebuild on 3.0.12
 
-Two faults in 3.0.12 can stop a search index rebuild. Both are corrected on `develop` for the next
-release. A rebuild that stops leaves the old index in service.
+A small OpenSearch heap can stop a search index rebuild on 3.0.12. The fault is corrected in 3.0.13. A
+rebuild that stops leaves the old index in service.
 
-- **OpenSearch heap.** The rebuild writes 1,000 documents in one request, which can exceed 40 MB. OpenSearch
-  refuses such a request when its heap is nearly full, and the resource-server log then shows
-  `circuit_breaking_exception`. Production's rebuild failed with a 512 MB heap and finished with 2 GB.
-  Check the heap with `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'`. To raise it, put `-Xms2g`
-  and `-Xmx2g` in a file under `/etc/opensearch/jvm.options.d/`, keep that file in Puppet, and restart
-  OpenSearch.
-- **caDSR value sets.** The rebuild stops on a space at the end of an identifier in
-  `cedar-shared-data/cadsr/ontologies/CADSR-VS.owl`, and the log shows `Cannot read caDSR value set RDF/XML`.
-  Find such lines with `grep -nE 'rdf:(about|resource)="[^"]* "' CADSR-VS.owl`. Remove the spaces and keep a
-  copy of the original. The next rebuild reads the corrected file without a restart.
+The rebuild writes 1,000 documents in one request, which can exceed 40 MB. OpenSearch refuses such a request
+when its heap is nearly full, and the resource-server log then shows `circuit_breaking_exception`.
+Production's rebuild failed with a 512 MB heap and finished with 2 GB. Check the heap with
+`curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'`. To raise it, put `-Xms2g` and `-Xmx2g` in a file
+under `/etc/opensearch/jvm.options.d/`, keep that file in Puppet, and restart OpenSearch.
 
 ### Provision the Artifact Service Key Before the Backend Deployment
 
@@ -224,6 +256,22 @@ NEO4J_USERNAME="$CEDAR_NEO4J_USER_NAME" NEO4J_PASSWORD="$CEDAR_NEO4J_USER_PASSWO
 
 See [When a Graph Write Waits for a Lock](BACKEND-RUNBOOK.md#when-a-graph-write-waits-for-a-lock)
 for runtime behavior once the limit is active.
+
+### Keep the Cookie Check Out of the Browser's History
+
+A sign-in host set up before 3.0.14 serves Keycloak's cookie check unchanged, and the next press of Back
+after a page load can then appear to do nothing. Staging and production each need one `location` block in
+their sign-in site. Copy it from
+[the repository's copy of staging's site](../os-mirror/staging-ubuntu/etc/nginx/sites-enabled/server-auth.inc.conf)
+to the host's own file, above `location /`, with the upstream name that file already uses. Then
+[test and reload nginx](DEPLOYMENT-RUNBOOK.md#when-to-reload-nginx). It needs no other part of the release
+and can go in at any time. The host has it when this prints `window.location.replace("step2.html");`:
+
+```bash
+curl -s https://auth.metadatacenter.org/realms/CEDAR/protocol/openid-connect/3p-cookies/step1.html | grep step2.html
+```
+
+[Keycloak's cookie check](BACKEND-RUNBOOK.md#keycloaks-cookie-check-and-the-back-button) explains the rule.
 
 ### OpenSearch Request Statistics
 

@@ -26,6 +26,7 @@ export async function olderKeyRenameJourney({page, designer, user, folderId, nam
   const template = artifactBody("template", name + " older child rename");
   for (const key of ["Notes", "Keep"]) {
     template.properties[key] = artifactBody("field", key);
+    template.properties[key]["@context"]._annotations = "@nest";
     template.properties[key]._annotations = {"https://example.org/rename/note": {"@value": "Keep " + key}};
     template.properties["@context"].properties[key] = {enum: ["https://example.org/rename/" + key]};
     template._ui.order.push(key);

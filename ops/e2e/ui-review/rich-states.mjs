@@ -66,10 +66,11 @@ export async function collectRichMetadata(session,record,{folder,open,save,attri
       });
     });
     await captureJourney(session,record,`rich-term-selection-${width}`,async()=>{
-      await page.setViewportSize({width,height:width===1440?1000:667});await open(fixture.editable[width]);
+      await page.setViewportSize({width,height:width===1440?1000:667});await open(fixture.termSelection[width]);
       const input=cee.getByRole('combobox',{name:'Controlled term',exact:true});
       await r('term-suggestions',async()=>{
         await showRichField(cee,'controlled-term','Controlled term');
+        assert.equal(await input.inputValue(),'');
         await input.fill('melano');
         await page.getByRole('option',{name:'melanoma',exact:true}).waitFor();
       },'Real suggestions from the configured local terminology service; the collector does not fabricate a response.');
@@ -79,7 +80,8 @@ export async function collectRichMetadata(session,record,{folder,open,save,attri
       });
       await session.action('Save and verify the selected fixture value',async()=>{
       await save();
-      const stored=await session.request('GET','/template-instances/'+encodeURIComponent(fixture.editable[width]));
+      const stored=await session.request('GET','/template-instances/'+encodeURIComponent(fixture.termSelection[width]));
+      assert.equal(stored.status,200);
       assert.equal(stored.body['Controlled term']['@id'],RICH_VALUES['Controlled term']['@id']);
       });
       await r('term-cleared',async()=>{

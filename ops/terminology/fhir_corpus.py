@@ -73,7 +73,7 @@ def archive(cache, spec, offline):
         if offline:
             raise ValueError(f"Missing {path}. Run build online first.")
         url = spec["url"]
-        if not url.startswith("https://hl7.org/fhir/"):
+        if not url.startswith(("https://hl7.org/fhir/", "https://terminology.hl7.org/")):
             raise ValueError(f"Unexpected HL7 package URL {url}")
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent) as temp:

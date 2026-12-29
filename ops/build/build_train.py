@@ -731,8 +731,41 @@ def _captured_npm_policy(workspace: Path):
     return module
 
 
-def _captured_local_ci(workspace: Path) -> tuple[str, frozenset]:
-    """The commit status local CI posts, and the repositories whose CI it answers for.
+def _local_ci_profile_names(raw: dict) -> list[str]:
+    value = raw.get("profile")
+    if value is None:
+        return []
+    return [value] if isinstance(value, str) else list(value)
+
+
+def _local_ci_entry_digest(registry: dict, repository: str) -> str:
+    """Match cedar-cli's Registry.digest(repository) so train preflight rejects stale statuses."""
+    entry = (registry.get("repositories") or {}).get(repository) or {}
+    profiles = registry.get("profiles") if isinstance(registry.get("profiles"), dict) else {}
+    used: set[str] = set()
+    jobs = entry.get("jobs") if isinstance(entry, dict) else None
+    pending = list(jobs.values()) if isinstance(jobs, dict) else []
+    while pending:
+        job = pending.pop()
+        if not isinstance(job, dict):
+            continue
+        called = job.get("called")
+        if isinstance(called, dict):
+            pending.extend(called.values())
+        for name in _local_ci_profile_names(job):
+            if name not in used:
+                used.add(name)
+                pending.append(profiles.get(name) or {})
+    payload = {
+        "entry": entry,
+        "profiles": {name: profiles.get(name) for name in sorted(used)},
+        "schemaVersion": registry.get("schemaVersion"),
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def _captured_local_ci(workspace: Path) -> tuple[str, dict[str, str]]:
+    """The commit status local CI posts, and each covered repository's registry digest.
 
     Both come from the captured registry, as the gates on a workstation read them. A train captured
     before the registry existed names no repository, so only GitHub Actions answers for it.
@@ -741,10 +774,32 @@ def _captured_local_ci(workspace: Path) -> tuple[str, frozenset]:
         registry = json.loads(
             (workspace / "cedar-development" / "ops" / "checks" / "local-ci.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return "", frozenset()
+        return "", {}
     if not isinstance(registry, dict) or not isinstance(registry.get("repositories"), dict):
-        return "", frozenset()
-    return str(registry.get("statusContext") or "cedar/local-ci"), frozenset(registry["repositories"])
+        return "", {}
+    digests = {repo: _local_ci_entry_digest(registry, repo) for repo in registry["repositories"]}
+    return str(registry.get("statusContext") or "cedar/local-ci"), digests
+
+
+def _local_ci_status_passes(
+    policy,
+    repository: str,
+    revision: str,
+    status_context: str,
+    registry_digest: str,
+) -> bool:
+    """A train has no source push payload. Require evidence valid without a known base.
+
+    A captured CLI predating range checks cannot authenticate this evidence.
+    In that case the preflight must use the repository's Actions results.
+    """
+    reader = getattr(policy, "newest_commit_status", None)
+    matches = getattr(policy, "status_matches", None)
+    if reader is None or matches is None:
+        return False
+    status, _ = reader(repository, revision, status_context)
+    return bool(status and status.get("state") == "success"
+                and matches(status, registry_digest, before=None, revision=revision))
 
 
 def _frontend_repositories(frontend_config: dict) -> list[str]:
@@ -766,7 +821,6 @@ def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> dict:
     if not token:
         raise RuntimeError("GH_TOKEN is required for exact-source CI preflight")
     policy = policy or _captured_ci_policy(workspace)
-    local_ci_passed = getattr(policy, "local_ci_passed", None)
     status_context, locally_covered = _captured_local_ci(workspace)
 
     def inspect_repository(item):
@@ -778,8 +832,9 @@ def _github_ci_preflight(source: dict, workspace: Path, policy=None) -> dict:
             return repository, "advisory", failures
         # A passing local CI run answers as a green Actions run does. Its record stays on the
         # machine that made it, so this runner reads the commit status that run posted.
-        if (local_ci_passed is not None and repository in locally_covered
-                and local_ci_passed(repository, revision, status_context)):
+        if (repository in locally_covered
+                and _local_ci_status_passes(
+                    policy, repository, revision, status_context, locally_covered[repository])):
             print(f"CI: {repository} {revision[:8]} passed local CI ({status_context} status)")
             return repository, "local-ci", failures
         try:

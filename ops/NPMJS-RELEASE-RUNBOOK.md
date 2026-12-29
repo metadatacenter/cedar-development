@@ -134,11 +134,17 @@ cedarcli release npm plan model@1.0.28 cee@2.0.34 ced@0.1.0 cevcd@1.0.0 \
 
 ## The Route
 
+A request to run a package release authorizes committing and pushing verified fixes needed to pass
+its gates. Follow [Release fixes](RELEASE-RUNBOOK.md#release-fixes) without asking again.
+
 The route releases the model first. Once npmjs serves the model, CEE, CED and CEVCD advance in
 parallel (each in its own checkout) while the model finishes its remaining stages. Every stage
 records evidence in the ledger before the next begins.
 
-On `develop`, the route prepares and gates the release:
+The route prepares and checks the release in private Git worktrees based on `develop`.
+It records the prepared tree for later stages. If the main checkout has unexpected edits,
+preserve them before resuming. A file the route normally writes can also contain a person's
+edits. Preparation must never discard them.
 
 1. **prepare** sets the release version via `npm version` (updating the model's `package-dist.json`
    to the unscoped public name). For CEE, CED and CEVCD it pins the public model with
@@ -162,7 +168,9 @@ Through the pull request:
    even while packages otherwise advance in parallel, because concurrent browser/visual suites
    (CEE, CED, CEVCD) starve each other.
 7. **merge** merges with a merge commit (refusing if the PR head moved) and proves `origin/main` is
-   that merge commit holding the gated tree.
+   that merge commit holding the gated tree. If a merge request was interrupted, abandon
+   and reprepare must first establish that it did not take effect. Resume when its outcome
+   is uncertain. A green PR check cannot replace a cancelled `develop` push.
 
 On `main`:
 
@@ -184,8 +192,9 @@ Back on `develop`:
     component's prior development model pin), runs the package's own check, commits
     `Advance <pkg> to the next development version`, and pushes.
 14. **development-checks** verifies the advance commit via local CI or green GitHub workflows.
-    GitHub's run publishes the model's and CEE's development packages to Nexus (so when local CI
-    answers, those packages appear only once GitHub finishes); CED and CEVCD CI publish nothing.
+    With Nexus credentials the route can also publish the model and CEE development packages
+    from the advance commit. Resume builds in a new private worktree. If CI has already
+    published that version, the route reuses it. CED and CEVCD CI publish nothing.
 
 Because **develop** stamps the merge commit's SHA before the advance commit exists, that committed
 string is a placeholder. Derive the actual Nexus development version from the advance commit:
@@ -201,6 +210,9 @@ Once every package finishes, one closing stage runs:
 
 15. **baselines** refreshes released repositories' lock baselines and commits
     `ops/build/frontend-train.json` alone in `cedar-development` (leaving other edits untouched).
+    The checkout must have no unrelated local commits. A retry verifies the recorded base,
+    commit, file contents and remote tip before concluding. Platform follow-through uses the
+    same checks, keeping its pending record in `$CEDAR_HOME/.cedar/follow-through-baselines.json`.
     It waits if a platform release is active. Pass `--defer-baselines` to handle this manually—also
     defer when a build train is waiting to back a platform release that has not started yet.
 

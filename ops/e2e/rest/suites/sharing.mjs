@@ -244,11 +244,13 @@ export async function run({ user1, user2, homeFolderId, folderId }) {
         'the listing returned an email address');
 
     const fullName = `${sample?.firstName} ${sample?.lastName}`;
-    const found = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(fullName.toUpperCase())}`);
+    // Accents count for nothing on either side, so a name given some still finds its owner.
+    const accented = fullName.toUpperCase().replace(/[AEIOU]/g, letter => letter + '\u0301').normalize('NFC');
+    const found = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(accented)}`);
     check(found.status === 200 && (found.body?.users ?? [])
         .some(u => u['@id'] === user2.profile['@id'] && !('email' in u)),
         'a search finds a user by first and last name whatever the case, and shows no email address',
-        `searching for ${fullName} answered ${found.status}: ${found.text.slice(0, 200)}`);
+        `searching for ${accented} answered ${found.status}: ${found.text.slice(0, 200)}`);
     const none = await call(user1.auth, 'GET', `/users?q=${encodeURIComponent(`${name} ' " \\ %`)}`);
     check(none.status === 200 && none.body?.totalCount === 0 && none.body?.users?.length === 0,
         'and a text no name contains finds nobody', `it answered ${none.status}: ${none.text.slice(0, 200)}`);

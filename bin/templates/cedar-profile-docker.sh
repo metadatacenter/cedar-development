@@ -80,7 +80,7 @@ export CEDAR_TERMINOLOGY_STORE_CATALOG=/cedar/term/catalog.sqlite
 # The cross-snapshot search index, the second file of the store and a separate variable because it
 # is separately optional: a catalog can be served without one. Without it POST /search and
 # GET /search/hierarchy refuse a query that names no source, because answering corpus-wide would
-# mean opening every snapshot in the catalog, and cedar-embeddable-term-picker searches corpus-wide first.
+# mean opening every snapshot in the catalog, and the term picker searches corpus-wide first.
 export CEDAR_TERMINOLOGY_STORE_INDEX=/cedar/term/search-index.sqlite
 
 export CEDAR_ARTIFACT_SERVER_HOST=192.168.17.101

@@ -407,11 +407,12 @@ class BuildTrainTest(unittest.TestCase):
         }])
         policy.asked = []
 
-        def local_ci_passed(repository, revision, context):
+        def newest_commit_status(repository, revision, context):
             policy.asked.append((repository, revision, context))
-            return True
+            return {"state": "success"}, ""
 
-        policy.local_ci_passed = local_ci_passed
+        policy.newest_commit_status = newest_commit_status
+        policy.status_matches = lambda status, digest, before, *, revision: revision == "a" * 40
         return workspace, {"repositories": {"repository": "a" * 40}}, policy
 
     def test_a_passing_local_ci_status_answers_where_github_actions_did_not_pass(self):
@@ -436,10 +437,103 @@ class BuildTrainTest(unittest.TestCase):
         registry = {"statusContext": "cedar/local-ci", "repositories": {"repository": {}}}
         with tempfile.TemporaryDirectory() as directory:
             workspace, source, policy = self._commit_github_actions_failed(directory, registry)
-            del policy.local_ci_passed
+            del policy.newest_commit_status
             with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False):
                 with self.assertRaisesRegex(RuntimeError, "CI concluded failure"):
                     build_train._github_ci_preflight(source, workspace, policy=policy)
+
+    def test_local_ci_status_must_match_the_captured_registry_digest(self):
+        registry = {
+            "schemaVersion": 1,
+            "statusContext": "cedar/local-ci",
+            "profiles": {"base": {"env": {"A": "1"}}},
+            "repositories": {"repository": {"jobs": {"build": {"profile": "base"}}}},
+        }
+        expected_digest = build_train._local_ci_entry_digest(registry, "repository")
+        with tempfile.TemporaryDirectory() as directory:
+            workspace, source, policy = self._commit_github_actions_failed(directory, registry)
+
+            received = []
+
+            def matches(status, digest, before, *, revision):
+                received.append((status, digest, before, revision))
+                return digest == expected_digest
+
+            policy.status_matches = matches
+            with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False), patch("builtins.print"):
+                build_train._github_ci_preflight(source, workspace, policy=policy)
+            self.assertEqual([({"state": "success"}, expected_digest, None, "a" * 40)], received)
+
+    def test_an_older_policy_cannot_approve_incomplete_local_ci_evidence(self):
+        registry = {"repositories": {"repository": {}}}
+        with tempfile.TemporaryDirectory() as directory:
+            workspace, source, policy = self._commit_github_actions_failed(directory, registry)
+            del policy.status_matches
+            policy.local_ci_passed = lambda repo, rev, ctx: True
+            digest = build_train._local_ci_entry_digest(registry, "repository")
+            for description in ("", "release version and pin bump on verified tree",
+                                "1 job(s) passed locally in 1 min; registry 00000000",
+                                f"1 job(s) passed locally in 1 min; registry {digest[:8]}"):
+                policy.newest_commit_status = lambda *args: ({"state": "success", "description": description}, "")
+                with self.subTest(description=description), patch.dict(os.environ, {"GH_TOKEN": "token"}):
+                    with self.assertRaisesRegex(RuntimeError, "CI concluded failure"):
+                        build_train._github_ci_preflight(source, workspace, policy=policy)
+
+    def test_a_missing_range_proof_or_failed_commit_status_defers_to_actions(self):
+        registry = {"repositories": {"repository": {}}}
+        with tempfile.TemporaryDirectory() as directory:
+            workspace, source, policy = self._commit_github_actions_failed(directory, registry)
+            for state, matches in (("success", False), ("failure", True), ("pending", True)):
+                policy.newest_commit_status = lambda *args: ({"state": state}, "")
+                policy.status_matches = lambda *args, **kwargs: matches
+                with self.subTest(state=state), patch.dict(os.environ, {"GH_TOKEN": "token"}):
+                    with self.assertRaisesRegex(RuntimeError, "CI concluded failure"):
+                        build_train._github_ci_preflight(source, workspace, policy=policy)
+
+    def test_hosted_train_uses_the_captured_status_format_without_guessing_the_push_base(self):
+        workspace = Path(__file__).resolve().parents[3]
+        if not (workspace / "cedar-cli/org/metadatacenter/github_ci.py").is_file():
+            self.skipTest("requires sibling cedar-cli checkout")
+        policy = build_train._captured_ci_policy(workspace)
+        if not hasattr(policy, "status_matches"):
+            # An older checkout has only the Actions path.
+            self.assertFalse(build_train._local_ci_status_passes(
+                policy, "repository", "a" * 40, "cedar/local-ci", "b" * 64))
+            return
+        passed = "1 job(s) passed locally in 1 min; registry bbbbbbbb"
+        for description, accepted in (
+            ("", False),
+            (passed, False),
+            (passed + "; push " + "c" * 40, False),
+            (passed + "; push all", True),
+            (passed.replace("bbbbbbbb", "dddddddd") + "; push all", False),
+            ("mechanical dev advance 1.2.3-dev; build & package verified locally", False),
+            (f"release-v2 {'a' * 40} mechanical dev advance 1.2.3-dev; build & package verified locally", True),
+            (f"release-v2 {'c' * 40} mechanical dev advance 1.2.3-dev; build & package verified locally", False),
+        ):
+            status = {"state": "success", "description": description}
+            with self.subTest(description=description), patch.object(
+                    policy, "newest_commit_status", return_value=(status, "")) as read:
+                self.assertEqual(accepted, build_train._local_ci_status_passes(
+                    policy, "repository", "a" * 40, "cedar/local-ci", "b" * 64))
+                read.assert_called_once_with("repository", "a" * 40, "cedar/local-ci")
+
+    def test_local_ci_entry_digest_matches_cedar_cli_registry(self):
+        dev_root = Path(__file__).resolve().parents[2]
+        cli_root = dev_root.parent / "cedar-cli"
+        registry_path = dev_root / "ops" / "checks" / "local-ci.json"
+        if not (cli_root.is_dir() and registry_path.is_file()):
+            self.skipTest("requires sibling cedar-cli checkout and local-ci.json")
+        sys.path.insert(0, str(cli_root))
+        try:
+            from org.metadatacenter.local_ci.registry import load_registry
+            loaded = load_registry(cli_root.parent)
+        finally:
+            sys.path.remove(str(cli_root))
+        raw = json.loads(registry_path.read_text(encoding="utf-8"))
+        for repo in loaded.repositories():
+            with self.subTest(repository=repo):
+                self.assertEqual(loaded.digest(repo), build_train._local_ci_entry_digest(raw, repo))
 
     def test_exact_source_without_a_workflow_is_advisory(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -837,7 +931,9 @@ class LockBaselineReportTest(unittest.TestCase):
                 "name": "CI", "status": "completed", "conclusion": "success",
                 "path": ".github/workflows/ci.yml",
             }])
-            policy.local_ci_passed = lambda repo, rev, ctx: repo == "repo-local"
+            policy.newest_commit_status = lambda repo, rev, ctx: (
+                {"state": "success"} if repo == "repo-local" else None, "")
+            policy.status_matches = lambda status, digest, before, *, revision: revision == "a" * 40
             source = {"repositories": {"repo-local": "a" * 40, "repo-actions": "b" * 40}}
             with patch.dict(os.environ, {"GH_TOKEN": "token"}, clear=False), patch("builtins.print"):
                 summary = build_train._github_ci_preflight(source, workspace, policy=policy)

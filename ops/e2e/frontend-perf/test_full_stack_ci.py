@@ -97,3 +97,17 @@ class HostedStackTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'overlay'):check()
         container['Mounts']=[];container['Config']={'Entrypoint':['/replacement.sh']}
         with self.assertRaisesRegex(ValueError,'entrypoint'):check()
+
+    def test_terminology_data_volume_is_allowed_only_for_named_volume_on_server_terminology(self):
+        completion={'images':[{'image':'cedar-server-terminology','reference':'fixed'}]}
+        original={'Id':'sha256:fixed','Config':{'Entrypoint':['/entrypoint.sh']}}
+        container={'Image':'sha256:fixed','Config':original['Config'],'Mounts':[
+            {'Type':'volume','Name':'terminology_data','Destination':'/cedar/terminology-data'}]}
+        def check():
+            with patch.object(ci.subprocess,'check_output',side_effect=[json.dumps([container]),json.dumps([original])]):
+                ci.verify_unmodified_containers(completion,Path('/runner/CEDAR'))
+        check()
+        container['Mounts'][0]['Name']='other_volume'
+        with self.assertRaisesRegex(ValueError,'overlay'):check()
+        container['Mounts'][0]={'Type':'bind','Source':'/tmp/term-data','Destination':'/cedar/terminology-data'}
+        with self.assertRaisesRegex(ValueError,'overlay'):check()

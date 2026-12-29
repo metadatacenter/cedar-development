@@ -1,0 +1,56 @@
+type: template
+name: RDF graph
+description: Synthetic answers for conversion, retrieval and download
+children:
+  - key: Heading
+    name: Heading
+    type: static-rich-text
+    content: "<p>Instructions only</p>"
+  - key: Code
+    type: text-field
+    name: Code
+    configuration:
+      propertyIri: https://example.org/rdf/code
+      multiple: true
+  - key: Empty
+    type: text-field
+    name: Empty
+    configuration:
+      propertyIri: https://example.org/rdf/empty
+  - key: Radio
+    name: Radio
+    type: radio-field
+    values:
+      - label: Personal
+      - label: Other
+    configuration:
+      propertyIri: https://example.org/rdf/radio
+  - key: List
+    name: List
+    type: single-select-list-field
+    values:
+      - label: Draft
+      - label: Complete
+    configuration:
+      propertyIri: https://example.org/rdf/list
+  - key: Reference
+    type: link-field
+    name: Reference
+    configuration:
+      propertyIri: https://example.org/rdf/reference
+  - key: Visit
+    type: element
+    name: Visit
+    configuration:
+      multiple: true
+      propertyIri: https://example.org/rdf/visit
+    children:
+      - key: Count
+        type: numeric-field
+        name: Count
+        datatype: xsd:int
+        configuration:
+          propertyIri: https://example.org/rdf/count
+  - key: Extras
+    type: attribute-value-field
+    name: Extras

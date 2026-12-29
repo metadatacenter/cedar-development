@@ -35,9 +35,9 @@ PROBES = [
     ('legacy identifier', 'NCBITAXON', 'Homo sapiens',
      'http://purl.bioontology.org/ontology/NCBITAXON/9606'),
     ('no match', 'UBERON', 'cedarzznomatch20261204', None),
-    ('local empty-search fallback', 'LC-MEDIA', 'audio',
+    ('local addition', 'LC-MEDIA', 'audio',
      'http://id.loc.gov/vocabulary/mediaTypes/s'),
-    ('local empty-search fallback', 'LC-MEDIA', 'microscopic',
+    ('local addition', 'LC-MEDIA', 'microscopic',
      'http://id.loc.gov/vocabulary/mediaTypes/p'),
     ('escaped label', 'CHEBI', '11\'-[2-amino-3-(4\\\"-O-methyl-alpha-ribopyranosyloxy)phenyl]undecanoic acid',
      'http://purl.obolibrary.org/obo/CHEBI_224836'),
@@ -107,7 +107,7 @@ def compare(case, old, new):
         reasons.append('HTTP failure; equivalence not established')
     if target and ar and (not br or (ar <= 10 and br > 10)):
         reasons.append('known target lost or moved outside first ten')
-    if target and (case['mode'] != 'values' or case['category'] == 'local empty-search fallback') and (not br or br > 10):
+    if target and (not br or br > 10):
         reasons.append('required target absent from first ten')
     if lost_exact:
         reasons.append('old exact preferred-label result absent from new first 500')
@@ -117,18 +117,9 @@ def compare(case, old, new):
         reasons.append('definition lost for shared old top-ten result')
     if case['category'] == 'no match' and b:
         reasons.append('sentinel unexpectedly matched')
-    # These two source-backed LC-MEDIA terms are deliberate additions when BioPortal has no hits.
-    # Require the exact singleton result; this exception must not excuse losses, wrong IDs or extras.
-    expected_local_fallback = (case['category'] == 'local empty-search fallback'
-        and case['source'] == 'LC-MEDIA' and old['status'] == new['status'] == 200
-        and old.get('response', {}).get('totalCount') == 0 and not a
-        and not old.get('response', {}).get('countCapped')
-        and new.get('response', {}).get('totalCount') == 1
-        and len(b) == 1 and b[0].get('@id') == target
-        and (b[0].get('prefLabel') or '').casefold() == case['query'].casefold())
-    if (case['mode'] == 'values' or case['category'] == 'fallback control') and ai != bi and not expected_local_fallback:
+    if case['category'] == 'fallback control' and ai != bi:
         reasons.append('BioPortal fallback returned different ordered identifiers')
-    return {'reviewReasons': reasons, 'expectedLocalFallback': expected_local_fallback, 'oldTotal': old.get('response', {}).get('totalCount'),
+    return {'reviewReasons': reasons, 'oldTotal': old.get('response', {}).get('totalCount'),
             'newTotal': new.get('response', {}).get('totalCount'),
             'oldReturned': len(a), 'newReturned': len(b),
             'targetRankOld': ar, 'targetRankNew': br,
@@ -173,17 +164,15 @@ def main():
     cases = []
     if args.section in ['authoring', 'all']:
         for category, source, query, target in PROBES:
-            for mode, scope in [('type', 'classes'), ('values', 'classes,values')]:
-                cases.append(dict(category=category, source=source, query=query, target=target,
-                                  mode=mode, scope=scope))
+            cases.append(dict(category=category, source=source, query=query, target=target,
+                              mode='type', scope='classes'))
         for source in ['', 'NCIT,DOID']:
             cases.append(dict(category='fallback control', source=source, query='melanoma',
                               target=None, mode='type', scope='classes'))
         # The picker's default search names no source. BioPortal omits matchType from some
         # hits for this CURIE, which once made both servers answer HTTP 500.
-        for mode, scope in [('type', 'classes'), ('values', 'classes,values')]:
-            cases.append(dict(category='unscoped CURIE', source='', query='UBERON:0000948',
-                              target=None, mode=mode, scope=scope))
+        cases.append(dict(category='unscoped CURIE', source='', query='UBERON:0000948',
+                          target=None, mode='type', scope='classes'))
     if args.section in ['autocomplete', 'all']:
         for category, source, query, target in PROBES:
             if (source, query) in [('UBERON', 'heart'), ('UBERON', 'cardium'),
@@ -193,9 +182,8 @@ def main():
                                   mode='autocomplete', scope='classes', suggest=True))
     if args.section in ['freshness', 'all']:
         for source, query, target in FRESHNESS_PROBES:
-            for mode, scope in [('type', 'classes'), ('values', 'classes,values')]:
-                cases.append(dict(category='catalog freshness', source=source, query=query,
-                                  target=target, mode=mode, scope=scope))
+            cases.append(dict(category='catalog freshness', source=source, query=query,
+                              target=target, mode='type', scope='classes'))
     report = {'startedUtc': datetime.now(timezone.utc).isoformat(),
               'oldUrl': args.old_url, 'newUrl': args.new_url,
               'scope': 'Legacy picker and ontology autocomplete: first 500, top-ten visibility; GET and read-only POST /validate-term; not full recall',

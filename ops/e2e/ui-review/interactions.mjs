@@ -151,7 +151,7 @@ export async function pointer(session,locator,{scroll=true}={}) {
     return {x,y,belongs,disabled:!!element.disabled,tab:element.getAttribute('role')==='tab',label:element.getAttribute('aria-label')||element.textContent?.trim(),receiver:hit?.tagName};
   });
   const {label,tab,...hit}=target;
-  session.actions.push({label:'Displayed pointer target',control:label,...hit});await session.flush();
+  session.actions.push({label:'Displayed pointer target',control:label,...hit});await session.flush(false);
   assert(hit.belongs,`Displayed control is obstructed: ${label}`);
   assert(!hit.disabled,`Displayed control is disabled: ${label}`);
   // A touch profile taps where a pointer profile clicks.
@@ -190,7 +190,7 @@ export async function keyboard(session,start,{stops=12}={}) {
     }
     session.actions.push({label:'Keyboard Tab',stop,focus:{tag:focus.tag,label:focus.label,box:focus.box},inViewport:cropped});
   }
-  await session.flush();
+  await session.flush(false);
 }
 // Change a checkbox through its displayed position, then confirm it took the requested state.
 export async function setChecked(session,locator,on) {

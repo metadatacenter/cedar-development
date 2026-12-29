@@ -16,13 +16,14 @@ public class TitaniumBridge {
         var request = mapper.readTree(line);
         var source = request.get("source");
         var template = request.get("template");
-        String before = source.toString();
-        answer.put("nquads", RdfConverter.toNQuads(source, template)).put("ok", true);
+        String before = request.toString();
+        try { answer.put("nquads", RdfConverter.toNQuads(source, template)).put("ok", true); }
+        catch (Exception error) { answer.put("ok", false).put("error", error.toString()); }
         try { answer.put("turtle", RdfConverter.toTurtle(source, template)).put("turtleOk", true); }
         catch (Exception error) { answer.put("turtleOk", false).put("turtleError", error.getMessage()); }
-        answer.put("inputUnchanged", before.equals(source.toString()));
+        answer.put("inputUnchanged", before.equals(request.toString()));
       } catch (Exception error) {
-        answer.put("ok", false).put("error", error.getClass().getSimpleName() + ": " + error.getMessage());
+        answer.put("bridgeError", error.toString());
       }
       answer.put("elapsedMs", (System.nanoTime() - start) / 1_000_000.0);
       System.out.println(answer);

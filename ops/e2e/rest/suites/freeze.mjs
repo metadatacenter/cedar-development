@@ -51,16 +51,16 @@ export async function run({ user1, folderId }) {
 
   // The positive publication needs both fixture releases to be available locally.
   const issva = await resolveCurrent(auth, 'source_acronym=ISSVA');
-  const cedarvs = await resolveCurrent(auth, 'collection=CEDARVS');
-  if (!issva || !cedarvs) {
-    const reason = `the local terminology store does not serve ISSVA/CEDARVS (ISSVA: ${!!issva}, CEDARVS: ${!!cedarvs})`;
+  const epa = await resolveCurrent(auth, 'collection=EPA-PFAS&source_system=epa');
+  if (!issva || !epa) {
+    const reason = `the local terminology store does not serve ISSVA/EPA-PFAS (ISSVA: ${!!issva}, EPA-PFAS: ${!!epa})`;
     for (const what of [
-      'a template constrained to ISSVA (ontology/branch/class) and CEDARVS is created',
+      'a template constrained to ISSVA (ontology/branch/class) and EPA-PFAS is created',
       'it publishes (the injected version fields pass validation)',
       'the ISSVA ontology constraint is pinned to ISSVA\'s current version',
       'the ISSVA branch constraint is pinned (resolved by acronym)',
       'the ISSVA class constraints are pinned to the selected source after exact IRI lookup',
-      'the CEDARVS value-set constraint is pinned to the collection\'s current version',
+      'the EPA-PFAS value-set constraint is pinned to the collection\'s current version',
       'an unserved value-set constraint is left unpinned',
       'an unavailable collection blocks publication and preserves the complete draft',
       'a known ISSVA class cannot be pinned under an unavailable source and publication preserves the draft',
@@ -75,7 +75,7 @@ export async function run({ user1, folderId }) {
   field.valueSets = field.valueSets.filter(entry => entry.vsCollection !== 'ZZVS');
   template['schema:name'] = `Freeze ${RUN}`;
   const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, template);
-  if (!checkStatus(created, 201, 'a template constrained to ISSVA (ontology/branch/class) and CEDARVS is created')) {
+  if (!checkStatus(created, 201, 'a template constrained to ISSVA (ontology/branch/class) and EPA-PFAS is created')) {
     return;
   }
   const pid = created.body['@id'];
@@ -100,8 +100,8 @@ export async function run({ user1, folderId }) {
   check(selected.length > 0 && of('classes').length === selected.length
       && selected.every(c => of('classes').some(e => e.key === c.uri && e.versionId === issva.id)),
       'the ISSVA class constraints are pinned to the selected source after exact IRI lookup', JSON.stringify(of('classes')));
-  check(of('valueSets').some(e => e.key === 'CEDARVS' && e.versionId === cedarvs.id),
-      'the CEDARVS value-set constraint is pinned to the collection\'s current version', JSON.stringify(of('valueSets')));
+  check(of('valueSets').some(e => e.key === 'EPA-PFAS' && e.versionId === epa.id),
+      'the EPA-PFAS value-set constraint is pinned to the collection\'s current version', JSON.stringify(of('valueSets')));
 
   await checkRefused(auth, folderId, unavailable, 'collection',
       'an unavailable collection blocks publication and preserves the complete draft');

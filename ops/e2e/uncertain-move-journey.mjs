@@ -60,7 +60,7 @@ export async function uncertainMoveJourney({page, base, user, folderId, name, cr
     await page.locator("body.explorer-can-drop").waitFor();
     await page.mouse.up();
     await page.getByRole("alert").waitFor();
-    await shown(page, "Moved 2 items.").waitFor();
+    await shown(page, `Moved 2 items to ${name} uncertain move target.`).waitFor();
     assert.equal(routeError, undefined);
     assert.deepEqual([...attempts].sort(), [...ids].sort(), "each item is submitted once, including the response that was lost");
     for (const id of ids) await row(id).waitFor({state: "detached"});

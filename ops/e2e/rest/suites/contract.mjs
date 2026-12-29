@@ -239,31 +239,37 @@ export async function run({ user1, admin, folderId }) {
   //
   // The reads happen one after another, and the gate runs the browser tiers beside this one, so an
   // artifact created or deleted between two reads makes the counts differ for a moment. Read them
-  // again until they agree, ten times at most: counts that never agree are a real difference.
+  // again until each kind has agreed once, for 30 seconds at most. The kinds need not agree in the
+  // same round, which steady writes can prevent for longer than any reasonable wait. Counts of one
+  // kind that never agree are a real difference.
   const kinds = ['field', 'element', 'template', 'instance'];
   const graphShort = kind => (kind === 'template' ? orphans : 0);
-  const graphAgrees = (counts, kind) => Number.isSafeInteger(counts.body?.neo4j?.[kind])
-    && counts.body.neo4j[kind] + graphShort(kind) === counts.body?.mongo?.[kind];
   let resourceCounts, artifactCounts, monitorCounts;
-  for (let attempt = 1; attempt <= 10; attempt++) {
+  const servicesAgree = kind => {
+    const count = artifactCounts.body?.[kind];
+    return Number.isSafeInteger(count) && count >= 0
+      && resourceCounts.body?.[kind] === count && monitorCounts.body?.mongo?.[kind] === count;
+  };
+  const graphAgrees = kind => Number.isSafeInteger(monitorCounts.body?.neo4j?.[kind])
+    && monitorCounts.body.neo4j[kind] + graphShort(kind) === monitorCounts.body?.mongo?.[kind];
+  const agreed = new Set();
+  for (const deadline = Date.now() + 30_000; ;) {
     resourceCounts = await call(admin?.auth, 'GET', countPath);
     artifactCounts = await artifact(admin?.auth, 'GET', countPath);
     monitorCounts = await call(admin?.auth, 'GET', '/resources/counts', undefined, { base: monitorBase });
+    for (const kind of kinds) if (servicesAgree(kind) && graphAgrees(kind)) agreed.add(kind);
     const answered = [resourceCounts, artifactCounts, monitorCounts].every(res => res.status === 200);
-    if (!answered || kinds.every(kind => resourceCounts.body?.[kind] === artifactCounts.body?.[kind]
-        && monitorCounts.body?.mongo?.[kind] === artifactCounts.body?.[kind]
-        && graphAgrees(monitorCounts, kind))) break;
+    if (!answered || agreed.size === kinds.length || Date.now() >= deadline) break;
     await new Promise(resolve => setTimeout(resolve, 300));
   }
   checkStatus(resourceCounts, 200, 'resource serves document counts');
   checkStatus(artifactCounts, 200, 'artifact serves document counts to the trusted monitor-authorized caller');
   checkStatus(monitorCounts, 200, 'monitor serves the combined counts report');
   for (const kind of kinds) {
-    const count = artifactCounts.body?.[kind];
-    check(Number.isSafeInteger(count) && count >= 0
-        && resourceCounts.body?.[kind] === count && monitorCounts.body?.mongo?.[kind] === count,
-        `${kind} document count agrees across all three services`);
-    check(graphAgrees(monitorCounts, kind),
+    check(agreed.has(kind) || servicesAgree(kind), `${kind} document count agrees across all three services`,
+        `resource ${resourceCounts.body?.[kind]}, artifact ${artifactCounts.body?.[kind]}, `
+          + `monitor ${monitorCounts.body?.mongo?.[kind]}`);
+    check(agreed.has(kind) || graphAgrees(kind),
         `${kind}: the graph holds a node for every stored document but the orphan written above`,
         `content ${monitorCounts.body?.mongo?.[kind]}, graph ${monitorCounts.body?.neo4j?.[kind]}, `
           + `orphans written ${graphShort(kind)}`);

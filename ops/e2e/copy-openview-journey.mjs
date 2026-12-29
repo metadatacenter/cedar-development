@@ -37,7 +37,7 @@ export async function copyOpenViewJourney(args) {
   pass("copy-move", "Copy and conditional move through folder picker");
 
   await listed(page, base, destination, names.copy);
-  await menu(page, names.copy, "Enable Openview");
+  await menu(page, names.copy, "Enable OpenView");
   await save(page, write, "PATCH", "/templates/", 200, true);
   // OpenView follows a change of openness after the patch has answered, so read it until it agrees.
   const openViewStatus = async (open, what) => {
@@ -66,16 +66,16 @@ export async function copyOpenViewJourney(args) {
     await publicContext.close();
   }
   assert.deepEqual(errors, [], "uncaught browser errors on the public OpenView page");
-  await menu(page, names.copy, "Disable Openview");
+  await menu(page, names.copy, "Disable OpenView");
   await save(page, write, "PATCH", "/templates/", 200, true);
   await openViewStatus(false, "Closed artifact remains public");
   pass("artifact-openview", "OpenView open/render/close");
 
   await listed(page, base, folderId, names.destination);
-  await menu(page, names.destination, "Enable Openview");
+  await menu(page, names.destination, "Enable OpenView");
   await save(page, write, "PATCH", "/folders/", 200, true);
   await openViewStatus(true, "An open folder did not make its child artifact public");
-  await menu(page, names.destination, "Disable Openview");
+  await menu(page, names.destination, "Disable OpenView");
   await save(page, write, "PATCH", "/folders/", 200, true);
   await openViewStatus(false, "A closed folder left its child artifact public");
   pass("folder-openview", "Folder OpenView grant and revocation apply to its child artifact");

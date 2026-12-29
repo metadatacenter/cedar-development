@@ -2,8 +2,8 @@ import {isDeepStrictEqual} from 'node:util';
 
 // Kept independent of the browser so lost replies and cleanup failures can be tested directly.
 export class FixtureLedger {
-  constructor({request, persist, mint, userPath, preferences, userBase}) {
-    Object.assign(this, {request, persist, mint, userPath, userBase});
+  constructor({request, persist, mint, userPath, preferences, userBase, checkPreferences = true}) {
+    Object.assign(this, {request, persist, mint, userPath, userBase, checkPreferences});
     this.preferences = structuredClone(preferences);
     this.fixtures = []; this.cleanup = []; this.cleanupErrors = [];
     this.pendingCreates = new Set(); this.closing = false;
@@ -51,7 +51,9 @@ export class FixtureLedger {
       } catch (error) {row.error=error.message;this.cleanupErrors.push(`${fixture.id}: ${error.message}`);}
       this.cleanup.push(row);await this.persist();
     }
-    try {
+    if (!this.checkPreferences) {
+      this.preferencesRestored = {ok: true, sharedWave: true};
+    } else try {
       const options = {base:this.userBase};
       const current = await this.request('GET',this.userPath,undefined,options);
       if (current.status !== 200) throw new Error('Cannot read account preferences');

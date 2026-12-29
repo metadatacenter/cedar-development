@@ -87,7 +87,7 @@ test('available vocabularies exercise both publication and refusal', async t => 
         ontologies: [{ acronym: 'ISSVA', version: { id: 'issva-version' } }],
         branches: [{ version: { id: 'issva-version' } }],
         classes: pinnedClasses,
-        valueSets: [{ vsCollection: 'CEDARVS', version: { id: 'vs-version' } }],
+        valueSets: [{ vsCollection: 'EPA-PFAS', version: { id: 'vs-version' } }],
       },
     });
     throw new Error(`Unexpected request: ${options.method} ${url}`);

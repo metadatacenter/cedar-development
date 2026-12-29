@@ -1,7 +1,13 @@
+import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import {CHECK_EXCEPTIONS} from './check-exceptions.mjs';
+
+const require = createRequire(import.meta.url);
+const AXE_INJECT_SCRIPT = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
+  + ";window.axe.configure({allowedOrigins:['<same_origin>'],branding:{application:'playwright'}});";
 
 // The rules every application suite audits: everything axe-core tags for WCAG 2.0, 2.1 and 2.2 at
 // levels A and AA, which includes colour contrast and the 24-pixel target size, plus the experimental
@@ -53,19 +59,38 @@ async function clearForeignFrameMarks(page) {
   }, FOREIGN_MARK).catch(() => {});
 }
 
-export async function automaticChecks(page) {
-  await settleAnimations(page);
-  // axe injects itself into every frame. Keycloak's hidden sign-in frames are not CEDAR's interface,
-  // and a capture once waited fifteen minutes on one, so they are left out, and a check that still
-  // does not finish fails its state rather than stalling the capture.
+export async function automaticChecks(page, {settled = false} = {}) {
+  if (!settled) await settleAnimations(page);
+  // Inject axe once per main-frame document and run in-page when no non-excluded child frames
+  // exist (the common case for CEDAR apps), avoiding per-state 1.2MB script re-injection and
+  // blank-tab round-trips while keeping AxeBuilder for multi-frame pages. Keycloak's hidden
+  // sign-in frames and marked cross-origin iframes are left out, and a stalled check times out.
   let timer;
   const limit = new Promise((_, reject) => {timer = setTimeout(() => reject(new Error(`Automatic checks did not finish within ${CHECK_SECONDS} seconds`)), CHECK_SECONDS * 1000);});
-  const builder = new AxeBuilder({page}).exclude('iframe[src*="/protocol/openid-connect/"]')
-    .options({rules: {[LABEL_IN_NAME]: {enabled: true}}}).withTags(AXE_TAGS);
-  for (const path of await markForeignFrames(page)) builder.exclude(path.length === 1 ? path[0] : {fromShadowDom: path});
-  const run = builder.analyze();
+  const foreignPaths = await markForeignFrames(page);
+  const exclude = ['iframe[src*="/protocol/openid-connect/"]',
+    ...foreignPaths.map(path => path.length === 1 ? path[0] : {fromShadowDom: path})];
+  const options = {
+    runOnly: {type: 'tag', values: AXE_TAGS},
+    rules: {[LABEL_IN_NAME]: {enabled: true}},
+    resultTypes: ['violations'],
+  };
+  const run = (async () => {
+    if (!await page.evaluate(() => typeof window.axe?.run === 'function')) {
+      // Pass a script string so Playwright executes via Runtime.evaluate and bypasses strict CSP.
+      await page.evaluate(AXE_INJECT_SCRIPT);
+    }
+    const frameContexts = await page.evaluate(context => window.axe.utils.getFrameContexts(context), {exclude});
+    if (frameContexts.length === 0) {
+      return page.evaluate(({context, opts}) => window.axe.run(context, opts).then(r => ({violations: r.violations})), {context: {exclude}, opts: options});
+    }
+    const builder = new AxeBuilder({page}).exclude('iframe[src*="/protocol/openid-connect/"]')
+      .options({rules: {[LABEL_IN_NAME]: {enabled: true}}, resultTypes: ['violations']}).withTags(AXE_TAGS);
+    for (const path of foreignPaths) builder.exclude(path.length === 1 ? path[0] : {fromShadowDom: path});
+    return builder.analyze();
+  })();
   run.catch(() => {});
-  const axe = await Promise.race([run, limit]).finally(async () => {clearTimeout(timer); await clearForeignFrameMarks(page);});
+  const axe = await Promise.race([run, limit]).finally(async () => {clearTimeout(timer); if (foreignPaths.length) await clearForeignFrameMarks(page);});
   const fromAxe = axe.violations.flatMap(rule => rule.nodes.map(node => ({source: 'axe', rule: rule.id, impact: rule.impact,
     target: node.target.flat(Infinity).join(' >>> '), detail: (node.failureSummary ?? rule.help).replace(/\s+/g, ' ').trim().slice(0, 300)})));
   return [...fromAxe, ...await page.evaluate(layoutViolations)];
@@ -78,14 +103,15 @@ export async function automaticChecks(page) {
  * is asked, after two frames in which a just-triggered animation can start.
  */
 export async function settleAnimations(page) {
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const roots = [];
     const walk = root => {roots.push(root); for (const node of root.querySelectorAll('*')) if (node.shadowRoot) walk(node.shadowRoot);};
     walk(document);
     const finite = roots.flatMap(root => root.getAnimations?.() ?? [])
       .filter(animation => animation.effect?.getComputedTiming().endTime !== Infinity);
-    return Promise.race([Promise.all(finite.map(animation => animation.finished.catch(() => {}))),
+    if (!finite.length) return;
+    await Promise.race([Promise.all(finite.map(animation => animation.finished.catch(() => {}))),
       new Promise(resolve => setTimeout(resolve, 1500))]);
   });
 }
@@ -106,9 +132,19 @@ export function layoutViolations() {
     while (node?.shadowRoot) {const inner = node.shadowRoot.elementFromPoint(x, y); if (!inner || inner === node) break; node = inner;}
     return node;
   };
+  const styleCache = new Map();
+  const cssOf = el => {let s = styleCache.get(el); if (!s) {s = getComputedStyle(el); styleCache.set(el, s);} return s;};
+  const rectCache = new Map();
+  const rectOf = el => {let r = rectCache.get(el); if (!r) {r = el.getBoundingClientRect(); rectCache.set(el, r);} return r;};
+  const shownCache = new Map();
   const shown = el => {
-    const box = el.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && (el.checkVisibility?.({opacityProperty: true, visibilityProperty: true}) ?? true);
+    let v = shownCache.get(el);
+    if (v === undefined) {
+      const box = rectOf(el);
+      v = box.width > 0 && box.height > 0 && (el.checkVisibility?.({opacityProperty: true, visibilityProperty: true}) ?? true);
+      shownCache.set(el, v);
+    }
+    return v;
   };
   const TRANSIENT = /^(ng-|cdk-(focused|mouse-focused|keyboard-focused|program-focused|touch-focused)$|mat-focused$|mdc-ripple)/;
   const selector = el => {
@@ -133,8 +169,8 @@ export function layoutViolations() {
   const hiddenText = (el, css, box) => box.width <= 2 || box.height <= 2 || css.clip !== 'auto' || css.clipPath !== 'none';
   for (const el of elements) {
     if (FORM.test(el.tagName) || !shown(el) || ![...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim())) continue;
-    const css = getComputedStyle(el), box = el.getBoundingClientRect();
-    if (hiddenText(el, css, box) || [...el.children].some(child => !/^inline/.test(getComputedStyle(child).display))) continue;
+    const css = cssOf(el), box = rectOf(el);
+    if (hiddenText(el, css, box) || [...el.children].some(child => !/^inline/.test(cssOf(child).display))) continue;
     // An ellipsis or a line clamp says the text continues; a hard cut does not.
     const across = /hidden|clip/.test(css.overflowX) && css.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 1;
     const down = /hidden|clip/.test(css.overflowY) && (css.webkitLineClamp ?? 'none') === 'none' && el.scrollHeight > el.clientHeight + 2;
@@ -142,11 +178,11 @@ export function layoutViolations() {
   }
   // A control in a region that scrolls sideways can be scrolled into view; a control cut off entirely
   // is usually a skip link or an off-canvas panel waiting to slide in.
-  const scrollsAcross = el => {for (let node = parentOf(el); node && node !== document.body && node !== document.documentElement; node = parentOf(node)) if (/auto|scroll/.test(getComputedStyle(node).overflowX)) return true; return false;};
+  const scrollsAcross = el => {for (let node = parentOf(el); node && node !== document.body && node !== document.documentElement; node = parentOf(node)) if (/auto|scroll/.test(cssOf(node).overflowX)) return true; return false;};
   const CONTROL = 'button,a[href],input:not([type=hidden]),select,textarea,[role=button],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=link],[role=combobox],[role=option]';
   for (const el of roots.flatMap(root => [...root.querySelectorAll(CONTROL)])) {
     if (!shown(el)) continue;
-    const box = el.getBoundingClientRect();
+    const box = rectOf(el);
     if (((box.left < -1 && box.right > 0) || (box.right > width + 1 && box.left < width)) && !scrollsAcross(el))
       add('control-outside-viewport', selector(el), `Spans ${Math.round(box.left)} to ${Math.round(box.right)}px of a ${width}px viewport.`);
   }
@@ -160,9 +196,9 @@ export function layoutViolations() {
     if (clips.has(el)) return clips.get(el);
     const clip = {left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity};
     for (let node = el; node?.nodeType === 1; node = parentOf(node)) {
-      const css = getComputedStyle(node);
+      const css = cssOf(node);
       if (css.overflowX === 'visible' && css.overflowY === 'visible') continue;
-      const box = node.getBoundingClientRect();
+      const box = rectOf(node);
       if (css.overflowX !== 'visible') {clip.left = Math.max(clip.left, box.left); clip.right = Math.min(clip.right, box.right);}
       if (css.overflowY !== 'visible') {clip.top = Math.max(clip.top, box.top); clip.bottom = Math.min(clip.bottom, box.bottom);}
     }
@@ -175,8 +211,8 @@ export function layoutViolations() {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
       if (!el || !node.textContent.trim() || FORM.test(el.tagName) || !shown(el)) continue;
-      const css = getComputedStyle(el);
-      if (hiddenText(el, css, el.getBoundingClientRect()) || (layers.length && !layers.some(layer => contains(layer, el)))) continue;
+      const css = cssOf(el);
+      if (hiddenText(el, css, rectOf(el)) || (layers.length && !layers.some(layer => contains(layer, el)))) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       const clip = clipFor(el);
@@ -189,7 +225,7 @@ export function layoutViolations() {
   }
   // Text boxes follow the font's ascent and descent, so lines set tighter than that touch without their
   // glyphs meeting. Only a substantial overlap that nothing opaque hides counts.
-  const opaque = el => {const css = getComputedStyle(el); return css.backgroundImage !== 'none' || Number((css.backgroundColor.match(/[\d.]+/g) ?? [0, 0, 0, 0])[3] ?? 1) > 0.5;};
+  const opaque = el => {const css = cssOf(el); return css.backgroundImage !== 'none' || Number((css.backgroundColor.match(/[\d.]+/g) ?? [0, 0, 0, 0])[3] ?? 1) > 0.5;};
   const reported = new Set();
   for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
     const a = lines[i], b = lines[j];
@@ -246,7 +282,7 @@ export function layoutViolations() {
     }
     // A header's type stands on the line of the labels or the name beside it.
     for (const header of root.querySelectorAll('.template-header-card')) {
-      const type = header.querySelector(':scope > .container-type-label');
+      const type = header.querySelector('.container-type-label');
       if (!type || !shown(type) || getComputedStyle(type).position !== 'absolute') continue;
       const lines = [type, header.querySelector('.template-field-label'), header.querySelector('.version-group .template-field-label')]
         .filter(el => el && shown(el)).map(textCentre).filter(centre => centre !== null);

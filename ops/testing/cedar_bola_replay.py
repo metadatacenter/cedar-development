@@ -1609,7 +1609,6 @@ def build_probes(res: MintedResources) -> list[Probe]:
     for cmd_path in (
         "/command/generate-empty-search-index",
         "/command/regenerate-search-index",
-        "/command/load-valuesets-ontology",
         "/command/auth-user-callback",
     ):
         add_both(f"resource:admin-cmd:{cmd_path.split('/')[-1]}", "resource", "POST", cmd_path, body={})
@@ -1689,6 +1688,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
             )
         )
         add_both("group:users:get", "group", "GET", f"{gp}/users")
+        add_both("group:administrators:get", "group", "GET", f"{gp}/administrators")
         add_both(
             "group:users:put",
             "group",
@@ -1726,6 +1726,16 @@ def build_probes(res: MintedResources) -> list[Probe]:
                 id="group:membership-me:anon",
                 service="group",
                 method="GET",
+                path=f"{gp}/membership/me",
+                actor="anonymous",
+                expected_statuses=(401, 403),
+            )
+        )
+        probes.append(
+            Probe(
+                id="group:leave:anon",
+                service="group",
+                method="DELETE",
                 path=f"{gp}/membership/me",
                 actor="anonymous",
                 expected_statuses=(401, 403),

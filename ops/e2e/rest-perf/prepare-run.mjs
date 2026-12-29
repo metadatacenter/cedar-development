@@ -6,8 +6,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env } from 'node:process';
 import {
-  HOST, PERF_PREFIX, RESOURCE, GROUP_SERVER, absolute, arg, assertSafeTargets, currentMutation, enc,
-  intArg, parallelLimit, readJson, request, runId, userProfile, userToken, writeJson,
+  HOST, PERF_PREFIX, RESOURCE, GROUP_SERVER, absolute, arg, assertSafeTargets, currentMutation,
+  defaultTerminologyLog, enc, intArg, isDockerDeployment, parallelLimit, readJson, request, runId,
+  userProfile, userToken, writeJson,
 } from './lib.mjs';
 import { categoryAcl, filesystemAcl } from './permission-model.js';
 import { authoringInstance, authoringOntology, authoringTemplate, authoringValues } from './authoring-model.js';
@@ -33,11 +34,18 @@ const authoringInstances = intArg('authoring-instances', 20, { max: 500 });
 const findingArtifacts = intArg('finding-artifacts', 40, { min: 0, max: 400 });
 const terminologyAcronyms = arg('sources', 'UO,EDAM,DOID,MONDO,NCIT,NCBITAXON').split(',').filter(Boolean);
 const termsPerSource = intArg('terms-per-source', 40, { min: 6, max: 500 });
-const TERMINOLOGY = env.CEDAR_TERMINOLOGY_BASE ?? `https://terminology.${HOST}`;
+// nginx enforces the 10 r/s anonymous BioPortal edge rate limit on https://terminology.<host>.
+// The 16-VU local-store terminology profile loads the local SQLite store at 100+ r/s (verified
+// against the server log for zero BioPortal calls), so on a local .orgx host it targets the
+// terminology service port directly unless CEDAR_TERMINOLOGY_BASE is set explicitly.
+const TERMINOLOGY = env.CEDAR_TERMINOLOGY_BASE ?? (
+  (profile === 'terminology' || profile === 'authoring') && HOST === 'metadatacenter.orgx'
+    ? `http://127.0.0.1:${env.CEDAR_TERMINOLOGY_HTTP_PORT ?? '9004'}`
+    : `https://terminology.${HOST}`
+);
 const OPENVIEW = env.CEDAR_OPENVIEW_BASE
-  ?? `http://${env.CEDAR_OPENVIEW_SERVER_HOST ?? 'localhost'}:${env.CEDAR_OPENVIEW_HTTP_PORT ?? '9013'}`;
-const terminologyLog = arg('terminology-log',
-    env.CEDAR_HOME ? resolve(env.CEDAR_HOME, 'log', 'cedar-terminology-server.log') : '');
+  ?? `http://${isDockerDeployment(env) ? '127.0.0.1' : (env.CEDAR_OPENVIEW_SERVER_HOST ?? 'localhost')}:${env.CEDAR_OPENVIEW_HTTP_PORT ?? '9013'}`;
+const terminologyLog = arg('terminology-log', defaultTerminologyLog(env));
 const password = env.CEDAR_PERF_USER_PASSWORD;
 if (!password) throw new Error('CEDAR_PERF_USER_PASSWORD is required');
 const adminKey = env.CEDAR_ADMIN_USER_API_KEY;

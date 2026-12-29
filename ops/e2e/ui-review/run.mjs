@@ -1,4 +1,4 @@
-import {readFile,writeFile,readdir,mkdir,lstat} from 'node:fs/promises';
+import {readFile,writeFile,readdir,mkdir,lstat,rm} from 'node:fs/promises';
 import {join,resolve,isAbsolute,dirname,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
@@ -94,7 +94,7 @@ export async function collectorIdentity(){
   }
   return {sources:ordered,playwright,fixtureData};
 }
-async function collect(directory,app,profile='chromium') {
+async function collect(directory,app,profile='chromium',{lockOwned=false,checkPreferences=true,registerClose=null}={}) {
   const collectorBefore=await collectorIdentity();
   const started=Date.now(),provenance=JSON.parse(await readFile(join(directory,'provenance.json'),'utf8'));
   let session,served=null,servedVerified=false;
@@ -105,8 +105,8 @@ async function collect(directory,app,profile='chromium') {
   };
   record.failure=(state,error)=>{incomplete.push({state,error:error.message});console.error(`INCOMPLETE ${app}/${state}: ${error.message.split('\n')[0]}`);};
   try {
-    session=['designer','field-designer'].includes(app)?await (await import('./session.mjs')).openSession(directory,{profile,app})
-      :await (await import('./browser-session.mjs')).openBrowserSession(directory,app,{profile});
+    session=['designer','field-designer'].includes(app)?await (await import('./session.mjs')).openSession(directory,{profile,app,lockOwned,checkPreferences,registerClose})
+      :await (await import('./browser-session.mjs')).openBrowserSession(directory,app,{profile,lockOwned,checkPreferences,registerClose});
     // The packet names its profile, so the browser that actually ran must be that profile's engine.
     if(session.engine!==browserProfile(profile).engine)throw new Error(`Capture ran ${session.engine}, not the ${profile} profile's ${browserProfile(profile).engine}`);
     served=await session.servedEvidence();
@@ -137,8 +137,8 @@ async function collect(directory,app,profile='chromium') {
   const collectorSources=await collectorIdentity();
   if(JSON.stringify(collectorSources)!==JSON.stringify(collectorBefore))incomplete.push({state:'collector',error:'Review tooling changed during capture; rerun with stable tooling'});
   await writeJson(join(directory,'collector.json'),{catalogSha256:catalogSha256(app,profile),...collectorSources,scenarios:scenarios(app,profile),regions:regions(app)});
-  const files={};
-  for(const file of (await readdir(directory)).filter(f=>/\.(png|json|yml)$/.test(f)))files[file]=hash(await readFile(join(directory,file)));
+  const fileNames=(await readdir(directory)).filter(f=>/\.(png|json|yml)$/.test(f));
+  const files=Object.fromEntries(await Promise.all(fileNames.map(async file=>[file,hash(await readFile(join(directory,file)))])));
   const automaticChecks=await summarizeChecks(directory,app,states);
   const result={schemaVersion:1,app,profile,engine:session?.engine??null,catalogSha256:catalogSha256(app,profile),provenance,served,servedVerified,states,automaticChecks,incomplete,cleanupErrors:session?.cleanupErrors??[],runtimeErrors:session?.runtimeErrors??[],files,durationSeconds:Math.round((Date.now()-started)/1000)};
   // Written after the capture's file list, so neither enters the evidence a reviewer is given.
@@ -162,17 +162,60 @@ export async function main(args=process.argv.slice(2)) {
   if(modes[0]){console.log(JSON.stringify({profile,applications:apps.map(app=>({app,scenarios:scenarios(app,profile)})),profiles:Object.keys(PROFILES),workflow:'capture → fresh independent review → seal → concealed calibration → validate',scope:'Local temporary fixtures; no product edits. Coverage omissions cannot pass.'},null,2));return 0;}
   if(!option('output'))throw new Error('--output is required');
   const output=resolve(option('output')),results=[];
-  for(const selected of apps){
+  const runAppCapture=async(selected,opts={})=>{
     const directory=app==='all'?join(output,selected):output;
     try {
-      if(modes[1]){
-        if(app==='all'){await mkdir(directory);await writeFile(join(directory,'provenance.json'),await readFile(join(output,'provenance.json')));}
-        const existing=await readdir(directory);if(existing.some(f=>f!=='provenance.json'))throw new Error('Refusing to overwrite existing capture evidence');
-        results.push({app:selected,code:await collect(directory,selected,profile)});
-      }else if(modes[2]){
-        const {sealReview}=await import('./calibration.mjs');console.log(JSON.stringify(await sealReview(directory)));results.push({app:selected,code:0});
-      }else results.push({app:selected,code:await validate(directory,selected,app==='all'?join(resolve(option('review')),selected,'review.json'):resolve(option('review')))});
-    }catch(error){results.push({app:selected,code:2,error:error.message});console.error(selected+': '+error.message);}
+      if(app==='all'){await mkdir(directory);await writeFile(join(directory,'provenance.json'),await readFile(join(output,'provenance.json')));}
+      const existing=await readdir(directory);if(existing.some(f=>f!=='provenance.json'))throw new Error('Refusing to overwrite existing capture evidence');
+      return {app:selected,code:await collect(directory,selected,profile,opts)};
+    }catch(error){console.error(selected+': '+error.message);return {app:selected,code:2,error:error.message};}
+  };
+  if(modes[1]&&app==='all'){
+    // Acquire both test-account locks once for the whole --app=all capture, run independent apps
+    // (designer, metadata-editor, field-designer, openview) concurrently in wave 1 with designer
+    // owning uiPreferences restoration, then run workspace exclusively in wave 2.
+    const lockRoot=join(process.env.CEDAR_HOME,'.cedar/locks');
+    const heldLocks=['ui-review-user1','ui-review-user2'].map(name=>join(lockRoot,name));
+    await mkdir(lockRoot,{recursive:true});
+    const releaseAll=list=>Promise.all(list.map(lock=>rm(lock,{recursive:true,force:true})));
+    for(const [index,lock] of heldLocks.entries()){
+      try {await mkdir(lock);}catch(error){
+        await releaseAll(heldLocks.slice(0,index));
+        if(error.code==='EEXIST')throw new Error(`Another UI review owns the test account; inspect ${lock}/owner.json before recovering an abandoned lock`);throw error;
+      }
+      await writeFile(join(lock,'owner.json'),JSON.stringify({pid:process.pid,app:'all',directory:output,startedAt:new Date().toISOString()}));
+    }
+    const activeClosers=new Set();
+    let interrupting=false;
+    const registerClose=fn=>{activeClosers.add(fn);return ()=>activeClosers.delete(fn);};
+    const onSignal=code=>{
+      if(interrupting)return;
+      interrupting=true;
+      void (async()=>{await Promise.allSettled([...activeClosers].map(fn=>fn()));await releaseAll(heldLocks);process.exit(code);})();
+    };
+    const onInterrupt=()=>onSignal(130),onTerminate=()=>onSignal(143);
+    process.once('SIGINT',onInterrupt);process.once('SIGTERM',onTerminate);
+    const byApp=new Map();
+    try {
+      const wave1=apps.filter(a=>a!=='workspace');
+      const wave2=apps.filter(a=>a==='workspace');
+      for(const res of await Promise.all(wave1.map(selected=>runAppCapture(selected,{lockOwned:true,checkPreferences:selected==='designer',registerClose}))))byApp.set(res.app,res);
+      for(const selected of wave2)byApp.set(selected,await runAppCapture(selected,{lockOwned:true,checkPreferences:true,registerClose}));
+    } finally {
+      process.off('SIGINT',onInterrupt);process.off('SIGTERM',onTerminate);
+      await releaseAll(heldLocks);
+    }
+    for(const selected of apps)results.push(byApp.get(selected));
+  } else {
+    for(const selected of apps){
+      if(modes[1]){results.push(await runAppCapture(selected)); continue;}
+      const directory=app==='all'?join(output,selected):output;
+      try {
+        if(modes[2]){
+          const {sealReview}=await import('./calibration.mjs');console.log(JSON.stringify(await sealReview(directory)));results.push({app:selected,code:0});
+        }else results.push({app:selected,code:await validate(directory,selected,app==='all'?join(resolve(option('review')),selected,'review.json'):resolve(option('review')))});
+      }catch(error){results.push({app:selected,code:2,error:error.message});console.error(selected+': '+error.message);}
+    }
   }
   if(app==='all'){
     const coverage=[];

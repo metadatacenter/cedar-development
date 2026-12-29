@@ -26,7 +26,8 @@ const ok = (response, codes = [200]) => {
 };
 
 export async function runTransitions({ fixtures: f, request, scope, check }) {
-  for (const source of ['direct', 'inherited']) for (const role of ['editor', 'manager']) {
+  const publicCases = ['direct', 'inherited'].flatMap(source => ['editor', 'manager'].map(role => [source, role]));
+  await Promise.all(publicCases.map(async ([source, role]) => {
     const alias = `SearchPublic${source}${role}`, parent = `${alias}Parent`;
     await f.folder(parent, f.id('root'));
     await f.mutable(alias, f.id(parent));
@@ -49,7 +50,9 @@ export async function runTransitions({ fixtures: f, request, scope, check }) {
         assert.ok(!result.body.resources[0].currentUserPermissions.capabilities.includes('manageGrants'));
       }
     });
-  }
+  }));
+  await Promise.all([
+    (async () => {
   const corpus = queries.find(test => test.id === 'private-twin-phrase');
   for (const endpoint of endpoints) {
     await check(`identity/admin-corpus/${endpoint}`, () => converge(async () => {
@@ -64,6 +67,8 @@ export async function runTransitions({ fixtures: f, request, scope, check }) {
     });
   }
 
+    })(),
+    (async () => {
   const name = `${f.scope} VersionTransition`;
   const published = await f.create('version-original', 'templates', baseBody('template', name, f.scope), { folder: f.id('root') });
   const query = { query: 'VersionTransition', types: ['template'] };
@@ -86,6 +91,8 @@ export async function runTransitions({ fixtures: f, request, scope, check }) {
       exactResults(await request('owner', 'GET', searchPath({ ...query, parameters: { version, publication_status: status } }, scope, { endpoint })), expected);
     });
 
+    })(),
+    (async () => {
   const root = ok(await request('admin', 'GET', '/categories/root')).body['@id'];
   for (const alias of ['filter-category', 'other-category']) {
     await f.create(alias, 'categories', { 'schema:name': `${f.scope} ${alias}`, 'schema:description': f.scope,
@@ -107,6 +114,8 @@ export async function runTransitions({ fixtures: f, request, scope, check }) {
       exactResults(await request(actor, 'GET', searchPath({ ...filterQuery, parameters }, scope, { endpoint })), category === 'attached' && window === 'inside' ? [f.id('SearchDateCategory')] : []);
     });
 
+    })(),
+    (async () => {
   await f.mutable('SearchOpenView');
   const openQuery = { query: 'Notes:SearchOpenView', types: ['instance'] };
   await converge(async () => exactResults(await request('owner', 'GET', searchPath(openQuery, scope)), [f.id('SearchOpenView')]), { describe: 'OpenView fixture indexed' });
@@ -126,4 +135,6 @@ export async function runTransitions({ fixtures: f, request, scope, check }) {
       else exactResults(response, []); // Anonymous openness does not grant authenticated search access.
     });
   }
+    })(),
+  ]);
 }

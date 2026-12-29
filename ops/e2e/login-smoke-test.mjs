@@ -1432,14 +1432,20 @@ async function fillCeeTextField(page, name, value) {
   await input.fill(value);
 }
 
-// Read the identity from the CEE UI itself, so a green behavioral journey cannot hide which
+// Read the identity from the CEE UI and its page, so a green behavioral journey cannot hide which
 // package actually rendered it. Playwright's CSS engine crosses the custom element's open shadow
 // root. An optional expected value turns this report into an exact release-acceptance assertion.
 async function readCeeVersion(page) {
   const versionLabel = page.locator('cedar-embeddable-editor .cee-version').first();
   await versionLabel.waitFor({ state: 'attached', timeout: 20_000 });
-  const version = (await versionLabel.textContent())?.trim();
-  if (!version) throw new Error('deployed CEE rendered no package version');
+  const shown = (await versionLabel.textContent())?.trim();
+  if (!shown) throw new Error('deployed CEE rendered no package version');
+  // A local build shows its base version and "-local", because the package's own version is that of the
+  // last published build. The page keeps the package's version whichever build it is.
+  const version = await page.evaluate(() => window.cedarEmbeddableEditorVersion);
+  if (!version) throw new Error('deployed CEE names no package version');
+  if (shown !== version && shown !== `${version.split('-')[0]}-local`)
+    throw new Error(`deployed CEE is ${version} and shows ${shown}`);
   if (EXPECTED_CEE_VERSION && version !== EXPECTED_CEE_VERSION) {
     throw new Error(`deployed CEE is ${version}; expected ${EXPECTED_CEE_VERSION}`);
   }

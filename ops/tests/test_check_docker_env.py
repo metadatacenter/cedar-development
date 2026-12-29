@@ -301,6 +301,37 @@ volumes:
             "host = os.environ.get('CEDAR_' + selector + '_MYSQL_HOST')\n")
         self.assertEqual({"CEDAR_FRONTEND_TARGET"}, names)
 
+    def test_find_jar_orders_versions_numerically_and_prefers_releases_over_snapshots(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            m2 = root / ".m2" / "repository" / "org" / "metadatacenter" / "cedar-config-library"
+            for version in ("3.0.9-SNAPSHOT", "3.0.14-SNAPSHOT", "3.0.13", "3.0.13-SNAPSHOT"):
+                folder = m2 / version
+                folder.mkdir(parents=True)
+                (folder / f"cedar-config-library-{version}.jar").write_bytes(b"")
+                (folder / f"cedar-config-library-{version}-sources.jar").write_bytes(b"")
+            with patch.object(check, "CEDAR_HOME", root / "cedar"), patch.object(Path, "home", return_value=root):
+                chosen = check.find_jar("cedar-config-library-*.jar")
+            self.assertEqual("cedar-config-library-3.0.14-SNAPSHOT.jar", chosen.name)
+
+            # Release outranks its own snapshot when both exist.
+            (m2 / "3.0.14").mkdir(parents=True)
+            (m2 / "3.0.14" / "cedar-config-library-3.0.14.jar").write_bytes(b"")
+            with patch.object(check, "CEDAR_HOME", root / "cedar"), patch.object(Path, "home", return_value=root):
+                chosen = check.find_jar("cedar-config-library-*.jar")
+            self.assertEqual("cedar-config-library-3.0.14.jar", chosen.name)
+
+            # A built checkout target takes precedence over ~/.m2.
+            target = root / "cedar" / "cedar-config-library" / "target"
+            target.mkdir(parents=True)
+            (target / "cedar-config-library-3.0.14-SNAPSHOT.jar").write_bytes(b"")
+            (target / "original-cedar-config-library-3.0.14-SNAPSHOT.jar").write_bytes(b"")
+            with patch.object(check, "CEDAR_HOME", root / "cedar"), patch.object(Path, "home", return_value=root):
+                chosen = check.find_jar("cedar-config-library-*.jar")
+            self.assertEqual(target / "cedar-config-library-3.0.14-SNAPSHOT.jar", chosen)
+
 
 if __name__ == "__main__":
     unittest.main()

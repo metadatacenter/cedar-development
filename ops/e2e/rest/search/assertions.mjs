@@ -56,7 +56,7 @@ export function searchPath(test, scope, { endpoint = 'search', limit = 100, offs
 }
 
 // Used only for asynchronous setup/mutations, never to retry a failed static query until it passes.
-export async function converge(probe, { timeoutMs = 20000, intervalMs = 250, now = Date.now,
+export async function converge(probe, { timeoutMs = 20000, intervalMs = 80, now = Date.now,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), describe = 'index projection' } = {}) {
   const start = now();
   let attempts = 0, last;

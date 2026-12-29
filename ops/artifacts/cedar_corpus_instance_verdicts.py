@@ -181,6 +181,7 @@ ANNOTATIONS: dict[str, Any] = {
     "annotation-iri-and-value": {PROBE_PROPERTY: {"@id": PROBE_CLASS, "@value": "Probe"}},
     "annotation-extra-key": {PROBE_PROPERTY: {"@id": PROBE_CLASS, "rdfs:label": "Probe"}},
     "annotation-relative-iri": {PROBE_PROPERTY: {"@id": "Probe"}},
+    "annotation-bare-key": {"Probe": {"@value": "Probe"}},
     "annotation-blank-key": {"": {"@value": "Probe"}},
     "annotation-not-object": {PROBE_PROPERTY: "Probe"},
     "annotations-empty": {},
@@ -251,11 +252,18 @@ def probes(case: str, template: dict) -> list[tuple[str, list[dict[str, Any]], l
         return [("number-unfilled-untyped", [put(key("Numeric"), {"@value": None})], [])]
     if case == "cee-suite/008":
         # An instance's annotations and its root @type are its own, not the server's, so every save
-        # writes them as the instance holds them. Production templates declare `_annotations`; this
-        # case's template does not, so each annotation probe declares it and one leaves it undeclared.
-        declared = [put("/properties/_annotations", ANNOTATIONS_SCHEMA)]
-        return ([(name, [put("/_annotations", value)], declared) for name, value in ANNOTATIONS.items()]
-                + [("annotation-undeclared", [put("/_annotations", ANNOTATIONS["annotation-iri"])], [])]
+        # writes them as the instance holds them. Production templates declare `_annotations` and its
+        # `@nest` context mapping; this case's template does not, so each annotation probe declares both
+        # and one leaves `_annotations` undeclared.
+        declared = [
+            put("/properties/_annotations", ANNOTATIONS_SCHEMA),
+            put("/properties/@context/properties/_annotations", {"type": "string", "enum": ["@nest"]}),
+        ]
+        nested = lambda value: [put("/_annotations", value), put("/@context/_annotations", "@nest")]
+        return ([(name, nested(value) if name != "annotations-empty" else [put("/_annotations", value)], declared)
+                 for name, value in ANNOTATIONS.items()]
+                + [("annotation-without-nest", [put("/_annotations", ANNOTATIONS["annotation-iri"])], declared),
+                   ("annotation-undeclared", nested(ANNOTATIONS["annotation-iri"]), [])]
                 + [(name, [put("/@type", value)], []) for name, value in ROOT_TYPES.items()]
                 + [("derived-from-relative", [put("/pav:derivedFrom", "Probe")], []),
                    ("derived-from-absolute", [put("/pav:derivedFrom", PROBE_CLASS)], [])])

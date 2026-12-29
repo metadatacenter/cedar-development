@@ -348,7 +348,7 @@
       "repository": "cedar-model-typescript-library",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "6f8c5bbb981e8016613f4e35c06fec5e65cdcee322d038430ed5006bdeb4839c",
+      "sha256": "a9179c235594330fc7ab34e650aef4ba3c37ae713d7723d6cadabff7487aa595",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -360,7 +360,7 @@
       "repository": "cedar-embeddable-editor",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "157b9f6e5a996722bb2ee794c481d717178ebb96899bc0e01c43afa05bbc2129",
+      "sha256": "9c47ffe9471baa0b07499bcf203bfd8448a891441ba0809ddb8fb7b13f28bf92",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -384,7 +384,7 @@
       "repository": "cedar-embeddable-editor",
       "lock": "visual/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "c956e559d05f6ade13d7262f9aa014f08881833426951093cdc184f3bc459c9e",
+      "sha256": "05692f14468fb5fd274bbb1b4cd142ae5f83099b3f756a04b3613a3c11282b8f",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -396,7 +396,7 @@
       "repository": "cedar-template-editor",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "0df6b51b5b89d14c299e62bedad7253e45e5752bb2a80855d0355172bd0a61ac",
+      "sha256": "1d7f944e28e5dbd97cd237216d56edebd25d4a4aba00f986ebd417a73e3ef7c8",
       "vulnerabilities": {
         "low": 4,
         "moderate": 13,
@@ -408,7 +408,7 @@
       "repository": "cedar-workspace",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "c3369fabfd509c42b92755ec9968023ab92ada14d997c635474fdc315e824fd8",
+      "sha256": "e927049dbb0eeca3738d72e8edb19621fa9cb06660b1e7de01fed1a380ca9417",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -432,7 +432,7 @@
       "repository": "cedar-template-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "0f13ae777df142c71b2e1981e59337513294d82e9d0629601824b606a7d33a30",
+      "sha256": "336a962c6c4d461fd47dfe7934df943619f10377574d16063d3da7c3c681dd50",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -456,7 +456,7 @@
       "repository": "cedar-openview",
       "lock": "cedar-openview-src/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "5ab3aca33eef51c7d24aa9f7daf9253513aa38104c81f1ea929658b36e2993d1",
+      "sha256": "120b50579b5b9eedea19ca2c7f3bfa50d733bde7cd7953c12fd12dd7bc5780f8",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -480,7 +480,7 @@
       "repository": "cedar-content-distribution",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "f3d02ca65235ddde9711b4519425acd64cd3cebddd93f6b168f28a04e81387ab",
+      "sha256": "5d9bee5b268f7cda6e040d9e7d2ef7f08b0b9ed94d8a453d95bfb37cdbc4baea",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -492,7 +492,7 @@
       "repository": "cedar-monitoring",
       "lock": "cedar-monitoring-src/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "4110e777f5509c397470e1f9ee79b33f46f3011f27336f1f0837291e8b7ad8d5",
+      "sha256": "81b326dc893dfe7203a5897d83d44f1832610a49ea383c88bdda97d58e9b442c",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -516,7 +516,7 @@
       "repository": "cedar-bridging",
       "lock": "cedar-bridging-src/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "35f66431e2b02e37855ae49c71d9f75faa86145c9bf8c369eda650d48c4357df",
+      "sha256": "aeace536d956360b0b2d14403402e738e8443c4e68bb708279fc1e93f7e5d498",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -540,7 +540,7 @@
       "repository": "cedar-component-demo",
       "lock": "cedar-cee-demo-angular-src/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "c7a5a0efe3c36c344c35c23394a878df4f435f1d5aaec1ac8d82a080ef81eaf2",
+      "sha256": "73051a3ece86b5facec3affae45757393ebba4c4b6c4a4dbf272b02a423ad1fe",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -552,7 +552,7 @@
       "repository": "cedar-component-demo",
       "lock": "cedar-cee-demo-ember-src/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "02ea05e7eb986d0ee11db11cbfbb97418e13b42754c324c5c51fe1098f6b7dab",
+      "sha256": "4f4ef5074f4f97d6b1b69ab922e3f0a9847f01dafae2ea2cb4a5bbf16b2b0ced",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -564,7 +564,7 @@
       "repository": "cedar-component-demo",
       "lock": "cedar-cee-demo-react/package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "b6af4c253e3f56f119471340c5bcc546694212b0408852da7432ab7f1386dbde",
+      "sha256": "a0c17e3f9548cb613f0db9e8f307ca5beaf6e3ddfb60b94395931eaf4388a1c2",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -588,7 +588,7 @@
       "repository": "cedar-embeddable-value-constraint-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "cf3b1537cf0226de32932430f4cd89f52fafecf1e92f7083cbbf709d59f57a60",
+      "sha256": "b51479655eeced185f806d45391968985ad9f4a95a41d1b98970305b121e52fc",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -612,7 +612,7 @@
       "repository": "cedar-embeddable-designer",
       "lock": "package-lock.json",
       "strictInstallScripts": true,
-      "sha256": "090f4b0254e3638dbd601e32957f89099dadb2fa5f1f5c723c246ee33c082cd5",
+      "sha256": "ae80a080407f7c30c1a5c81becf58a8f9612961f944602da7b2d87116ad6a83c",
       "vulnerabilities": {
         "low": 0,
         "moderate": 0,
@@ -865,8 +865,8 @@
           "gzip": 320000
         },
         "total": {
-          "raw": 3200000,
-          "gzip": 900000
+          "raw": 3700000,
+          "gzip": 1000000
         }
       }
     },
@@ -1291,7 +1291,7 @@
         [
           "npm",
           "run",
-          "test:ci"
+          "test:ci:prebuilt"
         ]
       ],
       "integrationInputs": [
@@ -1305,6 +1305,13 @@
           "repository": "cedar-embeddable-value-constraint-designer",
           "bundle": "cedar-embeddable-value-constraint-designer.js"
         }
+      ],
+      "package": [
+        [
+          "npm",
+          "run",
+          "dist"
+        ]
       ]
     },
     {
@@ -1339,12 +1346,19 @@
         [
           "npm",
           "run",
-          "test:ci"
+          "test:ci:prebuilt"
         ],
         [
           "npm",
           "run",
           "test:visual"
+        ]
+      ],
+      "package": [
+        [
+          "npm",
+          "run",
+          "dist"
         ]
       ]
     }

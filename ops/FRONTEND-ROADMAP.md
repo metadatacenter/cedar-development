@@ -15,9 +15,59 @@ Refer to the concrete change by name in commits.
 
 ## Features
 
+<a id="workspace-advanced-search"></a>
+
+### 1. Add Advanced Search UI to Workspace
+
+Workspace's top search bar currently exposes only a free-text input, three listing filters
+(`Type`, `Last modified`, `Version`), and a one-click link (`answerSearch()`) that turns a plain
+search into `[pv]"..."`. The `/search` API already supports `[pv]` / `[pv]=` answer, bare code,
+CURIE, IRI and synonym matching across listed and locally expanded (≤ 1,000-term) constraints,
+cardinality filters (`value_count`, `min_values`, `max_values`), value-constraint `datatype`,
+`publication_status`, `category_id`, `sharing`, `field:value` queries, and template-scoped Boolean
+answers — and returns `valueCount` and up to three `matchedValues` snippets per hit — none of
+which are surfaced interactively in Workspace.
+
+- **Search-bar trigger and popover.** Keep the top search bar uncluttered at rest by adding a
+  single sliders button (`tuning` icon) inside the right end of the search pill (`app-header.html`).
+  Clicking it opens an anchored popover matching the existing `Type` and `Last modified` popover
+  styling (`Reset` / `Cancel` / `Search` footer), organized into three task-focused tabs:
+  - **By Answer (`[pv]`):** multi-chip input for answer labels, bare codes (`C80134`), CURIEs
+    (`HP:0000006`) or IRIs; `All (AND)` / `Any (OR)` and `Exact ([pv]=)` toggles; optional exclude
+    answer; **Number of answers** (`Any`, `Exact` → `value_count`, or `Range` →
+    `min_values`/`max_values`); scope toggle (`Value constraints only` vs `Include bound fields`);
+    and optional `datatype`, `category_id` and title filter.
+  - **General & Scope:** words, exact phrase, `publication_status` (`All` / `Published` / `Draft`),
+    `sharing` scope, and resource types.
+  - **By Field / Instance:** field name and optional value or IRI (`field:value`, `field:`,
+    `:value`), with optional template-scoped typed Boolean answer filtering.
+- **Two-way query sync and contextual chips.** Show a live `Query:` preview and a link to the
+  search syntax documentation (`finding-resources.md`) in the popover footer, write the compiled
+  query into the search bar on submit, and parse existing queries back into the form when reopened.
+  Render active advanced parameters (`Answers: 2 ×`, `Category: FHIR ×`, `Datatype: iri ×`,
+  `Status: published ×`) as removable filter chips in the existing filter bar only while set.
+- **Result metadata and `answerSearch()` ergonomics.** Display each hit's `valueCount` (for
+  example `4 values`) and up to three `matchedValues` snippets on list rows and grid cards so
+  authors can distinguish value sets without opening them. Update `answerSearch()` to emit `[pv]=`
+  for pasted `https?://` IRIs and CURIEs and preserve compatible `resource_types=value-constraint`
+  scoping.
+- **Product choices to agree before building.**
+  - Default tab when opening the popover (context-sensitive to `[pv]` or `Type: Value constraint`,
+    or always **General & Scope**).
+  - Whether **Category** lives inside the popover (with an active chip when set) or becomes a
+    permanent fourth pill beside `Type`, `Last modified` and `Version`.
+  - Whether embeddable designer pickers (CED's *Use published value constraint…* and *Import fields
+    and elements*, and CEVCD's *Reference value constraint…*) reuse a compact answer-chip and
+    cardinality subset of this UI or update their name-only placeholders and syntax hints.
+
+Verify end-to-end browser journeys and accessibility (keyboard operation, focus return, narrow and
+mobile reflow, and WCAG labels/contrast) for multi-answer `[pv]=` queries, exact `value_count`,
+CURIE/IRI lookup, category + datatype filters, removable chips, and rendered `valueCount` /
+`matchedValues` rows.
+
 <a id="artifact-category-controls"></a>
 
-### 1. Manage Categories and Artifact Assignments in Workspace
+### 2. Manage Categories and Artifact Assignments in Workspace
 
 #### Attach and remove categories on artifacts
 
@@ -67,7 +117,7 @@ sees neither control, and a refused change leaves the list matching the server.
 
 <a id="pull-version-management"></a>
 
-### 2. Complete Pull-Based Reusable Artifact Version Management
+### 3. Complete Pull-Based Reusable Artifact Version Management
 
 - **Richer compatibility proofs and impact.** Recognize safe schema widenings beyond
   validation-shape equality. Assess the actual invalidated record count when schemas
@@ -110,7 +160,7 @@ sees neither control, and a refused change leaves the list matching the server.
 
 <a id="doi-minting-recovery"></a>
 
-### 3. Make DOI Minting Recovery-Safe
+### 4. Make DOI Minting Recovery-Safe
 
 The backend runbook's [DOI Records](BACKEND-RUNBOOK.md#doi-records) describes the bridge's
 recovery behavior, which the work below verifies and completes.
@@ -130,7 +180,7 @@ procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-
 
 <a id="cee"></a>
 
-### 4. Whole-Component Runtime Theme Overrides
+### 5. Whole-Component Runtime Theme Overrides
 
 Define host-facing CSS properties for brand, surface, text, muted and border roles beyond the
 compact-control API in `STYLING.md`. Wire them through the M3 adapter to every affected control
@@ -139,7 +189,7 @@ brand override and which semantic status colors must remain invariant. Add brows
 set custom role values and check rendered foregrounds, backgrounds and focus states before
 documenting the properties as supported.
 
-### 5. Authoring Feedback for Unsupported Markup
+### 6. Authoring Feedback for Unsupported Markup
 
 Expose CEE's rendering policy to authors in CED's markup input, which is a plain text area with
 no preview or sanitization. Configure the input to produce supported markup and warn when CEE's
@@ -161,7 +211,7 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 <a id="ced"></a>
 
-### 6. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
+### 7. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
 
 **Current state (not in the UI).** Tab-reload draft retention (`sessionStorage` drafts, the
 component `captureDraft()` / `restoreDraft()` APIs, and the **Restore changes** / **Discard
@@ -205,7 +255,7 @@ defect should lead to a generation or validation fix and a regression test.
 
 <a id="modern-frontend-performance-gates"></a>
 
-### 7. Calibrate Browser Performance Gates
+### 8. Calibrate Browser Performance Gates
 
 **Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
 date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
@@ -221,7 +271,7 @@ in the [readiness review](https://github.com/metadatacenter/cedar-development/ac
 
 <a id="accessibility"></a>
 
-### 8. Complete Accessibility Verification
+### 9. Complete Accessibility Verification
 
 Close the remaining Fails, Partial and Unverified ratings in the
 [conformance report](FRONTEND-RUNBOOK.md#accessibility-conformance), against all 55 WCAG 2.2 A/AA
@@ -271,7 +321,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 9. Agree the Remaining Presentation Choices
+### 10. Agree the Remaining Presentation Choices
 
 The independent reviews left these product choices open. They are not permission to add controls,
 hide information or rearrange the interface. Any approved change needs rendered review, relevant
@@ -300,12 +350,8 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
   given to the findings of its coordinated reviews, and record it there.
 
-### 10. Extend Meaningful State Coverage and Reviewer Calibration
+### 11. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Remove the ineffective `showFieldType` setting from OpenView's CEE configuration while preserving
-  any CEF setting that uses it. The OpenView capture records six console errors because that key
-  applies only to `cedar-embeddable-field`; verify the ordinary template/instance views and recapture
-  them without suppressing configuration errors.
 - Make capture fixture folders unique across viewport and journey runs while preserving the
   fixture ownership ledger. Duplicate folder names return 409 in Designer and Metadata Editor permission journeys
   and Workspace publication-refusal journey at 375px, leaving required states uncaptured in
@@ -334,7 +380,7 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 11. Finish Frontend Cache Delivery
+### 12. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
 should reuse a file that an earlier build served. Neither holds on staging or production yet.
@@ -420,7 +466,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 12. Take the Held Frontend Dependency Upgrades
+### 13. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
@@ -437,7 +483,7 @@ The upstream figures were measured on 2026-12-23.
     `>=6.0 <6.1`. Every Angular project builds with them.
   - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CETP, Workspace, the Angular
+  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CEVCD, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release

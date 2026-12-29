@@ -13,6 +13,7 @@ using ordinary Git and CEDAR build and test commands.
 | Confirm CLI access without submitting a prompt | [Version checks](#check-the-worker-before-assigning-work), then [one-time job](#launch-once-and-collect-the-result) with `--version` or `models` |
 | Run a read-only smoke task | [Try a small task](#try-a-small-task), [Codex over SSH](#direct-ssh-with-codex), [Claude Code or Antigravity](#claude-code-or-antigravity-in-the-signed-in-session) |
 | Assign implementation edits and integrate changes | [Coordinate implementation work](#coordinate-implementation-work) |
+| Enforce host isolation and push worker commits safely | [Host isolation and pushing worker commits](#host-isolation-and-pushing-worker-commits) |
 | Diagnose SSH, sign-in, model or browser-timer failures | [Troubleshooting](#troubleshooting) |
 
 | Agent | First route to try | Evidence of success |
@@ -284,6 +285,54 @@ fi
    generated files. Run the relevant gates from the [testing runbook](TESTING-RUNBOOK.md),
    integrate and push only as authorized, verify the remote commit, and resynchronize
    clean checkouts before comparing revisions again.
+
+### Host isolation and pushing worker commits
+
+When a task is assigned to a remote worker, keep **all** work strictly isolated on the worker:
+
+- **Never edit, build, test, ingest, or run services on the coordinator** for a worker-assigned
+  task. Parallel sessions frequently edit files and run services inside the coordinator's
+  `$CEDAR_HOME` checkouts; touching the coordinator's working tree breaks isolation even when
+  staging individual files.
+- Keep all source edits, `mvnw` / `npm` builds, unit/integration tests, terminology/database
+  ingests, and `cedarcli native` service restarts strictly inside the worker's own checkout and
+  local stack.
+- **When the worker lacks GitHub push credentials**, push verified worker commits from the
+  coordinator through a **git bundle and a disposable clone** outside `$CEDAR_HOME/<repo>` so the
+  coordinator's shared working tree, index, and branch state are never touched:
+
+```bash
+# On the worker (after verifying tests and committing on the worker branch)
+bundle=$(mktemp "${CEDAR_HOME:?}/.cedar/remote-agents/push.XXXXXXXX")
+git -C "$CEDAR_HOME/<repo>" bundle create "$bundle" origin/<branch>..<branch>
+printf '%s\n' "$bundle"
+```
+
+```bash
+# On the coordinator (pushes without touching $CEDAR_HOME/<repo>)
+private="${CEDAR_HOME:?}/.cedar/remote-agents"
+remote_bundle="<path printed on worker>"
+local_bundle=$(mktemp "$private/recv.XXXXXXXX")
+tmp_repo=$(mktemp -d "$private/push-repo.XXXXXXXX")
+trap 'rm -rf -- "$local_bundle" "$tmp_repo"' EXIT
+
+scp -F "$private/ssh_config" "cedar-worker:$remote_bundle" "$local_bundle"
+remote_url=$(git -C "$CEDAR_HOME/<repo>" remote get-url origin)
+git clone --quiet --bare --reference "$CEDAR_HOME/<repo>" "$remote_url" "$tmp_repo"
+git -C "$tmp_repo" fetch --quiet "$local_bundle" "refs/heads/<branch>:refs/heads/worker-push"
+# Confirm fast-forward over origin/<branch> (if origin moved ahead, rebase in a disposable
+# non-bare clone under $private—never in $CEDAR_HOME/<repo>)
+git -C "$tmp_repo" merge-base --is-ancestor "refs/heads/<branch>" "refs/heads/worker-push"
+git -C "$tmp_repo" push origin "refs/heads/worker-push:refs/heads/<branch>"
+```
+
+- **Keep status reports worker-scoped:** When reporting git status, branches, or commits for a
+  worker-assigned task, report only the worker's checkout and `origin`—do not mix in local
+  uncommitted edits or unrelated commits from the coordinator's working trees.
+
+After the push succeeds, delete the temporary bundle on the worker and advance the worker's
+tracking ref (`git fetch origin`). Do not pull or rebase inside the coordinator's `$CEDAR_HOME/<repo>`
+checkout unless explicitly asked to work on the coordinator.
 
 ## Troubleshooting
 

@@ -3409,10 +3409,11 @@
         ],
         "valueSets": [
           {
-            "uri": "https://cedar.metadatacenter.org/value-sets/CEDARVS/root",
-            "name": "CEDARVS value set",
-            "vsCollection": "CEDARVS",
-            "numTerms": 0
+            "uri": "https://cdxapps.epa.gov/oms-substance-registry-services/substance-list-details/477",
+            "name": "PFAS — EPA Method 533",
+            "vsCollection": "EPA-PFAS",
+            "sourceSystem": "epa",
+            "numTerms": 25
           },
           {
             "uri": "https://cedar.metadatacenter.org/value-sets/ZZVS/root",

@@ -1,4 +1,5 @@
 import { withAuthentication } from "../auth-activity.mjs";
+import { jsonContentType } from "../content-type.js";
 import { liveToken, signIn } from "../keycloak-session.mjs";
 // Shared harness for the REST-level end-to-end suites.
 //
@@ -9,7 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { drainPool } from './scheduler.mjs';
 import { env } from 'node:process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { noteFixture } from '../split-steps.mjs';
@@ -29,17 +30,25 @@ export const BRIDGE = env.CEDAR_BRIDGE_BASE ?? `https://bridge.${HOST}`;
 // as well as user authentication. Production and this host answer 404 on the public vhost.
 // Internal contract probes carry the installation service key; explicit
 // boundary probes omit it to prove a user credential alone cannot access storage.
+// Published Docker ports (OpenView, Worker, Keycloak) are reachable on host loopback even when
+// cedar-profile-docker.sh exports container bridge IPs (unreachable from macOS Docker Desktop).
+// server-artifact is intentionally NOT published to host loopback; on Linux (--network host) it
+// is reached directly at CEDAR_ARTIFACT_SERVER_HOST on cedarnet, so keep its configured host.
+const DOCKER_MODE = Boolean(env.CEDAR_DOCKER_MODE)
+  || Boolean(env.CEDAR_HOME && existsSync(resolve(env.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
+const hostFor = (configured, fallback) => (DOCKER_MODE ? fallback : (configured ?? fallback));
+
 export const ARTIFACT_SERVER = env.CEDAR_ARTIFACT_BASE
   ?? `http://${env.CEDAR_ARTIFACT_SERVER_HOST ?? 'localhost'}:${env.CEDAR_ARTIFACT_HTTP_PORT ?? '9001'}`;
 export const TERMINOLOGY = env.CEDAR_TERMINOLOGY_BASE ?? `https://terminology.${HOST}`;
 // The OpenView *server*, not the OpenView frontend. `openview.${HOST}` is the AngularJS app; the API
 // has no vhost of its own, so it is addressed directly on its port.
 export const OPENVIEW = env.CEDAR_OPENVIEW_BASE
-  ?? `http://${env.CEDAR_OPENVIEW_SERVER_HOST ?? 'localhost'}:${env.CEDAR_OPENVIEW_HTTP_PORT ?? '9013'}`;
+  ?? `http://${hostFor(env.CEDAR_OPENVIEW_SERVER_HOST, 'localhost')}:${env.CEDAR_OPENVIEW_HTTP_PORT ?? '9013'}`;
 export const WORKER = env.CEDAR_WORKER_BASE
-  ?? `http://${env.CEDAR_WORKER_SERVER_HOST ?? 'localhost'}:${env.CEDAR_WORKER_HTTP_PORT ?? '9011'}`;
+  ?? `http://${hostFor(env.CEDAR_WORKER_SERVER_HOST, 'localhost')}:${env.CEDAR_WORKER_HTTP_PORT ?? '9011'}`;
 const KEYCLOAK = env.CEDAR_KEYCLOAK_BASE
-  ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
+  ?? `http://${hostFor(env.CEDAR_KEYCLOAK_HOST, '127.0.0.1')}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
 const REALM = env.CEDAR_KEYCLOAK_REALM ?? 'CEDAR';
 
 // The local stack serves self-signed leaves from the CEDAR CA.
@@ -212,14 +221,7 @@ export async function call(auth, method, path, body, opts = {}) {
     headers['X-CEDAR-Artifact-Service-Key'] = key;
   }
   if (body !== undefined) {
-    const pathname = path.split('?')[0];
-    const defaultMergePatch =
-      method === 'PATCH' &&
-      !pathname.startsWith('/users/') &&
-      !pathname.endsWith('/permissions') &&
-      !pathname.endsWith('/publication') &&
-      !pathname.endsWith('/annotations');
-    headers['Content-Type'] = opts.contentType ?? (defaultMergePatch ? 'application/merge-patch+json' : 'application/json');
+    headers['Content-Type'] = opts.contentType ?? jsonContentType(method, path);
   }
   if (opts.accept) headers['Accept'] = opts.accept;
   Object.assign(headers, opts.headers ?? {});

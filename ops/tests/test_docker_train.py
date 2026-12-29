@@ -111,9 +111,19 @@ class DockerTrainTest(unittest.TestCase):
             self.assertEqual(source_hash, plan["sourceManifestSha256"])
             self.assertFalse((state / "docker" / "current.json").exists())
 
+    @staticmethod
+    def multi_arch_manifests():
+        return {
+            "linux/amd64": "sha256:" + "1" * 64,
+            "linux/arm64": "sha256:" + "2" * 64,
+        }
+
+    @patch.object(docker_train, "host_architecture", return_value="amd64")
+    @patch.object(docker_train, "inspect_manifest_platforms")
     @patch.object(docker_train, "inspect_image")
     @patch.object(docker_train, "run")
-    def test_verify_pulls_every_image_before_advancing_current(self, run, inspect):
+    def test_verify_pulls_every_image_before_advancing_current(self, run, inspect, manifests, _host_arch):
+        manifests.return_value = self.multi_arch_manifests()
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
             source_hash = self.make_state(state)
@@ -127,19 +137,24 @@ class DockerTrainTest(unittest.TestCase):
             barrier = threading.Barrier(4)
             observed = set()
             guard = threading.Lock()
+            seen_per_ref = {}
 
             def inspected(reference):
                 with guard:
                     observed.add(threading.get_ident())
                     first_wave = inspect.call_count <= 4
+                    count = seen_per_ref.get(reference, 0)
+                    seen_per_ref[reference] = count + 1
                 if first_wave:
                     barrier.wait(timeout=5)
                 repository = reference.rsplit(":", 1)[0]
                 image = repository.rsplit("/", 1)[1]
+                # Secondary arch (arm64) is verified first, then native arch (amd64).
+                arch = "arm64" if count == 0 else "amd64"
                 return {
                     "RepoDigests": [repository + "@sha256:" + "c" * 64],
                     "Os": "linux",
-                    "Architecture": "amd64",
+                    "Architecture": arch,
                     "Config": {"Labels": {
                         "org.metadatacenter.cedar.image": image,
                         "org.metadatacenter.cedar.train": VERSION,
@@ -165,13 +180,19 @@ class DockerTrainTest(unittest.TestCase):
             self.assertEqual(docker_train.core_images(docker_train.load_json(docker_train.DEFAULT_CONFIG)),
                              [item["image"] for item in completion["images"]])
             self.assertEqual(27, len(completion["images"]))
+            self.assertEqual(["linux/amd64", "linux/arm64"], completion["images"][0]["platforms"])
+            self.assertEqual(self.multi_arch_manifests(), completion["images"][0]["manifests"])
             self.assertEqual(VERSION, current["version"])
             pulls = [call for call in run.call_args_list if call.args[0][:2] == ["docker", "pull"]]
-            self.assertEqual(27, len(pulls))
+            # 27 secondary-arch pulls (arm64) + 27 native-arch pulls (amd64) = 54.
+            self.assertEqual(54, len(pulls))
 
+    @patch.object(docker_train, "host_architecture", return_value="amd64")
+    @patch.object(docker_train, "inspect_manifest_platforms",
+                  return_value={"linux/amd64": "sha256:" + "1" * 64, "linux/arm64": "sha256:" + "2" * 64})
     @patch.object(docker_train, "inspect_image")
     @patch.object(docker_train, "run")
-    def test_wrong_provenance_never_creates_completion_or_current(self, _run, inspect):
+    def test_wrong_provenance_never_creates_completion_or_current(self, _run, inspect, _manifests, _host_arch):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
             self.make_state(state)
@@ -263,15 +284,22 @@ class DockerTrainTest(unittest.TestCase):
                 docker_train.record_plan(args)
                 backend_hash = docker_train.backend_plan_hash(docker_train.load_json(args.config), VERSION, state)
                 frontend_hash = self.frontend_hash(source_hash)
+                seen = {}
+                lock = threading.Lock()
                 def inspected(reference):
+                    with lock:
+                        count = seen.get(reference, 0)
+                        seen[reference] = count + 1
                     image = reference.rsplit('/', 1)[1].split(':')[0]
                     labels = docker_train.expected_labels(image, VERSION, source_hash, frontend_hash,
                         backend_hash if image not in docker_train.FRONTEND_IMAGES else None)
                     if corrupt and image == 'cedar-server-repo':
                         labels['org.metadatacenter.cedar.backend-manifest-sha256'] = 'f' * 64
                     return {'Config': {'Labels': labels}, 'RepoDigests': [reference.rsplit(':', 1)[0] + '@sha256:' + 'c' * 64],
-                            'Os': 'linux', 'Architecture': 'amd64'}
-                with patch.object(docker_train, 'inspect_image', side_effect=inspected), \
+                            'Os': 'linux', 'Architecture': 'arm64' if count == 0 else 'amd64'}
+                with patch.object(docker_train, 'host_architecture', return_value='amd64'), \
+                     patch.object(docker_train, 'inspect_manifest_platforms', return_value=self.multi_arch_manifests()), \
+                     patch.object(docker_train, 'inspect_image', side_effect=inspected), \
                      patch.object(docker_train, 'run') as run:
                     run.return_value.stdout = frontend_hash + '  manifest\n'
                     if corrupt:
@@ -284,7 +312,7 @@ class DockerTrainTest(unittest.TestCase):
                         self.assertEqual(3, completion['schemaVersion'])
                         self.assertEqual(backend_hash, completion['backendManifestSha256'])
                         self.assertEqual(27, len(completion['images']))
-                        self.assertEqual(27, len([c for c in run.call_args_list if c.args[0][:2] == ['docker', 'pull']]))
+                        self.assertEqual(54, len([c for c in run.call_args_list if c.args[0][:2] == ['docker', 'pull']]))
 
     def test_workflow_starts_backend_after_maven_and_keeps_complete_final_join(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/build-train.yml').read_text()
@@ -293,9 +321,12 @@ class DockerTrainTest(unittest.TestCase):
         self.assertNotIn('publish-frontends', early)
         backend = workflow.split('  java-base:', 1)[1].split('  frontends:', 1)[0]
         self.assertNotIn('record-docker-plan', backend)
-        self.assertIn('needs: [record-backend-plan, microservice-base]', backend)
+        self.assertIn('needs: [record-backend-plan, merge-java-base]', backend)
+        self.assertIn('needs: [record-backend-plan, merge-microservice-base]', backend)
+        self.assertIn('runner: ubuntu-24.04-arm', backend)
+        self.assertIn('publish-manifest', backend)
         final = workflow.split('  verify-docker-train:', 1)[1]
-        self.assertIn('needs: [record-docker-plan, java-base, microservice-base, infrastructure, microservices, frontends]', final)
+        self.assertIn('needs: [record-docker-plan, merge-java-base, merge-microservice-base, merge-runtime-manifests]', final)
         self.assertIn('Pull and verify all 27 core images', final)
         self.assertIn('--keep-runtime-images', final)
         self.assertIn('--pull missing', final)
@@ -342,7 +373,12 @@ class DockerTrainTest(unittest.TestCase):
             backend_hash = docker_train.backend_plan_hash(docker_train.load_json(args.config), VERSION, state)
             frontend_hash = self.frontend_hash(source_hash)
 
+            seen = {}
+            lock = threading.Lock()
             def inspected(reference):
+                with lock:
+                    count = seen.get(reference, 0)
+                    seen[reference] = count + 1
                 image = reference.rsplit('/', 1)[1].split(':')[0]
                 labels = docker_train.expected_labels(
                     image, VERSION, source_hash, frontend_hash,
@@ -351,20 +387,70 @@ class DockerTrainTest(unittest.TestCase):
                 return {
                     'Config': {'Labels': labels},
                     'RepoDigests': [reference.rsplit(':', 1)[0] + '@sha256:' + 'c' * 64],
-                    'Os': 'linux', 'Architecture': 'amd64',
+                    'Os': 'linux', 'Architecture': 'arm64' if count == 0 else 'amd64',
                 }
 
-            with patch.object(docker_train, 'inspect_image', side_effect=inspected), \
+            with patch.object(docker_train, 'host_architecture', return_value='amd64'), \
+                 patch.object(docker_train, 'inspect_manifest_platforms', return_value=self.multi_arch_manifests()), \
+                 patch.object(docker_train, 'inspect_image', side_effect=inspected), \
                  patch.object(docker_train, 'run') as run:
                 run.return_value.stdout = frontend_hash + '  manifest\n'
                 docker_train.verify(args)
             removed = [c.args[0][-1].rsplit('/', 1)[1].split(':')[0]
                        for c in run.call_args_list if c.args[0][:3] == ['docker', 'image', 'rm']]
-            # Every image is removed once BEFORE pull (27); only the 2 base images are removed AFTER.
-            self.assertEqual(29, len(removed))
-            self.assertEqual(2, removed.count('cedar-java'))
-            self.assertEqual(2, removed.count('cedar-microservice'))
-            self.assertEqual(1, removed.count('cedar-server-repo'))
+            # Every image is removed before pull (27) and after secondary-arch check (27);
+            # only the 2 base images are removed after the native-arch check (2). Total = 56.
+            self.assertEqual(56, len(removed))
+            self.assertEqual(3, removed.count('cedar-java'))
+            self.assertEqual(3, removed.count('cedar-microservice'))
+            self.assertEqual(2, removed.count('cedar-server-repo'))
+
+    def test_publish_image_with_arch_tags_and_pushes_arch_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / '.cedar-train-manifest-sha256').write_text('a' * 64)
+            (workspace / '.cedar-backend-manifest-sha256').write_text('b' * 64)
+            write(workspace / '.cedar-frontend-inputs.json', {})
+            image = 'cedar-server-repo'
+            labels = docker_train.expected_labels(image, VERSION, 'a' * 64, None, 'b' * 64)
+            with patch.object(docker_train, 'remote_exists', return_value=False), \
+                 patch.object(docker_train, 'inspect_image', return_value={'Architecture': 'arm64', 'Config': {'Labels': labels}}), \
+                 patch.object(docker_train, 'run') as run:
+                docker_train.publish_image(argparse.Namespace(
+                    config=docker_train.DEFAULT_CONFIG, version=VERSION,
+                    workspace=workspace, image=image, arch='arm64'))
+            cmds = [c.args[0] for c in run.call_args_list]
+            base_ref = f'nexus.bmir.stanford.edu/docker-cedar/{image}:{VERSION}'
+            arch_ref = f'{base_ref}-arm64'
+            self.assertIn(['docker', 'tag', base_ref, arch_ref], cmds)
+            self.assertIn(['docker', 'push', arch_ref], cmds)
+            self.assertIn(['docker', 'pull', arch_ref], cmds)
+
+    def test_publish_manifest_assembles_multi_arch_index_and_verifies_both_platforms(self):
+        with patch.object(docker_train, 'run') as run, \
+             patch.object(docker_train, 'inspect_manifest_platforms', return_value=self.multi_arch_manifests()):
+            docker_train.publish_manifest(argparse.Namespace(
+                config=docker_train.DEFAULT_CONFIG, version=VERSION,
+                group=['javaBase'], image=[], workers=1))
+        ref = f'nexus.bmir.stanford.edu/docker-cedar-internal/cedar-java:{VERSION}'
+        run.assert_called_once_with(
+            ['docker', 'buildx', 'imagetools', 'create', '--tag', ref, f'{ref}-amd64', f'{ref}-arm64'],
+            timeout=300,
+        )
+
+    def test_verify_refuses_single_arch_manifest_when_multi_arch_is_configured(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            self.make_state(state)
+            docker_train.record_plan(argparse.Namespace(
+                config=docker_train.DEFAULT_CONFIG, version=VERSION, state=state))
+            with patch.object(docker_train, 'host_architecture', return_value='amd64'), \
+                 patch.object(docker_train, 'inspect_manifest_platforms',
+                              return_value={'linux/amd64': 'sha256:' + '1' * 64}), \
+                 patch.object(docker_train, 'run'):
+                with self.assertRaisesRegex(RuntimeError, 'missing required platform manifest.*linux/arm64'):
+                    docker_train.verify(argparse.Namespace(
+                        config=docker_train.DEFAULT_CONFIG, version=VERSION, state=state))
 
 
 

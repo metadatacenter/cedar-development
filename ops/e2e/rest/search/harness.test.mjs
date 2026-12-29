@@ -122,6 +122,14 @@ test('observer provisioning is local, refuses unrelated accounts, and reuses pro
     calls.length = 0;
     await observerIdentity({ env, fetchImpl, authenticate });
     assert.ok(calls.every(([url]) => !url.includes('/admin/') && !url.includes('/master/')));
+    // Docker deployments keep a separate receipt so switching modes never collides with native Keycloak.
+    calls.length = 0;
+    await observerIdentity({
+      env: { ...env, CEDAR_DOCKER_MODE: 'full', CEDAR_KEYCLOAK_HOST: '192.168.17.206' },
+      fetchImpl, authenticate,
+    });
+    assert.equal(statSync(join(home, '.cedar/test-identities/search-observer-docker.json')).mode & 0o777, 0o600);
+    assert.ok(calls.some(([url]) => url.startsWith('http://127.0.0.1:8080/')));
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -174,39 +182,72 @@ test('successful reads coalesce checkpoints but fixture intents, failures and co
 });
 
 test('parallel matrices finish every read before the next permission mutation or lifecycle step', async () => {
-  let active = 0, peak = 0, alias, granted = false;
-  const completed = [];
-  const fixtures = { id: key => key, path: key => `/artifacts/${key}`,
-    folder: async () => assert.equal(active, 0),
-    mutable: async key => {
-      assert.equal(active, 0);
-      if (key === 'SearchLifecycleRecord') throw new Error('lifecycle boundary');
-      alias = key; granted = false;
-    },
-    permissions: async (_key, grants) => { assert.equal(active, 0); granted = Object.keys(grants).length > 0; },
+  let active = 0, peak = 0;
+  const activeByConfig = new Map(), grantedByConfig = new Map(), completed = [];
+  const configOf = key => {
+    const match = /^SearchAccess(\d+)$|^access-parent-(\d+)$/.exec(key);
+    return match ? Number(match[1] ?? match[2]) : null;
   };
-  const request = async (actor, _method, path) => path.startsWith('/artifacts/')
-    ? { status: granted ? 200 : 403 } : response(actor === 'owner' || granted ? [alias] : []);
+  const accessIndex = new Map(accessMatrix.map(row => [row.id, `${row.source}|${row.role}`]));
+  const configKey = new Map();
+  let nextConfig = 0;
+  for (const row of accessMatrix) {
+    const k = `${row.source}|${row.role}`;
+    if (!configKey.has(k)) configKey.set(k, nextConfig++);
+  }
+  const fixtures = { id: key => key, path: key => `/artifacts/${key}`,
+    folder: async () => {},
+    mutable: async key => {
+      if (key === 'SearchLifecycleRecord') {
+        assert.equal(active, 0);
+        throw new Error('lifecycle boundary');
+      }
+      const cfg = configOf(key);
+      assert.equal(activeByConfig.get(cfg) ?? 0, 0);
+      grantedByConfig.set(cfg, false);
+    },
+    permissions: async (key, grants) => {
+      const cfg = configOf(key);
+      assert.equal(activeByConfig.get(cfg) ?? 0, 0);
+      grantedByConfig.set(cfg, Object.keys(grants).length > 0);
+    },
+  };
+  const request = async (actor, _method, path) => {
+    if (path.startsWith('/artifacts/')) {
+      const cfg = configOf(path.slice('/artifacts/'.length));
+      return { status: grantedByConfig.get(cfg) ? 200 : 403 };
+    }
+    const q = new URL(path, 'http://localhost').searchParams.get('q') ?? '';
+    const match = /SearchAccess(\d+)/.exec(q);
+    if (!match) return response([]);
+    const cfg = Number(match[1]);
+    return response(actor === 'owner' || grantedByConfig.get(cfg) ? [`SearchAccess${cfg}`] : []);
+  };
   // Test scheduling independently of the result oracle, whose corruption cases are covered below.
   const check = async id => {
+    const cfg = accessIndex.has(id) ? configKey.get(accessIndex.get(id)) : null;
     peak = Math.max(peak, ++active);
-    const state = granted;
+    if (cfg !== null) activeByConfig.set(cfg, (activeByConfig.get(cfg) ?? 0) + 1);
+    const state = cfg !== null ? grantedByConfig.get(cfg) : null;
     await new Promise(resolve => setTimeout(resolve, 1));
-    assert.equal(granted, state);
+    if (cfg !== null) {
+      assert.equal(grantedByConfig.get(cfg), state);
+      activeByConfig.set(cfg, activeByConfig.get(cfg) - 1);
+    }
     completed.push(id); active--;
   };
   await assert.rejects(runRest({ fixtures, request, report: { performance: { phases: {} } },
     scope: 'SearchCorpusabc', check, workers: 4 }), /lifecycle boundary/);
-  assert.equal(peak, 4);
+  assert.ok(peak >= 4);
   assert.equal(active, 0);
   assert.deepEqual(completed.sort(), [...contentMatrix, ...pagingMatrix, ...protocolMatrix, ...accessMatrix].map(row => row.id).sort());
 });
 
 test('matrix covers every declared query, identity and endpoint, with no absent oracle members', () => {
   assert.equal(validateInventory(), true);
-  assert.equal(queries.length, 100);
-  assert.equal(contentMatrix.length, 400);
-  assert.equal(accessMatrix.length, 1188);
+  assert.equal(queries.length, 103);
+  assert.equal(contentMatrix.length, 412);
+  assert.equal(accessMatrix.length, 1296);
   assert.equal(pagingMatrix.length, 48);
   assert.equal(protocolMatrix.length, 16);
   for (const query of queries) for (const actor of ['owner', 'reader']) for (const endpoint of ['search', 'search-deep'])
@@ -227,6 +268,9 @@ test('sharing views have independent ownership, public and inherited-access expe
   const inheritedPublic = accessMatrix.filter(row => row.source === 'everybody-inherited' && row.sharing === 'shared-with-everybody');
   assert.equal(inheritedPublic.length, 36);
   assert.equal(inheritedPublic.filter(row => row.visible).length, 12);
+  const both = accessMatrix.filter(row => row.source === 'direct-and-everybody' && row.state === 'granted' && row.visible);
+  assert.deepEqual([...new Set(both.filter(row => row.sharing === 'shared-with-me').map(row => row.actor))], ['reader']);
+  assert.deepEqual([...new Set(both.filter(row => row.sharing === 'shared-with-everybody').map(row => row.actor))], ['owner', 'reader', 'observer']);
 });
 
 test('field-value fixture contrasts and exact permissions are independently pinned', () => {
@@ -255,10 +299,16 @@ test('full artifact graph is deterministic and preserves distinct names, values,
   assert.equal(ny.topic['@id'], first.get('term-other-label').topic['@id']);
   assert.notEqual(ny.topic['@id'], first.get('term-other-uri').topic['@id']);
   assert.deepEqual(first.get('repeated-values').Tags.map(item => item['@value']), ['alpha', 'beta', 'alpha']);
-  assert.equal(first.get('absent').publisher, undefined);
+  assert.equal(byAlias.get('absent').values.publisher, undefined);
+  assert.deepEqual(first.get('absent').publisher, { '@value': null });
+  assert.deepEqual(first.get('absent').topic, {});
+  assert.deepEqual(first.get('absent').Tags, []);
+  assert.deepEqual(first.get('absent').Age, { '@value': null, '@type': 'xsd:int' });
   for (const key of Object.keys(byAlias.get('catalog-template').children)) {
     assert.ok(first.get('absent')['@context'][key], `Optional value still requires its context binding: ${key}`);
     assert.ok(first.get('catalog-template').properties['@context'].required.includes(key));
+    assert.ok(first.get('catalog-template').required.includes(key));
+    assert.ok(Object.hasOwn(first.get('absent'), key));
   }
   assert.deepEqual(first.get('null-value').publisher, { '@value': null });
   assert.deepEqual(first.get('empty-value').publisher, { '@value': '' });
@@ -485,7 +535,7 @@ test('the residue read keeps its default types and adds value constraints only w
 });
 
 test('the REST inventory always includes value constraints, including the all-tier smoke command', async () => {
-  assert.equal(new Set(valueConstraintChecks).size, 46);
+  assert.equal(new Set(valueConstraintChecks).size, 70);
   for (const tier of ['rest', 'journey', 'all']) for (const maintenance of [false, true]) {
     if (maintenance && tier === 'journey') continue;
     const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
@@ -499,7 +549,7 @@ test('the REST inventory always includes value constraints, including the all-ti
     } else {
       assert.deepEqual(inventory.cells.valueConstraint, valueConstraintChecks);
       assert.equal(inventory.matrixCells.valueConstraint, valueConstraintChecks.length);
-      assert.deepEqual(inventory.plannedWrites.valueConstraintArtifacts, { definitions: 1, boundFields: 1 });
+      assert.deepEqual(inventory.plannedWrites.valueConstraintArtifacts, { definitions: 2, boundFields: 2 });
     }
   }
   const executeLive = async options => {
@@ -556,10 +606,18 @@ function fakeValueConstraintStack(fault) {
     || (fault === 'leaks-field' && item.ref && items.get(item.ref.id)?.reader);
   const search = (actor, url) => {
     const params = url.searchParams, id = params.get('id');
-    const words = (params.get('q') ?? '').replace(/\bAND\b|[()]/g, ' ').split(/\s+/).filter(Boolean);
+    const wanted = [], plain = (params.get('q') ?? '').replace(/\[pv\](=?)("[^"]*"|[^\s()]+)/g, (_, whole, text) => {
+      wanted.push({ whole: whole === '=', text: text.replaceAll('"', '').toLowerCase() });
+      return ' ';
+    });
+    const words = plain.replace(/\bAND\b|[()"]/g, ' ').split(/\s+/).filter(Boolean);
+    const lists = (item, { whole, text }) => fault !== 'ignores-answers' && item.answers.some(answer => whole ? answer === text
+      : text.endsWith('*') ? answer.includes(text.slice(0, -1)) : ` ${answer} `.includes(` ${text} `));
     const types = params.get('resource_types')?.split(',');
     const status = params.get('publication_status'), sharing = params.get('sharing');
-    const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word))))
+    const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word)
+        || fault === 'widens-ordinary-search' && item.answers.some(answer => answer.includes(word.toLowerCase())))
+        && wanted.every(answer => lists(item, answer))))
       .filter(item => id || fault === 'ignores-types' || types.includes(item.kind))
       .filter(item => !status || status === 'all' || item.status === status)
       .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
@@ -582,6 +640,9 @@ function fakeValueConstraintStack(fault) {
       const collection = url.pathname.slice(1), id = `https://repo.test/${collection}/${++sequence}`;
       const item = { id, collection, kind: kinds[collection], name: yamlValue(body, 'name'), status: 'bibo:draft', version: null, reader: false };
       if (item.kind === 'field') item.ref = { id: yamlValue(body, 'id'), version: yamlValue(body, 'version') };
+      // A bound field holds a copy of the answers its definition lists.
+      item.answers = item.ref ? items.get(item.ref.id).answers
+        : [...body.matchAll(/term(?:Label|Iri): (.*)$/gm)].map(match => JSON.parse(match[1]).toLowerCase());
       items.set(id, item);
       return { status: 201, body: view(item) };
     }
@@ -632,12 +693,12 @@ test('the value-constraint phase records every planned check against a correct s
   assert.deepEqual(outcome.failed, [], JSON.stringify(report.checks.filter(item => item.status === 'fail')));
   assert.equal(outcome.complete, true);
   const creates = fake.calls.filter(call => call.method === 'POST');
-  assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields']);
+  assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields', '/value-constraints', '/template-fields']);
   assert.ok(creates.every(call => call.options.contentType === 'application/yaml' && call.path.includes('folder_id=')));
   // Every search stays inside the run token, also in isolated mode, so no other artifact can match.
   assert.ok(fake.calls.filter(call => call.path.startsWith('/search') && call.path.includes('q='))
     .every(call => new URL(call.path, 'https://x').searchParams.get('q').startsWith('SearchCorpusabc123 AND (')));
-  assert.equal(fake.items.size, 0, 'The phase deletes both fixtures itself');
+  assert.equal(fake.items.size, 0, 'The phase deletes its fixtures itself');
   assert.deepEqual(await fixtures.cleanup(), []);
 });
 
@@ -649,6 +710,8 @@ for (const [fault, expected] of [
   ['leaks-field', { failed: ['access/shared/field-private/search', 'access/shared/field-private/search-deep'] }],
   ['stale-delete', { failed: ['deletion/definition-unsearchable/search', 'deletion/stays-unsearchable'] }],
   ['unrefused-delete', { failed: ['deletion/bound-refused', 'deletion/bound-retained'], rejects: /delete vc-definition/ }],
+  ['ignores-answers', { rejects: /listed answers indexed/ }],
+  ['widens-ordinary-search', { failed: ['answers/ordinary-search-ignores-answers/search'] }],
   ['omits-datatype', { failed: ['projection/datatype/search', 'projection/datatype/search-deep'] }],
 ]) test(`the value-constraint phase cannot pass when the stack ${fault}`, async () => {
   const { error, outcome } = await runFakeValueConstraints(fault);

@@ -666,9 +666,8 @@ Three things differ from a source-scoped search, and a client can tell which it 
   them.
 
 Value sets are reached through the collection that holds them, which the index does not record, so
-a corpus-wide request searches every collection the catalog knows instead. That is one, CEDARVS,
-across the whole served catalog — a bounded set, and not something an author should have to name to
-be shown what is in it.
+a corpus-wide request searches every served collection instead. EPA-PFAS is the only one, so the set
+is bounded, and an author need not name it to be shown what is in it.
 
 **A corpus-wide query needs at least two characters.** A single character matches a large fraction
 of 24 million names, and the cost is in reaching the cap rather than in the cap itself: "a" took
@@ -1193,10 +1192,10 @@ root as a breadcrumb, the descendant count, and two or three example descendants
 breadcrumb is what separates *disease* in DOID from *disease* in an upper ontology, and the
 examples are what tell an author whether the subtree is the one they pictured.
 
-**Value sets — whether the list already exists.** The tab stays, though CEDARVS is the only
-value-set collection in the served catalog: a value set is a distinct constraint kind with its own
+**Value sets — whether the list already exists.** The tab stays, though EPA-PFAS is the only
+value-set collection CEDAR serves: a value set is a distinct constraint kind with its own
 shape. The caDSR import ([legacy value-set migration](TERMINOLOGY-ROADMAP.md#legacy-value-set-migration)) binds imported fields to reusable CEDAR constraints. A
-search naming no source looks in every collection the catalog knows, so an author is shown what is
+search naming no source looks in every served collection, so an author is shown what is
 there without having to name it.
 
 It is the one tab where showing contents is cheap,
@@ -1349,9 +1348,8 @@ Three things the work measured that the plan below rests on:
 The 16 November 2026 production snapshot contained 40,741 artifacts with
 non-empty `valueSets` across 40,606 fields, 112 templates and 23 elements.
 Occurrences included 41,086 `CADSR-VS`, 48 `CEDARVS` (37 by acronym and
-11 by full IRI) and 12 `NLMVS`. Recount on the intended deployment.
-The [roadmap](TERMINOLOGY-ROADMAP.md#legacy-value-set-migration) separates
-caDSR conversion from final removal of the legacy representation.
+11 by full IRI) and 12 `NLMVS`. The 25 December 2026 conversion replaced every one on
+production and staging. Single answers whose source is `CADSR-VS` or `NLMVS` remain.
 
 The `cedar-cadsr-tools` rehearsal against the 1 July 2026 export identified
 43 released CDEs in 19 domains without a faithful mapping. These are the

@@ -54,7 +54,7 @@ export async function templateSharingJourney(args) {
     await reader.getByRole("heading", { name: templateName, exact: true }).waitFor();
     assert.equal(await reader.getByRole("button", { name: "Edit description", exact: true }).count(), 0);
     await menu(reader, templateName, "Permissions");
-    await modal(reader).getByRole("heading", { name: "Owner and direct role assignments", exact: true }).waitFor();
+    await modal(reader).getByRole("heading", { name: "Owner and roles", exact: true }).waitFor();
     assert.equal(await modal(reader).getByRole("combobox", { name: "User or group", exact: true }).count(), 0);
     assert.equal(await modal(reader).getByRole("combobox", { name: "Role for Test User 2", exact: true }).isDisabled(), true);
     await permissionAppearance(reader, "readonly");
@@ -101,7 +101,7 @@ export async function templateSharingJourney(args) {
     await permissionDone(reader);
     await listed(page, base, folderId, templateName);
     await menu(page, templateName, "Permissions");
-    await modal(page).getByRole("heading", {name: "Owner and direct role assignments", exact: true}).waitFor();
+    await modal(page).getByRole("heading", {name: "Owner and roles", exact: true}).waitFor();
     await permissionAppearance(page, "editable");
     // Special groups remain Viewer-only and cannot be made owners.
     await modal(page).getByRole("combobox", { name: "User or group", exact: true }).fill("Everyone");

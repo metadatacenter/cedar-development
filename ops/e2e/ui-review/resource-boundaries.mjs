@@ -60,7 +60,7 @@ export async function collectResourceBoundaries(session,record){
     await folderPage(session,root,[folder,outside]);await openAction(folder,'Delete');
     const dialog=page.locator('cedar-folder-deletion-dialog dialog[open]');await dialog.waitFor();
     const reason=dialog.getByRole('alert').filter({hasText:'Templates with outside instances:'});await reason.waitFor();await reason.scrollIntoViewIfNeeded();
-    assert(await dialog.getByRole('button',{name:'Delete folder and contents',exact:true}).isDisabled());
+    assert(await dialog.getByRole('button',{name:'Delete',exact:true}).isDisabled());
    },'A real outside instance prevents recursive deletion; the backend inventory and disabled delete control agree. No delete request is submitted.');
   });
  }

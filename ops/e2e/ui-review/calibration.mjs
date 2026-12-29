@@ -219,18 +219,32 @@ const keyPath = (keys, packet) => join(keys, hash(packet) + '.json');
 export async function captureCalibration(directory, {keys = keyDirectory(), cases = drawCases()} = {}) {
   await mkdir(directory, {recursive: false});
   const browser = await chromium.launch();
-  const packet = [], events = [];
+  const packet = new Array(cases.length), events = [];
+  let diagnosticWrite = Promise.resolve();
   // Keep operator diagnostics beside the concealed keys, outside the evidence a reviewer reads.
-  const onEvent = async event => {
+  const onEvent = event => {
     events.push({at: new Date().toISOString(), ...event});
-    const diagnostics = join(keys, 'diagnostics');
-    await mkdir(diagnostics, {recursive: true});
-    await writeFile(join(diagnostics, hash(directory) + '.json'), JSON.stringify({
-      directory, browser: browser.version(), events,
-    }, null, 2) + '\n');
+    const payload = JSON.stringify({directory, browser: browser.version(), events}, null, 2) + '\n';
+    diagnosticWrite = diagnosticWrite.catch(() => {}).then(async () => {
+      const diagnostics = join(keys, 'diagnostics');
+      await mkdir(diagnostics, {recursive: true});
+      await writeFile(join(diagnostics, hash(directory) + '.json'), payload);
+    });
+    return diagnosticWrite;
   };
   try {
-    for (const item of cases) packet.push(await captureCase(browser, directory, item, {onEvent}));
+    let next = 0, firstError = null;
+    const concurrency = Math.min(4, Math.max(1, cases.length));
+    const worker = async () => {
+      while (!firstError && next < cases.length) {
+        const index = next++;
+        try {packet[index] = await captureCase(browser, directory, cases[index], {onEvent});}
+        catch (error) {if (!firstError) firstError = error;}
+      }
+    };
+    await Promise.all(Array.from({length: concurrency}, worker));
+    await diagnosticWrite;
+    if (firstError) throw firstError;
   } catch (error) {
     await onEvent({outcome: 'calibration-failed', error: error.message});
     throw error;

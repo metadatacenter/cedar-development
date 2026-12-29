@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {artifactBody, call, enc} from "./rest/lib.mjs";
-import {journeyFolder} from "./journey-fixtures.mjs";
+import {deleteField, journeyFolder} from "./journey-fixtures.mjs";
 import {editorStatus} from "./metadata-journey-fixtures.mjs";
 
 // An author removes a field while an existing metadata record is being edited
@@ -54,7 +54,7 @@ export async function templateEvolutionJourney({page, base, designer, user, fold
     await page.locator("#state").filter({hasText: /^Unmodified$/}).waitFor();
     const field = page.locator("app-field-card").filter({has: page.getByRole("textbox", {name: "Enter field name", exact: true})}).first();
     assert.equal(await field.getByRole("textbox", {name: "Enter field name", exact: true}).inputValue(), "Notes");
-    await field.getByRole("button", {name: "Delete field", exact: true}).click();
+    await deleteField(field);
     await page.locator("#save").click();
     const dialog = page.locator("#version-dialog");
     await dialog.waitFor();

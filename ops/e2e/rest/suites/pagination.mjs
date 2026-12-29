@@ -466,7 +466,7 @@ export async function run({ user1, user2, admin, folderId }) {
 
       // The sharing views and a search by template apply the same graph condition as folder contents.
       // What differs is how each passes the window on to its query, so each is read with fixtures of its
-      // own. A template shared with everybody leaves the shared-with-me view, so the two templates are
+      // own. A template shared only with everybody is not in the shared-with-me view, so the two templates are
       // shared with the second user first and with everybody after. Sharing leaves a modification time
       // unchanged, and each view reports the times it filters on in any case.
       const u1 = user1.profile['@id'];

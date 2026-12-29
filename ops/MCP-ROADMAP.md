@@ -84,48 +84,25 @@ by name in commits.
 
 <a id="property-iri-authoring"></a>
 
-- **5. Assign child property IRIs before MCP exchange, then enforce them in both libraries.**
-  `add_field` accepts an omitted `property_iri` and returns YAML before the repository assigns one.
-  Requiring that IRI on the next read would break a sequence of authoring tool calls. Make MCP
-  authoring produce complete mappings before enabling stricter Java and TypeScript readers.
+- **5. Enforce child property IRIs in both artifact libraries after production coverage recheck.**
+  MCP authoring (`cedar-artifact-mcp`), CEE YAML handoffs (`cedar-cee-mcp`), and REST handoff
+  descriptions (`cedar-artifact-rest-mcp`) now assign and preserve child property IRIs
+  automatically on ordinary fields and elements (while leaving static fields and attribute-value
+  groups un-minted and rejecting conflicting `@context` identities), and the multi-call authoring
+  to REST workflow and Java/TypeScript byte-identical YAML + matching JSON key-order parity have
+  been verified.
 
-  - Cover ordinary child fields and elements in `add_field`, `add_element`, imports, composition
-    and edits. Preserve supplied vocabulary IRIs; assign missing ones once as
-    `https://schema.metadatacenter.org/properties/<UUID>`. Retain them through subsequent tool
-    calls, renames, edits, copies and serialization; do not mint identities during reads or renders.
-  - Carry the template's property IRIs into matching instance `@context` mappings. Preserve entered
-    values and stop on conflicting identities. Static fields and attribute-value groups need no
-    fixed property mapping; preserve explicit group mappings, and retain the actual dynamic
-    attributes' mappings in instance contexts.
-  - Audit the CEE MCP's artifact inputs and outputs and the REST MCP handoff as well as the artifact
-    MCP. Update tool schemas and descriptions to explain automatic assignment. Advance library
-    dependencies, rebuild and restart affected MCP consumers together.
-  - Once authoring is ready, require valid property IRIs on ordinary child fields and elements in
-    both libraries' JSON and YAML readers, including compact and expanded exchange forms. Recheck
-    production coverage before rollout; reconcile remaining missing or conflicting mappings first.
-  - Prove a multi-call create → add child → serialize → read → edit → populate instance → REST save
-    workflow, including nested and repeated elements, supplied and generated IRIs, and rejection of
-    absent or malformed required mappings. Require byte-identical YAML and matching generated JSON
-    content and key order across Java and TypeScript.
+  Remaining library-side rollout:
 
-- **6. Expose the per-field question metadata the library carries.** `skos:prefLabel` holds the
-  preferred question text, an alternative phrasing of the field's name that a form shows, distinct
-  from the value-level labels. `skos:altLabel` holds further phrasings, and `language` sits beside
-  them. All three survive a round trip and none can be set through a tool.
+  - Recheck production coverage before rollout and reconcile any remaining missing or conflicting
+    child property mappings in stored templates/elements.
+  - Require valid property IRIs on ordinary child fields and elements in both
+    `cedar-artifact-library` (Java) and `cedar-model-typescript-library` (TypeScript) JSON and YAML
+    readers, including compact and expanded exchange forms.
+  - Advance MCP library dependencies, rebuild, and restart affected MCP consumers together once
+    the stricter library releases land.
 
-- **7. Expose a template's header and footer.** `TemplateUi` carries display header and footer
-  text through `withHeader` and `withFooter`. Both survive a round trip; neither is settable.
-
-- **8. Expose the per-term actions a controlled-term constraint carries.** A constraint may carry
-  `ControlledTermValueConstraintsAction` entries, the tweaks the CEDAR editor applies on top of a
-  class, ontology, branch or value-set binding — pulling one class out of an otherwise-included
-  branch, for instance. The library models and round-trips them. Expose exclusion only: moves are
-  leaving the authoring model, and stored ones are carried unchanged.
-  `set_*_constraint` and `remove_constraint` work at the whole-constraint level and leave actions
-  alone, which is deliberate: this is a finer-grained surface, and it belongs beside those tools
-  rather than inside them.
-
-- **9. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
+- **6. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
   tools return the expanded exchange form, and `compact` survives only on the render tools. Whether
   the distinction can disappear altogether is open. A render-if-present form would emit provenance
   — status, version, modelVersion, created and modified — only where it is set, an absent key
@@ -141,44 +118,20 @@ by name in commits.
   single form can no longer hide provenance that does exist, such as a server-loaded artifact's
   timestamps, which `compact: true` can.
 
-- **10. Render an instance through the renderer overloads that take its schema.**
-  Since 2.9.27, `cedar-artifact-library`'s `JsonArtifactRenderer` has
-  `renderTemplateInstanceArtifact(template, instance)` and
-  `renderElementInstanceArtifact(element, instance)`, and both servers pin a release that has
-  them. Each completes a sparse instance against its schema and renders it in one call. `ValidateInstanceArtifactTool`
-  still calls `InstanceInflater` and then the one-argument renderer, for template and element
-  instances alike, and so does the JSON branch of `RenderInstanceArtifactTool` when a template is
-  supplied. Move them onto the overloads. The editing tools inflate so that the slot they write
-  exists, not in order to render, and they stay as they are.
-
-- **11. Author, validate and bind standalone value constraints.** The server pins
-  `cedar-artifact-library` 3.0.9, which predates standalone value constraints. Once 3.0.10 is
-  released, move to it on `main`, drop the 3.0.9-required `uri` slot from `SetOntologyConstraintTool`
-  (canonical `iri` writing and `RemoveConstraintTool` `iri` matching are already in place), and add
-  tools to author and validate a value constraint and to bind a field to a published one.
-  `cedar-artifact-rest-mcp` already stores, publishes and lists references for them.
-
 ## cedar-artifact-rest-mcp
 
-- **12. Place a created artifact in a chosen folder.** `create_*` puts an artifact in the caller's
-  home folder. Pass the optional `folder_id` query parameter — `POST /templates?folder_id=<IRI>`
-  and its counterparts — so the caller chooses instead.
-
-- **13. Read an artifact's details, report and version history.** `GET /{type}/{id}/details`,
-  `/report` and `/versions` are read-only metadata the server already serves and no tool reaches.
-
-- **14. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
+- **7. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
   `/command/publish-artifact` and an artifact's `PATCH` with `{"isOpen": …}` carry that
   workflow. They mutate, and publishing is partly irreversible, so take them deliberately rather
   than as part of a CRUD sweep.
 
 ## cedar-cee-mcp
 
-- **15. Serve successive calls from one persistent browser tab.** A single tab receiving show and
+- **8. Serve successive calls from one persistent browser tab.** A single tab receiving show and
   fill calls over SSE or polling, in place of a tab per session, would suit repeated
   demonstrations. Tab-per-call is adequate meanwhile, so this waits on the ergonomics mattering.
 
-- **16. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
+- **9. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
   resources would put the editor in the conversation. Revisit when client support is broad and the
   sandbox and CSP story accommodates a 2 MB component bundle that needs network access to the
   terminology service. The localhost-tab approach works in every client today, terminal ones
@@ -186,18 +139,12 @@ by name in commits.
 
 ## bioportal-term-mcp
 
-- **17. Polish the BioPortal client.** Four independent changes, none urgent:
+- **10. Move BioPortal client to async only if latency becomes a real concern.** TTL caching in
+  `_bioportal_get`, RFC 3987 absolute IRI syntax validation in `_require_iri`, and `page`
+  pagination on `find_class` and `find_ontology` are in place. Moving to async remains deferred
+  until latency warrants it.
 
-  - Cache results. Every tool calls BioPortal on every invocation, so one ontology looked up five
-    times in a session costs five HTTP calls. A TTL cache in `_bioportal_get` fixes that
-    invisibly.
-  - Validate IRI inputs. `get_class` refuses an IRI that is blank or holds a control character. A
-    real parse in `_require_iri` would also catch a typo client-side.
-  - Page the find tools. Each `find_*` returns one ranked page; expose `page` or `offset` when a
-    caller needs the second.
-  - Go async, but only once latency becomes a real concern. It has not.
-
-- **18. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
+- **11. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
   string relevance and `find_ontology` by acronym and name overlap. Both surface candidates and
   neither judges which term fits a field, so several related terms searched one at a time can each
   land in whichever ontology matched lexically rather than in one coherent set. Choosing well —

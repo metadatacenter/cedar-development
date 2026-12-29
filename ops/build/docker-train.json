@@ -1,6 +1,10 @@
 {
   "publicPrefix": "nexus.bmir.stanford.edu/docker-cedar",
   "internalPrefix": "nexus.bmir.stanford.edu/docker-cedar-internal",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
   "groups": {
     "javaBase": [
       "cedar-java"

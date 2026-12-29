@@ -12,7 +12,8 @@ async function groupedMoveJourney({page, base, user, folderId, name, created, pa
   folderId = await journeyFolder({user, folderId, name, created}, mixed ? "mixed move failures" : "partial moves");
   const folder = await call(user.auth, "POST", "/folders", {folderId, 'schema:name': name + " move target", 'schema:description': "Temporary move destination"});
   assert.equal(folder.status, 201, folder.text);
-  const targetId = folder.body["@id"];
+  const targetId = folder.body["@id"], targetName = name + " move target";
+  const movedOne = index => `Moved “${name} moving ${index}” to ${targetName}.`, movedTwo = `Moved 2 items to ${targetName}.`;
   created.push({collection: "folders", id: targetId});
   const ids = [], original = new Map();
   for (let index = 0; index < (mixed ? 4 : 3); index++) {
@@ -70,7 +71,7 @@ async function groupedMoveJourney({page, base, user, folderId, name, created, pa
   try {
     await drag(ids[0]);
     await page.getByRole("alert").filter({hasText: /Move refused by server/}).waitFor();
-    await shown(page, mixed ? "Moved 1 item." : "Moved 2 items.").waitFor();
+    await shown(page, mixed ? movedOne(0) : movedTwo).waitFor();
     assert.equal(routeError, undefined);
     assert.equal(attempts.length, ids.length);
     assert.deepEqual(attempts.filter(item => item.status === 403).map(item => item.id), [ids[1]]);
@@ -92,7 +93,7 @@ async function groupedMoveJourney({page, base, user, folderId, name, created, pa
     pass("partial-outcome", mixed ? "A grouped move survives a permission refusal, a network failure and a lost committed response; fresh listing retains only unmoved selections and all content" : "A refused grouped move reports two real successes, leaves the refused artifact selected and preserves all content");
     refusing = false;
     await drag(ids[1]);
-    await shown(page, mixed ? "Moved 2 items." : "Moved 1 item.").waitFor();
+    await shown(page, mixed ? movedTwo : movedOne(1)).waitFor();
     assert.deepEqual(attempts.slice(ids.length).map(item=>item.id).sort(), (mixed ? [ids[1],ids[3]] : [ids[1]]).sort());
     assert.equal(attempts.length, mixed ? 6 : 4, "recovery must not repeat successful or uncertain committed moves");
     const report = await call(user.auth, "GET", "/template-fields/" + enc(ids[1]) + "/report");

@@ -152,7 +152,7 @@ export async function categoryTaggingJourney(args) {
       await answerYes(page);
     };
     await deletes([ask, 409]);
-    await page.getByRole("alert").filter({ hasText: /can not be deleted/ }).waitFor();
+    await page.getByRole("alert").filter({ hasText: /is attached to \d+ artifacts/ }).waitFor();
     assert.equal((await detach(user, shared.body["@id"], made["@id"])).status, 200);
     assert.ok([200, 204].includes((await mutate(user2.auth, "DELETE", ownPath)).status));
     await deletes([ask, 204]);

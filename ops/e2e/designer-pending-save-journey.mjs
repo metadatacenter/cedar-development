@@ -17,6 +17,7 @@ export async function designerPendingSaveJourney({page, designer, user, folderId
   folderId = await journeyFolder({user, folderId, name, created}, "designer pending save");
   for (const [kind, collection] of [["template", "templates"], ["element", "template-elements"], ["field", "template-fields"]]) {
     const source = artifactBody(kind, name + " pending " + kind);
+    source["@context"]._annotations = "@nest";
     source._annotations = {"https://example.org/pending/note": {"@value": "Keep annotation"}};
     if (kind !== "field") {
       source.properties.Notes = artifactBody("field", "Notes");

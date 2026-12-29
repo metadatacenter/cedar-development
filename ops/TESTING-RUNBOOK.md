@@ -15,6 +15,7 @@ by the change and the requested build or release. A focused pass establishes onl
 | Java logic, persistence or authorization | Focused unit/embedded integration regressions; `cedarcli build java` is the complete Java build, with tests and coverage gates. Opt into `-Perror-prone` for static bug analysis and `-Pnullaway` for compile-time null-safety on annotated packages (`cedar-parent/pom.xml`). Run `ops/testing/cedar_bola_replay.py` against a live stack when changing authorization or multi-tenant boundaries. | [Java environment](BACKEND-RUNBOOK.md#default-test-environment), [integration matrix](BACKEND-RUNBOOK.md#integration-coverage-matrix), [adversarial checks](#generated-histories-and-fuzzing) |
 | Inter-service HTTP, validation or startup wiring | Build current Java sources, redeploy affected services, verify health/current binaries, then `cedarcli test e2e` against the current frontend selection. | [Runtime acceptance](#runtime-acceptance), [native controller](BACKEND-RUNBOOK.md#the-controller-cedarcli-native) |
 | Artifact reading, writing, serialization or validation | Exercise the shared corpus and Java/TypeScript concordance. Validation changes must also pass the production-snapshot audit with `--fail-on-disagreement`; redeploy and smoke affected runtime paths. | [Model agreement](#model-agreement-and-production-data) |
+| RDF conversion, Designer property mappings or export | Run the [offline Java/CEE gate](BACKEND-RUNBOOK.md#running-the-rdf-comparison) with the candidate sources. The REST validation suite saves a record and compares the conversion, read and download graphs against independent expectations. | [Runtime acceptance](#runtime-acceptance) |
 | Search queries, filters, pagination or permission visibility | Run the affected OpenSearch integration suites; use `cedarcli test search --live --tier all` for focused corpus work, then the complete E2E gate. A change to query parsing or totals also needs [search on an empty stack](#search-on-an-empty-stack). Worker recovery/index-rebuild behavior needs the separate explicit `--maintenance` lane. | [OpenSearch setup](BACKEND-RUNBOOK.md#default-test-environment), [search corpus](BACKEND-RUNBOOK.md#search-corpus-tests) |
 | Frontend behavior or shared component integration | Focused units/domain/coordinator/browser regressions, then `cedarcli test frontends` for source verification or `cedarcli build frontends` for the full build, deployment and smoke request. | [Frontend verification](#frontend-verification), [reactor contract](FRONTEND-RUNBOOK.md#the-reactor) |
 | Layout, styling, interaction or shared design tokens | Run affected functional, layout, accessibility and pixel checks. Build/deploy, capture affected applications and independently review them. Use `--app all` for shared components/tokens; include touch captures for phone/tablet layout changes. | [Screens and review](#screens-accessibility-and-independent-review), [token verification](FRONTEND-RUNBOOK.md#local-verification-of-unpublished-token-changes) |
@@ -120,7 +121,7 @@ preceding producer's output; they are not a substitute for building changed sour
 | Design tokens | Package tests (`npm test`), Python checker tests and `npm run test:browser`; hosted CI also runs `npm run format:check`. [Token checks](../../cedar-design-tokens/README.md#development-and-publishing). |
 | TypeScript model | `npm run test:ci`: fixtures, coverage, lint/types, JSON/YAML parity, Java defaults, real package consumer and browser-policy checks; [model procedure](FRONTEND-RUNBOOK.md#cee-building-the-model-library). |
 | CEE/CEF | `npm run test:ci`: unit, real-template coordinator, domain, browser/visual and package verification; [complete gate](FRONTEND-RUNBOOK.md#cee-running-the-complete-test-gate), [domain harness](FRONTEND-RUNBOOK.md#cee-running-the-domain-test-harness). |
-| CED/CEFD | `npm run test:ci` includes Java authoring conformance, units, lint/types, boundaries, packaging, distribution, container pixels and then functional browsers. [Gate implementation](../../cedar-embeddable-designer/scripts/test-gate.mjs), [detailed checks](FRONTEND-RUNBOOK.md#ced-testing). |
+| CED/CEFD | `npm run test:ci` includes Java authoring conformance, units, lint/types, boundaries, packaging, distribution, the standalone application, container pixels and then functional browsers. [Gate implementation](../../cedar-embeddable-designer/scripts/test-gate.mjs), [detailed checks](FRONTEND-RUNBOOK.md#ced-testing). |
 | Term picker | `npm run test:ci`: lint/types, units/i18n, Unicode/packaging, builds, size, browser and staging checks. Run `npm run test:visual` afterward for the separate pixel gate, as both reactor and CI do. [Picker procedure](TERMINOLOGY-RUNBOOK.md#building-and-testing-the-picker). |
 | Modern host applications | Their registered reactor checks and production-browser suites; [three-engine policy](FRONTEND-RUNBOOK.md#default-three-engine-coverage). |
 | Legacy Template Editor | Karma/ChromeHeadless units after URL/version/model preparation, plus `test/*.test.cjs` controller/service regressions; both appear in the [reactor inventory](build/frontend-train.json) and [CI](../../cedar-template-editor/.github/workflows/ci.yml). |
@@ -181,6 +182,13 @@ and negative controls to the real Java validator/reader and TypeScript validator
 checks schema digests. Its [Java oracle](../../cedar-model-typescript-library/tools/conformance/java-oracle.mjs)
 requires Java 21 and Maven dependency resolution; it needs no running CEDAR service. This checks
 actual authoring outputs in addition to the shared model corpus.
+
+The [RDF comparison workflow](../.github/workflows/rdf-comparison.yml) runs on Java validator,
+editor and designer changes and on changes to the comparison itself. It builds the checked-out
+Java converter and CEE source, checks both against the independent fixture graphs and compares
+their exports of fresh editor and Designer documents. Run the `validation` REST suite against a
+local development stack to exercise the deployed converters. Its required checks include both
+successful graph comparisons and explicit refusals where conversion would lose data.
 
 Validation changes must pass both the corpus gate and
 `ops/artifacts/cedar_snapshot_read_audit.py --fail-on-disagreement` against a production snapshot.
@@ -355,6 +363,10 @@ the checkouts' commits. A run on a new host takes about 12 minutes. Without `--l
 runs the current train.
 
 ## Screens, Accessibility and Independent Review
+
+For a feature audit, start with the [UI review runbook](UI-REVIEW-RUNBOOK.md).
+It explains how to find friction during ordinary browser tasks and turn confirmed problems
+into focused regressions and journey checks.
 
 Pixel regressions compare against an approved rendering. Run them in their prescribed container,
 inspect changed PNGs, and accept only intended differences. `ops/testing/review-visual-baselines.mjs`

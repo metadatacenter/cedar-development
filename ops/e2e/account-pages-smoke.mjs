@@ -221,6 +221,13 @@ try {
       assert.equal(ownStatus.headers.get("etag"), null);
       const roster = await call(user2.auth, "GET", path + "/users", undefined, { base: GROUP_SERVER });
       assert.equal(roster.status, 403);
+      // A member is told who runs the group, by name alone. Someone outside it is not.
+      const runBy = await call(user2.auth, "GET", path + "/administrators", undefined, { base: GROUP_SERVER });
+      assert.equal(runBy.status, member ? 200 : 403);
+      if (member)
+        assert.deepEqual(runBy.body, {
+          administrators: [{ firstName: user1.profile.firstName, lastName: user1.profile.lastName }],
+        });
       await vp.getByRole("combobox", { name: "Find a group" }).fill(fixture);
       await vp.getByRole("option", { name: fixture + " - Smoke description", exact: true }).click();
       await vp.getByText(member
@@ -230,6 +237,11 @@ try {
       await vp.getByText("Only administrators of this group can view its member list.", { exact: true }).waitFor();
       assert.equal(await vp.getByRole("button", { name: "Save", exact: true }).count(), 0);
       assert.equal(await vp.locator(".groups-member-count").count(), 0);
+      assert.equal(await vp.getByRole("button", { name: "Leave group", exact: true }).count(), member ? 1 : 0);
+      assert.deepEqual(
+        (await vp.locator(".groups-administrators .groups-member-name").allInnerTexts()).map((name) => name.trim()),
+        member ? [[user1.profile.firstName, user1.profile.lastName].filter(Boolean).join(" ")] : [],
+      );
       assert.equal(await vp.evaluate(() => typeof window.angular), "undefined");
       await vp.screenshot({
         path: evidencePath(`groups-${member ? "member" : "non-member"}.png`),
@@ -305,6 +317,21 @@ try {
       200,
     );
     await other.waitFor({ state: "detached" });
+    await selectAsViewer(false);
+    // Added again, the member leaves by themself.
+    const again = await mutateGroup(user1.auth, "PUT", path + "/users", {
+      users: [[user1, true], [user2, false]].map(([user, administrator]) => ({
+        user: { "@id": user.profile["@id"] }, administrator, member: true,
+      })),
+    });
+    assert.equal(again.status, 200);
+    await selectAsViewer(true);
+    const left = vp.waitForResponse((response) =>
+      response.request().method() === "DELETE" && response.url().endsWith("/membership/me"));
+    await vp.getByRole("button", { name: "Leave group", exact: true }).click();
+    await vp.getByRole("dialog").getByRole("button", { name: "Yes", exact: true }).click();
+    assert.equal((await left).status(), 204);
+    await vp.getByText("You are not a member of this group. You can view its name and description.", { exact: true }).waitFor();
     await selectAsViewer(false);
     await viewer.close();
     const external = await mutateGroup(user1.auth, "PUT", path, {

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata, resultAuthority } from './assertions.mjs';
@@ -6,13 +8,18 @@ import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata,
 // The phase seeds one synthetic definition and one field bound to its published version in the run
 // root. It checks type filtering, exact identities, the datatype a definition's result carries,
 // private, shared and revoked access, refused deletion while bound, and that deleted fixtures leave no
-// stale search result. Importing this module makes no request and reads no credential.
+// stale search result. A second definition lists coded answers, and a second field is bound to it, to check
+// that both are found by an answer, each under its own permissions. Importing this module makes no request and reads no credential.
 
 export const VALUE_CONSTRAINT_KIND = 'value-constraint';
 const YAML = 'application/yaml';
 const VERSION = '1.0.0';
 const MARKER = 'Vcwitness';
 const RULES = Object.freeze({ datatype: 'xsd:string', minLength: 6, maxLength: 16, regex: '^SP-[A-Z0-9]+$' });
+const ANSWER_MARKER = 'Vcanswer';
+const ANSWERS = Object.freeze([
+  { label: 'Former Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C67148' },
+  { label: 'Never Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C65108' }]);
 const endpoints = ['search', 'search-deep'];
 const actors = ['reader', 'observer'];
 const LOCAL_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
@@ -24,7 +31,21 @@ export const typeCases = {
   excluded: { types: ['template', 'element', 'instance'], expect: [] },
 };
 
+export const answerCases = {
+  word: { query: '[pv]smoker', listed: true },
+  phrase: { query: '[pv]"never smoker"', listed: true },
+  wildcard: { query: '[pv]smok*', listed: true },
+  whole: { query: '[pv]="former smoker"', listed: true },
+  identifier: { query: `[pv]=${ANSWERS[0].iri}`, listed: true },
+  both: { query: '[pv]="Former Smoker" AND [pv]="Never Smoker"', listed: true },
+  'part-is-not-whole': { query: '[pv]=smoker', listed: false },
+  'word-order': { query: '[pv]"smoker former"', listed: false },
+  'ordinary-search-ignores-answers': { query: '"Former Smoker"', listed: false },
+};
+
 export const valueConstraintChecks = [
+  ...Object.keys(answerCases).flatMap(name => endpoints.map(endpoint => `answers/${name}/${endpoint}`)),
+  ...['private', 'shared', 'revoked'].flatMap(state => endpoints.map(endpoint => `answers/access/${state}/${endpoint}`)),
   'identity/stored', 'binding/pinned',
   ...endpoints.flatMap(endpoint => [`publication/published/${endpoint}`, `publication/draft-absent/${endpoint}`]),
   ...endpoints.map(endpoint => `projection/datatype/${endpoint}`),
@@ -44,12 +65,15 @@ export const valueConstraintChecks = [
 ].map(id => `value-constraint/${id}`);
 
 export function localStackAddresses(api, env = process.env) {
+  const dockerMode = Boolean(env.CEDAR_DOCKER_MODE)
+    || Boolean(env.CEDAR_HOME && existsSync(join(env.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
+  const keycloakHost = dockerMode ? '127.0.0.1' : (env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1');
   return {
     'resource server': api.RESOURCE,
     'user server': api.USER_SERVER,
     'group server': api.GROUP_SERVER,
     Keycloak: env.CEDAR_KEYCLOAK_BASE
-      ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`,
+      ?? `http://${keycloakHost}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`,
   };
 }
 
@@ -74,9 +98,61 @@ export function definitionYaml(name, description) {
     `datatype: ${RULES.datatype}`, `minLength: ${RULES.minLength}`, `maxLength: ${RULES.maxLength}`,
     `regex: ${scalar(RULES.regex)}`, ''].join('\n');
 }
-export function boundFieldYaml(name, description, constraintId, version = VERSION) {
-  return ['type: text-field', `name: ${scalar(name)}`, `description: ${scalar(description)}`,
+export function codedDefinitionYaml(name, description) {
+  return ['type: value-constraint', `name: ${scalar(name)}`, `description: ${scalar(description)}`, 'datatype: iri', 'values:',
+    ...ANSWERS.flatMap(({ label, iri }) => ['  - type: class', '    sourceAcronym: NCIT', `    termIri: ${scalar(iri)}`,
+      '    termType: class', `    termLabel: ${scalar(label)}`]), ''].join('\n');
+}
+export function boundFieldYaml(name, description, constraintId, version = VERSION, type = 'text-field') {
+  return [`type: ${type}`, `name: ${scalar(name)}`, `description: ${scalar(description)}`,
     'constraint:', `  id: ${scalar(constraintId)}`, `  version: ${scalar(version)}`, ''].join('\n');
+}
+
+/** Creates a definition, publishes it and binds a field to the published version. */
+async function createBoundPair({ f, request, definition, field, folder, definitionBody, fieldBody }) {
+  const definitionId = await f.create(definition, 'value-constraints', definitionBody, { folder, contentType: YAML });
+  // Publication is conditional on the definition's own revision, not on a read of the command route.
+  const draft = await request('owner', 'GET', f.path(definition));
+  assert.equal(draft.status, 200, `read draft value constraint: ${draft.status}`);
+  const publication = await request('owner', 'PATCH', f.path(definition) + '/publication', { newVersion: VERSION },
+    { conditional: true, current: draft });
+  assert.equal(publication.status, 200, `publish value constraint: ${publication.status}`);
+  const fieldId = await f.create(field, 'template-fields', fieldBody(definitionId), { folder, contentType: YAML });
+  return [definitionId, fieldId];
+}
+
+/** Finds a definition, and the field that holds a copy of its answers, by an answer. */
+async function runAnswerSearches({ fixtures: f, request, record, settle, pair }) {
+  const scope = f.scope;
+  const types = typeCases.combined.types;
+  const search = (actor, query, endpoint = 'search') => request(actor, 'GET', searchPath({ query, types }, scope, { endpoint }));
+  const { word } = answerCases;
+  await settle('listed answers indexed', async () => exactResults(await search('owner', word.query), pair));
+  for (const endpoint of endpoints) {
+    for (const [id, { query, listed }] of Object.entries(answerCases)) await record(`answers/${id}/${endpoint}`, async () =>
+      exactResults(await search('owner', query, endpoint), listed ? pair : []));
+    await record(`answers/access/private/${endpoint}`, async () => {
+      const response = await search('reader', word.query, endpoint);
+      exactResults(response, []);
+      assertNoDisclosure(response, pair);
+    });
+  }
+  // A grant on the definition does not extend to the private field that holds the same answers.
+  await f.permissions('vc-answers', { direct: 'viewer' });
+  await settle('listed answers follow a grant', async () => assert.ok(
+    (await search('reader', word.query)).body.resources.some(row => row['@id'] === pair[0]), 'The granted definition is absent'));
+  for (const endpoint of endpoints) await record(`answers/access/shared/${endpoint}`, async () => {
+    const response = await search('reader', word.query, endpoint);
+    exactResults(response, [pair[0]]);
+    assertNoDisclosure(response, [pair[1]]);
+  });
+  await f.permissions('vc-answers', {});
+  for (const endpoint of endpoints) await record(`answers/access/revoked/${endpoint}`, async () => {
+    assertNoDisclosure(await search('reader', word.query, endpoint), pair);
+    await settle(`listed answers follow a revocation ${endpoint}`, async () => exactResults(await search('reader', word.query, endpoint), []));
+  });
+  await f.remove('vc-answers-field');
+  await f.remove('vc-answers');
 }
 
 export async function runValueConstraints({ fixtures: f, request, check, timing = {}, settleMs = 3000,
@@ -85,16 +161,12 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
   const scope = f.scope;
   const names = { definition: `${scope} ${MARKER} definition`, field: `${scope} ${MARKER} field` };
   const folder = f.id('root');
-  const definitionId = await f.create('vc-definition', 'value-constraints', definitionYaml(names.definition, scope),
-    { folder, contentType: YAML });
-  // Publication is conditional on the definition's own revision, not on a read of the command route.
-  const draft = await request('owner', 'GET', f.path('vc-definition'));
-  assert.equal(draft.status, 200, `read draft value constraint: ${draft.status}`);
-  const publication = await request('owner', 'PATCH', f.path('vc-definition') + '/publication', { newVersion: VERSION },
-    { conditional: true, current: draft });
-  assert.equal(publication.status, 200, `publish value constraint: ${publication.status}`);
-  const fieldId = await f.create('vc-field', 'template-fields', boundFieldYaml(names.field, scope, definitionId),
-    { folder, contentType: YAML });
+  const [definitionId, fieldId] = await createBoundPair({ f, request, definition: 'vc-definition', field: 'vc-field', folder,
+    definitionBody: definitionYaml(names.definition, scope), fieldBody: id => boundFieldYaml(names.field, scope, id) });
+  const answerName = kind => `${scope} ${ANSWER_MARKER} ${kind}`;
+  const answerPair = await createBoundPair({ f, request, definition: 'vc-answers', field: 'vc-answers-field', folder,
+    definitionBody: codedDefinitionYaml(answerName('definition'), scope),
+    fieldBody: id => boundFieldYaml(answerName('field'), scope, id, VERSION, 'controlled-term-field') });
 
   const idOf = { definition: definitionId, field: fieldId };
   const both = [definitionId, fieldId];
@@ -123,6 +195,8 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
   };
   const read = alias => request('owner', 'GET', f.path(alias));
 
+  await Promise.all([
+    (async () => {
   // ── stored identities ──────────────────────────────────────────────────────
   await record('identity/stored', async () => {
     assert.ok(definitionId.includes('/value-constraints/'), 'The created definition is not a value constraint');
@@ -269,4 +343,7 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
       }
     }
   });
+    })(),
+    runAnswerSearches({ fixtures: f, request, record, settle, pair: answerPair }),
+  ]);
 }

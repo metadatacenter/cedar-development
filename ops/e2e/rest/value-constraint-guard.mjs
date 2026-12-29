@@ -6,6 +6,8 @@
 // names resolve to loopback alone. Nothing here imports the REST harness, which relaxes TLS
 // verification as it loads, so a runner can refuse before it does.
 import { lookup as dnsLookup } from 'node:dns/promises';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const JOURNEY_SWITCH = 'CEDAR_VALUE_CONSTRAINT_JOURNEY';
 
@@ -16,8 +18,11 @@ export function journeyEnabled(environment) {
 
 /** Keycloak's base, read from the environment the same way rest/lib.mjs reads it. */
 export function keycloakBase(environment) {
+  const dockerMode = Boolean(environment.CEDAR_DOCKER_MODE)
+    || Boolean(environment.CEDAR_HOME && existsSync(join(environment.CEDAR_HOME, '.cedar', 'docker-deployment.json')));
+  const keycloakHost = dockerMode ? '127.0.0.1' : (environment.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1');
   return environment.CEDAR_KEYCLOAK_BASE
-    ?? `http://${environment.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${environment.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
+    ?? `http://${keycloakHost}:${environment.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
 }
 
 const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '::1']);

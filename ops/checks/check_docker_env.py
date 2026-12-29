@@ -120,6 +120,22 @@ JOINED_SUFFIX = re.compile(r"""["']CEDAR_["']\s*\+\s*\w+\s*\+\s*["'](_[A-Z0-9_]+
 LITERAL_ARGUMENT = re.compile(r"""\(\s*["']([A-Z][A-Z0-9_]*)["']\s*\)""")
 
 
+def _jar_version_key(path):
+    """Order Maven artifact jars by numeric version, with releases ahead of their snapshots."""
+    stem = path.stem
+    match = re.search(r"-(\d+(?:\.\d+)*)(?:(-SNAPSHOT)|(-.+))?$", stem)
+    if not match:
+        return ((), 0, "", stem)
+    numbers = tuple(int(part) for part in match.group(1).split("."))
+    if match.group(2):
+        qualifier_rank, qualifier = 0, ""
+    elif match.group(3):
+        qualifier_rank, qualifier = 1, match.group(3)
+    else:
+        qualifier_rank, qualifier = 2, ""
+    return (numbers, qualifier_rank, qualifier, stem)
+
+
 def find_jar(pattern, explicit=None):
     if explicit:
         return Path(explicit)
@@ -128,7 +144,7 @@ def find_jar(pattern, explicit=None):
                  Path.home() / ".m2" / "repository"):
         hits = [p for p in root.rglob(pattern) if "sources" not in p.name and "original" not in p.name]
         if hits:
-            return sorted(hits)[-1]
+            return max(hits, key=_jar_version_key)
     return None
 
 

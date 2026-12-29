@@ -33,6 +33,7 @@ development workflow.
 | Choose checks; understand testing layers, UI review and shared evidence | [Testing](ops/TESTING-RUNBOOK.md) |
 | Operate the native stack; diagnose backend behavior; audit or repair artifacts | [Backend](ops/BACKEND-RUNBOOK.md) |
 | Build and test browser applications, embeddable components and the TypeScript model | [Frontend](ops/FRONTEND-RUNBOOK.md) |
+| Audit a UI feature in a browser, report usability problems and verify approved fixes | [UI review](ops/UI-REVIEW-RUNBOOK.md) |
 | Publish or resume an immutable development build train | [Build trains](ops/BUILD-RUNBOOK.md) |
 | Run Docker or hybrid deployments | [Docker](ops/DOCKER-RUNBOOK.md) |
 | Cut a platform release from a completed train | [Release](ops/RELEASE-RUNBOOK.md) |

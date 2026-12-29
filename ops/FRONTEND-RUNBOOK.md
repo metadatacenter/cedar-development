@@ -173,8 +173,8 @@ This contract does not require a release, production deployment, or Git commit/p
   CEE, CED, the model library, Workspace, Monitoring, Bridging and OpenView (e.g. a Workspace unit
   spec edit reuses the production build and browser result). Optional cache subprocesses time out
   after 1 minute without turning failures into passes. Results requiring browser retries are never
-  cached. Pass `--no-reuse` to bypass reading and writing caches; remove `.reactor/results/`,
-  `.reactor/task-results/` and `.reactor/stage-results/` to discard cached evidence.
+  cached. Pass `--no-reuse` to bypass reading and writing caches; remove `.reactor/results/` and
+  `.reactor/task-results/` to discard cached evidence.
 - **Browser execution defaults:** All eight modern frontend suites run with **zero retries**, zero
   allowed differing screenshot pixels and a 0.02 color threshold. Workspace Firefox retains failure
   traces by default (action timings, DOM snapshots and network records; filmstrip and source copies
@@ -307,8 +307,7 @@ cedarcli check design-tokens --runtime --json --repo cedar-workspace
 - **Integration-bundle gotchas:**
   - CED's browser suite enables real-sibling tests via `CEF_BUNDLE` and `PICKER_BUNDLE`; the reactor
     supplies both from its selected immutable packages and keeps extracted bundles **outside** CED's
-    checkout so Tailwind's JS scanner cannot pull sibling CSS into CED's bundle and trip its size
-    ceiling.
+    checkout, so a sibling's bundle cannot enter CED's build inputs.
   - CEE's container visual gate mounts `$CEDAR_HOME/.reactor/artifacts` read-only at its exact host
     path so `file:` tarballs in the generated lock resolve inside Docker.
   - Fresh model changes can surface mismatches hidden behind older pins (e.g. aligning producer/consumer
@@ -327,6 +326,10 @@ cedarcli publish components --component ced
 cedarcli publish components --apply --push --settle    # after a release: all passes, committed
 ```
 
+Before writing any changes, each apply pass resolves and verifies the build Node version.
+Publication, lockfile updates (including isolated installs), retries and restaging all inherit
+that Node selection. A dry run or a pass with no changes needs no Node installation.
+
 Components are declared under `components` in `cedar-development/ops/build/frontend-train.json`:
 
 - **Published by CLI (`tokens`, `cevcd`, `ced`):** Built via `npm ci && npm run dist` from clean
@@ -334,7 +337,8 @@ Components are declared under `components` in `cedar-development/ops/build/front
   published to Nexus under `--tag dev` (manifest/lock are temporarily stamped during build and
   restored afterward so nothing is left to commit in the component itself).
 - **Followed from CI (`model`, CEE):** Never built or published by `publish components`. Each repo's
-  CI publishes `<base>-dev.<date>.<sha7>` on `develop` pushes; the CLI checks Nexus and moves
+  CI publishes `<base>-dev.<date>.<sha7>` on `develop` pushes. CEE's CI writes that version into the
+  sources before it builds, so the form's header names the package it came in. The CLI checks Nexus and moves
   declared consumers (`cee.additionalModelConsumers` for model, `ceeConsumer` +
   `additionalCeeConsumers` for CEE). If a run moves a followed component's own pins (e.g. CEE's
   design tokens), it skips following that component until those pin changes are pushed and CI
@@ -419,7 +423,13 @@ retired URLs return to the dashboard.
 - **Account pages:** Profile (masked API-key create/regenerate/delete), Settings (date preference),
   Groups (standalone Manage/Create layout with independent group and membership ETags, last-admin
   protection, and `GET /groups/{id}/membership/me` fallback leaving status unknown rather than
-  implying non-membership on errors), and Privacy.
+  implying non-membership on errors), and Privacy. The Groups address keeps the open group in
+  `groupId` and the tab in `tab`, so a refresh, Back and a shared link return to them. Clicking the
+  empty search box lists the person's own groups from `GET /groups/membership/me`. Leaving the page
+  or opening another group asks before it drops unsaved edits. A member who does not administer the
+  open group sees its administrators' names and can leave it. Members who share a name are listed
+  with their email addresses. A group that was named "Everyone" before the server reserved the name
+  is marked as not the built-in group wherever groups are chosen.
 - **Operation coordinator:** Owns listing, detail, menu, destination, description and preview
   requests by scope; replacing a selection or closing its owner invalidates late replies and
   failures. Folder navigation retains the last valid destination until a complete new listing
@@ -474,8 +484,8 @@ npm --prefix browser test                    # hermetic Chromium/Firefox/WebKit 
   `cedarcli build split-frontends` retains the explicit native deployment path.
 - **CSP:** `src/index.html` embeds the Content Security Policy via `<meta>`: scripts restricted to
   same-origin (plus configured Google Analytics), zero inline scripts or event handlers (no inline
-  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and `worker-src blob:`
-  for CEE's regex Web Worker.
+  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and no workers. A CEE built
+  with a model library before 1.0.42 starts a pattern worker, so it cannot check patterns here.
 - **Design tokens:** Participates in `cedarcli check design-tokens --strict` and CI adoption gates.
 - **Live-stack E2E commands** (run from `cedar-development/ops/e2e` against a running native stack;
   see `ops/e2e/journey-scenarios.json` for the complete registered scenario inventory and
@@ -853,7 +863,9 @@ A running `ng serve` does not pick up a `node_modules` swap without a restart; i
 serves stale bytes after restarting, clear its Angular cache (`rm -rf cedar-openview-src/.angular/cache`)
 and restart again. Always verify the served bytes by SHA-256 against the matching variant in
 `dist-npm/` (standalone and `.host-fonts.js` intentionally differ; `window.cedarEmbeddableEditorVersion`
-reports only the version label, not content identity):
+reports only the version label, not content identity). In a reactor build the headers of CEE and CED
+show the base version and `-local`, as in `2.0.54-local`, because the package's own version carries
+the date and commit of the last published build:
 
 ```bash
 curl -s http://localhost:4220/node_modules/cedar-embeddable-editor/cedar-embeddable-editor.host-fonts.js | shasum -a 256
@@ -1173,6 +1185,10 @@ invalidate caches using [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md) (Step 6
 staging, see [Getting a Local Build into the Frontends](#cee-getting-a-local-build-into-the-frontends).
 
 ## Independent UI Review
+
+For a live feature audit, use the [UI review runbook](UI-REVIEW-RUNBOOK.md).
+It covers the user's first attempt, exploration and replay. The independent review of
+captured evidence follows the procedure below.
 
 Browser suites establish behavior; they cannot say whether a rendered screen serves the person
 using it. `cedarcli test ui-review` captures every state in a maintained catalog from the current
@@ -1500,6 +1516,9 @@ In the Designer:
   fully into view, and the table keeps its ordinary horizontal scrolling.
 - The Designer updates or retires its own validation-count announcement when the issue set changes,
   preserving queued action feedback and newer unrelated announcements.
+- The actions that add a field, an element or an import stay in view below the last card of the
+  document, and of an element while it is empty or being edited. Another element shows them on hover
+  or keyboard focus.
 - On a device that cannot hover, the actions between two cards show above the selected card, and
   tapping a card selects it. Their full wrapped height is reserved above the card, so they do not
   cover its identity, Delete action or the preceding card. Escape dismisses them without collapsing
@@ -1643,9 +1662,10 @@ for authoring CEDAR templates, elements and standalone fields (the authoring cou
 
 **Host boundary:** CED is a UI component. The embedding host owns artifact persistence,
 authentication, permissions, server validation requests, publishing, version allocation, provenance,
-reusable-field storage and preference storage. CED imports
-`@org.metadatacenter/cedar-design-tokens/custom-properties.css` into `src/styles.css` for Tailwind
-`@theme` (see [Design Tokens and Surface Inventory](#design-tokens-and-surface-inventory)).
+reusable-field storage and preference storage. `src/styles.scss` styles the root of each designer
+element. It takes the shared tokens through `custom-properties.inherit`, so a value the page sets on
+an ancestor reaches the designer
+(see [Design Tokens and Surface Inventory](#design-tokens-and-surface-inventory)).
 
 ### Requirements, Running and Building
 
@@ -1687,6 +1707,18 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
     between `_valueConstraints.defaultValue` and `selectedByDefault` (which Java accepts, e.g.
     `template-038.json`) until the author picks one or clears it (`choice-default.spec.ts`). Do not
     relax this; record any future intentional divergence here.
+- **Unfinished fields (`core/model/unfinished-settings.ts`):** Rules of the designer, not of the model.
+  A choice or list field without options, an image address that is not a web address and a maximum of
+  0 block Save. Other unfinished settings, such as a controlled-term field without a source, give a
+  warning. What a stored artifact already holds is only ever a warning, so it can be opened, edited
+  and saved. The report marks each with a code ending in `.unfinished`.
+- **Boxes judged once they are left (`shared/after-press.ts`):** An error shown while the pointer is
+  down can move the pressed control and lose its click. A name, option or address box therefore
+  reports its error when the press that left it has finished. A new box with such a rule takes
+  `AfterPress` too.
+- **Moving between containers (`features/child-drag/`):** One service holds every drop list, for the
+  cards and for the Overview, and decides whether a target accepts a child. A key the target already
+  holds is refused, with the reason announced.
 - **Reused artifact versions:** CED's Version tab classifies children as local, linked published,
   copied or inside a linked element. Upgrades/replacements target published releases only (never
   drafts) and preserve parent placement. Hosts supply `childSource.versions`, `compatibility`,
@@ -1715,7 +1747,7 @@ npm run demo:serve              # serves loopback demo host on http://localhost:
 | `npm run test:browser:flake-hunt` | Repeats browser suite 20× (or `RUNS=n`) |
 | `npm run test:visual` | Zero-tolerance screenshot baselines in pinned Linux ARM64 Playwright container (`browser/run-in-container.sh`) |
 | `npm run check:readme` | Compiles README TypeScript examples against staged `.d.ts` and verifies named `npm run` scripts |
-| `npm run test:ci` | Full gate: overlaps unit (`test:unit:ci`), lint, format, types, boundaries, packaging and conformance (keeping units + build ordered for Angular's cache); then runs the short container pixel gate (2 workers when budget >=6) before giving the full worker budget to the three-engine browser suite |
+| `npm run test:ci` | Full gate: overlaps unit (`test:unit:ci`), lint, format, types, boundaries, packaging and conformance (keeping units + build ordered for Angular's cache); then builds the distribution and the standalone application, which has a size budget of its own; then runs the short container pixel gate (2 workers when budget >=6) before giving the full worker budget to the three-engine browser suite |
 | `npm run audit:prod` | Runtime dependency advisories |
 
 The browser suite tests the built single-file bundle inside a hostile-CSS host page (hermetic by
@@ -1844,6 +1876,12 @@ server mode it stops after writing `app/config` and staging bundles).
   update replies offer **Check whether it saved** (matching stored content/revision without calling
   `loadArtifact`). Clean read-only openings and denied create destinations offer **Recheck access**
   and **Sign in again**.
+- **Signing in again with unsaved changes:** **Sign in again** opens the sign-in page in a window of
+  its own, which ends at `signed-in.html` and closes. The page with the edits takes over the new
+  session and keeps them. It refuses the session of another account. With nothing to lose, the page
+  itself goes to sign in.
+- **Keyboard:** Command-S or Control-S saves. A new template, element or field starts in its name
+  box. **Create a new template version?** starts on **Keep editing**.
 - **No reload draft retention:** Tab-reload `sessionStorage` draft retention, component
   `captureDraft()` / `restoreDraft()` APIs, and **Restore changes** banners have been removed from
   Designer and the Workspace Metadata Editor (see [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#ced)).
@@ -1937,9 +1975,11 @@ Key sibling integration contracts:
   and cursors carry across same-ID template edits (`carried-answers.matrix.spec.ts`,
   `carried-answers.audit.spec.ts`). Selecting a field/element calls `cee.reveal(previewPath, {
   focus: false })`.
-- **CI integration job:** CED's `CED with real CEE and CEF` job builds both distributions and runs
-  the full browser suite with `CEF_BUNDLE` against the commit pinned in CED's
-  `.github/workflows/test.yml` (update that pin when adopting new CEE/CEF capabilities).
+- **CI integration job:** CED's `cef-bundles` / `cef-integration` jobs fetch the released
+  `cedar-embeddable-editor` and `cedar-embeddable-value-constraint-designer` bundles from npmjs
+  and run the real-component browser specs with `CEF_BUNDLE` and `PICKER_BUNDLE` against the
+  versions pinned in CED's `.github/workflows/test.yml` (update those pins when adopting new
+  CEE/CEF or CEVCD capabilities).
 
 ### Template Designer Shared Runtime
 
@@ -1980,10 +2020,10 @@ on-demand `cedar-rdf-*.js` chunks loaded only on RDF export; standalone scripts 
   resolves from Nexus; an install failure during a Nexus outage implicates nothing downstream.
 - **Stale bundle looks like a passing test:** Browser tests serve `dist-bundle/`, not `dist/`; run
   `npm run bundle` / `npm run dist` (or use commands that chain them).
-- **jsdom stylesheet & layout shims:** Tailwind 4 (`@layer`, `oklch()`, `@property`) fails jsdom's
-  CSS parser, and jsdom lacks `ResizeObserver` and modal `<dialog>` methods; `src/test-setup.ts`
-  filters that CSS noise and provides inert shims (real layout/focus/top-layer behavior belongs in
-  Playwright).
+- **jsdom stylesheet & layout shims:** jsdom's CSS parser cannot read the designer's `@layer`,
+  `@container` and `color-mix()` rules, and jsdom lacks `ResizeObserver` and modal `<dialog>`
+  methods; `src/test-setup.ts` filters that CSS noise and provides inert shims (real
+  layout/focus/top-layer behavior belongs in Playwright).
 - **Coverage-mode globbing:** Use workspace-root `import.meta.glob('/src/...')` for corpus fixtures
   (relative globs can silently load zero fixtures under coverage); keep the explicit 38-template
   count assertion in the container-codec spec.
@@ -2067,8 +2107,9 @@ cedarcli check design-tokens --repo <name> --prune-baseline  # drop resolved all
   diffs as code—never regenerate debt to pass CI.
 - **Shared recipes & `Consumer contracts`:** Opt-in `patterns` Sass recipes (`UI-CONTRACTS.md`)
   cover titles, menus, dialogs, forms, required marks, tabs, breadcrumbs, resource cards, table
-  cells and empty states; shadow-root components declare shared properties via
-  `custom-properties.declare`. Workspace imports scoped `native-choices.css` at its root. Token PRs
+  cells and empty states; shadow-root components take shared properties via
+  `custom-properties.inherit`, which keeps the values an ancestor sets. Workspace imports scoped
+  `native-choices.css` at its root. Token PRs
   and `develop` pushes run `Consumer contracts` across all eight consumers (byte-exact replacement
   into each locked graph, running pinned ARM64 visual suites for CEE/CED/CEVCD/Workspace and
   browser contracts for OpenView/Monitoring/Bridging/Designer host). Workspace's `npm run
@@ -2522,8 +2563,8 @@ criterion ratings): **218 Met, 137 Partial, 4 Fails and 24 Unverified** (plus 24
 | CED | 25 | 14 | 0 | 0 | 16 | 25 / 39 (64%) |
 | CEE | 28 | 13 | 1 | 5 | 8 | 28 / 47 (60%) |
 | CEVCD / Term picker | 27 | 12 | 0 | 0 | 16 | 27 / 39 (69%) |
-| Workspace | 30 | 17 | 0 | 0 | 8 | 30 / 47 (64%) |
-| OpenView | 27 | 20 | 1 | 6 | 1 | 27 / 54 (50%) |
+| Workspace | 30 | 17 | 0 | 1 | 7 | 30 / 48 (63%) |
+| OpenView | 27 | 20 | 1 | 5 | 2 | 27 / 53 (51%) |
 | Bridging | 27 | 21 | 1 | 6 | 0 | 27 / 55 (49%) |
 | Monitoring | 28 | 18 | 0 | 1 | 8 | 28 / 47 (60%) |
 | Template Designer host | 26 | 22 | 1 | 6 | 0 | 26 / 55 (47%) |
@@ -2535,7 +2576,7 @@ criterion ratings): **218 Met, 137 Partial, 4 Fails and 24 Unverified** (plus 24
   OpenView, Bridging and Template Designer inherit CEE's 5 Unverified media criteria and 1.3.5
   failure, and integrated keyboard order / spoken announcements remain Partial until verified end
   to end. Real Keycloak login/paste/session recovery is outside stubbed fixture suites, leaving
-  **3.3.8 Accessible Authentication** `Unverified` (and timing `Partial`) on OpenView, Bridging,
+  **3.3.8 Accessible Authentication** `Unverified` (and timing `Partial`) on Workspace, Bridging,
   Monitoring and Template Designer.
 - **Shared resolved baselines:** Every target is ≥24px (or has a ≥24px equivalent target),
   `control-border-default` measures ≥3.09:1 as drawn, selection never relies on tint alone
@@ -2671,7 +2712,7 @@ labels (`persistent-labels.spec.ts`).
 | 3.3.3 Error Suggestion | AA | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |
 | 3.3.4 Error Prevention | AA | Host | Host | Host | Partial | N/A | Partial | N/A | Partial |
 | 3.3.7 Redundant Entry | A | Met | Met | Met | Met | Met | Met | Met | Met |
-| 3.3.8 Accessible Authentication | AA | Host | Host | Host | N/A | Unverified | Unverified | Unverified | Unverified |
+| 3.3.8 Accessible Authentication | AA | Host | Host | Host | Unverified | N/A | Unverified | Unverified | Unverified |
 | 4.1.2 Name, Role, Value | A | Partial | Partial | Partial | Partial | Partial | Partial | Partial | Partial |
 | 4.1.3 Status Messages | AA | Partial | Met | Partial | Partial | Partial | Partial | Partial | Partial |
 
@@ -2706,13 +2747,13 @@ only browser consumer wiring and host save-policy behavior.
 - **Locale & Unicode gate:** CEVCD's `npm run test:unicode` verifies the packaged UMD policies in
   Chromium, Firefox and WebKit under English and Turkish locales. Keep display grapheme counts
   separate from JSON Schema code-point lengths; folded search text never replaces stored strings.
-- **Exact numeric text & `RegexChecks` worker:** Workspace, Designer host, OpenView and Bridging
+- **Exact numeric text & `RegexChecks`:** Workspace, Designer host, OpenView and Bridging
   use exact-number comparison at HTTP and uncertain-save boundaries. CEE/CEF retain exact numeric
   text (rejecting exponent notation and redundant leading zeros and counting trailing fractional
   zeros toward decimal places); CED retains raw invalid bound/default inputs until valid. Regex
-  evaluation runs asynchronously in the `RegexChecks` Web Worker: draft changes cancel stale runs,
-  hosts disable Save while pending, and timeout, unavailable worker, invalid pattern and mismatch
-  remain distinct findings.
+  evaluation runs asynchronously through `RegexChecks`, with the matcher the Java validator runs: draft
+  changes cancel stale runs, hosts disable Save while pending, and a pattern that takes too much work, an
+  invalid pattern and a mismatch remain distinct findings.
 - **Host save policy (`canSave`, `blocksSave`, `structurallyValid`):**
   - Legacy Workbench strips `$$` transport bookkeeping at the exact-JSON boundary before handing an
     artifact to CEE while keeping its ETag and preserving genuine undeclared properties.

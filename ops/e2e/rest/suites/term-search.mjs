@@ -10,7 +10,7 @@
 // those belongs here too.
 //
 // Each search must also find something, since an empty collection satisfies any rule about the
-// shape of its hits. The queries are ones ISSVA and CEDARVS answer, the two vocabularies the freeze
+// shape of its hits. The queries are ones ISSVA and EPA-PFAS answer, the two vocabularies the freeze
 // suite relies on. Both are small enough for the fresh Docker stack's terminology fixture, so the
 // suite runs there too. When the local store does not serve them, as in production by default, the
 // suite skips.
@@ -25,8 +25,8 @@ const SEARCHES = [
     body: { query: 'malformation', types: ['class', 'branch'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
   { what: 'the ISSVA ontology for "vascular"', kinds: ['ontology'],
     body: { query: 'vascular', types: ['ontology'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
-  { what: 'CEDARVS value sets for "type"', kinds: ['valueSet'],
-    body: { query: 'type', types: ['valueSet'], sources: [{ sourceAcronym: 'CEDARVS' }], limit: 5 } },
+  { what: 'EPA-PFAS value sets for "method"', kinds: ['valueSet'],
+    body: { query: 'method', types: ['valueSet'], sources: [{ sourceSystem: 'epa', sourceAcronym: 'EPA-PFAS' }], limit: 5 } },
 ];
 const PROPERTY_SEARCH = { query: 'vessel', sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 };
 
@@ -66,15 +66,20 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 const iri = value => text(value) && /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|\\^`\u007f-\u009f]+$/.test(value)
   && !['', '//'].includes(value.slice(value.indexOf(':') + 1).split('#', 1)[0])
   && value.indexOf('#') === value.lastIndexOf('#');
+// The terms around another term need only text for an address. Vocabularies publish some that are no
+// identifier, and the picker shows such a term and refuses to record it.
 const refs = value => value === undefined || (Array.isArray(value) && value.every(ref =>
-  object(ref) && iri(ref.termIri) && (ref.termLabel === undefined || text(ref.termLabel))));
+  object(ref) && text(ref.termIri) && (ref.termLabel === undefined || text(ref.termLabel))));
 const labels = value => value === undefined
   || (Array.isArray(value) && value.every(label => object(label) && text(label.label)));
 const KINDS = ['class', 'branch', 'ontology', 'valueSet', 'property'];
+// The field that holds a hit's own address. An ontology hit has none.
+const ADDRESS = { class: 'termIri', property: 'termIri', branch: 'termBaseIri', valueSet: 'termBaseIri' };
 
 /**
  * What the picker's readSearchResponse refuses in an answer, one line per reason. The picker leaves
- * out a result kind it does not know rather than refusing the answer, so this does too.
+ * out a result kind it does not know, and a hit whose own address is text but no identifier, rather
+ * than refusing the answer, so this does too.
  * term-search.test.mjs feeds the same answers to this and to the picker's own source.
  */
 export function refusals(body) {
@@ -96,6 +101,8 @@ export function refusals(body) {
     }
     result.collection.forEach((hit, i) => {
       const where = `${kind} hit ${i}`;
+      const address = object(hit) ? hit[ADDRESS[kind]] : undefined;
+      if (text(address) && !iri(address)) return;
       if (!object(hit) || hit.type !== kind || !text(hit.sourceAcronym) || !text(hit.sourceSystem)) {
         found.push(`${where} lacks its type, acronym or system`);
         return;
@@ -129,7 +136,10 @@ export function hierarchyRefusals(body, acronym, termIri) {
   return found;
 }
 
-/** What searchProperties would map to nothing, one line per reason. */
+/**
+ * What makes searchProperties refuse an answer, one line per reason. It leaves out a property whose
+ * address is no identifier.
+ */
 export function propertyRefusals(body) {
   if (!object(body) || !count(body.totalCount) || !object(body.request) || !count(body.request.limit)
       || !count(body.request.offset) || !count(body.currentOffset) || !Array.isArray(body.items)) {
@@ -138,8 +148,9 @@ export function propertyRefusals(body) {
   const found = [];
   body.items.forEach((item, i) => {
     const property = item?.property;
-    if (!object(item) || !text(item.sourceAcronym) || !text(item.versionId) || !object(property)
-        || !iri(property.iri) || !text(property.label) || !['object', 'datatype', 'annotation'].includes(property.kind)
+    if (!object(item) || !text(item.sourceAcronym) || !(item.sourceName == null || text(item.sourceName))
+        || !text(item.versionId) || !object(property)
+        || !text(property.iri) || !text(property.label) || !['object', 'datatype', 'annotation'].includes(property.kind)
         || typeof property.obsolete !== 'boolean' || typeof property.hasChildren !== 'boolean') {
       found.push(`property item ${i} lacks a field the picker maps`);
     }
@@ -171,9 +182,9 @@ export async function run({ user1 }) {
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
   const issva = await served(user1.auth, 'source_acronym=ISSVA');
-  const cedarvs = await served(user1.auth, 'collection=CEDARVS');
-  if (!issva || !cedarvs) {
-    const reason = `the local terminology store does not serve ISSVA/CEDARVS (ISSVA: ${issva}, CEDARVS: ${cedarvs})`;
+  const epa = await served(user1.auth, 'collection=EPA-PFAS&source_system=epa');
+  if (!issva || !epa) {
+    const reason = `the local terminology store does not serve ISSVA/EPA-PFAS (ISSVA: ${issva}, EPA-PFAS: ${epa})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,
       ...ENVELOPE_CHECKS, CLASS_TO_ASK, ...HIERARCHY_CHECKS]) skip(what, reason);
     return {};

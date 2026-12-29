@@ -219,11 +219,12 @@ try {
   // The template reuses this library element. It is annotated, so the reuse can be seen to keep its
   // metadata, and made first, so the search index has it by the time Designer searches for it.
   const artifacts = {};
-  const element = await call(user1.auth, "POST", "/template-elements?folder_id=" + enc(folderId),
-    artifactBody("element", names.element, {
-      "schema:identifier": `journey-element-${stamp}`,
-      "_annotations": {"https://example.org/journey-note": {"@value": "Keep this annotation"}},
-    }));
+  const elementBody = artifactBody("element", names.element, {
+    "schema:identifier": `journey-element-${stamp}`,
+    "_annotations": {"https://example.org/journey-note": {"@value": "Keep this annotation"}},
+  });
+  elementBody["@context"]._annotations = "@nest";
+  const element = await call(user1.auth, "POST", "/template-elements?folder_id=" + enc(folderId), elementBody);
   assert.equal(element.status, 201, element.text);
   artifacts.element = element.body["@id"];
   created.push({ collection: "template-elements", id: artifacts.element });
@@ -260,6 +261,7 @@ try {
   const sourceContent = (await call(user1.auth, "GET", contentPath)).body;
   // Seed supported metadata outside the description control being exercised.
   const annotated = await mutate(user1.auth, "PUT", contentPath, {...sourceContent,
+    "@context": {...sourceContent["@context"], "_annotations": "@nest"},
     "schema:identifier": `journey-template-${stamp}`,
     "_annotations": {"https://example.org/journey-note": {"@value": "Keep this annotation"}},
   });

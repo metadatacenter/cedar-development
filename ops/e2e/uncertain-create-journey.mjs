@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {artifactBody, call, enc, RESOURCE} from "./rest/lib.mjs";
-import {dashboardAddress, fixtureAt, journeyFolder, listView} from "./journey-fixtures.mjs";
+import {dashboardAddress, deleteField, fixtureAt, journeyFolder, listView} from "./journey-fixtures.mjs";
 import {shown} from "./workspace-journey-fixtures.mjs";
 import {assertNoRecoveryFiles} from "./recovery-helpers.mjs";
 
@@ -132,7 +132,7 @@ export async function removeUsedField(page, designer, templateId) {
   const name = page.getByRole("textbox", {name: "Enter field name", exact: true});
   const field = page.locator("app-field-card").filter({has: name}).first();
   assert.equal(await field.getByRole("textbox", {name: "Enter field name", exact: true}).inputValue(), "Notes");
-  await field.getByRole("button", {name: "Delete field", exact: true}).click();
+  await deleteField(field);
 }
 
 export const hasNotes = page => page.locator("cedar-embeddable-designer").evaluate(el => "Notes" in el.currentArtifact.properties);

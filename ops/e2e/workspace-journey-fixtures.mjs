@@ -143,9 +143,18 @@ export async function menu(p, name, label, activate = click) {
   await activate(item);
 }
 
-// OpenView changes, the only PATCH a dialog sends, publications and drafts confirm with "Ok" rather than "Save".
-const confirmLabel = (method, path) =>
-  (method === "PATCH" && typeof path === "string") || /publication|create-draft-artifact/.test(path) ? "Ok" : "Save";
+/**
+ * The button that confirms the open dialog, which carries the name of what the dialog does. A rename names
+ * the resources it can reach with a pattern, and OpenView, the other PATCH of a resource, with one path.
+ */
+export const confirmLabel = (method, path) => {
+  if (method === "PUT") return "Create";
+  if (/publication/.test(path)) return "Publish";
+  if (/create-draft-artifact/.test(path)) return "Create Draft";
+  if (/copy-artifact-to-folder/.test(path)) return "Copy";
+  if (/move-resource-to-folder/.test(path)) return "Move";
+  return typeof path === "string" ? /^(Enable|Disable) OpenView$/ : "Rename";
+};
 
 /** Confirms the open dialog, asserts the write the confirmation sends, and returns once the dialog has closed. */
 export async function save(p, write, method, path, status = 200, conditional = false, activate = click) {
@@ -220,7 +229,7 @@ export async function permissionDone(p) {
 /** Gives Test User 2 a role in the open Permissions dialog, or changes the role they have, and closes it. */
 export async function setPermission(p, write, collection, role) {
   const rolePicker = modal(p).getByRole("combobox", { name: "Role for Test User 2", exact: true });
-  await modal(p).getByRole("heading", { name: "Owner and direct role assignments", exact: true }).waitFor();
+  await modal(p).getByRole("heading", { name: "Owner and roles", exact: true }).waitFor();
   if (await rolePicker.count()) {
     await write(p, "PUT", collection, () => rolePicker.selectOption(role), 200, true);
   } else {

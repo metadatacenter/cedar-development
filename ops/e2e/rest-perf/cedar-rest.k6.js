@@ -1,4 +1,5 @@
 import { exactNoMatch, matchesSpecimen, resolvedBoolean } from './boolean-model.js';
+import { jsonContentType } from '../content-type.js';
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
@@ -731,7 +732,7 @@ function cedar(data, actorIndex, method, path, body, operation, extraHeaders = {
       body === undefined ? null : JSON.stringify(body), {
         headers: {
           Authorization: authorization(token),
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body === undefined ? {} : { 'Content-Type': jsonContentType(method, path) }),
           ...extraHeaders,
         },
         tags: { operation, name: operation },
@@ -1699,8 +1700,8 @@ function hotsetFolder(data, index) {
   const currentBody = current.json();
   const marker = `${manifest.prefix} hotset folder ${scheduleSeed} ${__VU}-${__ITER}`;
   const updated = cedar(data, index, 'PUT', fixture.path, {
-    name: currentBody['schema:name'],
-    description: marker,
+    'schema:name': currentBody['schema:name'],
+    'schema:description': marker,
   }, 'hotset folder PUT', { 'If-Match': revision }, resource, [200, 412]);
   hotsetOutcome(updated, revision, marker, 'hotset folder PUT');
 }
@@ -1746,7 +1747,7 @@ export function hotset(data) {
 }
 
 function batchRequest(data, actorIndex, method, base, path, body, operation, revision,
-    { contentType = 'application/json', expected = [200, 412] } = {}) {
+    { contentType = jsonContentType(method, path), expected = [200, 412] } = {}) {
   const credential = actorIndex === 'admin' ? adminCredential() : tokenFor(data, actorIndex);
   return {
     method,
@@ -1843,8 +1844,8 @@ function graphRace(data, kind) {
       const operation = 'folder graph update';
       operations.push(operation);
       requests.push(batchRequest(data, index, 'PUT', resource, fixture.path, {
-        name: currentBody['schema:name'],
-        description: `${manifest.prefix} folder graph ${__ITER}-${index}`,
+        'schema:name': currentBody['schema:name'],
+        'schema:description': `${manifest.prefix} folder graph ${__ITER}-${index}`,
       }, operation, revision));
     } else if (index % 2 === 0) {
       const operation = `${kind} graph move`;
@@ -1962,11 +1963,7 @@ function replacementBody(kind, current, iteration) {
     body['schema:description'] = `${manifest.prefix} destructive ${kind} ${iteration}`;
     return body;
   }
-  // Folder PUT accepts only @id, folderId, path, name and description.
-  if (kind === 'folder') return {
-    name: currentBody['schema:name'],
-    description: `${manifest.prefix} destructive folder ${iteration}`,
-  };
+  // A folder or category PUT refuses any property but these.
   return {
     'schema:name': currentBody['schema:name'],
     'schema:description': `${manifest.prefix} destructive ${kind} ${iteration}`,

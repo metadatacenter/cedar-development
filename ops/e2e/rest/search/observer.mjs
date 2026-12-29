@@ -8,7 +8,11 @@ import { TEST_CLIENT, signIn } from '../../keycloak-session.mjs';
 // One reusable local test identity, like test1/test2. Its credentials are never part of a report.
 // Do not reset the password of an existing account unless our private receipt owns that identity.
 export async function observerIdentity({ env = process.env, fetchImpl = fetch, authenticate = withAuthentication } = {}) {
-  const keycloak = env.CEDAR_KEYCLOAK_BASE ?? `http://${env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1'}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
+  assert.ok(env.CEDAR_HOME, 'CEDAR_HOME is required for protected identity storage');
+  const dockerMode = Boolean(env.CEDAR_DOCKER_MODE)
+    || existsSync(join(env.CEDAR_HOME, '.cedar', 'docker-deployment.json'));
+  const keycloakHost = dockerMode ? '127.0.0.1' : (env.CEDAR_KEYCLOAK_HOST ?? '127.0.0.1');
+  const keycloak = env.CEDAR_KEYCLOAK_BASE ?? `http://${keycloakHost}:${env.CEDAR_KEYCLOAK_HTTP_PORT ?? '8080'}`;
   const userBase = env.CEDAR_USER_BASE ?? `https://user.${env.CEDAR_HOST ?? 'metadatacenter.orgx'}`;
   const realm = env.CEDAR_KEYCLOAK_REALM ?? 'CEDAR';
   for (const base of [keycloak, userBase]) {
@@ -16,10 +20,9 @@ export async function observerIdentity({ env = process.env, fetchImpl = fetch, a
     assert.ok(['localhost', '127.0.0.1', '[::1]', 'metadatacenter.orgx'].includes(host) || host.endsWith('.metadatacenter.orgx'),
       'Automatic search-test identity provisioning is local-only');
   }
-  assert.ok(env.CEDAR_HOME, 'CEDAR_HOME is required for protected identity storage');
   const directory = join(env.CEDAR_HOME, '.cedar', 'test-identities');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const path = join(directory, 'search-observer.json');
+  const path = join(directory, dockerMode ? 'search-observer-docker.json' : 'search-observer.json');
   let receipt = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
   if (receipt) {
     assert.equal(receipt.realm, realm, 'Observer receipt belongs to another realm');

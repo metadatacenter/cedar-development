@@ -51,6 +51,13 @@ field('typed-double-string', {'@value': '120', '@type': 'xsd:double'}, literal('
 field('typed-double-number', {'@value': 120, '@type': 'xsd:double'}, literal('1.2E2', X+'double'))
 field('small-double', {'@value': 1.2e-20}, literal('1.2E-20', X+'double'))
 field('typed-float-string', {'@value': '120', '@type': 'xsd:float'}, literal('120', X+'float'))
+field('typed-float-number', {'@value': 120, '@type': 'xsd:float'}, literal('120', X+'float'))
+field('tiny-power-of-ten', {'@value': 1e-8}, literal('1.0E-8', X+'double'))
+field('negative-tiny-power', {'@value': -1e-7}, literal('-1.0E-7', X+'double'))
+field('negative-large-number', {'@value': -1e21}, literal('-1.0E21', X+'double'))
+field('round-half-even', {'@value': 123.45678901234565}, literal('1.234567890123456E2', X+'double'))
+case('null-language', {'@context': {'Field': P+'field'}, '@id': S,
+                       'Field': {'@value': 'text', '@language': None}}, why='A populated literal needs a language tag or no @language.')
 field('custom-datatype', {'@value': 'abc', '@type': 'https://example.org/custom'},
       literal('abc', 'https://example.org/custom'))
 for name, iri in [('link', 'https://example.org/link'), ('unicode-iri', 'https://example.org/é'),
@@ -87,9 +94,16 @@ case('nested-override', {'@context': {'Sample': P+'sample', 'Name': P+'outer'}, 
 case('attribute-group', {'@context': {'colour': P+'colour', 'size': P+'size'}, '@id': S,
      'Attributes': ['colour', 'size'], 'colour': {'@value': 'blue'}, 'size': {'@value': 'large'}},
      quad(P+'colour', literal('blue'))+quad(P+'size', literal('large')))
-case('annotations-nest', {'@context': {'_annotations': '@nest', 'note': P+'note'}, '@id': S,
-     '_annotations': {'note': [{'@value': 'reviewed'}, {'@id': 'https://example.org/ref'}]}},
+case('annotations-nest', {'@context': {'_annotations': '@nest'}, '@id': S,
+     '_annotations': {P+'note': [{'@value': 'reviewed'}, {'@id': 'https://example.org/ref'}]}},
      quad(P+'note', literal('reviewed'))+quad(P+'note', '<https://example.org/ref>'))
+case('annotations-without-nest', {'@context': {'note': P+'note'}, '@id': S,
+     '_annotations': {P+'note': {'@value': 'reviewed'}}},
+     why="Annotations are the node's own properties only where its context maps _annotations to @nest, "
+         "and the converter adds no mapping of its own.")
+case('annotation-bare-key', {'@context': {'_annotations': '@nest', 'note': P+'note'}, '@id': S,
+     '_annotations': {'note': {'@value': 'reviewed'}}},
+     why='An annotation key is an absolute IRI, even where the context happens to map the bare name as a term.')
 case('controlled-term-labels', {'@context': {'Term': P+'term', 'rdfs': 'http://www.w3.org/2000/01/rdf-schema#',
      'skos': 'http://www.w3.org/2004/02/skos/core#'}, '@id': S, 'Term': {'@id': 'https://example.org/term',
      'rdfs:label': 'label', 'skos:notation': 'CODE'}}, quad(P+'term', '<https://example.org/term>')+
@@ -158,8 +172,8 @@ case('blank-node-cycle', {'@context': {'Next': P+'next'}, '@id': '_:a',
 case('shared-blank-node', {'@context': {'A': P+'a', 'B': P+'b', 'Name': P+'name'}, '@id': S,
      'A': {'@id': '_:shared', 'Name': {'@value': 'shared'}}, 'B': {'@id': '_:shared'}},
      quad(P+'a', '_:shared')+quad(P+'b', '_:shared')+quad(P+'name', literal('shared'), '_:shared'))
-case('annotation-language', {'@context': {'_annotations': '@nest', 'note': P+'note'}, '@id': S,
-     '_annotations': {'note': {'@value': 'bonjour', '@language': 'fr'}}},
+case('annotation-language', {'@context': {'_annotations': '@nest'}, '@id': S,
+     '_annotations': {P+'note': {'@value': 'bonjour', '@language': 'fr'}}},
      quad(P+'note', literal('bonjour', language='fr')))
 
 case('array-context-alias', {'@context': [{'Date/year': P+'date'}, {'A': P+'a'}], '@id': S,
@@ -187,6 +201,57 @@ case('prototype-field-name', {'@context': {'__proto__': P+'proto', 'constructor'
      quad(P+'proto', literal('first'))+quad(P+'constructor', literal('second')))
 case('explicit-prefix-flag', {'@context': {'pre': {'@id': P, '@prefix': True}, 'pre:A': {'@type': '@id'}},
      '@id': S, 'pre:A': P+'value'}, quad(P+'A', '<'+P+'value>'))
+
+
+# A controlled term's provenance is JSON metadata. A field of the same name still carries data.
+disease = 'http://purl.obolibrary.org/obo/DOID_9351'
+person = 'https://orcid.org/0000-0002-1825-0097'
+case('term-provenance-is-json-only', {
+    '@context': {'Disease': P+'disease', 'Name': P+'name'}, '@id': S,
+    'Disease': [
+        {'@id': disease, 'sourceSystem': 'bioportal', 'sourceIri': 'http://purl.obolibrary.org/obo/doid',
+         'version': {'id': '63ef56df1a', 'effectiveDate': '2026-07-01', 'declaredVersion': '2026-06-30'}},
+        {'@id': person, 'sourceSystem': 'orcid', 'sourceIri': 'https://orcid.org/'}],
+    'Name': {'@value': 'x'}},
+    quad(P+'disease', '<'+disease+'>')+quad(P+'disease', '<'+person+'>')+quad(P+'name', literal('x')),
+    'Vocabulary provenance on a term value has no context mapping by design, so it is left out of the graph '
+    'rather than refused as an undefined term.')
+case('term-provenance-on-a-literal-is-refused', {
+    '@context': {'Name': P+'name'}, '@id': S, 'Name': {'@value': 'x', 'sourceSystem': 'bioportal'}},
+    why='Provenance belongs only on a term value; on a literal it is an undefined term.')
+case('a-defined-version-term-is-kept', {
+    '@context': {'Disease': P+'disease', 'version': P+'version'}, '@id': S,
+    'Disease': {'@id': 'https://example.org/t', 'version': '2'}},
+    quad(P+'disease', '<https://example.org/t>')+quad(P+'version', literal('2'), 'https://example.org/t'),
+    'A key the active context defines is an ordinary term, not provenance.')
+
+subject = 'https://example.org/i'
+nested = {'rdfs': 'http://www.w3.org/2000/01/rdf-schema#', '_annotations': '@nest'}
+case('annotation-field-and-provenance-name-collisions', {
+    '@context': {**nested, 'urn:cedar:note': P+'field', 'rdfs:custom': P+'custom', 'A/B': P+'ab',
+                 'sourceSystem': P+'source', 'version': P+'version', 'sourceIri': P+'iri'},
+    '@id': subject, '_annotations': {'urn:cedar:note': {'@value': 'same'}},
+    'urn:cedar:note': {'@value': 'same'}, 'rdfs:custom': {'@value': 'other'},
+    'A/B': {'@id': 'https://example.org/t', 'sourceSystem': 'bioportal', 'sourceIri': 'https://example.org/s',
+            'version': {'id': 'v1'}},
+    'sourceSystem': {'@value': 'text'}},
+    quad('urn:cedar:note', literal('same'), subject)+quad(P+'field', literal('same'), subject)+
+    quad(P+'custom', literal('other'), subject)+quad(P+'ab', '<https://example.org/t>', subject)+
+    quad(P+'source', literal('text'), subject),
+    'Aliases affect only child keys. A sibling mapping cannot turn term provenance into data.')
+for name, annotations in [
+        ('compact-predicate', {'rdfs:comment': {'@value': 'test'}}),
+        ('unknown-prefix', {'ex:note': {'@value': 'test'}}),
+        ('relative-object', {'urn:note': {'@id': 'relative'}}),
+        ('two-values', {'urn:note': {'@id': 'urn:x', '@value': 'x'}}),
+        ('null-value', {'urn:note': {'@value': None}}),
+        ('array', []), ('name-list', ['one'])]:
+    case('annotation-'+name, {'@context': nested, '@id': subject, '_annotations': annotations},
+         why='Refuse malformed annotations before expansion.')
+case('annotation-inherited-nesting', {
+    '@context': {'_annotations': '@nest', 'Child': 'https://example.org/child'}, '@id': subject,
+    'Child': {'@context': {}, '@id': 'https://example.org/c', '_annotations': {'urn:note': {'@value': 'x'}}}},
+    why='Each annotated node must declare its own nesting term.')
 
 
 def cases():

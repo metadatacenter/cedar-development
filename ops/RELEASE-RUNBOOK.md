@@ -30,6 +30,27 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 A release stamps the completed train's exact commits and verifies that published artifacts match
 the train. Create the train using [BUILD-RUNBOOK.md](BUILD-RUNBOOK.md).
 
+### Release fixes
+
+A request to run a train or release includes standing authorization to **commit and push
+the changes needed to pass its gates**, from preparation through workstation follow-through.
+This includes fixes to flaky tests and incorrect fixtures, CI and tooling repairs, and
+coordinated dependency and baseline updates. Do not pause for a separate commit or push
+confirmation. A narrower instruction from the requester takes precedence.
+
+1. Reproduce or diagnose the failure on the assigned host. Check the branch, current upstream
+   commit and local work. Keep unrelated edits and commits out of the push.
+2. Make the smallest correction, verify it and review the diff. Keep the original checks,
+   acceptance criteria and product design intact. Commit named paths and push to the appropriate
+   development branch. Use the release controller for publication, release branches and tags.
+3. Verify the remote commit and rerun affected checks, including smoke on the exact source
+   commits. Report the fix, commit and evidence as progress. Respect the [source freeze](#source-freeze).
+   A changed source needs a new smoke-gated train before release.
+
+This authorization leaves branch protections in force and excludes unrelated changes, force
+pushes, gate waivers and deployment to staging or production. A request to inspect, plan or
+dry-run alone does not authorize a push.
+
 <a id="ask-what-the-workspace-can-answer-first"></a>
 
 ### Check Workspace Readiness

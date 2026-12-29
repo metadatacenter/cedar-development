@@ -34,8 +34,8 @@ export async function folderUiJourney(args) {
     await resourceMenu.waitFor();
     assert.deepEqual(
       (await resourceMenu.getByRole("button").allTextContents()).map(label => label.trim()),
-      ["Open", "Permissions", "Move", "Rename", "Delete", "Enable Openview",
-        "Disable Openview", "Open in OpenView"],
+      ["Open", "Permissions", "Move", "Rename", "Delete", "Enable OpenView",
+        "Disable OpenView", "Open in OpenView"],
       "The folder menu must offer only applicable actions in order",
     );
     await page.waitForFunction(() => {
@@ -102,7 +102,7 @@ export async function folderUiJourney(args) {
     { "schema:description": "Concurrent description" });
   assert.equal(external.status, 200, external.text);
   await write(page, "PATCH", /\/(?:templates|template-elements|template-fields|template-instances|folders)\/[^/]+$/,
-    () => modal(page).getByRole("button", { name: "Save", exact: true }).click(), 412, true);
+    () => modal(page).getByRole("button", { name: "Rename", exact: true }).click(), 412, true);
   // The dialog keeps the edit and says why once it has handled the refusal.
   await modal(page).getByRole("alert").filter({ hasText: "changed since" }).waitFor();
   assert.equal(await modal(page).getByLabel("Description", { exact: true }).inputValue(), "Unsaved local edit");

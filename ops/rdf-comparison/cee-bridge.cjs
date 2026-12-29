@@ -29,7 +29,7 @@ const turtleNquads = (turtle) => new Promise((resolve, reject) => {
   writer.end((error, output) => error ? reject(error) : resolve(output));
 });
 async function convert(source, template) {
-  const before = JSON.stringify(source);
+  const before = JSON.stringify([source, template]);
   const result = {};
   try { result.ready = cee.toRdfReady(source, template); } catch (e) { result.preparationError = String(e); }
   const start = performance.now();
@@ -47,16 +47,20 @@ async function convert(source, template) {
     result.turtleCanonical = await canonical(await turtleNquads(result.turtle));
     result.turtleOk = true;
   } catch (e) { result.turtleOk = false; result.turtleError = String(e); }
-  result.inputUnchanged = before === JSON.stringify(source);
+  result.inputUnchanged = before === JSON.stringify([source, template]);
   return result;
 }
 (async () => {
   for await (const line of readline.createInterface({input: process.stdin})) {
     try {
       const request = JSON.parse(line);
-      const answer = request.action === 'canonical' ? {canonical: await canonical(
-        request.normalizeDouble ? await doubleNormalized(request.nquads) : request.nquads)}
-        : await convert(request.source, request.template);
+      let answer;
+      if (request.action === 'canonical') {
+        const data = request.turtle === undefined ? request.nquads : await turtleNquads(request.turtle);
+        answer = {canonical: await canonical(request.normalizeDouble ? await doubleNormalized(data) : data)};
+      } else {
+        answer = await convert(request.source, request.template);
+      }
       process.stdout.write(JSON.stringify(answer) + '\n');
     } catch (e) { process.stdout.write(JSON.stringify({bridgeError: String(e)}) + '\n'); }
   }

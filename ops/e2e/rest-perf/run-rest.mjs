@@ -7,8 +7,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env } from 'node:process';
 import {
-  absolute, arg, assertSafeTargets, burstRecoveryAssessment, durationSeconds, intArg, readJson, runId,
-  servedStore, storeMismatch, writeJson,
+  absolute, arg, assertSafeTargets, burstRecoveryAssessment, defaultTerminologyLog, durationSeconds, intArg,
+  isDockerDeployment, readJson, runId, servedStore, storeMismatch, writeJson,
 } from './lib.mjs';
 import { logSize, upstreamCallsSince } from './terminology-sample.mjs';
 
@@ -27,8 +27,7 @@ if (!defaultUsers[profile]) {
 // The profiles whose requests reach the terminology server, directly or through a save. Their runs
 // fail if that server asked BioPortal for anything: this harness loads the local stack only.
 const terminologyBound = profile === 'terminology' || profile === 'authoring';
-const terminologyLog = arg('terminology-log',
-    env.CEDAR_HOME ? resolve(env.CEDAR_HOME, 'log', 'cedar-terminology-server.log') : '');
+const terminologyLog = arg('terminology-log', defaultTerminologyLog(env));
 const lifecycleRate = intArg('lifecycle-rate', 1, { max: 10 });
 const passThrough = ['authoring-instances', 'finding-artifacts', 'sources', 'terms-per-source', 'terminology-log']
     .filter(name => arg(name) !== undefined)
@@ -58,7 +57,7 @@ const duration = arg('duration');
 const allowServiceRestart = arg('allow-service-restart', 'false') === 'true';
 const faultDelaySeconds = intArg('fault-delay', 15, { min: 5, max: 120 });
 const faultDowntimeSeconds = intArg('fault-downtime', 5, { min: 1, max: 60 });
-const recoveryBudgetSeconds = intArg('recovery-budget', 30, { min: 10, max: 120 });
+const recoveryBudgetSeconds = intArg('recovery-budget', isDockerDeployment(env) ? 50 : 30, { min: 10, max: 120 });
 const churnRate = intArg('churn-rate', 2, { max: 20 });
 const burstBaselineRate = intArg('baseline-rate', 5, { max: 100 });
 const burstPeakRate = intArg('burst-rate', 40, { max: 500 });

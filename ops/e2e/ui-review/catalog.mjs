@@ -141,7 +141,7 @@ const workspaceOnce = [
 const openview = [
   ['template','artifact'], ['template-end','artifact'], ['instance','artifact'], ['instance-repeated','artifact'],
   ['element','artifact'], ['field','artifact'], ['folder','folder'], ['field-types','field-types'], ['field-types-end','field-types'],
-  ['not-open','error'], ['missing','error'],
+  ['not-open','error'], ['missing','error'], ['home','navigation'], ['unknown-address','error'],
 ];
 const metadata = [
   ...[0,1,2,5,6,12].map(n=>['occurrences-'+n,'occurrences']), ['last-page','pagination'], ['previous-page','pagination'],
@@ -153,9 +153,9 @@ const metadata = [
   ['empty-name-saved','save'], ['empty-template','empty'],
 ];
 const constraints = {
-  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion'],
-  'field-designer': ['vc-picker','vc-bound','vc-version','vc-detach'],
-  workspace: ['vc-usage'],
+  designer: ['vc-empty','vc-draft','vc-invalid','vc-published','vc-expansion','vc-composed','vc-composed-expansion'],
+  'field-designer': ['vc-picker','vc-bound','vc-version','vc-detach','vc-default-picker'],
+  workspace: ['vc-usage','vc-tryout'],
   openview: ['vc-download','vc-keyboard'],
 };
 export function scenarios(app, profileName = 'chromium') {

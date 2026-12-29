@@ -121,7 +121,9 @@ async function pickFromTermPicker(page, picker, { tab, query, acronym }) {
     .first();
   await source.waitFor();
   await source.click();
-  const selectButton = picker.locator(".hierarchy-choice").getByRole("button", { name: "Select", exact: true });
+  // A term with others under it offers itself and its branch. A leaf, and a picker of one term, offer only Select.
+  const selectButton = picker.locator(".hierarchy-choice")
+    .getByRole("button", { name: tab === "Branches" ? "Select branch" : /^Select( term)?$/, exact: true });
   await selectButton.waitFor();
   await selectButton.click();
 }
@@ -309,7 +311,7 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   // Add an annotation and set Metadata tab fields.
   await vcEditor.getByRole("tab", { name: "Annotations", exact: true }).click();
   await vcEditor.getByRole("button", { name: "Add annotation", exact: true }).click();
-  await vcEditor.getByLabel("Annotation property", { exact: true }).fill(ANNOTATION_PROPERTY);
+  await vcEditor.getByLabel("Property IRI", { exact: true }).fill(ANNOTATION_PROPERTY);
   await vcEditor.getByLabel("Annotation value", { exact: true }).fill(ANNOTATION_VALUE);
 
   await vcEditor.getByRole("tab", { name: "Metadata", exact: true }).click();
@@ -339,6 +341,7 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   assert.equal(storedDraft["schema:description"], description);
   assert.equal(storedDraft["schema:identifier"], schemaIdentifier);
   assert.equal(storedDraft["bibo:status"], "bibo:draft");
+  assert.equal(storedDraft["@context"]?._annotations, "@nest");
   assert.equal(storedDraft._annotations?.[ANNOTATION_PROPERTY]?.["@value"], ANNOTATION_VALUE);
   const draftRules = storedDraft._valueConstraints ?? {};
   assert.equal(draftRules.datatype, "iri");
@@ -363,7 +366,7 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   assert.equal(await mainTable.getByRole("checkbox", { name: "Include retired / obsolete terms", exact: true }).isChecked(), true);
   await excludeDetails.getByText(TERMS.nevus.label).first().waitFor();
   await vcEditor.getByRole("tab", { name: "Annotations", exact: true }).click();
-  assert.equal(await vcEditor.getByLabel("Annotation property", { exact: true }).inputValue(), ANNOTATION_PROPERTY);
+  assert.equal(await vcEditor.getByLabel("Property IRI", { exact: true }).inputValue(), ANNOTATION_PROPERTY);
   assert.equal(await vcEditor.getByLabel("Annotation value", { exact: true }).inputValue(), ANNOTATION_VALUE);
   await vcEditor.getByRole("tab", { name: "Metadata", exact: true }).click();
   assert.equal(await vcEditor.locator("#vc-schemaIdentifier").inputValue(), schemaIdentifier);
@@ -426,8 +429,8 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   await candidate.first().waitFor();
   assert.equal(await candidate.count(), 1, "binding picker must list the published coded definition once");
   const badges = (await candidate.locator(".vc-badge").allTextContents()).map(text => text.trim());
-  assert.ok(badges.includes("Version " + VERSION) && badges.includes("iri"),
-    `binding picker badges should include Version ${VERSION} and iri, got ${JSON.stringify(badges)}`);
+  assert.ok(badges.includes("Version " + VERSION) && badges.includes("Controlled term"),
+    `binding picker badges should include Version ${VERSION} and Controlled term, got ${JSON.stringify(badges)}`);
   await candidate.getByRole("button", { name: "Bind", exact: true }).click();
   await page.locator(PICKER).waitFor({ state: "detached" });
 

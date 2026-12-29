@@ -31,7 +31,7 @@ try {
    console.log('PASS: retired Messaging route returns to Angular Workspace without messaging requests');
    if(mode==='all'){await page.goto(base+'/retired-workspace-route');await page.locator('.destinations').waitFor();assert.equal(new URL(page.url()).pathname,'/dashboard');assert.deepEqual(legacy,[]);console.log('PASS: unknown routes use Angular without the compatibility shell');}
    if(mode==='logout' || mode==='all') {
-    await page.getByLabel('User menu',{exact:true}).click();
+    await page.locator('summary[aria-label="User menu"]').click();
     await page.getByRole('link',{name:'Logout',exact:true}).click();
     await page.locator('#username').waitFor();
     console.log('PASS: Workspace menu logout ends the session');

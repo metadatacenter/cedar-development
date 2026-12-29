@@ -516,7 +516,7 @@ class SearchParsersFuzzTest {
   void fuzzSearchParsers(byte[] data) {
     if (data.length < 2) return;
     int mode = Byte.toUnsignedInt(data[0]) % 2;
-    String text = new String(data, 1, Math.min(data.length - 1, 2048), StandardCharsets.UTF_8);
+    String text = new String(data, 1, Math.min(data.length - 1, 16384), StandardCharsets.UTF_8);
     if (mode == 0) {
       try {
         WORKER.search(USER_CTX, text, List.of("template"), ResourceVersionFilter.ALL,
@@ -669,7 +669,11 @@ TARGETS: dict[str, FuzzTargetSpec] = {
         custom_seeds=(
             ("bool.txt", b'\x00"exact phrase" AND field:value* OR NOT other'),
             ("url.txt", b"\x00field:https://example.org/term/1?a=b"),
-            ("pv.txt", b"\x00possibleValues:cell AND (a OR b)"),
+            ("group.txt", b"\x00field:cell AND (a OR b)"),
+            ("listed-answer.txt", b'\x00[pv]="Former Smoker" AND -[PV](never OR sm?ke*) OR ([pv]=https://example.org/a)'),
+            ("punctuation.txt", b"\x005:p<0.05 a=b {z} [mm] 50% x^2 heart~ help@example.org a/b"),
+            # Longer than the address that once exhausted the stack.
+            ("long-url.txt", b"\x00field:https://example.org/" + b"a%2Fb" * 1500),
             ("answer.txt", b"\x01https://repo.metadatacenter.org/templates/abc|/flag|true"),
         ),
     ),

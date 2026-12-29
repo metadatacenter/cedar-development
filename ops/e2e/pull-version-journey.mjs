@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
 import {artifactBody, call, enc, mintId, RESOURCE} from './rest/lib.mjs';
+import {emptyRecord, insert} from './pull-version-fixtures.mjs';
 import {journeyFolder, recordCreate} from './journey-fixtures.mjs';
 
 export const collection = kind => kind === 'template' ? 'templates' : `template-${kind}s`;
-export function insert(parent, key, child, repeated = false) {
-  parent.properties[key] = repeated ? {type: 'array', minItems: 0, items: child} : child;
-  parent.properties['@context'].properties[key] = {enum: [`https://example.org/pull/${key}`]};
-  parent._ui.order.push(key); parent._ui.propertyLabels[key] = key;
-  parent._ui.propertyDescriptions[key] = 'Placement help';
-}
 const childAt = (doc, nested, repeated) => {
   const parent = nested ? doc.properties.Group : doc;
   return repeated ? parent.properties.Reused.items : parent.properties.Reused;
@@ -84,9 +79,7 @@ export async function pullVersionJourney(ctx) {
       insert(body, 'Sibling', artifactBody('field', 'Sibling'));
       const template = await create('template', body);
       // Identical validation permits a release pull even when the template already has records.
-      const record = artifactBody('instance', `${name} existing record`, {'schema:isBasedOn': template['@id']});
-      for (const key of template._ui.order) record['@context'][key] = `https://example.org/pull/${key}`;
-      await create('instance', record);
+      await create('instance', emptyRecord(template, template['@id'], `${name} existing record`));
       await open(ctx, template, folderId);
       const ced = page.locator('cedar-embeddable-designer');
       const panel = await versionPanel(page, kind);
@@ -140,6 +133,7 @@ export async function reusablePublicationJourney(ctx) {
     await page.route(target, intercept);
     try {
       await panel.getByRole('button', {name: publish ? 'Publish as reusable' : 'Save as reusable draft', exact: true}).click();
+      if (publish) await panel.getByRole('dialog', {name: 'Publish as reusable?'}).getByRole('button', {name: 'Publish', exact: true}).click();
       // Attachment changes the parent; readback settles a lost response under the same identity.
       await page.locator('#state').filter({hasText: /^Modified$/}).waitFor();
       const embedded = (await page.locator('cedar-embeddable-designer').evaluate(el => el.currentArtifact)).properties.Reused;

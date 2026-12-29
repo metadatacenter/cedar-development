@@ -6,13 +6,31 @@
 // terminology server falls back to it for whatever the local store does not implement, silently,
 // so every kind of lookup is tried once here and the server's own log is read for upstream calls.
 // A source that caused one is dropped before k6 starts.
+import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { request } from './lib.mjs';
+import { request, resolveHostPath } from './lib.mjs';
 
 const UPSTREAM = /https?:\/\/data\.bioontology\.org\/[^\s;]*/g;
+const DOCKER_LOG_PREFIX = 'docker:';
+const CONTAINER_TERMINOLOGY_LOG = '/cedar/log/cedar-terminology-server/dropwizard.log';
+
+function dockerLogContainer(path) {
+  return typeof path === 'string' && path.startsWith(DOCKER_LOG_PREFIX)
+    ? path.slice(DOCKER_LOG_PREFIX.length)
+    : null;
+}
 
 export function logSize(path) {
+  const container = dockerLogContainer(path);
+  if (container) {
+    const result = spawnSync('docker', ['exec', container, 'stat', '-c', '%s', CONTAINER_TERMINOLOGY_LOG], {
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) return null;
+    const parsed = Number(result.stdout.trim());
+    return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
   return path && existsSync(path) ? statSync(path).size : null;
 }
 
@@ -21,7 +39,21 @@ export function logSize(path) {
  * cannot be read, which a caller must treat as "unknown" rather than as "none".
  */
 export function upstreamCallsSince(path, offset) {
-  if (offset === null || !path || !existsSync(path)) return null;
+  if (offset === null || !path) return null;
+  const container = dockerLogContainer(path);
+  if (container) {
+    const size = logSize(path);
+    if (size === null) return null;
+    const start = size < offset ? 0 : offset;
+    if (size === start) return [];
+    const result = spawnSync('docker', ['exec', container, 'tail', '-c', `+${start + 1}`, CONTAINER_TERMINOLOGY_LOG], {
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    if (result.status !== 0) return null;
+    return (result.stdout ?? '').match(UPSTREAM) ?? [];
+  }
+  if (!existsSync(path)) return null;
   const size = statSync(path).size;
   // A rotated log starts again from nothing, so everything in it is newer than the offset.
   const start = size < offset ? 0 : offset;
@@ -132,10 +164,11 @@ async function sampleSource(database, base, token, acronym, perSource) {
  * first, and lists what was dropped and why.
  */
 export async function sampleTerminology({ indexPath, base, token, acronyms, perSource, logPath }) {
-  if (!indexPath || !existsSync(indexPath)) {
+  const resolvedIndexPath = resolveHostPath(indexPath);
+  if (!resolvedIndexPath || !existsSync(resolvedIndexPath)) {
     throw new Error(`the terminology index ${indexPath ?? '(CEDAR_TERMINOLOGY_STORE_INDEX is unset)'} does not exist`);
   }
-  const database = new DatabaseSync(indexPath, { readOnly: true });
+  const database = new DatabaseSync(resolvedIndexPath, { readOnly: true });
   const kept = [];
   const dropped = [];
   try {

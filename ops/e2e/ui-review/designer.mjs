@@ -39,7 +39,7 @@ export async function collectDesigner(session, record, options={}) {
     }, element);
     session.actions.push({label: 'Ordinary scroll fully reveals the existing control and its center hit target',
       target: await locator.evaluate(node => node.getAttribute('aria-label') || node.textContent?.trim() || node.value)});
-    await session.flush();
+    await session.flush(false);
   };
   const creationControls = async prefix => {
     // This is the template's trailing row, not the insertion gap or the nested element's row.
@@ -69,7 +69,7 @@ export async function collectDesigner(session, record, options={}) {
         reached = await add.evaluate(button => button.getRootNode().activeElement === button);
         if (reached) {
           session.actions.push({label: 'Tab from final field Delete to trailing template Add field', stops, reached: true});
-          await session.flush();
+          await session.flush(false);
           break;
         }
       }
@@ -220,6 +220,7 @@ export async function collectDesigner(session, record, options={}) {
     // The states that follow start from an empty, saved template.
     await action('Remove the sample field and save the template', async () => {
       await click(card().getByTitle('Delete field', {exact: true}));
+      await click(card().locator('dialog.delete-dialog[open]').getByRole('button', {name: 'Delete', exact: true}));
       await page.getByPlaceholder('Add description...', {exact: true}).first().fill('Template description');
       await click(page.locator('#save'));
       await waitForPage(page, () => document.getElementById('state')?.textContent === 'Saved');
@@ -387,7 +388,7 @@ export async function collectDesigner(session, record, options={}) {
           return {visibleToFeedbackMs: Math.round(feedback - visible), text};
         });
         session.actions.push({label: 'Frame-sampled initial search feedback without holding or delaying responses', width, ...timing});
-        await session.flush();
+        await session.flush(false);
       }, 'Entered disease in the empty picker with the real service response unmodified and measured the interval from its first visible frame to visible search feedback or results.');
       await action('Close the unmodified initial search after it settles', async () => {
         await page.waitForLoadState('networkidle');

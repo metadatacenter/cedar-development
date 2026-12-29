@@ -244,14 +244,13 @@ def run(a):
         ['"2-Dimensional"', '"2 Dimensional"'],
         ['"Dried blood spot"', '"DRIED BLOOD SPOT"'],
         ['ALT:', 'ALT:*', '"ALT":*', 'ALT: *'],
-        ['[pv]=Yes', '[pv]=yes'],
     ]
     cohorts = {}
     for group in groups:
         sets = [a.walk(q, label=f'equivalence/{q}') for q in group]
         a.equal_sets('equivalent-complete-sets/' + group[0], *sets)
         cohorts[group[0]] = sets[0]
-    for q in ['"ALT"', '4768151', '[pv]*', 'rad\\*', '"spot blood Dried"']:
+    for q in ['"ALT"', '4768151', 'rad\\*', '"spot blood Dried"']:
         cohorts[q] = a.walk(q, label=f'cohort/{q}')
 
     # Both indexed offset routes, with compound filters, checked against metadata.
@@ -266,7 +265,7 @@ def run(a):
                {'modified_after': Y2020},
                {'resource_types': 'field', 'version': 'latest', 'publication_status': 'bibo:published',
                 'modified_after': Y2020, 'sharing': 'shared-with-everybody'}]
-    for q in ['"Rad"', '"Moles/volume"', '"Dried blood spot"', 'Sex:Male', 'ALT:', '[pv]*']:
+    for q in ['"Rad"', '"Moles/volume"', '"Dried blood spot"', 'Sex:Male', 'ALT:']:
         counts = {}
         for i, f in enumerate(filters):
             pair = [a.search(q, {'limit': 7, **f}, f'filters/{q}/{i}', endpoint=ep)
@@ -311,7 +310,7 @@ def run(a):
             rows = a.walk('"Rad"', {'sort': sort}, endpoint=ep, continuation=cont, limit=7,
                           label=f'paging/rad/{sort}/{ep}/{cont}')
             a.equal_sets('paging-complete-set/' + sort, cohorts['"Rad"'], rows)
-    for q in ['"Dried blood spot"', '"Moles/volume"', 'ALT:', '[pv]*']:
+    for q in ['"Dried blood spot"', '"Moles/volume"', 'ALT:']:
         rows = a.walk(q, endpoint='/search-deep', continuation=True, limit=43, label=f'continuation/{q}')
         a.equal_sets('continuation-complete-set/' + q, cohorts[q], rows)
     rows = a.walk('"Dried blood spot"', {'resource_types': 'field', 'version': 'latest',
@@ -323,7 +322,7 @@ def run(a):
 
     # Invalid grammar and unsupported syntax should fail as client errors in all lanes.
     bad_queries = ['"Rad', 'Rad AND (', 'Rad AND', 'Rad OR', '()', 'Rad)', '(Rad',
-                   '""', 'Sex:""', '[pv]', '[pv]=', 'Rad^2', 'Rad~2', '"Rad word"~2',
+                   '""', 'Sex:""', 'Rad^2', 'Rad~2', '"Rad word"~2',
                    ' ']
     invalid_params = [({'limit': 0}, 400), ({'limit': -1}, 400), ({'limit': 2147483647}, 400),
                       ({'offset': -1}, 400), ({'version': 'no-such-version'}, 400),
@@ -356,24 +355,7 @@ def run(a):
         if finish:
             a.equal_sets('continuation-page-size-change', cohorts['"Rad"'], start['resources'] + finish['resources'])
 
-    # Stored constraints supply a separate oracle for the known missing Yes/No projection.
-    witness = 'https://repo.metadatacenter.org/template-fields/fb2b0070-c10c-4d35-a80b-796f1f2ef8f1'
-    field = a.get('/template-fields/' + urllib.parse.quote(witness, safe=''), {}, 'pv/stored-witness')
-    if field:
-        sets = field.get('_valueConstraints', {}).get('valueSets', [])
-        known = any(s.get('uri') == 'https://cadsr.nci.nih.gov/metadata/CADSR-VS/VD3506068v1' for s in sets)
-        if known:
-            for q in ['4768151 AND [pv]*', '4768151 AND [pv]Yes', '4768151 AND [pv]No',
-                      '4768151 AND [pv]=Yes', '4768151 AND [pv]=yes']:
-                rows = a.walk(q, label='pv/witness/' + q)
-                a.check('stored-possible-value-searchable', rows is not None and witness in {r['@id'] for r in rows},
-                        query=q, witness=witness)
-    for r in cohorts.get('[pv]*') or []:
-        if r['resourceType'] == 'field':
-            a.get('/template-fields/' + urllib.parse.quote(r['@id'], safe=''), {}, 'pv/indexed-field')
-    for q in ['[pv]"Not available"', '[pv]="Not available"', '[pv]="NOT AVAILABLE"',
-              '[pv]No', '[pv]no', '[pv]N*', '[pv]Yes OR [pv]No', '[pv]Yes AND [pv]No',
-              'Sex:male', 'Sex:MALE', 'Sex:(Male OR Female)', 'Sex:Male OR Sex:Female',
+    for q in ['Sex:male', 'Sex:MALE', 'Sex:(Male OR Female)', 'Sex:Male OR Sex:Female',
               'Sex: Male OR Sex: Female', ':"Male"', '*:"Male"',
               '"C++"', '"C%2B%2B"', '"café"', '"CAFÉ"', '"β"', '"α"']:
         for ep in ['/search', '/search-deep']:
@@ -451,9 +433,13 @@ def followup(a, reference):
             a.check('repeated-shallow-order', [r['@id'] for r in walked[0]] == [r['@id'] for r in walked[1]], query=q)
             a.check('shallow-deep-tie-order', [r['@id'] for r in walked[0]] == [r['@id'] for r in walked[2]], query=q)
 
-    witness = 'https://repo.metadatacenter.org/template-fields/fb2b0070-c10c-4d35-a80b-796f1f2ef8f1'
+    # Any field in the complete reference serves for looking an artifact up by its identifier.
+    witness = next((identifier for cohort in cohorts.values() for identifier, row in cohort.items()
+                    if row.get('resourceType') == 'field'), None)
+    if witness is None:
+        a.skipped.append({'label': 'graph-selectors', 'reason': 'no field in a complete reference cohort'})
     absent_template = 'https://repo.metadatacenter.org/templates/00000000-0000-0000-0000-000000000000'
-    for ep in ['/search', '/search-deep']:
+    for ep in ['/search', '/search-deep'] if witness else []:
         for extra in [{}, {'resource_types': 'template'}, {'publication_status': 'bibo:draft'},
                       {'publication_status': 'bibo:published'}, {'modified_before': '1970-01-01T00:00:00.001Z'},
                       {'offset': 1}, {'q': 'CedarAuditDeliberatelyAbsent20261019'}]:
@@ -474,32 +460,10 @@ def followup(a, reference):
                      'graph/invalid-continuation', expected=400)
         a.get(ep, {'q': '"Rad"', 'sort': '', 'limit': 3}, 'parameters/empty-sort', expected=(200, 400))
 
-    # Measure a selected cohort's missing projections, without downloading full documents to disk.
-    sample = a.search('Indicator', {'resource_types': 'field', 'limit': 40}, 'pv/coverage-sample')
-    indexed = set(cohorts['[pv]*']) if '[pv]*' in cohorts else None
-    eligible, missing = [], []
-    for row in (sample or {}).get('resources', []):
-        field = a.get('/template-fields/' + urllib.parse.quote(row['@id'], safe=''), {}, 'pv/coverage-field')
-        sets = (field or {}).get('_valueConstraints', {}).get('valueSets', [])
-        if any(s.get('uri', '').startswith('https://cadsr.nci.nih.gov/metadata/CADSR-VS/')
-               and s.get('numTerms', 0) > 0 for s in sets):
-            eligible.append(row['@id'])
-            if indexed is not None and row['@id'] not in indexed:
-                missing.append(row['@id'])
-    if indexed is None:
-        a.skipped.append({'label': 'cadsr-projection-coverage-sample', 'reason': 'incomplete possible-value cohort'})
-    else:
-        a.check('cadsr-projection-coverage-sample', not missing, sampled=len((sample or {}).get('resources', [])),
-                eligible=len(eligible), missing=len(missing), missingIds=missing)
-
     # These are literal square brackets, deliberately escaped by the server, not range syntax.
     for q in ['[Rad TO Ray]', 'Sex:[A TO Z]']:
         for ep in ['/search', '/search-deep']:
             a.search(q, {'limit': 1}, 'literal-brackets', ep)
-    # Use positive indexed labels where available; zero-vs-zero is not evidence of PV case folding.
-    for q in ['[pv]White', '[pv]white', '[pv]=White', '[pv]=white', '[pv]=WHITE',
-              '[pv]"Stage II"', '[pv]"STAGE II"', '[pv]=II', '[pv]=ii']:
-        a.search(q, {'limit': 10}, 'pv/positive-label/' + q)
 
     # Empty optional parameters mean omission in the HTTP layer, not malformed syntax.
     for ep in ['/search', '/search-deep']:

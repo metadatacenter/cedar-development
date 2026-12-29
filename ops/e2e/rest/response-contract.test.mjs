@@ -80,16 +80,11 @@ test('the terminology report and its history retain numeric counts and boolean c
   assert.match(responseContractProblem('terminologyHistory', answer({ snapshots: [{ current: 'true' }] })), /boolean/);
 });
 
-test('terminology catalogs describe omitted details and optional value-set metadata', () => {
+test('the ontology catalog describes omitted details', () => {
   const details = { categories: null, creationDate: null, description: null, documentation: null,
     hasOntologyLanguage: null, homepage: null, publication: null, released: null, version: null };
   assert.equal(responseContractProblem('ontologies', answer([{ details }, { details: null }])), null);
   assert.match(responseContractProblem('ontologies', answer([{ details: { ...details, categories: 'category' } }])), /array/);
-  const valueSet = { created: null, creator: null, definitions: null, relations: null, synonyms: null };
-  assert.equal(responseContractProblem('valueSets', answer([valueSet])), null);
-  assert.match(responseContractProblem('valueSets', answer([{ ...valueSet, synonyms: 123 }])), /array/);
-  assert.equal(responseContractProblem('valueSetCollections', answer([{ details: null }])), null);
-  assert.match(responseContractProblem('valueSetCollections', answer([{ details: 'details' }])), /object/);
 });
 
 test('all service error schemas admit null enums and scalar, array and structured diagnostic values', () => {
