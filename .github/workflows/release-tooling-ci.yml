@@ -108,13 +108,16 @@ jobs:
       # The profile check holds every variable the profiles export to a reader: the configuration
       # library's variable registry, cedarcli, and the Docker image and compose sources. It refuses to
       # run without them rather than find no reader for anything.
-      - name: Check out the environment variable registry
+      # The schema action policy also reads both database defaults in cedar-main.yml.
+      - name: Check out the environment variable registry and production configuration
         uses: actions/checkout@v7
         with:
           repository: metadatacenter/cedar-config-library
           ref: develop
           path: cedar-config-library
-          sparse-checkout: src/main/java/org/metadatacenter/config/environment
+          sparse-checkout: |
+            src/main/java/org/metadatacenter/config/environment
+            src/main/resources
 
       - name: Check out the Docker image sources
         uses: actions/checkout@v7
