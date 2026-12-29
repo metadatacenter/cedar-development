@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { artifact, collections, definitions, baseBody, byAlias, instanceContext } from './corpus.mjs';
+import { artifact, collections, definitions, baseBody, byAlias, fillInstance } from './corpus.mjs';
 import { drainPool } from '../scheduler.mjs';
 
 const enc = encodeURIComponent;
@@ -105,9 +105,7 @@ export class Fixtures {
   async mutable(alias, folder = this.id('root')) {
     const body = baseBody('instance', `${this.scope} ${alias}`, this.scope);
     body['schema:isBasedOn'] = this.id('catalog-template');
-    Object.assign(body['@context'], instanceContext(byAlias.get('catalog-template')));
-    body['@context']['pav:derivedFrom'] = { '@type': '@id' };
-    body.Notes = { '@value': alias };
+    fillInstance(body, byAlias.get('catalog-template'), { Notes: alias }, alias);
     await this.create(alias, 'template-instances', body, { folder });
     return this.id(alias);
   }

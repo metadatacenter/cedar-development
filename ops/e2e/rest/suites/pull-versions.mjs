@@ -1,3 +1,4 @@
+import {emptyRecord, insert} from '../../pull-version-fixtures.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {suite, check, checkStatus, call, mutate, cleanup, artifactBody, enc, RUN} from '../lib.mjs';
 
@@ -32,13 +33,8 @@ export async function run({user1, folderId}) {
     const before = await call(auth, 'GET', at);
     const after = structuredClone(before.body);
     const inserted = artifactBody(nested ? 'element' : 'field', 'New child');
-    if (nested) {
-      inserted.properties.Value = artifactBody('field', 'Value');
-      inserted._ui.order.push('Value'); inserted._ui.propertyLabels.Value = 'Value';
-      inserted.properties['@context'].properties.Value = {enum: ['https://example.org/pull/Value']};
-    }
-    after.properties.Added = inserted; after._ui.order.push('Added'); after._ui.propertyLabels.Added = 'Added';
-    after.properties['@context'].properties.Added = {enum: ['https://example.org/pull/Added']};
+    if (nested) insert(inserted, 'Value', artifactBody('field', 'Value'));
+    insert(after, 'Added', inserted);
     if (assessed) {
       const assessment = await call(auth, 'POST', `/template-update-checks/${enc(id)}`, after);
       check(assessment.status === 200 && assessment.body.canBeUpdated === true && assessment.body.numberOfInstances === 0,
@@ -64,9 +60,7 @@ export async function run({user1, folderId}) {
     cleanup('template', at, `Pull empty ${RUN}`);
     const opened = await call(auth, 'GET', at);
     const changed = structuredClone(opened.body);
-    changed.properties.Added = artifactBody('field', 'Added');
-    changed._ui.order.push('Added'); changed._ui.propertyLabels.Added = 'Added';
-    changed.properties['@context'].properties.Added = {enum: ['https://example.org/pull/Added']};
+    insert(changed, 'Added', artifactBody('field', 'Added'));
     checkStatus(await call(auth, 'PUT', at, changed, {headers: {'If-Match': opened.headers.get('etag')}}), 200,
       'an unreferenced schema can change');
     checkStatus(await call(auth, 'PATCH', publicationPath(id), { newVersion: '1.0.0'}, { headers: { 'If-Match': '*' } }), 200, 'publish the parent');
@@ -91,11 +85,7 @@ export async function run({user1, folderId}) {
     cleanup(kind, nextAt, `Pull ${kind} successor ${RUN}`);
     const proposed = (await call(auth, 'GET', nextAt)).body;
     if (kind === 'field') proposed._valueConstraints = {...proposed._valueConstraints, minLength: 3};
-    else {
-      proposed.properties.Value = artifactBody('field', 'Value');
-      proposed._ui.order.push('Value'); proposed._ui.propertyLabels.Value = 'Value';
-      proposed.properties['@context'].properties.Value = {enum: ['https://example.org/pull/Value']};
-    }
+    else insert(proposed, 'Value', artifactBody('field', 'Value'));
     checkStatus(await mutate(auth, 'PUT', nextAt, proposed), 200, `${kind}: edit successor definition`);
     checkStatus(await call(auth, 'PATCH', publicationPath(next), { newVersion: '2.0.0'}, { headers: { 'If-Match': '*' } }), 200,
       `${kind}: publish successor`);
@@ -106,14 +96,13 @@ export async function run({user1, folderId}) {
     for (const records of [false, true]) {
       const label = `${kind} ${records ? 'with records' : 'without records'}`;
       const body = artifactBody('template', `${RUN} pull ${label}`);
-      body.properties.Reused = old; body._ui.order.push('Reused'); body._ui.propertyLabels.Reused = 'Retained label';
-      body.properties['@context'].properties.Reused = {enum: ['https://example.org/pull/Reused']};
+      insert(body, 'Reused', old);
+      body._ui.propertyLabels.Reused = 'Retained label';
       const parent = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, body);
       if (!checkStatus(parent, 201, `${label}: create linked parent`)) continue;
       const id = parent.body['@id'], at = `/templates/${enc(id)}`; cleanup('template', at, `Pull ${label} ${RUN}`);
       if (records) {
-        const recordBody = artifactBody('instance', `${RUN} pull ${label} record`, {'schema:isBasedOn': id});
-        recordBody['@context'].Reused = 'https://example.org/pull/Reused';
+        const recordBody = emptyRecord(body, id, `${RUN} pull ${label} record`);
         const instance = await call(auth, 'POST', `/template-instances?folder_id=${enc(folderId)}`,
           recordBody);
         if (!checkStatus(instance, 201, `${label}: create metadata record`)) continue;
@@ -136,14 +125,13 @@ export async function run({user1, folderId}) {
       `${kind}: publish the equivalent successor`);
     const sameRelease = (await call(auth, 'GET', sameAt)).body;
     const body = artifactBody('template', `${RUN} pull ${kind} equivalent`);
-    body.properties.Reused = release; body._ui.order.push('Reused'); body._ui.propertyLabels.Reused = 'Retained label';
-    body.properties['@context'].properties.Reused = {enum: ['https://example.org/pull/Reused']};
+    insert(body, 'Reused', release);
+    body._ui.propertyLabels.Reused = 'Retained label';
     const parent = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, body);
     if (!checkStatus(parent, 201, `${kind}: create a parent for the equivalent pull`)) continue;
     const id = parent.body['@id'], at = `/templates/${enc(id)}`;
     cleanup('template', at, `Pull ${kind} equivalent parent ${RUN}`);
-    const recordBody = artifactBody('instance', `${RUN} equivalent record`, {'schema:isBasedOn': id});
-    recordBody['@context'].Reused = 'https://example.org/pull/Reused';
+    const recordBody = emptyRecord(body, id, `${RUN} equivalent record`);
     const record = await call(auth, 'POST', `/template-instances?folder_id=${enc(folderId)}`, recordBody);
     if (!checkStatus(record, 201, `${kind}: create a record before the equivalent pull`)) continue;
     cleanup('instance', `/template-instances/${enc(record.body['@id'])}`, `Pull ${kind} equivalent record ${RUN}`);

@@ -37,10 +37,10 @@ function children(body, spec, resolve) {
     body.properties[key] = repeat ? { type: 'array', minItems: 0, items: child } : child;
     body.properties['@context'].properties[key] = { enum: [propertyIri(key)] };
     (body.properties['@context'].required ??= []).push(key);
+    body.required.push(key);
     body._ui.order.push(key);
     body._ui.propertyLabels[key] = label ?? child['skos:prefLabel'] ?? child['schema:name'];
     body._ui.propertyDescriptions[key] = '';
-    // Optional properties let the corpus distinguish absence, null, empty and populated values.
   }
 }
 function fieldBody(spec) {
@@ -50,7 +50,7 @@ function fieldBody(spec) {
     body._ui.inputType = spec.type === 'link' ? 'link' : 'textfield';
     body.properties = { '@type': body.properties['@type'], '@id': { type: 'string', format: 'uri' },
       'rdfs:label': { type: ['string', 'null'] } };
-    body.required = ['@id'];
+    delete body.required;
     if (spec.type === 'term') body._valueConstraints = { requiredValue: false, ontologies: [], branches: [], classes: [], valueSets: [] };
   } else if (spec.type === 'numeric') {
     body._ui.inputType = 'numeric';
@@ -63,16 +63,27 @@ function fieldBody(spec) {
   }
   return body;
 }
-function valueFor(value, spec, resolve, seed) {
+// A corpus entry can omit an answer. Its stored form still needs a slot and a predicate.
+function answers(template, values, seed) {
+  const output = { '@context': instanceContext(template) };
+  for (const key of Object.keys(values)) assert.ok(Object.hasOwn(template.children, key), `Undefined field ${key} in ${seed}`);
+  for (const [key, spec] of Object.entries(template.children)) {
+    output[key] = valueFor(values[key], spec, `${seed}-${key}`);
+  }
+  return output;
+}
+function valueFor(value, spec, seed) {
   const { ref, repeat } = childSpec(spec), child = byAlias.get(ref);
-  if (repeat) return value.map((entry, i) => valueFor(entry, { ref }, resolve, `${seed}-${i}`));
+  if (repeat) return (value ?? []).map((entry, i) => valueFor(entry, { ref }, `${seed}-${i}`));
   if (child.kind === 'element') {
-    const output = { '@id': `https://repo.example.org/template-element-instances/${seed}`,
-      '@context': instanceContext(child) };
-    for (const [key, entry] of Object.entries(value)) {
-      output[key] = valueFor(entry, child.children[key], resolve, `${seed}-${key}`);
-    }
-    return output;
+    return { '@id': `https://repo.example.org/template-element-instances/${encodeURIComponent(seed)}`,
+      ...answers(child, value ?? {}, seed) };
+  }
+  if (value === undefined) {
+    if (child.type === 'link' || child.type === 'term') return {};
+    if (child.type === 'numeric') return { '@value': null, '@type': 'xsd:int' };
+    if (child.type === 'temporal') return { '@value': null, '@type': 'xsd:date' };
+    return { '@value': null };
   }
   if (value && typeof value === 'object' && 'uri' in value)
     return { '@id': value.uri, ...(value.label === undefined ? {} : { 'rdfs:label': value.label }) };
@@ -82,6 +93,12 @@ function valueFor(value, spec, resolve, seed) {
 }
 export function instanceContext(spec) {
   return Object.fromEntries(Object.keys(spec.children).map(key => [key, propertyIri(key)]));
+}
+export function fillInstance(body, template, values, seed) {
+  const { '@context': context, ...slots } = answers(template, values, seed);
+  Object.assign(body['@context'], context);
+  body['@context']['pav:derivedFrom'] = { '@type': '@id' };
+  Object.assign(body, slots);
 }
 export function artifact(alias, resolve, scope = '') {
   const spec = byAlias.get(alias);
@@ -94,12 +111,7 @@ export function artifact(alias, resolve, scope = '') {
     if (spec.kind === 'instance') {
       const template = byAlias.get(spec.template);
       body['schema:isBasedOn'] = resolve(spec.template)['@id'];
-      Object.assign(body['@context'], instanceContext(template));
-      body['@context']['pav:derivedFrom'] = { '@type': '@id' };
-      for (const [key, value] of Object.entries(spec.values)) {
-        assert.ok(template.children[key], `Undefined field ${key} in ${alias}`);
-        body[key] = valueFor(value, template.children[key], resolve, `${alias}-${key}`);
-      }
+      fillInstance(body, template, spec.values, alias);
     }
   }
   body['schema:description'] = [scope, spec.description].filter(Boolean).join(' ');

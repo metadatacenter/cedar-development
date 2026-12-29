@@ -299,10 +299,16 @@ test('full artifact graph is deterministic and preserves distinct names, values,
   assert.equal(ny.topic['@id'], first.get('term-other-label').topic['@id']);
   assert.notEqual(ny.topic['@id'], first.get('term-other-uri').topic['@id']);
   assert.deepEqual(first.get('repeated-values').Tags.map(item => item['@value']), ['alpha', 'beta', 'alpha']);
-  assert.equal(first.get('absent').publisher, undefined);
+  assert.equal(byAlias.get('absent').values.publisher, undefined);
+  assert.deepEqual(first.get('absent').publisher, { '@value': null });
+  assert.deepEqual(first.get('absent').topic, {});
+  assert.deepEqual(first.get('absent').Tags, []);
+  assert.deepEqual(first.get('absent').Age, { '@value': null, '@type': 'xsd:int' });
   for (const key of Object.keys(byAlias.get('catalog-template').children)) {
     assert.ok(first.get('absent')['@context'][key], `Optional value still requires its context binding: ${key}`);
     assert.ok(first.get('catalog-template').properties['@context'].required.includes(key));
+    assert.ok(first.get('catalog-template').required.includes(key));
+    assert.ok(Object.hasOwn(first.get('absent'), key));
   }
   assert.deepEqual(first.get('null-value').publisher, { '@value': null });
   assert.deepEqual(first.get('empty-value').publisher, { '@value': '' });
