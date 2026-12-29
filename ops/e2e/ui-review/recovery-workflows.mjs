@@ -3,6 +3,7 @@ import {openingPermissionJourney} from '../opening-permission-journey.mjs';
 import {withBrowserAuthentication} from '../auth-activity.mjs';
 import {HOST,RESOURCE,poll} from '../rest/lib.mjs';
 import {settledDashboard} from './dashboard-readiness.mjs';
+import {journeyFixtures} from './fixtures.mjs';
 import {requireLocal} from './guards.mjs';
 import {captureJourney} from './journeys.mjs';
 import {pointer} from './interactions.mjs';
@@ -38,8 +39,8 @@ export async function collectRecoveryWorkflows(session,record,app,{openingJourne
  }));
  for(const width of [1440,375]) {
   const args={page,base,designer,user:session.user,otherUser:session.otherUser,
-   folderId:session.user.profile.homeFolderId,name:`UI review pilot ${app} recovery ${width}`,created:[],
-   createFixture:session.put,activate,pass,write,dashboardTransition:settle,
+   ...journeyFixtures(session,`UI review pilot ${app} recovery ${width}`),
+   activate,pass,write,dashboardTransition:settle,
    checkpoint:async(id,p)=>{
     assert.equal(p,page,'Review evidence must use the guarded, instrumented page');
     await record(`${id}-${width}`,async()=>{
