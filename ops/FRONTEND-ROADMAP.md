@@ -58,12 +58,20 @@ which are surfaced interactively in Workspace.
     permanent fourth pill beside `Type`, `Last modified` and `Version`.
   - Whether embeddable designer pickers (CED's *Use published value constraint…* and *Import fields
     and elements*, and CEVCD's *Reference value constraint…*) reuse a compact answer-chip and
-    cardinality subset of this UI or update their name-only placeholders and syntax hints.
+    cardinality subset of this UI or update their name-only placeholders and syntax hints. Their
+    inputs advertise lookup by name alone (`Search value constraints by name`, `Enter a name to find
+    reusable fields.`, `Value constraint name`) and mention neither `[pv]` nor a cardinality filter.
+    Either way the pickers stay visually consistent with the rest of each designer.
+  - Whether revisions of one value constraint, or near-duplicate caDSR and FHIR families sharing
+    one answer set, group into a single result row, and whether an ordinary search without `[pv]`
+    should ever match answers. Both change what `/search` returns, so the backend carries out
+    whichever is decided.
 
 Verify end-to-end browser journeys and accessibility (keyboard operation, focus return, narrow and
 mobile reflow, and WCAG labels/contrast) for multi-answer `[pv]=` queries, exact `value_count`,
 CURIE/IRI lookup, category + datatype filters, removable chips, and rendered `valueCount` /
-`matchedValues` rows.
+`matchedValues` rows, in Workspace and in the CED and CEVCD pickers. Record the grouping decision
+in the backend runbook's [Answer Search](./BACKEND-RUNBOOK.md#answer-search) section.
 
 <a id="artifact-category-controls"></a>
 
