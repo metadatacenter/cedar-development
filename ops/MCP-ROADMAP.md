@@ -102,20 +102,29 @@ by name in commits.
   single form can no longer hide provenance that does exist, such as a server-loaded artifact's
   timestamps, which `compact: true` can.
 
+- **6. Align `cedar-artifact-mcp` temporal vocabulary and parameter with `cedar-artifact-library` 3.0.16.**
+  `cedar-artifact-library` 3.0.16 replaces `inputTimeZone` with `timezoneEnabled` in YAML (matching
+  `create_value_constraint`, which already exposes `timezone_enabled`). When bumping
+  `cedar-artifact-library.version` in `cedar-artifact-mcp/pom.xml` to `3.0.16` (once released to
+  BMIR Nexus), update `YamlVocabulary.java` (`inputTimeZone` → `timezoneEnabled`),
+  `CreateFieldTool.java` + `README.md` (`input_time_zone` → `timezone_enabled`), and
+  `CreateFieldToolTest.java` (`yaml.get("timezoneEnabled")`). Both `cedar-artifact-mcp` (383 tests)
+  and `cedar-cee-mcp` (56 tests) are already verified green against `3.0.16-SNAPSHOT`.
+
 ## cedar-artifact-rest-mcp
 
-- **6. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
+- **7. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
   `/command/publish-artifact` and an artifact's `PATCH` with `{"isOpen": …}` carry that
   workflow. They mutate, and publishing is partly irreversible, so take them deliberately rather
   than as part of a CRUD sweep.
 
 ## cedar-cee-mcp
 
-- **7. Serve successive calls from one persistent browser tab.** A single tab receiving show and
+- **8. Serve successive calls from one persistent browser tab.** A single tab receiving show and
   fill calls over SSE or polling, in place of a tab per session, would suit repeated
   demonstrations. Tab-per-call is adequate meanwhile, so this waits on the ergonomics mattering.
 
-- **8. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
+- **9. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
   resources would put the editor in the conversation. Revisit when client support is broad and the
   sandbox and CSP story accommodates a 2 MB component bundle that needs network access to the
   terminology service. The localhost-tab approach works in every client today, terminal ones
@@ -123,12 +132,12 @@ by name in commits.
 
 ## bioportal-term-mcp
 
-- **9. Move BioPortal client to async only if latency becomes a real concern.** TTL caching in
+- **10. Move BioPortal client to async only if latency becomes a real concern.** TTL caching in
   `_bioportal_get`, RFC 3987 absolute IRI syntax validation in `_require_iri`, and `page`
   pagination on `find_class` and `find_ontology` are in place. Moving to async remains deferred
   until latency warrants it.
 
-- **10. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
+- **11. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
   string relevance and `find_ontology` by acronym and name overlap. Both surface candidates and
   neither judges which term fits a field, so several related terms searched one at a time can each
   land in whichever ontology matched lexically rather than in one coherent set. Choosing well —

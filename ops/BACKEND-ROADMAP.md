@@ -1433,21 +1433,23 @@ provenance:
 
   `valueRecommendationEnabled` is a boolean in a field's `_ui`, written `valueRecommendation` in
   YAML. It requested suggestions from the value recommender server, which no longer exists, so it has
-  no effect and no editor offers it. The meta-schema, both model libraries, the designer and the
-  artifact MCP still accept or carry it. The production snapshot of 2026-11-16 holds it in 1,184
-  artifacts: 370 templates, 399 elements and 415 fields, of which 84 are published. The legacy
-  Template Editor keeps the property on a field that already has it and can save it back, so the
-  repair waits for that editor to retire.
+  no effect and no editor offers it. Both the YAML and JSON Schema prose specifications already omit
+  it; the meta-schema (including the downloadable meta-schema snapshots in `cedar-mkdocs`), both
+  model libraries, the designer and the artifact MCP still accept or carry it for round-trip
+  fidelity until retirement. The production snapshot of 2026-11-16 holds it in 1,184 artifacts: 370
+  templates, 399 elements and 415 fields, of which 84 are published. The legacy Template Editor keeps
+  the property on a field that already has it and can save it back, so the repair waits for that
+  editor to retire.
 
   Retire the field in three steps.
 
   - Stop both libraries writing it, while their readers still accept and discard it.
   - Count the stored artifacts again and strip the property from them with a verbatim repair.
-  - Remove it from the meta-schema, both libraries, the designer, the artifact MCP, the artifact
-    server's `TemplateValidationShape` and the shared corpus. The meta-schema's `_ui` definitions
-    refuse an unlisted property, so an artifact imported afterwards with the field is refused. This
-    step changes the CEDAR meta-schema, which re-judges every stored artifact, and needs explicit
-    approval before it starts.
+  - Remove it from the meta-schema, the downloadable meta-schema snapshots in `cedar-mkdocs`, both
+    libraries, the designer, the artifact MCP, the artifact server's `TemplateValidationShape` and
+    the shared corpus. The meta-schema's `_ui` definitions refuse an unlisted property, so an
+    artifact imported afterwards with the field is refused. This step changes the CEDAR meta-schema,
+    which re-judges every stored artifact, and needs explicit approval before it starts.
 
   Done when the anonymous caller is known and migrated, the first-generation search and property
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
