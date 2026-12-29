@@ -11,15 +11,15 @@ the component sections below own their detailed verification procedures. Use
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components and the main
 browser applications.
 
-> **Toolchain baseline (read once):** All modern frontend repositories run **Node 24.24.0** and
+> **Toolchain baseline (read once):** All modern frontend repositories run **Node 26.15.1** and
 > **Angular 22.3** (framework 22.3.4, CLI and build tool 22.3.2 with Vite 8.3.8, CDK and
-> Material 22.3.5). `cedarcli` provisions Node 24.24.0
+> Material 22.3.5). `cedarcli` provisions Node 26.15.1
 > automatically under `$CEDAR_HOME/.cedar/toolchains` (verified by SHA-256) and puts it on `PATH`
 > for builds and native frontend starts. When running `npm` or `ng` directly outside `cedarcli`,
 > prepend it yourself (use `darwin-x64`, `linux-x64` or `linux-arm64` on other platforms):
 >
 > ```bash
-> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.24.0-darwin-arm64/bin:$PATH"
+> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v26.15.1-darwin-arm64/bin:$PATH"
 > ```
 >
 > Verify with `node -v` before blaming anything else. Nothing in ordinary frontend work requires
@@ -470,7 +470,7 @@ with content ETags and preserve the mounted editor across saves.
 
 ```bash
 cedarcli native start frontend workspace     # native stack server
-# Direct build commands in cedar-workspace (with native profile / Node 24.24.0):
+# Direct build commands in cedar-workspace (with native profile / Node 26.15.1):
 npm run build                                # Angular production build
 npm run build:deployment                     # configure + assemble native server payload
 npm run copy:cee                             # refresh only the staged CEE bundle
@@ -576,7 +576,7 @@ to scale or replay explorations.
 | `cedar-workspace` | Metadata create/edit histories comparing draft, acknowledged baseline, revision and recovery requirements against a plain reference model. |
 | `cedar-embeddable-value-constraint-designer` | Search and hierarchy histories mixing response order, paging, release selection, source/endpoint changes, constraint replacement, selection and recreation. |
 
-Run extended explorations from the owning repository (with the native profile / Node 24.24.0):
+Run extended explorations from the owning repository (with the native profile / Node 26.15.1):
 
 ```bash
 # CED: editing histories & manually scheduled terminology replies
@@ -750,7 +750,7 @@ Run `npx stryker run > stryker.log 2>&1`. Reports land in `reports/mutation/` (`
 ## Embeddable Editor (CEE/CEF)
 
 Build, run and test **CEE** (`cedar-embeddable-editor`) locally. CEE is a standalone Angular web
-component and does **not** require the CEDAR stack running (commands below run on Node 24.24.0;
+component and does **not** require the CEDAR stack running (commands below run on Node 26.15.1;
 only canonical Java validation requires JDK 21). Verify any deployed CEE copy by its served
 bundle's SHA-256 rather than its displayed version label. See
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#cee) for open CEE work and
@@ -1144,7 +1144,7 @@ report problems render in `app-cedar-field-problems`; add any new problem code t
 ### Troubleshooting
 
 - **`ng` refuses to run or `npm install` fails with engine errors:** Check `node -v`; CEE requires
-  Node 24.24.0.
+  Node 26.15.1.
 - **Harness `SyntaxError: Invalid or unexpected token` on line 1 of a CEE file:** Check `oxc`
   decorator settings (`decorator.legacy`, `assumptions.setPublicClassFields`,
   `typescript.removeClassFieldsWithoutInitializer`) and `TRANSFORM` patterns in
@@ -1604,7 +1604,7 @@ Each directory's `review-result.html` or assessment page records what was review
 ## TypeScript Model Library
 
 The development [reactor](#the-reactor) builds `cedar-model-typescript-library` from current local
-sources and supplies its exact package to all consumers. For focused library work (Node 24.24.0):
+sources and supplies its exact package to all consumers. For focused library work (Node 26.15.1):
 
 ```bash
 npm ci
@@ -1693,7 +1693,7 @@ an ancestor reaches the designer
 
 ### Requirements, Running and Building
 
-CED runs on Node 24.24.0 and requires BMIR Nexus reachability for
+CED runs on Node 26.15.1 and requires BMIR Nexus reachability for
 `@org.metadatacenter/cedar-model-typescript-library` on `npm install` (no local CEDAR stack needed
 except for live controlled-term search; `npm run test:conformance` requires JDK 21 and Maven).
 
@@ -2291,7 +2291,8 @@ only inconclusive comparison in all 46 usable dates, including four on the affec
 
 Node 24.24.0 starts a separate cohort (`570aec2ad870`, one date on December 24). Review CLS
 and blocking time again after 14 comparable dates, keeping any noisy observations. Inspect
-the per-CPU rows before enabling either check. Do not pool Node versions to reach 14 dates.
+the per-CPU rows before enabling either check. Do not pool Node versions to reach 14 dates. Node 26.15.1 starts another cohort with the
+measurement of December 30, 2026, and its 14th date falls on January 12, 2027.
 
 **Full stack.** Only the Intel Xeon 6975P-C group (`22abf140819a`) reached 14 days. Its latest
 14 of 16 dates span November 22–December 24 UTC on train `2.9.33-dev.20261107.2016`, with the

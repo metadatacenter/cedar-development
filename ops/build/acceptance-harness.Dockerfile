@@ -6,7 +6,7 @@ FROM mcr.microsoft.com/playwright:v1.66.1-noble
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-ARG NODE_VERSION=24.24.0
+ARG NODE_VERSION=26.15.1
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \

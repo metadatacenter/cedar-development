@@ -268,10 +268,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -367,10 +367,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -455,10 +455,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -539,10 +539,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -634,10 +634,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -729,10 +729,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -817,10 +817,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -901,10 +901,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -989,10 +989,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -1077,10 +1077,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -1163,10 +1163,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -1267,10 +1267,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -1364,10 +1364,10 @@ jobs:
           # this the action misses it and downloads one, which fails whenever Adoptium's API is down.
           architecture: x64
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:
@@ -1456,10 +1456,10 @@ jobs:
           ref: ${{ github.sha }}
           path: controller
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
 
       - name: Check out the build-train state branch
         env:

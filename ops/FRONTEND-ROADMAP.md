@@ -263,8 +263,9 @@ defect should lead to a generation or validation fix and a regression test.
 
 ### 8. Calibrate Browser Performance Gates
 
-**Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
-date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
+**Review date — January 12, 2027, after the daily UTC measurements.** Node 26.15.1 starts a
+new cohort with the measurement of December 30, so January 12 is the earliest date for 14
+comparable Designer controls. Count distinct successful dates
 in the [readiness review](https://github.com/metadatacenter/cedar-development/actions/workflows/frontend-performance-review.yml).
 
 - Review blocking time and layout shift for Designer and its equivalent component page.
@@ -479,14 +480,6 @@ The upstream figures were measured on 2026-12-29.
   ESLint, and `@babel/plugin-proposal-decorators` and `@babel/plugin-transform-runtime` 8 move with
   Babel.
 
-**Waiting on CEDAR's choice of runtime.**
-
-- **`@types/node` 26.** The types follow the supported runtime's major, and the projects target
-  Node 24 (`toolchain.json` pins 24.24.0, and the `engines` fields require `^24.15.0`). Node 26 has
-  been the active LTS line since 2026-10-28, while Node 24 is in maintenance. Angular 22 accepts
-  Node 26 (`^22.22.3 || ^24.15.0 || >=26.0.0`), so nothing upstream holds this. The types move in
-  the same change as the runtime, under [Move the Node Runtime to 26](#node-26).
-
 **Held by design.**
 
 - **lucide-static past 1.69.0** in the design tokens, which pin 1.69.0 exactly. Between
@@ -526,32 +519,3 @@ The upstream figures were measured on 2026-12-29.
   exclusion is deprecated in Keycloak 26.8.2 and must not become a permanent dependency. Update the
   [existing realm clients](PROD-DEPLOY-RUNBOOK.md#existing-realm-and-server-changes) on staging
   first, then repeat the browser checks in production.
-
-<a id="node-26"></a>
-
-### 13. Move the Node Runtime to 26
-
-Node 26 has been the active LTS line since 2026-10-28. Node 24, on which every frontend builds and
-tests, moved to maintenance then, and its support ends in April 2028. One Node version serves the
-whole estate. `toolchain.json` in `cedar-cli` pins 24.24.0 with the checksums nodejs.org publishes
-for it, and `cedarcli` downloads exactly that version on any machine that lacks it, staging and
-production included. The move is therefore a change to CEDAR alone, and no host needs a package
-installed.
-
-The pin appears in these places, which move together:
-
-- `toolchain.json`, with the checksums of the new version's four archives, and the Homebrew
-  `node@24` search paths in `cedar-cli`'s `policy.py`.
-- `.nvmrc` in six repositories, which the CLI's `NodeBuildCheck` holds to the pin.
-- The `engines` range `^24.15.0` in the package manifests of eleven repositories.
-- `node-version` in the CI workflows of sixteen repositories, seven of them in `cedar-development`.
-- `NODE_VERSION` in `cedar-docker-build/bin/cedar-images-base.sh`.
-
-Upstream already accepts Node 26. Angular 22 requires `^22.22.3 || ^24.15.0 || >=26.0.0` and
-ember-cli `>=22.22.0`. The legacy Template Editor builds on the same Node, and its dependencies are
-frozen, so confirm that it builds and passes its tests on 26 before the move. If it does not,
-decide whether it stays on 24 as a recorded difference. `@types/node` 26 moves in the same change.
-
-Done when every frontend, the component demos and the legacy Template Editor build and pass their
-tests on Node 26, `cedarcli build frontends` and `cedarcli test e2e` pass, a train builds on it, and
-no pin names Node 24.

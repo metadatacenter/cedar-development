@@ -2056,7 +2056,7 @@ cedarcli ci status --post                               # publish cedar/local-ci
 ```
 
 - **Execution model:** Reads `.github/workflows/*.yml` directly at the target commit (applying
-  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 24.24.0,
+  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 26.15.1,
   Python 3.10/3.12 (`uv python install 3.10 3.12` on macOS if Homebrew lacks them) and an isolated
   Maven repo (`~/.cedar/local-ci/maven`) so working-tree installs never mask Nexus snapshots.
   OpenSearch jobs serialize via `$CEDAR_HOME/.cedar/locks`. `ops/checks/local-ci.json` records
@@ -3303,7 +3303,7 @@ changes to the harness in cedar-development. Java snapshot publication and the C
 package depend on this job. The job uses the checked-out Java classes ahead of the Maven
 dependencies and bundles CEE's actual export source. No deployment, inventory or API key is used.
 
-From the workspace root in a development checkout with Java 21, Node 24.24.0 and Python 3.12
+From the workspace root in a development checkout with Java 21, Node 26.15.1 and Python 3.12
 or later, install the locked dependencies and run the same offline check.
 
 ```bash

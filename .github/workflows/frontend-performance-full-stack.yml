@@ -56,7 +56,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
       - name: Check Node against the pinned CLI before starting the stack
         working-directory: CEDAR/cedar-cli
         run: |

@@ -74,10 +74,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up Node 24.24.0
+      - name: Set up Node 26.15.1
         uses: actions/setup-node@v6
         with:
-          node-version: 24.24.0
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: CEDAR/cedar-monitoring/cedar-monitoring-src/package-lock.json
 
