@@ -439,20 +439,20 @@ routing without inventing one.
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
-release, one is held by a design decision, one failed its trial and the Keycloak realm
-compatibility shims wait on retiring the legacy Template Editor.
-The upstream figures were measured on 2026-12-23.
+release, one waits on CEDAR's choice of Node runtime, one is held by a design decision, one failed
+its trial and the Keycloak realm compatibility shims wait on retiring the legacy Template Editor.
+The upstream figures were measured on 2026-12-29.
 
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
   compiler, ts-jest and typescript-eslint are all built on that API. None accepted TypeScript 7 on
-  2026-12-23.
+  2026-12-29.
   - Angular's compiler 22.3.4, `@angular/build` 22.3.2 and ng-packagr 22.3.0 accept only
-    `>=6.0 <6.1`. Every Angular project builds with them.
-  - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
+    `>=6.0 <6.1`, and so do the 22.4.0 pre-releases. Every Angular project builds with them.
+  - ts-jest 29.4.16, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CEVCD, Workspace, the Angular
+  - typescript-eslint 8.79.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CEVCD, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release
@@ -464,13 +464,13 @@ The upstream figures were measured on 2026-12-23.
   has announced one. The library's webpack build uses ts-loader 9. Version 10 accepts only
   TypeScript 7.1.2 or later, so it moves with TypeScript. Measure the three ranges again before
   acting on any of these dates.
-- **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, and Vite 8.4.6 accepts only
-  `^1.70.0`. The design tokens and OpenView declare Sass themselves and stay on 1.x, so that the
-  tokens are tested with the major version that compiles them. Under Sass 2.3.0 every stylesheet
+- **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, its 22.4.0 pre-releases pin
+  1.109.0, and Vite 8.4.6 accepts only `^1.70.0`. The design tokens and OpenView declare Sass
+  themselves and stay on 1.x, so that the tokens are tested with the major version that compiles
+  them. Under Sass 2.3.0 every stylesheet
   in the tokens' `css`, `scss` and `surfaces` directories compiled to the same CSS as under
   1.109.0, apart from the spaces around a slash. The applications' own stylesheets were not all
   tried. Move when Angular's build tool accepts Sass 2.
-- **`@types/node` 26.** The types follow the supported runtime's major, and the projects target Node 24.
 - **ESLint 10 and Babel 8 in the Ember demo.** The two move together. The demo's lint
   configuration parses JavaScript with `@babel/eslint-parser`, whose 7.x releases accept nothing
   newer than ESLint 9 and whose 8.x releases require `@babel/core` 8. The newest releases of
@@ -478,6 +478,14 @@ The upstream figures were measured on 2026-12-23.
   accept only Babel 7, so both upgrades wait until those accept Babel 8. `@eslint/js` 10 moves with
   ESLint, and `@babel/plugin-proposal-decorators` and `@babel/plugin-transform-runtime` 8 move with
   Babel.
+
+**Waiting on CEDAR's choice of runtime.**
+
+- **`@types/node` 26.** The types follow the supported runtime's major, and the projects target
+  Node 24 (`toolchain.json` pins 24.24.0, and the `engines` fields require `^24.15.0`). Node 26 has
+  been the active LTS line since 2026-10-28, while Node 24 is in maintenance. Angular 22 accepts
+  Node 26 (`^22.22.3 || ^24.15.0 || >=26.0.0`), so nothing upstream holds this. The types move when
+  CEDAR moves its runtime to Node 26.
 
 **Held by design.**
 
