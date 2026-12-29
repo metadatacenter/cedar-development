@@ -785,10 +785,10 @@ provenance:
   Put the policy in the build and release gates. A change to a persistence mapping, Hibernate schema
   setting or migration directory must carry the target database and table, generated or expected
   DDL, compatibility window, production row-count and size evidence, expected algorithm and locking,
-  timing, execution order and recovery plan. CI should reject automatic DDL outside test resources
-  and reject a persistence-model change with neither a migration nor an explicit no-schema-change
-  declaration. `cedarcli release start` should refuse a train whose required migrations are absent or
-  unverified, and the production deploy should record exactly which migration checksums it applied.
+  timing, execution order and recovery plan. CI should reject a persistence-model change with
+  neither a migration nor an explicit no-schema-change declaration. `cedarcli release start`
+  should refuse a train whose required migrations are absent or unverified, and the production
+  deploy should record exactly which migration checksums it applied.
 
   Test upgrades rather than only installations: build the previous schema with representative data,
   apply every pending migration, start the new applications in validation mode, and prove the data

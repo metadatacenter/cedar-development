@@ -119,6 +119,21 @@ profile and test environment set `update` because they build both schemas from e
 staging or production host sets nothing, so schema changes reach it only as reviewed SQL run before
 services start (see [Database Migrations](PROD-DEPLOY-RUNBOOK.md#7--database-migrations)).
 
+The three applications ship a fallback of `update` in `hibernate.properties`. Each depends on
+`CedarHibernateBundle` passing the explicit schema action from `cedar-main.yml` to Dropwizard.
+A competing JPA schema action can override that setting. If a check fails, inspect
+`messagingServer.properties` for Messaging and `dbLogging.properties` for Monitor and Worker.
+
+Release Tooling CI checks the shared defaults, application resources, bundle registration and
+profiles. It runs the profiles in a temporary home with empty installation files. Each service's
+inherited configuration test checks its classpath, and `CedarHibernateBundleTest` checks the
+properties Dropwizard receives. These tests do not connect to a database or inspect a deployed
+host. To run the policy from `cedar-development` with the sibling checkouts present, use
+
+```bash
+../cedar-cli/.venv/bin/python -m unittest ops.tests.test_hibernate_schema_action_policy
+```
+
 ### A Configuration Entry Nothing Reads
 
 Every place a CEDAR setting can be written is held to a reader at startup or in a build:
