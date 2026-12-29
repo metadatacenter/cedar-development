@@ -12,49 +12,47 @@ export function measureSubjects(page, subjects) {
   }));
 }
 
-function measure(matches, expectedValue) {
+async function measure(matches, expectedValue) {
   if (matches.length !== 1) return {reason: `expected one match, found ${matches.length}`};
   if (window !== window.top) return {reason: 'cannot verify frame visibility in the page viewport'};
   const [target] = matches;
   const parent = node => node.assignedSlot || node.parentElement || node.getRootNode().host;
-  const box = target.getBoundingClientRect();
+  // Let the browser compute the clip chain. A dialog in the top layer or a fixed
+  // picker can escape a scrollport even though it is nested under it in the DOM.
+  const entry = await new Promise(resolve => {
+    const observer = new IntersectionObserver(([next]) => finish(next));
+    const timer = setTimeout(() => finish(null), 2000);
+    function finish(value) {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve(value);
+    }
+    observer.observe(target);
+  });
+  if (!entry || !target.isConnected) return {reason: 'subject could not be measured'};
+  const box = entry.boundingClientRect;
   const {x, y, width, height} = box;
   const result = {box: {x, y, width, height}};
   const fail = reason => ({...result, reason});
   if (expectedValue !== undefined && target.value !== expectedValue)
     return fail('unexpected control value');
-  const bounds = {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
-  // Client dimensions round to CSS pixels. Allow only subpixel edge differences.
-  const outside = () => box.left < bounds.left - 0.5 || box.top < bounds.top - 0.5 ||
-    box.right > bounds.right + 0.5 || box.bottom > bounds.bottom + 0.5;
-  if (outside()) return {...fail('outside viewport'), bounds};
-  // A modal or open popover is painted in the browser's top layer. Its own
-  // scrollport still clips descendants, but the DOM behind it cannot clip it.
-  let inTopLayer = false;
   for (let node = target; node; node = parent(node)) {
-    if (inTopLayer) break;
-    inTopLayer = node.matches(':modal, :popover-open');
     const css = getComputedStyle(node);
     if (css.display === 'none' || css.visibility !== 'visible' || css.contentVisibility === 'hidden')
       return fail('hidden subject or ancestor');
     if (Number(css.opacity) === 0 || /opacity\(0%?\)/.test(css.filter))
       return fail('transparent subject or ancestor');
-    if (node === target || node === document.documentElement || css.display === 'contents' ||
-        css.display === 'inline' || (css.overflowX === 'visible' && css.overflowY === 'visible')) continue;
-    const rect = node.getBoundingClientRect();
-    if (css.overflowX !== 'visible') {
-      const left = rect.left + node.clientLeft;
-      bounds.left = Math.max(bounds.left, left);
-      bounds.right = Math.min(bounds.right, left + node.clientWidth);
-    }
-    if (css.overflowY !== 'visible') {
-      const top = rect.top + node.clientTop;
-      bounds.top = Math.max(bounds.top, top);
-      bounds.bottom = Math.min(bounds.bottom, top + node.clientHeight);
-    }
-    if (outside()) return {...fail('clipped by ancestor overflow'), bounds};
+    if (node.matches(':modal, :popover-open')) break;
   }
   if (!width || !height) return fail('empty subject box');
+  const outside = bounds => box.left < bounds.left - 0.5 || box.top < bounds.top - 0.5 ||
+    box.right > bounds.right + 0.5 || box.bottom > bounds.bottom + 0.5;
+  const viewport = {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
+  if (outside(viewport)) return {...fail('outside viewport'), bounds: viewport};
+  if (outside(entry.intersectionRect)) {
+    const {left, top, right, bottom} = entry.intersectionRect;
+    return {...fail('clipped by ancestor overflow'), bounds: {left, top, right, bottom}};
+  }
 
   const belongs = (x, y) => {
     let hit = document.elementFromPoint(x, y);

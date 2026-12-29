@@ -189,3 +189,14 @@ test('a still visible subject cannot change position or value during capture', a
   }
   assert.deepEqual((await readdir(directory)).sort(), ['changed.subjects.json', 'moved.subjects.json']);
 });
+
+test('a fixed picker escapes the underlying overflow, unless a transform contains it', async t => {
+  const {page, capture} = await fixture(t, `
+    <section style="overflow:hidden;width:150px;height:30px">
+      <input type="search" style="position:fixed;top:50px;width:120px">
+    </section>`);
+  const subjects = [{label:'Search', locator:page.getByRole('searchbox')}];
+  await capture('fixed', subjects);
+  await page.locator('section').evaluate(node => {node.style.transform = 'translateX(0)';});
+  await assert.rejects(capture('contained', subjects), /clipped by ancestor/);
+});
