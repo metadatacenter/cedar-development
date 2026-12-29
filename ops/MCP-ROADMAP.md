@@ -51,15 +51,10 @@ by name in commits.
   when somebody happened to rebuild. The repositories' own CI now catches such a break when the
   bump is committed there, but a library release that nobody bumps them to still goes unnoticed.
 
-- **2. Track the CEE bundle a client actually serves.** `cedar-cee-mcp` pins the CEE by version and
-  hash and refuses a mismatch, so what a build produces is known. What a *client* is running is not:
-  the jar is loaded when the process spawns, and a rebuilt jar takes effect only after a restart
-  nobody is prompted to perform. `ping` reports the MCP's own version and says nothing about the
-  bundle inside it.
-
-  The CEE also publishes dev releases faster than anyone bumps a pin, and each one may narrow the
-  configuration surface again: 2.0 dropped nine of the fourteen keys this server sent. Nothing
-  compares the keys the server sends with a CEE release until somebody moves the pin to it.
+- **2. Check CEE configuration compatibility before updating the bundle pin.** Compare the
+  configuration keys `cedar-cee-mcp` sends with those each new CEE release accepts. Surface
+  removed keys before a maintainer changes the pin. CEE 2.0 dropped nine of the fourteen
+  keys the server sent, and development releases arrive more often than the pin changes.
 
 - **3. Give the servers a shared release note surface.** Each repository has a README, a DESIGN
   and a CLAUDE.md, and the four sets restate the same conventions — how a jar is built and
