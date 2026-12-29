@@ -173,9 +173,8 @@ Establish how historical document/graph DOI disagreements arose; do not assume t
 minting timeout. Find the DOIs published at DataCite before the bridge kept records that no artifact
 carries, and attach or report each, since nothing reconciles them automatically.
 
-The admin tool's schema rebuild drops the bridge's uniqueness constraint on DOI records without
-recreating it, so teach it the constraint or restart the bridge after every rebuild. The recovery
-procedure is in the [backend runbook](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
+For a missing graph attachment, follow the
+[recovery procedure](BACKEND-RUNBOOK.md#recovering-an-existing-doi-attachment).
 
 <a id="cee"></a>
 

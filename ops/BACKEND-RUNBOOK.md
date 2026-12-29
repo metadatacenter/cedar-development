@@ -1560,9 +1560,20 @@ active run.
 
 ### DOI Records
 
-Bridge tracks each artifact's DOI registration in Neo4j as a `CedarDoiRegistration` node (unique
-constraint on `sourceArtifactId`, created on first use — restart bridge if a schema rebuild drops
-constraints) so retries after timeouts continue with the same DOI:
+The bridge stores each artifact's DOI registration in a Neo4j `CedarDoiRegistration` node.
+The `cedar_doi_registration_source` constraint makes `sourceArtifactId` unique so retries after
+a timeout use the same registration. The bridge checks the constraint on first use.
+
+The admin tool's `graphDb-createIndices` task checks for duplicate source artifact IDs before
+removing any constraints or indexes. If it finds duplicates, it reports the source and Neo4j
+element IDs and stops without changing the graph. Reconcile those registrations before retrying.
+
+The task recreates the constraint immediately after removing the old schema and verifies its
+name, type, label and property. A concurrent write can introduce a duplicate in that interval.
+If restoration fails, resolve the reported error and rerun the task before resuming DOI writes.
+A successful rebuild needs no bridge restart.
+
+The registration state tells you how far the request progressed.
 
 | State | Meaning |
 | --- | --- |
