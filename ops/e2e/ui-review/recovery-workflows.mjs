@@ -1,3 +1,4 @@
+import {recoveryTarget} from './capture-subjects.mjs';
 import assert from 'node:assert/strict';
 import {openingPermissionJourney} from '../opening-permission-journey.mjs';
 import {withBrowserAuthentication} from '../auth-activity.mjs';
@@ -44,10 +45,7 @@ export async function collectRecoveryWorkflows(session,record,app,{openingJourne
    checkpoint:async(id,p)=>{
     assert.equal(p,page,'Review evidence must use the guarded, instrumented page');
     await record(`${id}-${width}`,async()=>{
-     const metadata=app==='metadata-editor';
-     const target=/-(read-only|destination-denied)$/.test(id)
-      ?page.getByRole('button',{name:'Recheck access',exact:true})
-      :page.locator(metadata?'.metadata-toolbar [role=status]':'#state').first();
+     const target=recoveryTarget(page,app,id);
      await target.scrollIntoViewIfNeeded();
      const box=await target.boundingBox(),viewport=page.viewportSize();
      assert.ok(box&&box.width>0&&box.height>0&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height,

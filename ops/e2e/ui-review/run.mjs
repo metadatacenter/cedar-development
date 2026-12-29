@@ -99,8 +99,8 @@ async function collect(directory,app,profile='chromium',{lockOwned=false,checkPr
   const started=Date.now(),provenance=JSON.parse(await readFile(join(directory,'provenance.json'),'utf8'));
   let session,served=null,servedVerified=false;
   const incomplete=[];
-  const record=async(id,operation,note='')=>{
-    try{if(operation)await session.action(id,operation);await session.capture(id,note);}
+  const record=async(id,operation,note='',subjects=[])=>{
+    try{if(operation)await session.action(id,operation);await session.capture(id,note,subjects);}
     catch(error){incomplete.push({state:id,error:error.message});console.error(`INCOMPLETE ${app}/${id}: ${error.message.split('\n')[0]}`);await session.capture(id+'-unreached','Requested interaction did not complete.').catch(()=>{});throw error;}
   };
   record.failure=(state,error)=>{incomplete.push({state,error:error.message});console.error(`INCOMPLETE ${app}/${state}: ${error.message.split('\n')[0]}`);};
