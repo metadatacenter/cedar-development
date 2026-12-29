@@ -1278,6 +1278,12 @@ Designer supplemental writes require the `UI review pilot <suffix>` naming prefi
 unowned writes. Cleanup deletes fixtures in reverse order with conditional ETags, verifies 404,
 and restores/reads back account preferences; any cleanup failure blocks acceptance.
 
+Use `reviewFolder` for journey folders in the review account's home and `journeyFixtures` when
+adapting a shared journey. Each folder name keeps the journey and viewport and adds the last
+12 characters of the ID reserved by the fixture ledger. Artifact titles and nested folder names
+stay unchanged. If creation returns 409, fail the journey and check the reserved ID in
+`session.json`. Never reuse or delete a folder based on its name.
+
 Ctrl-C allows up to 60 seconds for cleanup. After a force-kill, confirm the PID in
 `ui-review-user1/owner.json` is dead, remove only identities listed in that run's `session.json`,
 restore its recorded preferences, and then remove the abandoned lock.

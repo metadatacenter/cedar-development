@@ -350,11 +350,6 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ### 11. Extend Meaningful State Coverage and Reviewer Calibration
 
-- Make capture fixture folders unique across viewport and journey runs while preserving the
-  fixture ownership ledger. Duplicate folder names return 409 in Designer and Metadata Editor permission journeys
-  and Workspace publication-refusal journey at 375px, leaving required states uncaptured in
-  `ui-review/automatic/20261210T201017Z-721f59ff` under the local reports root. Rerun those states
-  after correcting fixture isolation; do not delete or reuse folders whose ownership is unknown.
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
   Hold each addition to the implemented screens and surface inventories, rather than component counts.
