@@ -18,7 +18,7 @@ const MARKER = 'Vcwitness';
 const RULES = Object.freeze({ datatype: 'xsd:string', minLength: 6, maxLength: 16, regex: '^SP-[A-Z0-9]+$' });
 const ANSWER_MARKER = 'Vcanswer';
 const ANSWERS = Object.freeze([
-  { label: 'Former Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C67147' },
+  { label: 'Former Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C67148' },
   { label: 'Never Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C65108' }]);
 const endpoints = ['search', 'search-deep'];
 const actors = ['reader', 'observer'];
