@@ -32,9 +32,8 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   projection so that search follows. Offer it on a draft in the Workspace, with the version
   validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
 
-  Extend `cedarcli check artifact-versioning`, which reads only the graph, to compare each schema
-  artifact's document with its node on `pav:version`, `bibo:status` and `pav:previousVersion`, and
-  replace the runbook's account of the retired procedure with the command.
+  Once the renumbering command is available, replace the runbook's account of the retired
+  procedure with instructions for using the command.
 
   Done when an author can renumber a draft from the Workspace, the document, graph and search
   agree afterwards, and the command refuses a published artifact, a draft with a successor and a

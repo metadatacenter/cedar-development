@@ -1415,13 +1415,37 @@ and records `CedarVersionProjection` jobs for eventual document-link/index conve
 
 ### Audit and Deployment
 
-Run `cedarcli check artifact-versioning` before rollout to scan every graph schema artifact for
-invalid versions/states, missing predecessors, branches, multiple drafts, non-increasing versions,
-flag mismatches and active/parked deletion jobs (read-only). After deployment,
-`cedarcli check artifact-versioning --apply` repairs unambiguous flags under the lifecycle lock;
-broken history requires backup/document evidence rather than guessing. Regression suites:
-`VersionChainTransactionTest`, `VersionProjectionServiceTest`, `ArtifactLifecycleMatrixTest` and
-REST `versioning`.
+Before rollout, confirm the target with `cedarcli env status`, then run
+`cedarcli check artifact-versioning`. The default audit is read-only. The selected profile
+needs Neo4j HTTP access and a MongoDB shell (prefer `mongosh`) with permission to list and
+read the artifact collections. Keep the JSON report private because it names artifacts.
+
+The audit pairs each Neo4j schema node with its MongoDB document by identifier and type,
+across all folders and owners. It covers templates, elements, fields and standalone value
+constraints. It excludes instances and embedded children. It compares `pav:version`,
+`bibo:status` and `pav:previousVersion`. Equivalent numeric spellings such as `1` and `1.0.0`
+agree, though graph versions still need three parts. A legacy document predecessor without
+an IRI scheme counts as absent when the graph has no predecessor. Actual links must match
+exactly. The graph checks also catch malformed versions and states, missing predecessors,
+branches, multiple drafts, non-increasing versions, inconsistent edges and incorrect latest flags.
+
+Read `scope.byType` for the node, document, unique pair and match counts. If `complete` is
+false, resolve the reported scan, collection or identifier problem and rerun. A complete audit
+still exits nonzero for any finding, pending projection, pending deletion or parked deletion.
+Because the two reads are separate, repeat the audit once concurrent writes and projections
+settle. For a persistent `lifecycle-mismatch`, compare the named field in both stores with
+the version history and backups. An `unknown-target` predecessor points outside the scanned
+graph. The report alone cannot determine which record to change.
+
+After deployment, `cedarcli check artifact-versioning --apply` takes the lifecycle lock and
+repairs only derived latest flags on templates, elements and fields. It skips histories with
+conflicting evidence from either store and commits no repairs on an incomplete scan. It leaves
+documents, predecessor links and standalone value constraints unchanged. Reindexing is queued
+in the same transaction and can keep the exit status nonzero. Rerun the read-only check after
+the queue drains.
+
+The server regression suites are `VersionChainTransactionTest`, `VersionProjectionServiceTest`,
+`ArtifactLifecycleMatrixTest` and REST `versioning`.
 
 ### Renumbering a Draft by Hand
 
