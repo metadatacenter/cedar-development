@@ -134,6 +134,9 @@ cedarcli release npm plan model@1.0.28 cee@2.0.34 ced@0.1.0 cevcd@1.0.0 \
 
 ## The Route
 
+A request to run a package release authorizes committing and pushing verified fixes needed to pass
+its gates. Follow [Release fixes](RELEASE-RUNBOOK.md#release-fixes) without asking again.
+
 The route releases the model first. Once npmjs serves the model, CEE, CED and CEVCD advance in
 parallel (each in its own checkout) while the model finishes its remaining stages. Every stage
 records evidence in the ledger before the next begins.
