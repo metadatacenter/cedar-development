@@ -88,8 +88,18 @@ configuration or rebuilding its jar. A build renames a new `target/<server>.jar`
 than writing over the old file, so a running server keeps the jar it opened and goes on running the
 earlier build until it restarts.
 
-Verify `CEDAR_BASE_URL` before writing: its default is production. `ping` reports only the MCP
-server's name/version and does not verify the destination deployment.
+Before a write, call the **artifact REST MCP's** `ping` tool with a short message such as
+`{"message":"check destination"}`. Compare the reported scheme, host and port with the intended
+resource server. The local example above should show `https://resource.metadatacenter.orgx:443`.
+An unset or blank `CEDAR_BASE_URL` selects **production** at
+`https://resource.metadatacenter.org:443`. An explicit URL on that host is labeled
+`production host`.
+
+The reply describes the running process's startup settings. It needs no API key and makes
+no request, so it cannot confirm reachability or permissions. If a base path is hidden,
+check the full path privately in the client configuration. If the destination is wrong,
+invalid or missing from the reply, stop before writing. Check the URL and jar path, rebuild
+an outdated jar if necessary, restart the client and call `ping` again.
 
 ## Test
 

@@ -35,11 +35,6 @@ by name in commits.
     TypeScript model library do. Dependency resolution no longer decides that question:
     `cedar-artifact-rest-mcp` resolves from Maven Central alone, while `cedar-artifact-mcp` and
     `cedar-cee-mcp` resolve a released `cedar-artifact-library` from the BMIR Nexus.
-  - Make a running server state which CEDAR it talks to. `ping` reports the build and deliberately
-    contacts nothing, so the target is invisible — and it is fixed when the process spawns, so
-    editing a client's configuration changes nothing until the server restarts. That combination let
-    a server go on writing to whatever it was started against after its configuration had been
-    pointed elsewhere, which is a hazard when one of the two is production.
 
   Two obstacles this item used to carry are gone. The artifact and CEE MCPs once pinned a local
   `cedar-artifact-library:2.8.4-SNAPSHOT` while Maven attempted an obsolete Sonatype repository;
@@ -73,12 +68,11 @@ by name in commits.
   Consider whether the shared half belongs here, in the runbook, with each repository keeping only
   what is true of itself.
 
-- **4. Extract the plumbing the three Java servers copy.** Version-resource loading, the `ping`
-  tool and its handler, `RegisteredTool`, and the success and error result helpers are copied
-  verbatim across the three Java servers. A small `cedar-mcp-common` module in the shared reactor
-  would hold them. Do the extraction inside the shared-build change of item 1, so the module is
-  built and versioned atomically with its consumers; a separately released dependency is not worth
-  creating while these servers still build independently.
+- **4. Extract the plumbing the three Java servers copy.** Move version-resource loading,
+  the shared part of `ping`, `RegisteredTool` and the result helpers into a small
+  `cedar-mcp-common` module. Keep deployment and bundle details in the servers that know them.
+  Do the extraction inside the shared-build change of item 1 so the module is built and
+  versioned alongside its consumers.
 
 ## cedar-artifact-mcp
 
