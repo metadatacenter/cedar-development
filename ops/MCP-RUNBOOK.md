@@ -88,8 +88,31 @@ configuration or rebuilding its jar. A build renames a new `target/<server>.jar`
 than writing over the old file, so a running server keeps the jar it opened and goes on running the
 earlier build until it restarts.
 
-Verify `CEDAR_BASE_URL` before writing: its default is production. `ping` reports only the MCP
-server's name/version and does not verify the destination deployment.
+Before a write, call the **artifact REST MCP's** `ping` tool with a short message such as
+`{"message":"check destination"}`. Compare the reported scheme, host and port with the intended
+resource server. The local example above should show `https://resource.metadatacenter.orgx:443`.
+An unset or blank `CEDAR_BASE_URL` selects **production** at
+`https://resource.metadatacenter.org:443`. An explicit URL on that host is labeled
+`production host`.
+
+The reply describes the running process's startup settings. It needs no API key and makes
+no request, so it cannot confirm reachability or permissions. If a base path is hidden,
+check the full path privately in the client configuration. If the destination is wrong,
+invalid or missing from the reply, stop before writing. Check the URL and jar path, rebuild
+an outdated jar if necessary, restart the client and call `ping` again.
+
+To check the **editor running in a client**, call the `cedar-cee-mcp` tool `ping` with
+`{"message":"check editor"}` in that client. The version in parentheses identifies the MCP
+server. Compare the separate CEE version and full SHA-256 of `cedar-embeddable-editor.js`
+with the [intended bundle pins](#upgrading-the-cee-bundle). The first ping checks the
+JavaScript in the running jar, and subsequent calls reuse that result. No browser opens,
+no session server starts and no network access is needed.
+
+If the reply shows only the MCP build or names a different bundle, check the jar path and
+restart the client. A new process launched in a terminal can see a newer jar than the one
+the client still has open. If the reply says `CEE identity unavailable`, the process could
+not verify the bundle and its metadata. Rebuild with `./mvnw verify`, restart the client
+and repeat the check.
 
 ## Test
 
@@ -140,20 +163,21 @@ On a 16-core workstation (2026-11-13), 12 workers cut the 21-case browser suite 
 public npm package and stages the bundle as a resource; a session then needs no network beyond the
 terminology and bridge services the fields themselves call.
 
-Two properties in `pom.xml` (`cee.version` and `cee.sha256`) pin it. For example:
+Read the intended editor version and bundle digest from the target checkout. From
+`$CEDAR_HOME/mcp/cedar-cee-mcp`, run the following command.
 
-```xml
-<cee.version>2.0.46</cee.version>
-<cee.sha256>fe97d5a81d979b882e76dc91bf57810aae18e1ff4a558f5d64202393db745484</cee.sha256>
+```bash
+grep -E '<cee[.](version|sha256)>' pom.xml
 ```
 
 The hash is the bundle's own, from the package's `bundle-manifest.json`, and the build refuses a
 bundle that does not match. The hash also gives the same deployed-identity check that
 [FRONTEND-RUNBOOK.md](./FRONTEND-RUNBOOK.md#cee) uses when a frontend looks wrong.
 
-To bump: find the version the public `latest` dist-tag names, take its hash from the package's
-`bundle-manifest.json`, change both lines, run the suite, and open a form in a browser with the
-console visible.
+To upgrade, use the version named by the public `latest` dist-tag and the hash from that
+package's `bundle-manifest.json`. Update both pins, run the suite and
+[restart the client](#restart-after-rebuilds-or-configuration-changes). Check the running
+bundle with `ping` and open a form in a browser with the console visible.
 
 ```bash
 curl -s https://registry.npmjs.org/cedar-embeddable-editor \
