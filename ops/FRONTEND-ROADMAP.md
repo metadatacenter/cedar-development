@@ -356,9 +356,6 @@ The frontend runbook links the complete calibrated Designer review and focused f
 - Inventory remaining account-wide authentication routes, password reset, registration and cross-tab
   isolation, plus Monitoring, Bridging and supported legacy-editor fallback paths. The current catalog
   and component census are not denominators for the whole frontend estate.
-- Extend state-specific visibility checks to remaining captures where an image could omit its intended
-  subject. Verify the actual named target and retain diagnostic evidence when it is
-  absent; screenshot existence alone does not establish the intended state was reached.
 - Identify Chromium's underlying compositor failure if `Page.captureScreenshot: Unable to capture
   screenshot` recurs. Correlate the retained first-error/recovery timestamps and browser version
   with host resource pressure; a recovered screenshot does not establish the native cause.
