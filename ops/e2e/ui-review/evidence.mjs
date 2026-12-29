@@ -2,6 +2,7 @@ import {writeFile, rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {inflateSync, deflateSync} from 'node:zlib';
 import {automaticChecks, settleAnimations} from './automatic-checks.mjs';
+import {measureSubjects} from './subject-visibility.mjs';
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -106,17 +107,51 @@ function cropDecodedPng(decoded, x, y, w, h) {
   return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(out, {level: 1})), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
-export async function captureState({page,directory,states,actions,flush,regions,pendingCrops=[],fullPage=true,scenario}, id, note = '') {
+async function guardCredentials(page) {
+  if (await page.locator('input[type="password"],input[autocomplete="current-password"],input[autocomplete="new-password"],input#password')
+    .evaluateAll(inputs => inputs.some(input => input.value))) throw new Error('Refusing capture with a nonempty password control');
+}
+
+async function primaryScreenshot(page, directory, id, fullPage, subjects) {
+  const screenshot = `${id}.png`, path = join(directory, screenshot);
+  if (!subjects.length) return {screenshot, shotBuffer: await page.screenshot({path, fullPage})};
+
+  const measurements = subjects.map(({label}) => ({label}));
+  const verify = async phase => {
+    const results = await measureSubjects(page, subjects);
+    results.forEach((result, i) => {
+      const entry = measurements[i];
+      if (phase === 'after' && !result.reason &&
+          Object.keys(result.box).some(key => Math.abs(entry.before.box[key] - result.box[key]) > 0.5))
+        result.reason = 'subject moved during capture';
+      entry[phase] = result;
+    });
+    const failed = measurements.find(entry => entry[phase].reason);
+    if (!failed) return;
+    const report = {id, phase, subjects: measurements};
+    await writeFile(join(directory, `${id}.subjects.json`), JSON.stringify(report, null, 2));
+    throw new Error(`${id} ${phase} screenshot: ${failed.label} — ${failed[phase].reason}`);
+  };
+
+  // Settlement can change the page. Keep the PNG in memory until both checks pass.
+  await guardCredentials(page);
+  await verify('before');
+  const shotBuffer = await page.screenshot({fullPage});
+  await verify('after');
+  await guardCredentials(page);
+  await writeFile(path, shotBuffer);
+  return {screenshot, shotBuffer, measurements};
+}
+
+export async function captureState({page,directory,states,actions,flush,regions,pendingCrops=[],fullPage=true,scenario,subjects=[]}, id, note = '') {
     if (!/^[a-z0-9-]+$/.test(id) || states.some(s => s.id === id)) throw new Error('Invalid or duplicate state ID');
-    // Authentication checkpoints must never persist a credential in metrics or accessibility
-    // evidence, including a failed checkpoint's diagnostic screenshot. Check before any file write.
-    if(await page.locator('input[type="password"],input[autocomplete="current-password"],input[autocomplete="new-password"],input#password')
-      .evaluateAll(inputs=>inputs.some(input=>input.value)))throw new Error('Refusing capture with a nonempty password control');
+    // Check before any file write, including a failed checkpoint's diagnostic capture.
+    await guardCredentials(page);
     // Preserve hover/focus: moving the pointer for a screenshot can hide the very action
     // under review and make a subsequent click appear broken.
     await settleAnimations(page);
-    const screenshot = `${id}.png`, aria = `${id}.aria.yml`, metrics = `${id}.json`;
-    const shotBuffer = await page.screenshot({path: join(directory, screenshot), fullPage});
+    const aria = `${id}.aria.yml`, metrics = `${id}.json`;
+    const {screenshot, shotBuffer, measurements} = await primaryScreenshot(page, directory, id, fullPage, subjects);
     const ariaText = await page.locator('body').ariaSnapshot();
     const {geometry, cardClips, scrollOffset} = await page.evaluate(regionSelectors => {
       const roots = [], walk = root => {roots.push(root); for (const node of root.querySelectorAll('*')) if (node.shadowRoot) walk(node.shadowRoot);};
@@ -177,6 +212,7 @@ export async function captureState({page,directory,states,actions,flush,regions,
         scrollOffset: {x: window.scrollX, y: window.scrollY, dpr: window.devicePixelRatio || 1},
       };
     }, regions);
+    if (measurements) geometry.subjects = measurements;
     const writes = [
       writeFile(join(directory, aria), ariaText),
       writeFile(join(directory, metrics), JSON.stringify(geometry, null, 2)),

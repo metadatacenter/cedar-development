@@ -190,6 +190,8 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
     await r('backend-unreachable',async()=>{
       restore=await refuseConnections(session,[RESOURCE,USER_SERVER,GROUP_SERVER],'Deliberately unreachable CEDAR servers');
       await tap(button('Previous'));await alert.waitFor();
+      // The pager can leave the phone viewport scrolled below the failure.
+      await alert.scrollIntoViewIfNeeded();
     },'The harness drops every request to the CEDAR servers, as a lost connection does, then goes to the previous page.');
     await restore?.();restore=null;
     await tap(alert.getByRole('button'));await alert.waitFor({state:'hidden'});

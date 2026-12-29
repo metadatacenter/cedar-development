@@ -80,13 +80,17 @@ export async function collectMetadataEditor(session,record,options={}) {
     await r('new-record',()=>open(f.templateId,'create'));
     // Saving without the required Subject stores the record and reports a warning.
     const warnings=page.getByRole('group',{name:'Metadata warnings',exact:true});
-    await r('save-warning',async()=>{await save();await warnings.waitFor();});
+    await r('save-warning',async()=>{
+      await save();await warnings.waitFor();
+      // The temporary Saved toast can cover the warning on narrow displays.
+      await page.locator('cedar-toast .toast').waitFor({state:'hidden'});
+    });
     await r('warning-expanded',async()=>{
       await tap(warnings.locator('summary'));await warnings.getByRole('button',{name:/^Subject: /}).waitFor();
     });
     await r('warning-jump',async()=>{
       await tap(warnings.getByRole('button',{name:/^Subject: /}));
-      await page.waitForFunction(()=>{let n=document.activeElement;while(n?.shadowRoot?.activeElement)n=n.shadowRoot.activeElement;return n?.matches?.('input,textarea');});
+      await cee.getByRole('textbox',{name:'Subject',exact:true}).and(page.locator(':focus')).waitFor();
     },'Following the warning moves focus to the field it names.');
     await r('empty-name-saved',async()=>{
       await page.locator('#instance-name').fill('');await save();

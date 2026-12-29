@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {call,mutate,enc} from '../rest/lib.mjs';
 import {captureJourney} from './journeys.mjs';
 import {PAIRED_WIDTHS} from './catalog.mjs';
-import {container,field,instance,textValue} from './fixtures.mjs';
+import {container,field,instance,reviewFolder,textValue} from './fixtures.mjs';
 import {folderPage,pointer} from './interactions.mjs';
 
 export async function collectResourceBoundaries(session,record){
@@ -15,7 +15,7 @@ export async function collectResourceBoundaries(session,record){
  for(const width of PAIRED_WIDTHS){
   await captureJourney(session,record,`ownership-result-${width}`,async()=>{
    await page.setViewportSize({width,height:width===1440?1000:667});
-   const folder=await session.put('folders',{'schema:description':'Temporary review folder',folderId:session.user.profile.homeFolderId,'schema:name':'UI review ownership '+width});
+   const folder=await reviewFolder(session,'UI review ownership '+width);
    const id=await session.put('templates',container('UI review transferred study '+width,{Notes:field('Notes')}),folder);
    const path='/templates/'+enc(id)+'/permissions';let original;
    try {
@@ -50,7 +50,7 @@ export async function collectResourceBoundaries(session,record){
   });
   await captureJourney(session,record,`recursive-delete-refusal-${width}`,async()=>{
    await page.setViewportSize({width,height:width===1440?1000:667});
-   const root=await session.put('folders',{'schema:description':'Temporary review folder',folderId:session.user.profile.homeFolderId,'schema:name':'UI review deletion boundary '+width});
+   const root=await reviewFolder(session,'UI review deletion boundary '+width);
    const folder=await session.put('folders',{'schema:description':'Temporary review folder',folderId:root,'schema:name':'UI review referenced templates'});
    const template=await session.put('templates',container('UI review referenced study',{Notes:field('Notes')}),folder);
    const outside=await session.put('template-instances',instance('UI review outside record',template,{Notes:textValue('Preserve this record')}),root);

@@ -3,6 +3,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {APPS, PROFILES, REGIONS, profile, requiredStates, unmatchedRegions} from './catalog.mjs';
 import {collectorFor} from './run.mjs';
+import {FixtureLedger} from './lifecycle.mjs';
+import {collectRecoveryWorkflows} from './recovery-workflows.mjs';
+import {collectPublicationFailures, collectPublicationWorkflows} from './publication-workflows.mjs';
+import {collectResourceBoundaries} from './resource-boundaries.mjs';
+import {recoveryFixture} from '../recovery-helpers.mjs';
+import {diseaseRecord} from '../metadata-journey-fixtures.mjs';
 import {CORPUS_TEMPLATES, corpusPath} from './fixtures.mjs';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -20,6 +26,98 @@ function inert() {
     apply: () => inert(),
   });
 }
+
+// Keep the earlier capture's folders in the same home. A fresh ID alone cannot create a
+// second folder with the same name under that parent.
+function reviewStore({conflict = false} = {}) {
+  const objects = new Map();
+  let serial = 0;
+  function session() {
+    const persisted = new Set();
+    const ledger = new FixtureLedger({
+      mint: collection => `https://repo.test/${collection}/00000000-0000-4000-8000-${String(++serial).padStart(12, '0')}`,
+      persist: async () => {for (const {id} of ledger.fixtures) persisted.add(id);},
+      checkPreferences: false,
+      request: async (method, path, body, options) => {
+        const id = decodeURIComponent(path.split('?')[0].split('/').at(-1));
+        if (method === 'GET') return objects.has(id) ? {status: 200, headers: new Headers({etag: id})} : {status: 404};
+        assert(persisted.has(id), 'journal each identity before writing');
+        if (method === 'DELETE') {
+          assert.equal(options.headers['If-Match'], id);
+          assert(objects.delete(id));
+          return {status: 204};
+        }
+        assert.equal(method, 'PUT');
+        assert.equal(body['@id'], id);
+        if (path.startsWith('/folders/')) {
+          if (conflict) objects.set('foreign', {...body, '@id': 'foreign'});
+          if ([...objects.values()].some(other =>
+            other.folderId === body.folderId && other['schema:name'] === body['schema:name']))
+            return {status: 409, body: {duplicate: body['schema:name']}};
+        }
+        objects.set(id, body);
+        return {status: 201};
+      },
+    });
+    return {ledger, put: ledger.put.bind(ledger), page: inert(), user: {profile: {homeFolderId: 'home'}},
+      otherUser: {profile: {}}, expectedNetworkFailures: new Set(), states: []};
+  }
+  return {objects, session};
+}
+
+for (const scenario of ['designer', 'metadata-editor', 'publication refusals', 'publication chain', 'resource boundaries']) {
+  test(`${scenario} folder writes stay isolated across captures and widths`, async () => {
+    const store = reviewStore(), first = store.session(), next = store.session();
+    const record = async () => {}; // Skip UI actions, including authentication and ownership changes.
+    for (const session of [first, next]) {
+      if (scenario === 'publication chain') await collectPublicationWorkflows(session, record);
+      else if (scenario === 'resource boundaries') await collectResourceBoundaries(session, record);
+      else if (scenario === 'publication refusals') await collectPublicationFailures(session, record, async args => {
+        assert.match(args.name, /^UI review version refusal (1440|375)$/);
+        const template = args.name + ' published template';
+        const result = await diseaseRecord(args, 'publication', {template});
+        assert.equal(store.objects.get(result.templateId)['schema:name'], template);
+      });
+      else await collectRecoveryWorkflows(session, record, scenario, {
+        dashboardTransition: async () => {},
+        openingJourney: async args => {
+          assert.match(args.name, new RegExp(`^UI review pilot ${scenario} recovery (1440|375)$`));
+          const result = await recoveryFixture(args, args.kinds[0], 'opening permissions', {open: false});
+          assert.equal(store.objects.get(result.id)['schema:name'], args.name + ' opening permissions');
+        },
+      });
+      const folders = session.ledger.fixtures.filter(f => f.collection === 'folders').map(({id}) => store.objects.get(id));
+      const roots = folders.filter(body => body.folderId === 'home').map(body => body['schema:name']);
+      for (const child of folders.filter(body => body.folderId !== 'home'))
+        assert.equal(child['schema:name'], 'UI review referenced templates');
+      for (const width of [1440, 375]) {
+        const names = roots.filter(name => name.split(' ').includes(String(width)));
+        assert.equal(names.length, scenario === 'resource boundaries' ? 2 : 1);
+        for (const name of names) assert.match(name, /^UI review /);
+      }
+    }
+    for (const {ledger} of [next, first]) {
+      await ledger.close();
+      assert.deepEqual(ledger.cleanupErrors, []);
+      assert.deepEqual(ledger.cleanup.map(row => [row.id, row.deleteStatus, row.getStatus]),
+        ledger.fixtures.toReversed().map(({id}) => [id, 204, 404]));
+      if (ledger === next.ledger) assert.deepEqual([...store.objects.keys()], first.ledger.fixtures.map(f => f.id));
+    }
+    assert.equal(store.objects.size, 0);
+  });
+}
+
+test('a duplicate folder name still fails the journey without adopting or deleting the other folder', async () => {
+  const store = reviewStore({conflict: true}), session = store.session();
+  await assert.rejects(collectPublicationFailures(session, async () => {}, args => diseaseRecord(args, 'publication')),
+    /Fixture folders create returned 409/);
+  await session.ledger.close();
+  assert.deepEqual(session.ledger.cleanupErrors, []);
+  assert.equal(session.ledger.fixtures.length, 1);
+  assert.equal(session.ledger.cleanup[0].getStatus, 404);
+  assert.deepEqual([...store.objects.keys()], ['foreign']);
+});
+
 async function dryRun(app, profileName = 'chromium', capturedStates = [], failAt = null) {
   let minted = 0;
   const recorded = [];
