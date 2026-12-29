@@ -400,7 +400,13 @@ workflow, reports recorded publication completions and prints the recovery decis
 cedarcli publish train-status <TRAIN_ID>
 ```
 
-- **No source record:** publication could not have started; create a new train ID.
+The image count tracks logical images. Each image completes when both its amd64 and arm64 jobs pass.
+
+- **Dispatch pending.** If neither the workflow nor the source record is visible, run
+  `cedarcli publish train-status <TRAIN_ID> --watch`. It allows up to 90 seconds for GitHub to
+  list the workflow. If it times out, recheck the same ID and the Actions run before dispatching again.
+- **Confirmed failure before source capture.** When the workflow has failed or been cancelled
+  and no source record exists, publication could not have started. Create a new train ID.
 - **Source record with incomplete publication:** resumable when source and train configuration stay
   unchanged. If the fix changes either, commit it and create a new train instead—a train ID always
   means one fixed commit set.
