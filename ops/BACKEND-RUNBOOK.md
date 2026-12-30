@@ -3059,8 +3059,8 @@ confirm zero new `CREATE_PIT` exceptions, zero shard failures and clean PIT clos
 To measure data-size scaling (label scans, large folders, 300k-document search and rebuilds)
 without touching native data, `ops/e2e/rest-perf/large-store/large_store.py` loads a private
 production snapshot into dedicated Docker volumes (`cedar_large_store_mongo`,
-`cedar_large_store_neo4j`, `cedar_large_store_opensearch` — currently retaining Mongo 5.0.31,
-Neo4j 5.26.0 + matching APOC and OpenSearch 2.19.9 until reloaded under newer engines; never built
+`cedar_large_store_neo4j`, `cedar_large_store_opensearch` — aligned with the native Mongo 8.0.40,
+Neo4j 5.26.35 + matching APOC and OpenSearch 2.19.9 engines; never built
 in CI or shared hosts):
 
 ```bash

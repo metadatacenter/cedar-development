@@ -50,14 +50,16 @@ from typing import Any, Iterable, Optional
 
 HERE = Path(__file__).resolve().parent
 OPS = HERE.parents[2]
-sys.path.insert(0, str(OPS))
+for directory in (OPS / "artifacts", OPS):
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
 
 COMPOSE_FILE = HERE / "compose.yml"
 PERF_EMAIL = re.compile(r"^restperf-(\d{3})@test\.com$")
 PRODUCTION_BASES = ("https://repo.metadatacenter.net/", "https://repo.metadatacenter.org/")
-SCHEMA_TYPES = ("template", "element", "field")
+SCHEMA_TYPES = ("template", "element", "field", "value-constraint")
 TYPE_PATHS = {"template": "templates", "element": "template-elements", "field": "template-fields",
-              "instance": "template-instances"}
+              "value-constraint": "value-constraints", "instance": "template-instances"}
 CONTEXT = {"schema": "http://schema.org/", "pav": "http://purl.org/pav/",
            "bibo": "http://purl.org/ontology/bibo/", "oslc": "http://open-services.net/ns/core#"}
 # Schema artifacts are filed in folders of this many. Instances share a folder per template, up to
@@ -336,6 +338,47 @@ class TreeBuilder:
         self.folder_children[parent] += 1
 
 
+def copy_base_resources(export: Path, tree: Path) -> int:
+    """Copy only the root, system and user-home folders from the native export.
+
+    A developer workstation can hold tens of thousands of local test or caDSR artifacts in its
+    native store. None of them belong in the production-snapshot large store, and copying them
+    would both skew scale counts and risk identifier collisions with the snapshot.
+    """
+    source_root = export / "resources"
+    target_root = tree / "resources"
+    target_root.mkdir(parents=True, exist_ok=True)
+    if not source_root.is_dir():
+        raise SystemExit(f"Native export holds no resources directory: {source_root}")
+
+    expected_homes: set[str] = set()
+    for archive in (export / "users").rglob("*.zip"):
+        user = read_archive(archive, "content.json")
+        if user.get("homeFolderId"):
+            expected_homes.add(user["homeFolderId"])
+
+    copied: set[str] = set()
+    saw_root = False
+    for archive in source_root.rglob("*.zip"):
+        node = read_archive(archive, "resource.json")
+        if node.get("resourceType") != "folder":
+            continue
+        if not (node.get("isRoot") or node.get("isSystem") or node.get("isUserHome")):
+            continue
+        dest = target_root / archive.relative_to(source_root)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(archive, dest)
+        copied.add(node["@id"])
+        if node.get("isRoot"):
+            saw_root = True
+
+    missing_homes = expected_homes - copied
+    if not saw_root or missing_homes:
+        raise SystemExit(f"Native export base folders are incomplete (root={saw_root}, "
+                         f"missing {len(missing_homes)} home folder(s)).")
+    return len(copied)
+
+
 def build(args: argparse.Namespace) -> int:
     from cedar_snapshot import Snapshot
 
@@ -346,18 +389,31 @@ def build(args: argparse.Namespace) -> int:
     archive_name = manifest.get("archive", {}).get("name") or Path(snapshot.path).name
     local_base = f"https://repo.{env['CEDAR_HOST']}/"
 
-    export = state_dir / "native-export"
-    shutil.rmtree(export, ignore_errors=True)
-    export.mkdir(parents=True)
-    print(f"Exporting the native graph's users, groups and folders to {export}", flush=True)
-    admin_tool(env, ["impex-exportAll"], properties={"cedar.config.importExport.exportDir": f"{export}/"},
-               log=state_dir / "native-export.log")
-    identities = perf_identities(export)
+    if args.native_export:
+        export = Path(args.native_export)
+        print(f"Using existing native export at {export}", flush=True)
+    else:
+        export = state_dir / "native-export"
+        shutil.rmtree(export, ignore_errors=True)
+        export.mkdir(parents=True)
+        print(f"Exporting the native graph's users, groups and folders to {export}", flush=True)
+        try:
+            admin_tool(env, ["impex-exportAll"], properties={"cedar.config.importExport.exportDir": f"{export}/"},
+                       log=state_dir / "native-export.log")
+        except SystemExit as export_error:
+            if not ((export / "users").is_dir() and any((export / "users").rglob("*.zip"))
+                    and (export / "groups").is_dir() and any((export / "groups").rglob("*.zip"))):
+                raise
+            print(f"Warning: {export_error} Continuing only if all users, groups and base folders exported cleanly.",
+                  flush=True)
 
     tree = state_dir / "import"
     shutil.rmtree(tree, ignore_errors=True)
-    for part in ("users", "groups", "resources"):
+    for part in ("users", "groups"):
         shutil.copytree(export / part, tree / part)
+    base_folders = copy_base_resources(export, tree)
+    print(f"Copied {base_folders} base folders (root, system and user homes) from native export", flush=True)
+    identities = perf_identities(tree)
 
     now = datetime.now(timezone.utc)
     excluded: dict[str, list[str]] = defaultdict(list)
@@ -504,7 +560,7 @@ def ensure_mongo_user(env: dict[str, str]) -> None:
     script = (f"var cedar = db.getSiblingDB('cedar');"
               f"if (!cedar.getUser({user})) {{ cedar.createUser({{user: {user}, pwd: {password}, "
               f"roles: [{{role: 'readWrite', db: 'cedar'}}]}}); }}\n")
-    subprocess.run(["docker", "exec", "-i", "large-store-mongo", "mongo", "--quiet"], input=script, text=True,
+    subprocess.run(["docker", "exec", "-i", "large-store-mongo", "mongosh", "--quiet"], input=script, text=True,
                    check=True, stdout=subprocess.DEVNULL)
 
 
@@ -672,6 +728,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     build_parser = commands.add_parser("build", help="write the import tree from a snapshot")
     build_parser.add_argument("--deployment", default="production")
     build_parser.add_argument("--snapshot", help="an archive path; the deployment's latest by default")
+    build_parser.add_argument("--native-export", help="reuse an existing impex-exportAll directory for users/groups/base folders")
     build_parser.set_defaults(handler=build)
     for name, handler, text in (("load", load, "import the tree into the store's containers"),
                                 ("serve", serve, "switch the native stack onto the store"),

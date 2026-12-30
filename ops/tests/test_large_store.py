@@ -27,6 +27,10 @@ NOW = datetime(2026, 11, 22, tzinfo=timezone.utc)
 
 
 class AdminDirectoryTest(unittest.TestCase):
+    def test_snapshot_module_is_importable_from_ops_artifacts(self):
+        from cedar_snapshot import Snapshot
+        self.assertTrue(hasattr(Snapshot, "latest"))
+
     def test_an_ignored_directory_override_must_not_start_an_import(self):
         with TemporaryDirectory() as home, patch.object(large_store.subprocess, "run") as run:
             jar = Path(home) / "cedar-admin-tool/target/cedar-admin-tool-test.jar"
@@ -127,6 +131,28 @@ class NodeTest(unittest.TestCase):
         self.assertEqual((node["pav:version"], node["bibo:status"]), ("0.0.1", "bibo:draft"))
         self.assertTrue(node["isLatestVersion"])
 
+    def test_a_value_constraint_node_carries_its_version_facts(self):
+        self.assertIn("value-constraint", large_store.SCHEMA_TYPES)
+        self.assertEqual(large_store.TYPE_PATHS["value-constraint"], "value-constraints")
+        node = large_store.artifact_node("value-constraint", f"{LOCAL}value-constraints/1", {
+            "schema:name": "VC", "pav:version": "1.0.0", "bibo:status": "bibo:published",
+            "pav:previousVersion": f"{LOCAL}value-constraints/0", "pav:createdOn": "2026-12-24T00:00:00Z",
+        }, "owner", {"isLatestVersion": True, "isLatestDraftVersion": False, "isLatestPublishedVersion": True}, NOW)
+        self.assertEqual(node["resourceType"], "value-constraint")
+        self.assertEqual(node["pav:version"], "1.0.0")
+        self.assertEqual(node["bibo:status"], "bibo:published")
+        self.assertEqual(node["pav:previousVersion"], {"id": f"{LOCAL}value-constraints/0"})
+        self.assertNotIn("schema:isBasedOn", node)
+
+    def test_ensure_mongo_user_uses_mongosh(self):
+        with patch.object(large_store.subprocess, "run") as run:
+            large_store.ensure_mongo_user({
+                "CEDAR_MONGO_APP_USER_NAME": "cedarMongoUser",
+                "CEDAR_MONGO_APP_USER_PASSWORD": "secret",
+            })
+            command = run.call_args.args[0]
+            self.assertEqual(command, ["docker", "exec", "-i", "large-store-mongo", "mongosh", "--quiet"])
+
 
 class FolderNameTest(unittest.TestCase):
     def test_sibling_folders_differing_only_in_case_get_distinct_names(self):
@@ -135,6 +161,46 @@ class FolderNameTest(unittest.TestCase):
         self.assertEqual(builder.sibling_name("p", "instances of t"), "instances of t [2]")
         self.assertEqual(builder.sibling_name("p", "Instances of T"), "Instances of T [3]")
         self.assertEqual(builder.sibling_name("q", "Instances of T"), "Instances of T", "another parent is free")
+
+    def test_value_constraint_folder_is_created_under_owner_root(self):
+        with TemporaryDirectory() as root:
+            builder = large_store.TreeBuilder(Path(root), LOCAL, [], NOW)
+            owner = {"id": "https://metadatacenter.org/users/1", "email": "restperf-001@test.com",
+                     "home": f"{LOCAL}folders/home-1"}
+            folder_id = builder.schema_folder(owner, "value-constraint", 1)
+            self.assertEqual(builder.folders[folder_id], "Value-constraints 001")
+
+
+class BaseResourcesTest(unittest.TestCase):
+    def test_only_root_system_and_user_home_folders_are_copied(self):
+        with TemporaryDirectory() as tmp:
+            export = Path(tmp) / "export"
+            tree = Path(tmp) / "tree"
+            home_id = f"{LOCAL}folders/home-1"
+            large_store.write_archive(export / "users/u1.zip", {"content.json": {"@id": "u1", "homeFolderId": home_id}})
+            large_store.write_archive(export / "resources/r/root.zip", {
+                "resource.json": {"@id": f"{LOCAL}folders/root", "resourceType": "folder", "isRoot": True, "isSystem": True}})
+            large_store.write_archive(export / "resources/h/home.zip", {
+                "resource.json": {"@id": home_id, "resourceType": "folder", "isUserHome": True}})
+            large_store.write_archive(export / "resources/d/dev-folder.zip", {
+                "resource.json": {"@id": f"{LOCAL}folders/dev", "resourceType": "folder"}})
+            large_store.write_archive(export / "resources/f/dev-field.zip", {
+                "resource.json": {"@id": f"{LOCAL}template-fields/dev", "resourceType": "field"}})
+
+            copied = large_store.copy_base_resources(export, tree)
+            self.assertEqual(copied, 2)
+            copied_names = sorted(p.name for p in (tree / "resources").rglob("*.zip"))
+            self.assertEqual(copied_names, ["home.zip", "root.zip"])
+
+    def test_missing_user_home_folder_is_refused(self):
+        with TemporaryDirectory() as tmp:
+            export = Path(tmp) / "export"
+            tree = Path(tmp) / "tree"
+            large_store.write_archive(export / "users/u1.zip", {"content.json": {"@id": "u1", "homeFolderId": f"{LOCAL}folders/missing"}})
+            large_store.write_archive(export / "resources/r/root.zip", {
+                "resource.json": {"@id": f"{LOCAL}folders/root", "resourceType": "folder", "isRoot": True}})
+            with self.assertRaises(SystemExit):
+                large_store.copy_base_resources(export, tree)
 
 
 if __name__ == "__main__":
