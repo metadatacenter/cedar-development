@@ -1152,7 +1152,7 @@
   "renumber-draft": [
     {
       "id": "dialog-validation",
-      "promise": "Renumber draft is offered on the head draft, absent on the published predecessor, and rejects versions at or below the predecessor before sending a request"
+      "promise": "Renumber Draft is offered on the head draft, absent on the published predecessor, and rejects versions at or below the predecessor before sending a request"
     },
     {
       "id": "renumber-up-three-stores",

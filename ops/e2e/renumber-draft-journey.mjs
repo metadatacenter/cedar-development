@@ -53,7 +53,7 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
       .filter({ hasText: version })
       .first();
 
-  const dialog = () => page.getByRole("dialog", { name: "Renumber draft", exact: true });
+  const dialog = () => page.getByRole("dialog", { name: "Renumber Draft", exact: true });
   const dialogButton = (label) => dialog().getByRole("button", { name: label, exact: true });
   const dialogPart = (label) => dialog().getByRole("textbox", { name: label, exact: true });
   const menuItem = (label) => page.locator(".resource-menu").getByRole("button", { name: label, exact: true });
@@ -62,7 +62,7 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
     await rowWith(currentVersion)
       .getByRole("button", { name: "Actions for " + templateName, exact: true })
       .click();
-    const action = menuItem("Renumber draft");
+    const action = menuItem("Renumber Draft");
     await action.waitFor();
     await action.click();
     await dialog().waitFor();
@@ -142,15 +142,15 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
   await rowWith("1.0.0").waitFor();
   await rowWith("1.0.1").waitFor();
 
-  // Published predecessor must NOT offer "Renumber draft" in its actions menu.
+  // Published predecessor must NOT offer "Renumber Draft" in its actions menu.
   await rowWith("1.0.0")
     .getByRole("button", { name: "Actions for " + templateName, exact: true })
     .click();
   await menuItem("Delete").waitFor();
-  assert.equal(await menuItem("Renumber draft").count(), 0, "published row must not offer Renumber draft");
+  assert.equal(await menuItem("Renumber Draft").count(), 0, "published row must not offer Renumber Draft");
   await page.keyboard.press("Escape");
 
-  // Open Renumber draft on the head draft (1.0.1) and verify client-side validation for <= 1.0.0.
+  // Open Renumber Draft on the head draft (1.0.1) and verify client-side validation for <= 1.0.0.
   const versionRequests = [];
   const trackVersionRequest = (req) => {
     if (req.method() === "PATCH" && /\/version$/.test(new URL(req.url()).pathname)) {
@@ -163,12 +163,12 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
     assert.equal(await dialogPart("Major").inputValue(), "1");
     assert.equal(await dialogPart("Minor").inputValue(), "0");
     assert.equal(await dialogPart("Patch").inputValue(), "1");
-    assert.equal(await dialogButton("Renumber draft").isDisabled(), true, "unchanged version disables submit");
+    assert.equal(await dialogButton("Renumber Draft").isDisabled(), true, "unchanged version disables submit");
 
     for (const refused of ["1.0.0", "0.9.9"]) {
       await enterVersion(page, refused);
       await dialog().getByRole("alert").filter({ hasText: "Use a version later than 1.0.0." }).waitFor();
-      await dialogButton("Renumber draft").click();
+      await dialogButton("Renumber Draft").click();
     }
     assert.deepEqual(versionRequests, [], "refused client-side versions must not send PATCH /version");
   } finally {
@@ -176,7 +176,7 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
   }
   pass(
     "dialog-validation",
-    "Renumber draft is offered on the head draft, absent on the published predecessor, and rejects versions at or below the predecessor before sending a request",
+    "Renumber Draft is offered on the head draft, absent on the published predecessor, and rejects versions at or below the predecessor before sending a request",
   );
 
   // Renumber upward: 1.0.1 -> 2.0.0 via Workspace UI.
@@ -186,7 +186,7 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
     page,
     "PATCH",
     /\/templates\/[^/]+\/version$/,
-    () => dialogButton("Renumber draft").click(),
+    () => dialogButton("Renumber Draft").click(),
     200,
     true,
   );
@@ -218,7 +218,7 @@ export async function renumberDraftJourney({ page, base, user, folderId, name, c
     page,
     "PATCH",
     /\/templates\/[^/]+\/version$/,
-    () => dialogButton("Renumber draft").click(),
+    () => dialogButton("Renumber Draft").click(),
     200,
     true,
   );
