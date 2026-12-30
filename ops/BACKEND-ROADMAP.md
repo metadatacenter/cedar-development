@@ -487,15 +487,19 @@ provenance:
   inside another site, so each application is tested on staging first.
 
   The native development sites send six headers from `inc/security-headers-frontend.conf`, and the local
-  smoke run passes with them. On staging and production only the services send security headers.
+  smoke run passes with them. The staging files in `os-mirror/staging-ubuntu` send the same six from
+  `snippets/cedar-security-headers-frontend.conf`, which `ops/tests/test_nginx_staging.py` checks at every
+  location. Neither host has these files yet, so there only the services send security headers.
 
-  - List the pages that other sites show in a frame, starting with OpenView. `X-Frame-Options` and
-    `frame-ancestors 'self'` would block them, so those pages need a list of allowed sites.
-  - Add the headers to the browser sites in `os-mirror/staging-ubuntu`, and extend
-    `ops/tests/test_nginx_staging.py` to check them. nginx drops them in any location that sets a header of its
-    own, so include them again there.
-  - On staging, sign in, open and save an artifact and download a file in each application, and confirm that the
-    browser reports nothing blocked. Then repeat on production.
+  No CEDAR application, component or document shows a page of another CEDAR site in a frame. The only CEDAR
+  page they frame is `silent-check-sso.html` on the application's own site, which `'self'` allows. The
+  repositories cannot show whether an outside site frames an OpenView page.
+
+  - Before production, look in its access logs for outside sites that refer visitors to OpenView, and check
+    whether any of them shows the page in a frame. Such a site has to be named in `frame-ancestors`, and
+    `X-Frame-Options` dropped for OpenView, because that header cannot name a site.
+  - Install the files on staging. In each application, sign in, open and save an artifact and download a file,
+    and confirm that the browser reports nothing blocked. Then repeat on production.
 
   Done when every browser application on both hosts sends the headers and those checks pass there.
 

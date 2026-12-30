@@ -40,6 +40,17 @@ SECURITY_HEADERS = {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'no-store',
 }
+# Every browser application's site answers with these six, whatever the path and status.
+FRONTEND_SECURITY_HEADERS = {
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+}
+FRONTEND_SNIPPET = 'snippets/cedar-security-headers-frontend.conf'
+MACOS_FRONTEND_HEADERS = ROOT / 'os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/inc/security-headers-frontend.conf'
 
 BUNDLE = 'main-ABCD2345.js'
 IMMUTABLE = 'public, max-age=31536000, immutable'
@@ -72,9 +83,69 @@ SHARED_ANSWERS = (
     ('/scripts/main.js', 200, 'no-cache', 'scripts/main.js'),
 )
 
+# Every browser application's site on staging, by the name its file carries: the host name it answers to, and
+# its payload.
+FRONTEND_SITES = {
+    'bridging': ('bridging', 'cedar-bridging/cedar-bridging-dist'),
+    'content': ('content', 'cedar-content-distribution'),
+    'designer': ('designer', 'cedar-template-designer/app'),
+    'main': ('cedar', 'cedar-template-editor/app'),
+    'monitoring': ('monitoring', 'cedar-monitoring/cedar-monitoring-dist'),
+    'openview': ('openview', 'cedar-openview/cedar-openview-dist'),
+    'shared': ('shared', 'cedar-shared-data'),
+    'workspace': ('workspace', 'cedar-workspace/app'),
+}
+# The requests that reach each location a site declares, one that finds a file and one that does not where the
+# location can answer both. A location missing here fails the header test, so a new one cannot go unchecked.
+LOCATION_PATHS = {
+    '= /': ('/',),
+    '= /index.html': ('/index.html',),
+    '^~ /config/': ('/config/build-info.json', '/config/missing.json'),
+    r'~ "-[A-Z2-7]{8}\.(js|css)$"': (f'/{BUNDLE}', '/main-ZYXW7654.js'),
+    r'~* \.mjs$': ('/scripts/host.mjs', '/scripts/missing.mjs'),
+    '= /workspace-build/index.html': ('/workspace-build/index.html',),
+    '/workspace-build/': ('/workspace-build/polyfills.js', '/workspace-build/missing.js'),
+    '/': ('/', '/favicon.ico', '/some/deep/link'),
+}
+
+
+def blocks(text, name=''):
+    """Each block of an nginx file, as its opening words and the directives it holds itself."""
+    own, start, depth, inner = [], 0, 0, None
+    quoted = None
+    for at, character in enumerate(text):
+        if quoted:
+            quoted = None if character == quoted else quoted
+        elif character in '"\'':
+            quoted = character
+        elif character == ';' and not depth:
+            own.append(' '.join(text[start:at].split()))
+            start = at + 1
+        elif character == '{':
+            depth += 1
+            if depth == 1:
+                opening, inner = ' '.join(text[start:at].split()), at + 1
+        elif character == '}':
+            depth -= 1
+            if not depth:
+                yield from blocks(text[inner:at], opening)
+                start = at + 1
+    yield name, own
+
+
+def site_blocks(site):
+    """The blocks of one browser application's site, comments left out."""
+    text = (CONFIG / f'sites-enabled/frontend-{site}.inc.conf').read_text()
+    return list(blocks(re.sub(r'^\s*#.*$', '', text, flags=re.M)))
+
 
 def frontend_payloads(srv):
     """Write each application's files, each holding its own path."""
+    for _, root in FRONTEND_SITES.values():
+        for name in SHARED_FILES:
+            path = srv / root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f'{root}/{name}')
     for root, files, _ in FRONTENDS.values():
         for name in (*SHARED_FILES, *files):
             path = srv / root / name
@@ -176,6 +247,24 @@ class StagingFilesTest(unittest.TestCase):
                 site = (CONFIG / f'sites-enabled/server-{service}.inc.conf').read_text()
                 self.assertRegex(site, r'\n\s*include\s+snippets/cedar-api\.conf;')
 
+    def test_every_browser_site_is_checked(self):
+        files = {path.name for path in (CONFIG / 'sites-enabled').glob('frontend-*.inc.conf')}
+        self.assertEqual({f'frontend-{site}.inc.conf' for site in FRONTEND_SITES}, files)
+
+    def test_every_block_that_sets_a_header_includes_the_security_headers(self):
+        # nginx gives a block that declares add_header none of the headers declared around it.
+        for site in FRONTEND_SITES:
+            for name, directives in site_blocks(site):
+                if name == 'server' or any(directive.startswith('add_header ') for directive in directives):
+                    with self.subTest(site=site, block=name):
+                        self.assertEqual(1, directives.count(f'include {FRONTEND_SNIPPET}'))
+
+    def test_staging_and_development_send_the_same_browser_headers(self):
+        def headers(path):
+            return dict(re.findall(r'^add_header (\S+) "([^"]*)" always;$', path.read_text(), re.M))
+        self.assertEqual(FRONTEND_SECURITY_HEADERS, headers(CONFIG / FRONTEND_SNIPPET))
+        self.assertEqual(FRONTEND_SECURITY_HEADERS, headers(MACOS_FRONTEND_HEADERS))
+
 
 @unittest.skipUnless(shutil.which('nginx') and shutil.which('openssl'), 'requires the local nginx and openssl executables')
 class StagingProxyTest(Sites, unittest.TestCase):
@@ -211,9 +300,10 @@ class StagingProxyTest(Sites, unittest.TestCase):
         for checkout in ('cedar-shared-data', 'cedar-swagger-ui'):
             (srv / checkout / '.git').mkdir(parents=True)
             (srv / checkout / '.git/HEAD').write_text('ref: refs/heads/main\n')
-            (srv / checkout / 'index.html').write_text(checkout)
         shutil.copytree(ROOT / 'static-content/localhost', srv / 'cedar-development/static-content/localhost')
         frontend_payloads(srv)
+        for checkout in ('cedar-shared-data', 'cedar-swagger-ui'):
+            (srv / checkout / 'index.html').write_text(checkout)
         start_nginx(cls, root, etc / 'nginx.conf', cls.port)
 
     def test_a_service_never_sees_the_address_a_client_claims(self):
@@ -254,6 +344,16 @@ class StagingProxyTest(Sites, unittest.TestCase):
 
     def test_workspace_and_designer_follow_the_cache_policy(self):
         self.check_frontend_delivery()
+
+    def test_every_location_of_every_browser_site_answers_with_the_security_headers(self):
+        for site, (host, _) in FRONTEND_SITES.items():
+            for block in (name for name, _ in site_blocks(site) if name.startswith('location ')):
+                for path in LOCATION_PATHS[block.removeprefix('location ')]:
+                    with self.subTest(site=site, location=block, path=path):
+                        response, _ = self.get(host, path)
+                        self.assertIn(response.status, (200, 404))
+                        for header, expected in FRONTEND_SECURITY_HEADERS.items():
+                            self.assertEqual([expected], response.headers.get_all(header, []), header)
 
     def burst(self, name, path, count=45, method='GET'):
         with concurrent.futures.ThreadPoolExecutor(count) as pool:
