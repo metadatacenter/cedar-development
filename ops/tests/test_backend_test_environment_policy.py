@@ -31,7 +31,6 @@ CEDAR_HOME = Path(__file__).resolve().parents[3]
 BACKEND_REPOSITORIES = sorted(CEDAR_HOME.glob("cedar-*-server")) + [
     CEDAR_HOME / "cedar-microservice-libraries",
     CEDAR_HOME / "cedar-admin-tool",
-    CEDAR_HOME / "cedar-cadsr-tools",
     CEDAR_HOME / "cedar-keycloak-event-listener",
 ]
 

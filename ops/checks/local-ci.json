@@ -68,13 +68,6 @@
         "ci.yml:build": {}
       }
     },
-    "cedar-cadsr-tools": {
-      "jobs": {
-        "ci.yml:test": {
-          "profile": "maven"
-        }
-      }
-    },
     "cedar-cli": {
       "jobs": {
         "ci.yml:test": {

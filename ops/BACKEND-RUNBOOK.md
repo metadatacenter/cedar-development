@@ -420,8 +420,9 @@ retired (ports 9008/9108/9208 unassigned; `POST /command/import-cadsr-forms` rem
 retains `ImpexExportAll` and `ImpexImportAll` for complete repository export/restore: an artifact
 missing from the document store exports with `null` and exits non-zero, and `ImpexImportAll` reads
 every archive before emptying either store so it refuses such an export untouched.
-`cedar-cadsr-tools` owns the standalone form translator and
-[direct caDSR importer](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md).
+The standalone form translator and direct caDSR importer live in
+[`cedar-adapters/cadsr`](https://github.com/metadatacenter/cedar-adapters/tree/main/cadsr), outside
+the core build and release train.
 
 ## Troubleshooting
 
@@ -2857,7 +2858,7 @@ CEDAR_VC_FUZZ_SEED=<seed> npx --no-install jest ValueConstraintGenerated.spec.ts
 ### Code Coverage
 
 `cedar-parent` attaches the JaCoCo agent to every Surefire and Failsafe JVM (`org.metadatacenter`
-classes only; generated xjc classes in `cedar-cadsr-tools` excluded), writing per-module reports to
+classes only; generated xjc classes excluded), writing per-module reports to
 `target/site/jacoco/` and `target/site/jacoco-it/` (pass `-Djacoco.skip=true` to omit for one
 local run). Any module customizing `<argLine>` must prefix it with `@{argLine}`.
 

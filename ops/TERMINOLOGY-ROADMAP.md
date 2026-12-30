@@ -315,8 +315,21 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 ## Out of Scope
 
-FHIR-aware exchange, CodeSystem mapping and ValueSet tooling do not belong in CEDAR core.
-They will live in a separate repository. The last commits that contain the removed code are:
+Adapters for external standards do not belong in CEDAR core.
+[`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters) is their unified
+home. The repository is offline-only and outside the core release train:
+
+- `common/` holds the code the adapters share.
+- `fhir/` covers FHIR exchange, CodeSystem mapping and ValueSet tooling.
+- `comptox/` covers EPA and CompTox vocabularies.
+- `cadsr/` covers the caDSR import, category and form tools.
+
+The adapters reach `cedar-terminology-server` only through the neutral
+[`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files) ingest format. Core
+contains no FHIR, CompTox or caDSR ingest code, and the adapters have no presence in the CEDAR
+user interface.
+
+The last commits that contain the FHIR code removed from core are:
 
 - `cedar-artifact-library@08087e1d`
 - `cedar-model-typescript-library@c8acd574`

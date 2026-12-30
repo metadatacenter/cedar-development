@@ -10,9 +10,9 @@ The block once restated every variable the servers declare, because a suite buil
 from the process environment and a declared variable it did not receive stopped it at the first
 CedarConfig.getInstance. cedar-test-support-library's baseline now gives every test JVM
 CedarTestEnvironment's values and ignores the process environment's CEDAR variables, so the block
-holds only what a CI step still reads from the process environment:
+holds only these entries:
 
-    CEDAR_HOME                   cedar-cadsr-tools' logback.xml places its log files under it
+    CEDAR_HOME                   the logging configuration places log files under it
     CEDAR_OPENSEARCH_HOST        the OpenSearch suites (*IT.java) that -Popensearch-it runs
     CEDAR_OPENSEARCH_REST_PORT   the same suites
 

@@ -268,6 +268,14 @@ provenance:
   drinking-water methods 533 and 537.1. A live survey of CTX API v1.2.0 (`chemical`, `exposure`,
   `hazard`, `bioactivity`) on 2026-12-30 established the constraints below.
 
+  **Where the work belongs.** Offline CompTox vocabulary ingestion belongs in
+  [`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters) under
+  `comptox/`, not in `cedar-terminology-server-ingest`. That covers `EPAPFASCAT`, `PFASTRIV2`,
+  CPDat, ToxCast and the licensing and Beilstein rules applied to them. The adapter writes
+  [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files), which the terminology
+  server ingests without CompTox code. Live `PFASSTRUCTV6` chemical search remains in
+  `cedar-bridge-server`.
+
   **Bridge server upgrade (`PFASSTRUCTV5` → `PFASSTRUCTV6`).** EPA now marks `PFASSTRUCTV5`
   (14,735 DTXSIDs, Aug 2022) `RETIRED` in favor of `PFASSTRUCTV6` (21,029 DTXSIDs, Jan 2026;
   +6,321 added, −27 removed including polymers, mixtures and Markush parent `DTXSID401015355`).
@@ -293,8 +301,9 @@ provenance:
   low-QC records; Exposure vocabulary endpoints return no version metadata; and CEDAR's local
   `EPA-PFAS` snapshot hash already changed between 2026-10-27 and 2026-12-13 on identical
   membership due to upstream name curation. Keep the hybrid split:
-  - **Ingest as content-hashed archived snapshots** (extending `EPA-PFAS`) for curated vocabularies
-    and regulatory lists up to ~5,000 terms so template pins stay reproducible and validate offline.
+  - **Ingest as content-hashed archived snapshots** through the `comptox/` adapter (extending
+    `EPA-PFAS`) for curated vocabularies and regulatory lists up to ~5,000 terms so template pins
+    stay reproducible and validate offline.
     Top EPA PFAS candidates beyond `EPAPFASCAT`: `PFASTRIV2` (189), `PFOAPFOSCERCLAV1` (98) and
     `PFASDEV5` (2,701 UVCBs/polymers). Clean non-chemical CTX Exposure/Bioactivity candidates:
     CPDat Product Use Categories (476, 4-level hierarchy), CPDat List Presence Tags (170, 2-level),
@@ -314,7 +323,7 @@ provenance:
   (`DRUGBANK`, `DRUGBANKV2`, `T3DB`, `LIPIDMAPSv2`, `COSMOSDB`, `SWISSLIPIDS2022`). Keep the
   DTXSID / CompTox IRI as primary identifier (CASRN as secondary search/display), and decide whether
   to drop CompTox's `beilstein` synonym bucket (or filter `BRN *` and Beilstein Handbook refs) in
-  `EpaPfasSource` and future CompTox ingests.
+  the `comptox/` adapter for `EPA-PFAS` and later CompTox vocabularies.
 
   **Decisions and completion.** Decide: (1) whether to ship `EPAPFASCAT` (112) now and defer
   per-category child lists until EPA ships `#10`/`#104` (or manually archive a few top families);
