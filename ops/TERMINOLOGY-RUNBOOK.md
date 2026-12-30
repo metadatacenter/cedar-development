@@ -2768,6 +2768,15 @@ python3 cedar-development/ops/terminology/build_open_standard_codesystems.py \
     --ingest --catalog "$CATALOG" --snapshots-dir "$SNAPSHOTS" --ingest-classpath "$CP"
 ```
 
+Two traps arise when the candidate starts from a deployment's own catalog rather than a full
+local store. The catalog records each new snapshot at the path the ingest was given, so run
+`IngestJob` from the candidate directory with relative `catalog.sqlite` and `snapshots` arguments,
+or the catalog names files on the machine that built it. A CodeSystem the catalog already holds is
+reused by opening its snapshot file, so put copies of the deployment's held `snapshots/fhir` files
+beside the candidate before ingesting `tho` or `extensions`. Reuse can also archive the new
+release's notation map inside a held file. Those files change, and the promotion must install them
+with the catalog.
+
 Run `IngestJob CATALOG SNAPSHOTS --verify --deep` on the candidate before activating it.
 `fhir:*` and `external:*` are already in `CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES` (see
 [serving the store](#serving-the-store)), so restarting `terminology`
@@ -2819,10 +2828,9 @@ twice. Keep the directory for as long as the imported value constraints exist. E
 plan and results are under its key, and `overall-summary.json` totals them.
 
 The 28 December 2026 import on a local stack published 4,440 of the 4,911 ValueSets and left out
-471, 301 of them for SNOMED CT or CPT. On 29 December, staging and production held the code
-systems of `r4`, `r5`, `uscore` and `genomics` alone and each published 4,152. The open standards
-raised each to 4,211. Most of the ValueSets still left out there need code systems from `tho`,
-`extensions` or `mcode`. Compare a new run with those counts and with the import summary. Then
+471, 301 of them for SNOMED CT or CPT. Staging and production reached the same 4,440 on
+29 December, once their stores held the code systems of all eight packages and the open standards.
+Compare a new run with those counts and with the import summary. Then
 check that a sample of value constraints downloads in both FHIR versions through
 `GET /value-constraints/{id}/download?format=fhir-r4` and `format=fhir-r5`.
 
