@@ -293,9 +293,8 @@ and does not exempt that page. Keep justified N/A ratings distinct from missing 
   it. Verify the fix in CEE and its three affected hosts; these ratings share one underlying defect.
 - Finish the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom) in
   Safari itself, by hand: page zoom through 200% and 400%, and its text-only zoom, across all eight
-  frontends. Then settle what Firefox's text-only zoom still cuts: names in the Workspace list, the
-  example address in CED's annotation box, and the top of Monitoring's **Resource id** label. Check
-  the integrated applications on a deployed server, since the recorded runs use fixtures.
+  frontends. Check the integrated applications on a deployed server, since the recorded runs use
+  fixtures.
 - Verify each host's real sign-in, password-manager/paste use, session expiry and in-session
   save/access recovery. Identity-provider fixtures and functional smoke do not settle accessible
   authentication or timing; record the real journey and its accessibility outcome. The

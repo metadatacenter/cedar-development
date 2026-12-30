@@ -2636,9 +2636,9 @@ order fixtures use explicit host-boundary markers where Playwright cannot reliab
 chrome ([Playwright issue 39268](https://github.com/microsoft/playwright/issues/39268)).
 
 **Resize Text (1.4.4) is Partial in all eight scorecards.** Native page zoom passes through 200%
-in Chrome, Firefox and WebKit, and Firefox's text-only zoom has been measured. Safari's own zoom
-controls and its text-only zoom have not been checked, and Workspace, CED and Monitoring each keep
-a text-only finding. The 640×400 viewport in the automated gate remains a layout proxy.
+in Chrome, Firefox and WebKit, and Firefox's text-only zoom passes through 200%. Safari's own zoom
+controls and its text-only zoom have not been checked, and neither has a deployed server. The
+640×400 viewport in the automated gate remains a layout proxy.
 
 **Native zoom verification protocol:**
 1. Use the browser's native page-zoom control (confirming displayed percentage) from 100% through
@@ -2652,13 +2652,17 @@ a text-only finding. The 640×400 viewport in the automated gate remains a layou
 4. Record browser/version, OS, page/state, zoom setting and outcome (with screenshots for findings),
    then restore 100%. Device scale factors, CSS zoom and viewport resizing do not substitute.
 
-**Native zoom results, 2026-12-29.** Each frontend's own `layout-resilience.spec` ran in a real
+**Native zoom results, 2026-12-29 and 2026-12-30.** Each frontend's own `layout-resilience.spec` ran in a real
 window on macOS 26.7.3, with the zoom set by the browser rather than by the page. Chrome
 159.0.8154.113 and Firefox set it through their extension interface for tabs. Playwright's WebKit
 27.2 set it through its page-zoom factor, which is WebKit's own zoom but not Safari's interface.
 Firefox was 162.0 for CED, the picker and OpenView, 162.0.1 for CEE, and 157.0 for the other four.
+Monitoring's text-only run on the second day used 162.0.1.
 A state was measured only after the browser reported the zoom and the CSS viewport matched it. Each
-run then tabbed through the state to its end.
+run then tabbed through the state to its end. The text-only column for CED, Workspace and
+Monitoring comes from the second day, on those commits with the fixes for text the first day's run
+found cut. The page zooms were not repeated, because the fixes apply only while text alone is
+enlarged.
 
 | Zoom | Window | CSS viewport |
 | --- | --- | --- |
@@ -2673,24 +2677,20 @@ nested content, menus, dialogs, errors and failed loads.
 
 | Surface | Source | 150% and 200%, each engine | 400%, each engine | Text only, Firefox |
 | --- | --- | --- | --- | --- |
-| CED | `01697cf` | 15 pass | 18 pass | 14 of 15 pass |
+| CED | `01697cf`, text only `d05403e` with the fix | 15 pass | 18 pass | 15 pass |
 | CEE | `a9f10044` | 36 pass | 38 pass | 36 pass |
 | Term picker | `143e0a1` | 12 pass | 13 pass | 12 pass |
-| Workspace | `0be5fdc2` | 25 pass | 25 pass | 10 of 25 pass |
+| Workspace | `0be5fdc2`, text only `972fb08e` with the fix | 25 pass | 25 pass | 25 pass |
 | OpenView | `3f9d051` | 31 pass | 31 pass | 31 pass |
 | Bridging | `dd7f6ab` | 22 pass | 22 pass, 6 of them by eye in Firefox | 22 pass |
-| Monitoring | `9d0d76f` | 38 pass | 38 pass | 36 of 38 pass |
+| Monitoring | `9d0d76f`, text only with the fix | 38 pass | 38 pass | 38 pass |
 | Template Designer host | `f2c81781` | 37 pass | 37 pass | 37 pass |
 
 Some results need reading with care:
 
-- **Workspace, text only.** The list view shortens a name its column cannot hold, in all 15 states
-  that show the list. The name's tooltip and the details panel give it whole. The list does the same
-  with a longer name at 100%.
-- **CED, text only.** The example address inside the empty **Annotation property IRI** box is cut.
-  The box keeps its label.
-- **Monitoring, text only.** The small label above the filled **Resource id** box loses its top
-  edge on two pages.
+- **Workspace, text only.** The list wraps a name its column cannot hold, as it does on a phone, and
+  keeps each row's buttons in view. The version column then lies partly under those buttons, and the
+  list scrolls sideways to show it.
 - **CED, 150% and text only.** The check reports controls behind Preferences and Define Presets as
   covered. An open dialog is meant to cover them, and the check reports the same at 100%.
 - **Bridging, 400% in Firefox.** Six states assert that a notification is wholly in view, and
@@ -2700,12 +2700,21 @@ Some results need reading with care:
 - **CEE, text only.** One test fails because it expects a long email address to take two lines,
   and the address fits on one in a 1280 px viewport.
 
+**Text-only zoom in the test suites.** A `text-zoom.spec` in the `browser/` directory of Workspace,
+CED and Monitoring holds the three fixes. It runs only in the `firefox` project, which starts
+Firefox with two preferences: `ui.textScaleFactor` at 200, and `browser.display.os-zoom-behavior` at
+2, which applies that factor to text alone. Text doubles, the viewport keeps its size, and an `em` in
+a media or container query doubles with the text. A stylesheet can therefore detect enlarged text by
+pairing a width in pixels with the same width in `em`. The rules that fix Workspace and CED do so, and
+never match at 100% or under page zoom.
+
 Tables in Monitoring and CED scroll sideways inside their own container at 400%, which Reflow
 permits. The checker's estimate of a placeholder's width doubles under Firefox's text-only zoom, so
 the driver halves it.
 
 The component states ran against each repository's fixtures, not a deployed server. Captures,
-per-state records and the driver are in `$CEDAR_HOME/.cedar/reports/native-zoom-20261229/`. To
+per-state records and the driver are in `$CEDAR_HOME/.cedar/reports/native-zoom-20261229/`, and the
+second day's captures and records in `native-zoom-20261230/` beside it. To
 repeat a run, load `driver/native-zoom.cjs` through `NODE_OPTIONS=--require`, as `driver/run.sh`
 does.
 
