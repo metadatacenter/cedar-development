@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "environments": [
+    "development",
+    "staging",
+    "production"
+  ],
+  "registries": {
+    "sourceDevPrefix": "nexus.bmir.stanford.edu/docker-cedar",
+    "sourceInternalPrefix": "nexus.bmir.stanford.edu/docker-cedar-internal",
+    "releasePrefix": "nexus.bmir.stanford.edu/docker-cedar-releases",
+    "releaseInternalPrefix": "nexus.bmir.stanford.edu/docker-cedar-releases-internal",
+    "dockerHubPrefix": "metadatacenter"
+  },
+  "retention": {
+    "nexusReleaseKeepNewest": 5,
+    "protectActiveEnvironments": true,
+    "dockerHubKeepNewest": 10,
+    "dockerHubProtectLatestTarget": true
+  },
+  "publicInventory": {
+    "publicRuntimeGroups": [
+      "infrastructure",
+      "microservices",
+      "frontends"
+    ],
+    "expectedPublicImageCount": 25,
+    "privateInternalImages": [
+      "cedar-java",
+      "cedar-microservice"
+    ],
+    "privateInternalPolicy": "Build-time Java base images remain private to internal Nexus registries and are never published to public Docker Hub or gated under :latest.",
+    "optionalAdminImages": [
+      "cedar-admin-kibana",
+      "cedar-admin-phpmyadmin",
+      "cedar-admin-redis-commander",
+      "cedar-admin-tool"
+    ],
+    "optionalAdminPolicy": "Optional administration images remain outside the core 25-image public Docker Hub release set and are built or operated separately by administrators.",
+    "repositoryDescriptions": {
+      "cedar-infra-keycloak": "CEDAR Keycloak 26 identity and access management server with realm bootstrap and CEDAR listener.",
+      "cedar-infra-mongo": "CEDAR MongoDB 8.0 document store for templates, elements, fields, and metadata instances.",
+      "cedar-infra-mysql": "CEDAR MySQL 8.4 relational store for Keycloak, messaging, and audit logging schemas.",
+      "cedar-infra-neo4j": "CEDAR Neo4j 5.26 graph store for folders, permissions, groups, and user profiles.",
+      "cedar-infra-nginx": "CEDAR unprivileged TLS edge reverse proxy routing public APIs, Keycloak, and frontends.",
+      "cedar-infra-opensearch": "CEDAR OpenSearch 2.19 search index serving metadata discovery and faceted queries.",
+      "cedar-infra-redis-persistent": "CEDAR Redis 7.2 persistent store for background queues, caches, and counters.",
+      "cedar-server-artifact": "CEDAR Artifact microservice (internal-only) validating and persisting metadata artifacts.",
+      "cedar-server-bridge": "CEDAR Bridge microservice integrating external repositories and data-citation workflows.",
+      "cedar-server-group": "CEDAR Group microservice managing user groups and membership permissions.",
+      "cedar-server-messaging": "CEDAR Messaging microservice storing and serving user notifications and announcements.",
+      "cedar-server-monitor": "CEDAR Monitor microservice serving system health and operational metrics.",
+      "cedar-server-openview": "CEDAR OpenView microservice serving anonymous read-only access to open artifacts.",
+      "cedar-server-repo": "CEDAR Repo microservice supporting external repository submission pipelines.",
+      "cedar-server-resource": "CEDAR Resource microservice orchestrating folders, ACLs, sharing, and search indexing.",
+      "cedar-server-terminology": "CEDAR Terminology microservice providing ontology lookup, hierarchy, and value constraints.",
+      "cedar-server-user": "CEDAR User microservice managing CEDAR user profiles, API keys, and home folders.",
+      "cedar-server-worker": "CEDAR Worker microservice executing asynchronous indexing and background jobs.",
+      "cedar-frontend-content": "CEDAR Content Distribution web application for static documentation and shared assets.",
+      "cedar-frontend-main": "CEDAR legacy Template Editor web application served by unprivileged nginx.",
+      "cedar-frontend-monitoring": "CEDAR Monitoring Angular web application for administrators and read-only viewers.",
+      "cedar-frontend-bridging": "CEDAR Bridging Angular web application for external repository workflows.",
+      "cedar-frontend-openview": "CEDAR OpenView Angular web application for anonymous read-only artifact viewing.",
+      "cedar-frontend-workspace": "CEDAR Workspace web application for browsing, sharing, and managing metadata resources.",
+      "cedar-frontend-template-designer": "CEDAR Template Designer web application hosting the embeddable template and value-constraint designers."
+    }
+  },
+  "evidenceRequirements": {
+    "requiredReleaseFields": [
+      "sourceManifestSha256",
+      "composeConfig",
+      "evidence"
+    ],
+    "requiredEvidenceKeys": [
+      "completion",
+      "supplyChain",
+      "acceptance"
+    ]
+  }
+}

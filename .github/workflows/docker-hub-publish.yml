@@ -1,0 +1,137 @@
+name: Publish stable CEDAR release to Docker Hub
+
+run-name: Docker Hub publish ${{ inputs.release_version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Promoted immutable CEDAR release version (e.g. 3.0.15)
+        required: true
+        type: string
+      update_latest:
+        description: Advance :latest across all 25 public runtime images after 100% digest & evidence verification
+        required: false
+        default: true
+        type: boolean
+      run_anonymous_pull_smoke:
+        description: Run isolated empty-DOCKER_CONFIG anonymous pull and Compose alignment smoke after publication
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cedar-docker-hub-publish
+  cancel-in-progress: false
+
+env:
+  CEDAR_DOCKER_REGISTRY_HOST: nexus.bmir.stanford.edu
+
+jobs:
+  publish-docker-hub:
+    name: Copy verified release digests to Docker Hub
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+      BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    steps:
+      - name: Check out the release controller
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+
+      - name: Check out the build-train state branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth 1 --branch build-trains "$state_url" build-trains
+          git -C build-trains config user.name github-actions[bot]
+          git -C build-trains config user.email 41898282+github-actions[bot]@users.noreply.github.com
+
+      - name: Check Nexus and Docker Hub credentials
+        run: |
+          test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable'; exit 1; }
+          test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable'; exit 1; }
+          test -n "$DOCKERHUB_USERNAME" || { echo 'DOCKERHUB_USERNAME is unavailable'; exit 1; }
+          test -n "$DOCKERHUB_TOKEN" || { echo 'DOCKERHUB_TOKEN is unavailable'; exit 1; }
+
+      - name: Copy tested release manifests to Docker Hub and gate :latest
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          UPDATE_LATEST: ${{ inputs.update_latest }}
+        run: |
+          args=(publish --release "$RELEASE_VERSION" --state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/docker-hub-receipt.json")
+          if [ "$UPDATE_LATEST" != "true" ]; then
+            args+=(--no-update-latest)
+          fi
+          python3 controller/ops/build/docker_hub_publish.py "${args[@]}"
+
+      - name: Record Docker Hub publication receipt
+        run: |
+          git -C build-trains add "docker/docker-hub/${{ inputs.release_version }}.json"
+          if ! git -C build-trains diff --cached --quiet; then
+            git -C build-trains commit -m "Record Docker Hub release ${{ inputs.release_version }}"
+            python3 controller/ops/build/push_train_state.py --state build-trains
+          fi
+
+      - name: Upload Docker Hub publication receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-hub-publish-${{ inputs.release_version }}
+          path: ${{ runner.temp }}/docker-hub-receipt.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  anonymous-pull-verification:
+    name: Verify credential-free anonymous pull and Compose alignment
+    needs: publish-docker-hub
+    if: ${{ inputs.run_anonymous_pull_smoke == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the release controller
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+
+      - name: Check out cedar-docker-deploy
+        uses: actions/checkout@v7
+        with:
+          repository: metadatacenter/cedar-docker-deploy
+          ref: develop
+          path: cedar-docker-deploy
+
+      - name: Check out the build-train state branch
+        run: git clone --quiet --depth 1 --branch build-trains "https://github.com/${GITHUB_REPOSITORY}.git" build-trains
+
+      - name: Run isolated empty-DOCKER_CONFIG anonymous pull verification
+        run: |
+          python3 controller/ops/build/docker_hub_publish.py verify-anonymous-pull \
+            --release "${{ inputs.release_version }}" \
+            --state "$GITHUB_WORKSPACE/build-trains" \
+            --compose-dir "$GITHUB_WORKSPACE/cedar-docker-deploy" \
+            --smoke-containers cedar-infra-nginx,cedar-frontend-main \
+            --cleanup-pulled \
+            --output "$RUNNER_TEMP/anonymous-pull-report.json"
+
+      - name: Upload anonymous pull verification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-hub-anonymous-pull-${{ inputs.release_version }}
+          path: ${{ runner.temp }}/anonymous-pull-report.json
+          if-no-files-found: ignore
+          retention-days: 90

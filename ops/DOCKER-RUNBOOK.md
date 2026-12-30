@@ -17,6 +17,9 @@ is covered in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md), build-train publication 
 | Rotate authentication keys | [Keycloak Signing Keys](#keycloak-signing-keys) |
 | Stop, restart, back up, restore or upgrade stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Persistence, Backup, Restore, and Upgrade Operations](#persistence-backup-restore-and-upgrade-operations), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
 | Verify reproducible pins, scheduled builds, SBOMs, Trivy exceptions, and image signatures | [Reproducible Builds, Scheduled Checks, and Supply-Chain Verification](#reproducible-builds-scheduled-checks-and-supply-chain-verification) |
+| Check supported architectures, minimum versions, and measured resources | [Platform, Versions, and Measured Resources](#platform-versions-and-measured-resources) |
+| Promote releases, switch environments atomically, roll back, or prune old releases | [Release Promotion, Atomic Environment Updates, Rollback, and Retention](#release-promotion-atomic-environment-updates-rollback-and-retention) |
+| Publish stable releases to Docker Hub and verify anonymous pulls | [Public Docker Hub Publishing and Anonymous-Pull Verification](#public-docker-hub-publishing-and-anonymous-pull-verification) |
 | Swap individual data stores for diagnostics | [Legacy Diagnostic Split](#legacy-diagnostic-split-native-servers-against-containerized-infrastructure) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
@@ -1012,10 +1015,187 @@ their real upstream bases every two days (and on `workflow_dispatch`):
     "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource@sha256:<DIGEST>"
   ```
 
+## Platform, Versions, and Measured Resources
+
+Machine-readable declarations live in `ops/build/docker-train.json` (validated alongside
+`cedar-cli/org/metadatacenter/release_support/toolchain.json` in `ops/tests/test_docker_promotion.py`):
+
+| Dimension | Supported / Measured Value |
+| --- | --- |
+| Supported container architectures | `linux/amd64`, `linux/arm64` (multi-arch OCI image indexes) |
+| Minimum Docker Engine | `24.0.0+` with Compose v2 plugin |
+| Docker Compose | `2.24.0+` minimum (`5.3.0+` known-good) |
+| macOS Docker Desktop | `4.93.0+` (Linux VM kernel `7.0.14+` for MongoDB 8.0 compatibility) |
+| 18-container backend transfer | `~7.4 GB` compressed |
+| 18-container backend disk | `~19.1 GB` unpacked |
+| 18-container backend memory (idle) | `~11.3 GiB` RAM |
+| Recommended CI acceptance runner | `8 vCPU`, `32 GB RAM`, `300 GB SSD` |
+| Recommended Docker Desktop VM RAM | `>= 32 GB` (when serving the local terminology store) |
+
+## Release Promotion, Atomic Environment Updates, Rollback, and Retention
+
+Transient `-dev.` build-train images are purged from Nexus seven days after upload. Release
+promotion copies the exact verified manifests into a non-cleanup release repository without
+rebuilding, records full provenance, switches environments atomically, supports deterministic
+rollback, and enforces bounded retention that protects active environments.
+
+Policy defaults live in `ops/build/docker-release-policy.json`, the byte-exact OCI Distribution v2
+client in `ops/build/oci_registry.py`, the controller in `ops/build/docker_promotion.py`, and the
+manual GitHub workflow in `.github/workflows/docker-promote.yml`:
+
+1. **Promote a completed train to an immutable release tag (without rebuilding):**
+   ```bash
+   python3 ops/build/docker_promotion.py promote-release \
+     --train 3.0.15-dev.20261229.0835 \
+     --release 3.0.15 \
+     --state "$STATE_DIR" \
+     --compose-commit "<40-hex cedar-docker-deploy SHA>" \
+     --routing-ref "release/3.0.15"
+   ```
+   Copies all 25 tested runtime manifests byte-for-byte (preserving multi-architecture OCI indexes,
+   exact `sha256:` digests, and attached Cosign `.sig`/`.att`/`.sbom` artifacts) from the source
+   train repository into `nexus.bmir.stanford.edu/docker-cedar-releases` under `<RELEASE>`, verifies
+   every destination tag resolves to the exact recorded digest, and writes the immutable promotion
+   manifest `docker/releases/<RELEASE>.json` (mapping source train, source commits, Compose/routing
+   ref, SBOM/provenance/signature/acceptance evidence, and every pinned `@sha256:` digest).
+
+2. **Promote through environments atomically (`development` -> `staging` -> `production`):**
+   ```bash
+   python3 ops/build/docker_promotion.py deploy-env \
+     --env development --release 3.0.15 --state "$STATE_DIR" --env-dir "$ENV_DIR"
+   python3 ops/build/docker_promotion.py deploy-env \
+     --env staging --release 3.0.15 --state "$STATE_DIR" --env-dir "$ENV_DIR"
+   python3 ops/build/docker_promotion.py deploy-env \
+     --env production --release 3.0.15 --state "$STATE_DIR" --env-dir "$ENV_DIR"
+   ```
+   Enforces stage order (`staging` requires prior `development`, `production` requires prior
+   `staging`), verifies all 25 release digests are present in the registry before modifying any
+   file, and atomically writes `<ENV_DIR>/<env>/cedar-release.env` and
+   `<ENV_DIR>/<env>/active-release.json` via same-directory temp file + `os.fsync` + `os.replace`,
+   recording every transition in `<ENV_DIR>/<env>/history.jsonl`.
+
+3. **Deterministic rollback:**
+   ```bash
+   python3 ops/build/docker_promotion.py rollback-env \
+     --env production --state "$STATE_DIR" --env-dir "$ENV_DIR" \
+     --reason "Revert regression in staging verification"
+   ```
+   Selects either an explicit `--to-release` or the immediately preceding verified release from the
+   environment's history, re-verifies all 25 image digests in the registry, and atomically switches
+   both `active-release.json` and `cedar-release.env` back to that release's pinned digests and
+   paired Compose/routing configuration. (For upgrades that mutated on-disk store schemas, follow
+   [On-Disk Format Upgrades and Rollback Plan](#on-disk-format-upgrades-and-rollback-plan) before
+   reverting.)
+
+4. **Bounded release retention (active-environment safe):**
+   ```bash
+   # Dry-run plan (default):
+   python3 ops/build/docker_promotion.py prune-retention \
+     --state "$STATE_DIR" --env-dir "$ENV_DIR" --keep 5 --output /tmp/retention-plan.json
+   # Execute deletion of unreferenced manifests:
+   python3 ops/build/docker_promotion.py prune-retention \
+     --state "$STATE_DIR" --env-dir "$ENV_DIR" --keep 5 --execute
+   ```
+   Keeps the newest `N` releases (default `5`) **plus** unconditionally protects every release
+   currently pinned by `development`, `staging`, or `production`, and never deletes any manifest
+   digest still referenced by a retained or active release.
+
+## Public Docker Hub Publishing and Anonymous-Pull Verification
+
+Stable CEDAR releases are published to the public `metadatacenter` namespace on Docker Hub by
+`ops/build/docker_hub_publish.py` and `.github/workflows/docker-hub-publish.yml`, governed by
+`ops/build/docker-release-policy.json`:
+
+- **Public image inventory policy:**
+  - **Public (`25` runtime images):** all 7 `cedar-infra-*`, all 11 `cedar-server-*`, and all 7
+    `cedar-frontend-*` images under `metadatacenter/<image>:<VERSION>` (and `:latest`).
+  - **Private internal base images (not published to Docker Hub):** `cedar-java` and
+    `cedar-microservice` remain build-time internal bases in private Nexus repositories.
+  - **Optional administration images (excluded from public core release set):**
+    `cedar-admin-kibana`, `cedar-admin-phpmyadmin`, `cedar-admin-redis-commander`, and
+    `cedar-admin-tool` remain optional operator tools outside `:latest` gating.
+- **Docker Hub retention policy:** Retain the newest `10` immutable releases on Docker Hub and
+  never remove the release currently targeted by `:latest`.
+- **Digest-preserving copy and strict `:latest` gating:**
+  ```bash
+  python3 ops/build/docker_hub_publish.py publish \
+    --release 3.0.15 --state "$STATE_DIR" --output /tmp/docker-hub-receipt.json
+  ```
+  Copies all 25 runtime manifests byte-for-byte from the verified release repository (preserving
+  multi-arch OCI indexes, exact `sha256:` digests, and attached Cosign artifacts), checks that
+  complete release evidence (completion, supply-chain SBOM/provenance, and acceptance records) is
+  present, and verifies every single one of the 25 versioned tags by digest. `:latest` moves
+  **only** when 100% of versioned tags and release evidence pass verification; if even one image
+  is missing, mismatched, or lacks evidence, publication fails hard and leaves `:latest` untouched.
+- **Credential-free anonymous-pull smoke harness:**
+  ```bash
+  python3 ops/build/docker_hub_publish.py verify-anonymous-pull \
+    --release 3.0.15 --state "$STATE_DIR" --tag latest \
+    --compose-dir "$CEDAR_HOME/cedar-docker-deploy" \
+    --smoke-containers cedar-infra-nginx,cedar-frontend-main \
+    --output /tmp/anonymous-pull-report.json
+  ```
+  Runs with an isolated empty `DOCKER_CONFIG` directory (`{"auths": {}}`) and scrubbed registry
+  credential environment variables, pulls all 25 advertised public images anonymously, verifies
+  every image's `RepoDigests` matches the exact recorded release digest, validates Compose
+  alignment across `cedar-infrastructure`, `cedar-microservices`, and `cedar-frontend`, and runs
+  startup probes on the pulled containers.
+
+### Picking a Coherent Public Release (Pull and Compose Examples)
+
+Pin an explicit immutable release tag (recommended for production) or follow `:latest`:
+
+```bash
+export CEDAR_IMAGE_PREFIX=metadatacenter
+export CEDAR_DOCKER_VERSION=3.0.15   # or: latest
+
+# Pull a single image anonymously:
+docker pull "${CEDAR_IMAGE_PREFIX}/cedar-infra-nginx:${CEDAR_DOCKER_VERSION}"
+
+# Validate and start the matched Compose release:
+cedarcli mode docker
+cedarcli docker validate
+cedarcli docker start all --pull missing
+```
+
+### Public Docker Hub Repository Descriptions
+
+Render the full authoritative table from `ops/build/docker-release-policy.json` at any time with
+`python3 ops/build/docker_hub_publish.py render-docs`:
+
+| Repository | Description |
+| --- | --- |
+| `metadatacenter/cedar-infra-keycloak` | CEDAR Keycloak 26 identity and access management server with realm bootstrap and CEDAR listener. |
+| `metadatacenter/cedar-infra-mongo` | CEDAR MongoDB 8.0 document store for templates, elements, fields, and metadata instances. |
+| `metadatacenter/cedar-infra-mysql` | CEDAR MySQL 8.4 relational store for Keycloak, messaging, and audit logging schemas. |
+| `metadatacenter/cedar-infra-neo4j` | CEDAR Neo4j 5.26 graph store for folders, permissions, groups, and user profiles. |
+| `metadatacenter/cedar-infra-nginx` | CEDAR unprivileged TLS edge reverse proxy routing public APIs, Keycloak, and frontends. |
+| `metadatacenter/cedar-infra-opensearch` | CEDAR OpenSearch 2.19 search index serving metadata discovery and faceted queries. |
+| `metadatacenter/cedar-infra-redis-persistent` | CEDAR Redis 7.2 persistent store for background queues, caches, and counters. |
+| `metadatacenter/cedar-server-artifact` | CEDAR Artifact microservice (internal-only) validating and persisting metadata artifacts. |
+| `metadatacenter/cedar-server-bridge` | CEDAR Bridge microservice integrating external repositories and data-citation workflows. |
+| `metadatacenter/cedar-server-group` | CEDAR Group microservice managing user groups and membership permissions. |
+| `metadatacenter/cedar-server-messaging` | CEDAR Messaging microservice storing and serving user notifications and announcements. |
+| `metadatacenter/cedar-server-monitor` | CEDAR Monitor microservice serving system health and operational metrics. |
+| `metadatacenter/cedar-server-openview` | CEDAR OpenView microservice serving anonymous read-only access to open artifacts. |
+| `metadatacenter/cedar-server-repo` | CEDAR Repo microservice supporting external repository submission pipelines. |
+| `metadatacenter/cedar-server-resource` | CEDAR Resource microservice orchestrating folders, ACLs, sharing, and search indexing. |
+| `metadatacenter/cedar-server-terminology` | CEDAR Terminology microservice providing ontology lookup, hierarchy, and value constraints. |
+| `metadatacenter/cedar-server-user` | CEDAR User microservice managing CEDAR user profiles, API keys, and home folders. |
+| `metadatacenter/cedar-server-worker` | CEDAR Worker microservice executing asynchronous indexing and background jobs. |
+| `metadatacenter/cedar-frontend-content` | CEDAR Content Distribution web application for static documentation and shared assets. |
+| `metadatacenter/cedar-frontend-main` | CEDAR legacy Template Editor web application served by unprivileged nginx. |
+| `metadatacenter/cedar-frontend-monitoring` | CEDAR Monitoring Angular web application for administrators and read-only viewers. |
+| `metadatacenter/cedar-frontend-bridging` | CEDAR Bridging Angular web application for external repository workflows. |
+| `metadatacenter/cedar-frontend-openview` | CEDAR OpenView Angular web application for anonymous read-only artifact viewing. |
+| `metadatacenter/cedar-frontend-workspace` | CEDAR Workspace web application for browsing, sharing, and managing metadata resources. |
+| `metadatacenter/cedar-frontend-template-designer` | CEDAR Template Designer web application hosting the embeddable template and value-constraint designers. |
+
 ## Known Limitations
 
-- Published build-train images currently target `linux/amd64`. Docker Desktop runs them through
-  emulation on Apple Silicon; native multi-architecture publication remains roadmap work.
+- Current build trains publish multi-architecture (`linux/amd64` and `linux/arm64`) OCI image
+  indexes; older single-architecture trains remain `linux/amd64`-only and fall back to emulation on
+  Apple Silicon.
 - An interactive frontend image build uses compatibility package pins and does not reconstruct the
   verified npm graph of a published train. Use published images for exact reproduction or `--local`
   for an explicitly local experiment.

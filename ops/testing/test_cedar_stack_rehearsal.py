@@ -83,11 +83,38 @@ class StackRehearsalTest(unittest.TestCase):
         self.assertEqual(commands[2][:6], ('docker', 'start', 'all', '--local', '--pull', 'never'))
         self.assertEqual((report['target'], report['frontends'], prefix), ('local checkouts', 'train-1', rehearsal.LOCAL_IMAGE_PREFIX))
 
-    def test_asks_for_the_published_platform_and_skips_an_image_the_host_holds(self):
+    def test_harness_dockerfile_prefers_installed_trains_dockerfile_when_complete(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ):
+            root = Path(directory)
+            run = rehearsal.Rehearsal(root, root, root/'output')
+            # Without an installed Dockerfile, fall back to the controller checkout.
+            self.assertEqual(run.harness_dockerfile(), rehearsal.CONTROLLER/'ops/build/acceptance-harness.Dockerfile')
+            build_dir = run.home/'cedar-development/ops/build'
+            build_dir.mkdir(parents=True)
+            installed = build_dir/'acceptance-harness.Dockerfile'
+            installed.write_text('FROM mcr.microsoft.com/playwright:v1.66.0-noble\n')
+            # Without schemathesis lock beside it, still fall back.
+            self.assertEqual(run.harness_dockerfile(), rehearsal.CONTROLLER/'ops/build/acceptance-harness.Dockerfile')
+            (build_dir/rehearsal.acceptance_harness.SCHEMATHESIS_LOCK).write_text('# lock\n')
+            self.assertEqual(run.harness_dockerfile(), installed)
+
+    def test_prefers_native_manifest_and_falls_back_to_amd64_for_single_arch_trains(self):
+        ok = mock.Mock(returncode=0, stdout='', stderr='')
+        no_manifest = mock.Mock(returncode=1, stdout='', stderr='no matching manifest for linux/arm64/v8 in the manifest list entries')
+
+        def fake_pull(cmd, **_kwargs):
+            if cmd == ['docker', 'pull', '--quiet', 'legacy']:
+                return no_manifest
+            return ok
+
         with mock.patch.object(rehearsal.acceptance_harness, 'docker_exists', lambda reference: reference == 'held'), \
-                mock.patch.object(rehearsal.subprocess, 'run') as run:
-            rehearsal.pull_published(['held', 'absent'])
-        run.assert_called_once_with(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', 'absent'], check=True)
+                mock.patch.object(rehearsal.subprocess, 'run', side_effect=fake_pull) as run:
+            rehearsal.pull_published(['held', 'multi', 'legacy'])
+        self.assertCountEqual(run.call_args_list, [
+            mock.call(['docker', 'pull', '--quiet', 'multi'], capture_output=True, text=True),
+            mock.call(['docker', 'pull', '--quiet', 'legacy'], capture_output=True, text=True),
+            mock.call(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', 'legacy'], check=True),
+        ])
 
     def test_a_failed_search_is_a_finding(self):
         self.assertEqual(len(self.recorded(search=1)[1]['findings']), 1)

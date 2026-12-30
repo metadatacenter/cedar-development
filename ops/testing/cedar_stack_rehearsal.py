@@ -83,10 +83,18 @@ def stack_images(completion):
 
 
 def pull_published(references):
-    """Pull published images this host lacks. They are for Intel processors only, so any other host must ask for them."""
+    """Pull published images this host lacks, preferring native manifests and falling back to amd64."""
     def pull(reference):
-        if not acceptance_harness.docker_exists(reference):
+        if acceptance_harness.docker_exists(reference):
+            return
+        result = subprocess.run(['docker', 'pull', '--quiet', reference], capture_output=True, text=True)
+        if result.returncode == 0:
+            return
+        output = f'{result.stderr}\n{result.stdout}'.lower()
+        if 'no matching manifest for' in output:
             subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', reference], check=True)
+            return
+        raise subprocess.CalledProcessError(result.returncode, result.args, output=result.stdout, stderr=result.stderr)
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(pull, references))
 
@@ -180,8 +188,15 @@ class Rehearsal:
         manifest, _ = docker_train.source_manifest(train, self.state)
         return {repository: manifest['repositories'][repository] for repository in TOOLING}
 
+    def harness_dockerfile(self):
+        """Prefer the Dockerfile paired with the installation's ops/e2e lockfile so Playwright versions match."""
+        installed = self.home/'cedar-development/ops/build/acceptance-harness.Dockerfile'
+        if installed.is_file() and (installed.parent/acceptance_harness.SCHEMATHESIS_LOCK).is_file():
+            return installed
+        return CONTROLLER/'ops/build/acceptance-harness.Dockerfile'
+
     def prepare_harness(self):
-        dockerfile = CONTROLLER/'ops/build/acceptance-harness.Dockerfile'
+        dockerfile = self.harness_dockerfile()
         if self.local:
             # The published harness is for Intel processors. A local rehearsal builds its own under another
             # name, so that the others, whose captures are compared, keep using the published one.
@@ -254,7 +269,10 @@ class Rehearsal:
         for reference in published:
             name = reference.rsplit('/', 1)[1].split(':')[0]
             subprocess.run(['docker', 'tag', reference, f'{LOCAL_IMAGE_PREFIX}/{name}:{version}'], check=True)
-            services[name.removeprefix('cedar-')] = {'platform': 'linux/amd64'}
+            platform = subprocess.check_output(
+                ['docker', 'image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', reference], text=True,
+            ).strip()
+            services[name.removeprefix('cedar-')] = {'platform': platform or 'linux/amd64'}
         (self.home/'cedar-docker-deploy/cedar-frontend/docker-compose.override.yml').write_text(json.dumps({'services': services}))
 
     def published(self, train):
