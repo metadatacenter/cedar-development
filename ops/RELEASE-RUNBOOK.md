@@ -485,6 +485,12 @@ the `tools/conformance/pom.xml` update on `develop` described in [Source Freeze]
   commits and run `cedarcli build split-frontends --server-payload` (no Docker required), while
   containerized deployments follow [DOCKER-RUNBOOK.md](DOCKER-RUNBOOK.md).
 
+- **MCP servers.** The four repositories under `$CEDAR_HOME/mcp` are companions in the registry, not
+  release repositories. `cedarcli build java` builds the three Java servers, but no train captures
+  them and no platform release versions, tags or publishes them. After a release, move the
+  `cedar-artifact-library` pins in `cedar-artifact-mcp` and `cedar-cee-mcp` to it. `cedarcli check
+  versions` fails until both have moved. See [MCP-RUNBOOK.md](MCP-RUNBOOK.md#releases).
+
 ## Branch Layout for Publication
 
 Release repositories publish from `main`, while the four public npmjs repositories build from

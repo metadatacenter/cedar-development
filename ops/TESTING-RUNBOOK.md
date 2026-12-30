@@ -84,8 +84,9 @@ runtime left available after a failed build remains diagnostic evidence for that
 
 ## Java and Embedded Integration
 
-`cedarcli build java` builds the parent, combined library/server reactor and clients in dependency
-order, and runs unit and embedded integration tests by default. `--skip-tests` explicitly selects
+`cedarcli build java` builds the parent, combined library/server reactor, clients and the Java MCP
+servers cloned on the host in dependency order, and runs unit and embedded integration tests by
+default. `--skip-tests` explicitly selects
 compilation/install only. For iteration, use the affected repository's Maven suite and the documented
 test/tag selection.
 
@@ -505,8 +506,9 @@ Seven adversarial security and concurrency harnesses complement OpenAPI fuzzing:
   `mcp/cedar-cee-mcp` session server (CSP, headers, loopback `Host`, cross-origin submit/WebSocket
   and traversal guards). Static NGINX config drift is additionally gated offline by
   [test_nginx_security_headers.py](tests/test_nginx_security_headers.py), and the anonymous request
-  limits by [test_nginx_rate_limits.py](tests/test_nginx_rate_limits.py) and, for staging's files,
-  [test_nginx_staging.py](tests/test_nginx_staging.py).
+  limits by [test_nginx_rate_limits.py](tests/test_nginx_rate_limits.py). For staging's files,
+  [test_nginx_staging.py](tests/test_nginx_staging.py) checks both, and requests every location of every
+  browser site to confirm that all six headers arrive.
 - **[cedar_adversarial_http.py](testing/cedar_adversarial_http.py)** (SSRF, YAML/JSON parser DoS,
   URL smuggling and JWT/API-key forgery across all eleven services): runs 302 probes covering remote
   JSON-LD `@context`/`@import` SSRF against a local ephemeral canary server (asserting zero outbound
@@ -631,7 +633,8 @@ source through its own workflows. These commands do not test uncommitted edits. 
 development, run the affected working-tree suite before claiming its fix.
 
 The three Java MCP servers use `./mvnw verify` for unit and packaged-stdio JSON-RPC integration
-tests. The Python BioPortal MCP instead runs `uv run --frozen pytest` against recorded answers.
+tests, and `cedarcli build java` runs them. The Python BioPortal MCP instead runs
+`uv run --frozen pytest` against recorded answers.
 The CEE MCP browser gate additionally tests the served production session in three engines. Its
 client application's own UI and live providers need separate evidence. Follow
 [MCP verification](MCP-RUNBOOK.md#test), including stale-jar checks.

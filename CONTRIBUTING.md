@@ -39,10 +39,10 @@ to find out why a value is not what you expected. `cedarcli cheat` opens the com
 ## Building
 
 `cedarcli build java` is the authoritative build. It walks the reactor in dependency order — parent, then
-libraries, then servers — and runs every repository's unit and embedded integration tests, so a green run
-means the estate compiles and those suites pass. `cedarcli build parent`, `build libraries`, `build
-frontends` and `build all` address the same reactor in smaller pieces, and `cedarcli build this` builds the
-repository you are standing in. The
+libraries, servers, clients, and the Java MCP servers cloned here — and runs every repository's unit and
+embedded integration tests, so a green run means the estate compiles and those suites pass. `cedarcli build
+parent`, `build libraries`, `build frontends` and `build all` address the same reactor in smaller pieces, and
+`cedarcli build this` builds the repository you are standing in. The
 [building](https://metadatacenter.readthedocs.io/en/latest/developer-guide/cedarcli/building/) page covers
 the options.
 

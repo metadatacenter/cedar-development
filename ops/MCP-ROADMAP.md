@@ -12,63 +12,44 @@ by name in commits.
 
 ## Across the Servers
 
-- **1. Build and release the MCP servers with everything else.** Four repositories, none part of
-  `cedarcli build java`, and until now unmentioned by [BACKEND-RUNBOOK.md](./BACKEND-RUNBOOK.md) or
-  [RELEASE-RUNBOOK.md](./RELEASE-RUNBOOK.md). The three Maven servers run `mvn verify` in CI on every
-  push to `main`, which covers a change made in their own repository. Nothing builds them when
-  `cedar-artifact-library` moves, and `bioportal-term-mcp` has no workflow at all.
+- **1. Extract the plumbing the three Java servers copy.** A small `cedar-mcp-common` module can
+  hold the code that `cedar-artifact-mcp`, `cedar-artifact-rest-mcp` and `cedar-cee-mcp` each carry.
+  Publishing comes first. Each repository builds by itself in GitHub Actions, and
+  `cedar-artifact-rest-mcp` resolves from Maven Central alone. A dependency that exists only on a
+  workstation, or only on the BMIR Nexus, breaks its CI.
 
-  What that costs is particular to an MCP. **A tool's description is the only documentation the
-  calling model ever reads, and it ships inside the jar.** `cedar-artifact-rest-mcp` once ran a
-  30 July jar whose descriptions had been rewritten on 9 August, so a client spent a fortnight
-  reading a surface that no longer described the tools — and a wrong description is followed, not
-  ignored. A stale MCP jar is worse than a stale service jar.
+  Shared code, by class:
+
+  | Code | Where it is now | Difference between the copies |
+  |---|---|---|
+  | `ToolSchemas` | all three | the package, and `public` in `cedar-artifact-mcp` |
+  | `loadVersion()`, which reads `/<server>.version` | `ArtifactMcpServer`, `CedarRestMcpServer`, `CedarCeeMcpServer` | the resource name, and one more caught exception in `CedarCeeMcpServer` |
+  | `ping` definition and handler | all three | the REST server adds its target, redacted; the CEE server adds the bundle identity |
+  | `RegisteredTool` | `ArtifactCrudTools`, `CeeTools` | none; `cedar-artifact-mcp` passes the SDK's `SyncToolSpecification` instead |
+  | `success`, `text` and `error` result helpers | `ArtifactCrudTools`, `ValidateArtifactTool`, `CeeTools`, and about 38 tool classes in `cedar-artifact-mcp` | names and overloads |
+  | Handler guard that turns an unexpected exception into an error result | `ToolSafetyNet` in `cedar-artifact-mcp`, `ToolGuard` in `cedar-artifact-rest-mcp` | `ToolGuard` redacts; `cedar-cee-mcp` has no guard |
+  | `StdioGuard`, which answers an undecodable line without ending the session | `cedar-artifact-mcp` | the other two servers lack it |
+  | Startup, keep-alive and shutdown hook in `main` | all three | the services each one starts |
+  | `ToolCalls` test helper | all three | the package |
+  | `nullaway` profile | all three POMs | the annotated packages |
+
+  `CedarConfig`, the REST server's redaction rules and `CeeBundleIdentity` describe one deployment or
+  one bundle and stay in their servers.
 
   Deliver:
 
-  - Build the three Maven servers with the rest. When `cedar-artifact-library` advances, bump its
-    two MCP consumers in the same delivery and build them after the declared library release, so a
-    signature break fails before a client sees it. The REST smoke's `mcp` suite already refuses a
-    `cedar-artifact-rest-mcp` jar older than its sources, and until the build produces that jar, a
-    smoke run needs a manual `mvn package` first.
-  - Decide whether they join the train-backed release or stay outside it, as CEE and the
-    TypeScript model library do. Dependency resolution no longer decides that question:
-    `cedar-artifact-rest-mcp` resolves from Maven Central alone, while `cedar-artifact-mcp` and
-    `cedar-cee-mcp` resolve a released `cedar-artifact-library` from the BMIR Nexus.
-
-  Two obstacles this item used to carry are gone. The artifact and CEE MCPs once pinned a local
-  `cedar-artifact-library:2.8.4-SNAPSHOT` while Maven attempted an obsolete Sonatype repository;
-  both now pin a released version from the BMIR Nexus, and the REST MCP has no artifact-library
-  dependency. Separately, a rebuild produced a jar that would not start at all, from a
-  `json-schema-validator` conflict between the MCP SDK and `CedarValidator`; library 3.0.5 resolved
-  it, as the runbook describes.
-
-  Both are the same shape, and a third arrived the same way: moving the artifact MCP off 2.9.3
-  broke its build twice on `jackson-annotations`, because each library release brings a newer
-  databind that reaches for the annotations release of its own line, and a hand-picked version
-  satisfies that only until the next one. Neither server picks a Jackson version by hand now —
-  annotations follows databind, and a library bump is one property rather than three. Each surfaced
-  when somebody happened to rebuild. The repositories' own CI now catches such a break when the
-  bump is committed there, but a library release that nobody bumps them to still goes unnoticed.
-
-- **2. Give the servers a shared release note surface.** Each repository has a README, a DESIGN
-  and a CLAUDE.md, and the four sets restate the same conventions — how a jar is built and
-  named, that descriptions are documentation, that secrets come from the environment. The
-  duplication is mild and mostly harmless, but a convention that changes has four homes to visit.
-  Consider whether the shared half belongs here, in the runbook, with each repository keeping only
-  what is true of itself.
-
-- **3. Extract the plumbing the three Java servers copy.** Move version-resource loading,
-  the shared part of `ping`, `RegisteredTool` and the result helpers into a small
-  `cedar-mcp-common` module. Keep deployment and bundle details in the servers that know them.
-  Do the extraction inside the shared-build change of item 1 so the module is built and
-  versioned alongside its consumers.
+  - Create the repository, with its own version, tests and CI, and publish a release to Maven
+    Central. The BMIR Nexus is enough for the other two servers and not for
+    `cedar-artifact-rest-mcp`.
+  - Move the consumers to that release one at a time. Confirm each one's GitHub Actions run before
+    the next.
+  - Give every server both guards as it moves.
 
 ## cedar-artifact-mcp
 
 <a id="property-iri-authoring"></a>
 
-- **4. Advance MCP consumers to the stricter child-property-IRI library releases.**
+- **2. Advance MCP consumers to the stricter child-property-IRI library releases.**
   MCP authoring (`cedar-artifact-mcp`), CEE YAML handoffs (`cedar-cee-mcp`), and REST handoff
   descriptions (`cedar-artifact-rest-mcp`) assign and preserve child property IRIs automatically on
   ordinary fields and elements (while leaving static fields and attribute-value groups un-minted
@@ -78,12 +59,14 @@ by name in commits.
   `JsonContainerArtifactReader`), and both expanded/full YAML readers (leaving compact YAML
   read-only display exempt) are now in place and verified on the full production corpus.
 
-  Remaining rollout step (coordinate with item 6):
+  Remaining rollout step (coordinate with item 4):
 
   - Advance MCP library dependencies, rebuild, and restart affected MCP consumers together once
     the stricter `cedar-artifact-library` 3.0.16 and `cedar-model-typescript-library` releases land.
+    `cedar-artifact-mcp` and `cedar-cee-mcp` already pin `3.0.16-SNAPSHOT`. Their GitHub Actions
+    runs fail until the release, because their only extra repository holds releases.
 
-- **5. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
+- **3. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
   tools return the expanded exchange form, and `compact` survives only on the render tools. Whether
   the distinction can disappear altogether is open. A render-if-present form would emit provenance
   — status, version, modelVersion, created and modified — only where it is set, an absent key
@@ -99,7 +82,7 @@ by name in commits.
   single form can no longer hide provenance that does exist, such as a server-loaded artifact's
   timestamps, which `compact: true` can.
 
-- **6. Align `cedar-artifact-mcp` temporal vocabulary and parameter with `cedar-artifact-library` 3.0.16.**
+- **4. Align `cedar-artifact-mcp` temporal vocabulary and parameter with `cedar-artifact-library` 3.0.16.**
   `cedar-artifact-library` 3.0.16 replaces `inputTimeZone` with `timezoneEnabled` in YAML (matching
   `create_value_constraint`, which already exposes `timezone_enabled`). When bumping
   `cedar-artifact-library.version` in `cedar-artifact-mcp/pom.xml` to `3.0.16` (once released to
@@ -108,20 +91,13 @@ by name in commits.
   `CreateFieldToolTest.java` (`yaml.get("timezoneEnabled")`). Both `cedar-artifact-mcp` (383 tests)
   and `cedar-cee-mcp` (56 tests) are already verified green against `3.0.16-SNAPSHOT`.
 
-## cedar-artifact-rest-mcp
-
-- **7. Support the draft-to-publish lifecycle.** `/command/create-draft-artifact`,
-  `/command/publish-artifact` and an artifact's `PATCH` with `{"isOpen": …}` carry that
-  workflow. They mutate, and publishing is partly irreversible, so take them deliberately rather
-  than as part of a CRUD sweep.
-
 ## cedar-cee-mcp
 
-- **8. Serve successive calls from one persistent browser tab.** A single tab receiving show and
+- **5. Serve successive calls from one persistent browser tab.** A single tab receiving show and
   fill calls over SSE or polling, in place of a tab per session, would suit repeated
   demonstrations. Tab-per-call is adequate meanwhile, so this waits on the ergonomics mattering.
 
-- **9. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
+- **6. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
   resources would put the editor in the conversation. Revisit when client support is broad and the
   sandbox and CSP story accommodates a 2 MB component bundle that needs network access to the
   terminology service. The localhost-tab approach works in every client today, terminal ones
@@ -129,12 +105,12 @@ by name in commits.
 
 ## bioportal-term-mcp
 
-- **10. Move BioPortal client to async only if latency becomes a real concern.** TTL caching in
+- **7. Move BioPortal client to async only if latency becomes a real concern.** TTL caching in
   `_bioportal_get`, RFC 3987 absolute IRI syntax validation in `_require_iri`, and `page`
   pagination on `find_class` and `find_ontology` are in place. Moving to async remains deferred
   until latency warrants it.
 
-- **11. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
+- **8. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
   string relevance and `find_ontology` by acronym and name overlap. Both surface candidates and
   neither judges which term fits a field, so several related terms searched one at a time can each
   land in whichever ontology matched lexically rather than in one coherent set. Choosing well —

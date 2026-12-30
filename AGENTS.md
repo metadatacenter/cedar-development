@@ -294,12 +294,12 @@ and its sibling `<cedar-embeddable-term-picker>`):
 
 The MCP servers under `$CEDAR_HOME/mcp` — the four that let a language model author, look at,
 resolve terms for and store CEDAR artifacts:
-- [MCP-RUNBOOK.md](ops/MCP-RUNBOOK.md) — what each server is for, building and configuring them, the
+- [MCP-RUNBOOK.md](ops/MCP-RUNBOOK.md) — what each server is for, the conventions all four share,
+  building them through `cedarcli build java`, their independent releases, configuring them, the
   client-restart rule a rebuilt jar depends on, testing, upgrading the CEE bundle `cedar-cee-mcp`
   serves, and the dependency conflict that leaves a freshly built jar unable to start.
-- [MCP-ROADMAP.md](ops/MCP-ROADMAP.md) — building and releasing them with everything else, which
-  they are outside of today, and what that costs when a tool description is the only documentation
-  the calling model ever reads.
+- [MCP-ROADMAP.md](ops/MCP-ROADMAP.md) — open work across the servers, including the code the three
+  Java servers copy and what publishing a shared module requires.
 
 The rest:
 - [RELEASE-RUNBOOK.md](ops/RELEASE-RUNBOOK.md) — `cedarcli release start` across the ~40
@@ -351,9 +351,9 @@ Read [TESTING-RUNBOOK.md](ops/TESTING-RUNBOOK.md) before selecting checks or int
 Its decision table maps the change to the required layers and their detailed procedures.
 
 - `cedarcli build java` is the authoritative full build (dependency order: parent → libraries →
-  servers). It runs every Java repository's unit and embedded integration tests by default, so a
-  green build says the stack compiles and those suites pass; use `--skip-tests` explicitly for a
-  compile/install-only loop. Build `cedar-parent` before
+  servers → clients → Java MCP servers). It runs every Java repository's unit and embedded
+  integration tests by default, so a green build says the stack compiles and those suites pass; use
+  `--skip-tests` explicitly for a compile/install-only loop. Build `cedar-parent` before
   consumers, or they pick up stale managed versions and fail quietly. Never pipe `mvn` through
   `head`/`grep -m`: SIGPIPE can kill the reactor mid-build under a clean exit. Redirect to a file.
 - Every server suite runs backend-free (in-memory auth + embedded Neo4j/Mongo/MariaDB from

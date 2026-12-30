@@ -1971,8 +1971,10 @@ The source lane checks each library against the original body so identical loss 
 ## Building CEDAR
 
 `cedarcli build java` is the authoritative full build: it compiles, tests and installs in dependency
-order across three Maven processes (`cedar-parent`, then libraries + servers together via
-`cedar-project`'s `-Plibraries` reactor profile, then `cedar-clients`). Build a single repository
+order. The platform takes three Maven processes (`cedar-parent`, then libraries + servers together via
+`cedar-project`'s `-Plibraries` reactor profile, then `cedar-clients`). The three Java MCP servers
+follow, one process each, for those cloned under `$CEDAR_HOME/mcp`. They build here so that their jars
+stay current, and they [release on their own](MCP-RUNBOOK.md#releases). Build a single repository
 with `cedarcli build this --wd "$PWD"`, or individual reactors with `cedarcli build libraries`,
 `cedarcli build project` and `cedarcli build all`. The CLI loads the selected profile, pins JDK 21
 (the enforcer requires Java `[21,22)`), and surrounds each Maven process with embedded-Mongo orphan
