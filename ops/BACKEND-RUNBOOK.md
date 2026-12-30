@@ -1958,7 +1958,7 @@ order across three Maven processes (`cedar-parent`, then libraries + servers tog
 `cedar-project`'s `-Plibraries` reactor profile, then `cedar-clients`). Build a single repository
 with `cedarcli build this --wd "$PWD"`, or individual reactors with `cedarcli build libraries`,
 `cedarcli build project` and `cedarcli build all`. The CLI loads the selected profile, pins JDK 21
-(enforcer requires Java `[17,18)`), and surrounds each Maven process with embedded-Mongo orphan
+(the enforcer requires Java `[21,22)`), and surrounds each Maven process with embedded-Mongo orphan
 guards.
 
 - **Maven wrapper & settings:** Java repos pin `./mvnw` to 3.10.3 (`mvn` may still be needed for
@@ -2131,10 +2131,11 @@ effect in hosted Renovate after the next release merges to `main`.
 - **Control points & holds:** Backend repos extend `local>metadatacenter/cedar-parent:renovate-backend`
   (review-only PRs, 14-day release age, majors and `mvnw` behind approval, Nexus proxy lookups,
   Java 21 hold). `cedar-parent` groups Dropwizard/Metrics/Jetty/Jersey/Hibernate, holds Jakarta EE
-  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Netty 4.1, Spring `<7.0`,
-  Shiro `<4.0`, and OpenSearch client 2.19, excludes Byte Buddy `-jdk5` artifacts, and disables
-  coupled pins (Lucene, reactor-core, hk2-locator, protobuf-java, RDF4J, MariaDB4j platform
-  binaries). `cedar-docker-build` watches locked server vars in `bin/cedar-images-base.sh`.
+  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Netty 4.2 (4.1 in the Keycloak
+  provider profile), Spring `<7.0`, Shiro `<4.0`, and OpenSearch client 2.19, excludes Byte Buddy
+  `-jdk5` artifacts, and disables coupled pins (Lucene, reactor-core, hk2-locator, protobuf-java,
+  RDF4J, MariaDB4j platform binaries). `cedar-docker-build` watches locked server vars in
+  `bin/cedar-images-base.sh`.
 - **Dashboard & validation:** Approve/rebase updates in each repo's **Dependency Dashboard** issue
   or `https://developer.mend.io/github/metadatacenter/<repository>` (note **Create/Rebase**
   discards manual branch commits). Validate config changes before committing:

@@ -985,31 +985,6 @@ provenance:
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
 
-  Netty, 4.1.142 to 4.2.22, is held for a different reason. The Neo4j driver 5.28.16 is built
-  against Netty 4.2.22 (its 4.2-only `IoUring`/`MultiThreadIoEventLoopGroup` calls are guarded by
-  `Class.forName`, so running it on 4.1.142 has no broken linkage), and the 4.1 pin exists for
-  neo4j-harness 5.26.35, which declares 4.1.141 and runs its embedded Bolt server on it. A test
-  dependency therefore sets the Netty every production server runs the driver on.
-
-  The harness does not start on 4.2.22, although its linkage is complete. Constant-pool inspection
-  on 2026-12-21 found no class or method that `neo4j-bolt` 5.26.32 calls missing from 4.2.22. The
-  refusal comes at runtime. Bolt's in-JVM `LocalNettyConnector` registers a `LocalServerChannel` on
-  the server's event loop, and each Netty 4.2 I/O handler refuses a channel of another transport
-  with `IoHandle of type LocalServerChannel$LocalServerUnsafe not supported`. Netty 4.1 accepted it.
-  On 2026-12-29, `cedar-neo4j-harness-library`'s suite failed this way on 4.2.22 under macOS kqueue
-  (`KQueueIoHandler`) and under Linux epoll (`EpollIoHandler`, `maven:3.10.3-eclipse-temurin-21` on
-  arm64), and passed 3 of 3 on 4.1.142 under both. Turning native transport off
-  (`internal.dbms.bolt.netty_server_use_native_transport`) does not help, because `NioIoHandler`
-  refuses the channel as well.
-
-  Disabling the local connector does help. The same suite on 4.2.22 passed under both transports
-  with `BoltConnectorInternalSettings.enable_local_connector` set to false, together with a test
-  that wrote 200 nodes and counted them through the driver over Bolt TCP. CEDAR's suites reach the
-  embedded database only over Bolt TCP, through `boltURI()`. Ending the hold therefore needs that
-  setting in `EmbeddedCedarNeo4j` and in the harness library's suite, then the pin raised under the
-  full build and the e2e smoke. A harness release whose local connector runs on 4.2 would also end
-  it, as would replacing the harness as the parent POM's harness note anticipates.
-
   **Versions whose newest release is not a final.** These have no final to move to: SLF4J
   2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta activation, JSON and
   XML binding milestones.
