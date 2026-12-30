@@ -16,14 +16,22 @@ SPEC.loader.exec_module(PATCHER)
 
 
 class Catalog:
-    def __init__(self, iris=None):
+    def __init__(self, iris=None, systems=None):
         self.iris = iris or {}
+        self.systems = systems or {}
         self.unresolved = set()
+        self.unresolved_systems = set()
 
     def iri_for(self, acronym, system="bioportal", version=None):
         found = self.iris.get(acronym)
         if found is None:
             self.unresolved.add(acronym)
+        return found
+
+    def source_system_for(self, acronym):
+        found = self.systems.get(acronym)
+        if found is None:
+            self.unresolved_systems.add(acronym)
         return found
 
 
@@ -218,6 +226,23 @@ class ArtifactPatchRepairRoundTripTest(unittest.TestCase):
             finding.repair()
         self.assertEqual(repaired, defective)
         self.assertEqual([], list(PATCHER.inspect_document(defective, "fixture.json", {34}, Catalog())))
+
+    def test_item_35_constraint_source_system_round_trip(self):
+        defective = {
+            "_valueConstraints": {
+                "branches": [{"acronym": "HRAVS", "uri": "https://purl.humanatlas.io/vocab/hravs#HRAVS_1"}],
+            },
+        }
+        repaired = {
+            "_valueConstraints": {
+                "branches": [{
+                    "acronym": "HRAVS",
+                    "uri": "https://purl.humanatlas.io/vocab/hravs#HRAVS_1",
+                    "sourceSystem": "bioportal",
+                }],
+            },
+        }
+        self.assert_round_trip(35, defective, repaired, catalog=Catalog(systems={"HRAVS": "bioportal"}))
 
 
 if __name__ == "__main__":
