@@ -34,21 +34,7 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    dependencies. The repository exposes a Renovate Dependency Dashboard when the hosted bot runs,
    but installation and authorization of that external GitHub App remains an organization task.
 
-3. **Prove persistence, backup, restore, and upgrade operations.** Document each named volume, its
-   owner, and the backup and restore procedure for MongoDB, MySQL, Neo4j, Redis, and OpenSearch.
-   Restore into a disposable stack and pass a targeted REST gate. Any image upgrade that changes an
-   on-disk format needs a migration and rollback plan. Keep destructive volume removal clearly
-   separate from ordinary stop and restart commands.
-
-4. **Run the TLS edge as a non-root nginx.** `infra-nginx` is the last container whose nginx master
-   runs as root, kept that way because its vhosts listen on 80 and 443. Converting it means moving
-   every vhost — a dozen include files plus the split-routing rehearsal configs — to 8080/8443,
-   remapping the published ports in the infrastructure Compose file, keeping the certificate
-   volumes readable by the unprivileged user, and proving the change with the route-table smoke and
-   the routing-switch rehearsal before it reaches a shared environment. The seven frontend nginx
-   containers already run unprivileged; this item finishes the estate.
-
-5. **Publish stable CEDAR releases to Docker Hub.** Extend the train-backed release route so the
+3. **Publish stable CEDAR releases to Docker Hub.** Extend the train-backed release route so the
    tested runtime image manifests and layer bytes are copied to the public `metadatacenter`
    namespace without rebuilding them. Give every image an immutable CEDAR-version tag, verify the
    complete public inventory by digest, and move `latest` only after every versioned tag and its
@@ -63,7 +49,7 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    pulled without CEDAR registry credentials, resolves to the recorded release digests, and starts
    with the matching Compose and configuration version.
 
-6. **Build every image on a schedule, not only when a train runs.** The image set is exercised only
+4. **Build every image on a schedule, not only when a train runs.** The image set is exercised only
    by a train, so a base image that rots between trains is discovered by the release that needs it.
    Debian bullseye's security suite expired 27 hours before a train ran and took two images with it.
    `apt-get update` treats an expired Release file as fatal, so the two Dockerfiles that ran apt on

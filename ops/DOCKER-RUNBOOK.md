@@ -15,7 +15,7 @@ is covered in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md), build-train publication 
 | Use native frontend development servers | [Optional Hybrid](#optional-hybrid-native-frontends-through-docker-nginx) |
 | Upgrade Keycloak or verify a new realm | [Keycloak in Docker](#keycloak-in-docker) |
 | Rotate authentication keys | [Keycloak Signing Keys](#keycloak-signing-keys) |
-| Stop, restart or migrate stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
+| Stop, restart, back up, restore or upgrade stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Persistence, Backup, Restore, and Upgrade Operations](#persistence-backup-restore-and-upgrade-operations), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
 | Swap individual data stores for diagnostics | [Legacy Diagnostic Split](#legacy-diagnostic-split-native-servers-against-containerized-infrastructure) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
@@ -315,14 +315,23 @@ only on hosts that already cache them.
   finally verifies backend reachability of Keycloak signing keys and public frontend routes.
   Individual stack commands remain available for troubleshooting (retaining digest, volume
   ownership and hybrid nginx rules, without aggregate preflight/readiness).
-- **Non-root runtime and volumes.** All 11 Java services run as `10001:10001`. Before starting
-  microservices, the CLI migrates log, Resource state and Terminology cache named volumes once
-  (marking each `.cedar-owner-10001`) using a brief root container with `--pull=never` from an
-  already-selected microservice image; the shared CA stays read-only and each service imports it
-  into its user-writable truststore. All seven frontend containers run as unprivileged `nginx` on
-  high ports with `/tmp` pid files and stdout logs (`log_frontend_*` volumes receive no writes).
-  Only `infra-nginx` (the public 80/443 TLS edge) still runs as root (tracked in
-  [DOCKER-ROADMAP.md](DOCKER-ROADMAP.md)).
+- **Non-root runtime and volumes.** All 25 core containers run unprivileged. All 11 Java services
+  run as `10001:10001`. Before starting microservices, the CLI migrates log, Resource state and
+  Terminology cache named volumes once (marking each `.cedar-owner-10001`) using a brief root
+  container with `--pull=never` from an already-selected microservice image; the shared CA stays
+  read-only and each service imports it into its user-writable truststore. All seven frontend
+  containers and the public TLS edge (`infra-nginx`) run as unprivileged `nginx` (`101:101`) on
+  unprivileged ports with `/tmp/nginx.pid` and writable cache/log volumes prepared for `101:101`
+  (`.cedar-owner-101`). `infra-nginx` listens on `8080`/`8443` (published on host ports `80:8080`
+  and `443:8443`), maps `$server_port` back to `80`/`443` in `X-Forwarded-Port`, and sets
+  `port_in_redirect off;` so redirects and backend links never leak `:8443`. In
+  `cedar-infrastructure/docker-compose.yml`, `sysctls: net.ipv4.ip_unprivileged_port_start=80`
+  allows the unprivileged `nginx` user to also bind `80`/`443` inside `cedarnet` so
+  container-to-container callers (microservices JWKS, `admin-tool`, and the in-network REST gate)
+  reach `CEDAR_NGINX_HOST:443` directly without host hairpinning, while standalone and routing-rehearsal
+  containers run without that sysctl on `8080`/`8443`. `cedarcli docker setup copy-certificates` and
+  infrastructure startup keep `cedar_cert` owned by `101:101` (`0755` directories, `0600` private
+  keys, `0644` certificates, mounted `:ro` on `infra-nginx`) and `cedar_ca/ca.crt` readable (`0644`).
 
 ## Health Gate
 
@@ -726,6 +735,170 @@ select native (never mix native and Docker profile variables in the calling shel
 cedarcli mode --clear
 cedarcli mode native --profile develop
 ```
+
+## Persistence, Backup, Restore, and Upgrade Operations
+
+### Named Volume Inventory
+
+The four Compose projects declare 36 distinct named volumes (`cedar_ca` is shared between
+`cedar-microservices` and `cedar-admin`). Ordinary stop and restart commands never pass `-v` or
+`--volumes` and leave every named volume intact; only explicit `cedarcli docker remove volumes` or
+`cedarcli docker remove all` deletes them.
+
+| Volume | Compose project | Owning service (UID) | Mount path & data | Classification | Backup / restore strategy |
+| --- | --- | --- | --- | --- | --- |
+| `mongo_data` | `cedar-infrastructure` | `mongo` (`999`) | `/data/db` — `cedar` artifacts & revision history, plus Mongo auth | Authoritative data | `mongodump` / `mongorestore` (`cedar` DB only) |
+| `mongo_configdb` | `cedar-infrastructure` | `mongo` (`999`) | `/data/configdb` — MongoDB internal config metadata | Engine state | Recreated on fresh container; paired with `mongo_data` for cold copy |
+| `mongo_state` | `cedar-infrastructure` | `mongo` (`999`) | `/data/state` — one-time user/init marker | Paired state | Recreated automatically on fresh `mongo` start before logical restore |
+| `mysql_data` | `cedar-infrastructure` | `mysql` (`999`) | `/var/lib/mysql` — Keycloak realm, `cedar_messaging`, `cedar_log` | Authoritative data | `mysqldump --single-transaction --set-gtid-purged=OFF` (data for Keycloak & messaging; schema for `cedar_log`) |
+| `keycloak_state` | `cedar-infrastructure` | `keycloak` (`1000`) | `/opt/keycloak/data/state` — `cedar-keycloak-26.done` marker | Paired state | Archive with `mysql_data` so restore does not re-import realm |
+| `neo4j_data` | `cedar-infrastructure` | `neo4j` (`7474`) | `/data` — resource graph, folders, ACLs, groups, user profiles | Authoritative data | Clean shutdown (`docker stop -t 60 infra-neo4j`) + offline `neo4j-admin database dump/load neo4j` |
+| `neo4j_state` | `cedar-infrastructure` | `neo4j` (`7474`) | `/state` — `cedar-neo4j-init.done` marker | Paired state | Archive with `neo4j.dump` so restore skips first-run admin seed |
+| `redis_data` | `cedar-infrastructure` | `redis-persistent` (`999`) | `/data` — RDB/AOF persistence for queues, caches & counters | Authoritative / operational | `redis-cli BGSAVE` (confirm `LASTSAVE` advances) + archive `redis_data` |
+| `opensearch_data` | `cedar-infrastructure` | `opensearch` (`1000`) | `/usr/share/opensearch/data` — `cedar-search` index & plugin state | Derived / rebuildable | Authoritative rebuild via `cedarat search-regenerateIndex`, or flush + cold volume archive |
+| `resource_state` | `cedar-microservices` | `server-resource` (`10001`) | `/state` — first-run bootstrap completion marker | Paired state | Archive with `mongo_data`/`neo4j_data`/`mysql_data` |
+| `terminology_data` | `cedar-microservices` | `server-terminology` (`10001`) | `/cedar/terminology-data` — shadow picker selection telemetry SQLite | Local telemetry | Optional cold tar archive when retaining telemetry; recreated empty if omitted |
+| `cedar_cert` | `cedar-infrastructure` | `nginx` (`101`, `:ro`) | `/usr/local/etc/certificates` — leaf TLS certs (`0644`) & keys (`0600`) | Certificates (external) | Regenerated or repopulated via `cedarcli docker setup copy-certificates` |
+| `cedar_ca` | `cedar-microservices`, `cedar-admin` | All 11 JVMs (`10001`), `admin-tool` | `/cedar/ca` — local CEDAR CA certificate (`ca.crt`, `0644`) | Certificates (external) | Repopulated via `cedarcli docker setup copy-certificates` |
+| `log_mongo`, `log_neo4j`, `log_opensearch`, `log_redis`, `log_nginx` | `cedar-infrastructure` | Respective infra service (`log_nginx`: `101`) | Service logs | Logs | Exclude from backup; recreated empty on restore |
+| `log_artifact`, `log_bridge`, `log_group`, `log_messaging`, `log_monitor`, `log_openview`, `log_repo`, `log_resource`, `log_terminology`, `log_user`, `log_worker` | `cedar-microservices` | Respective Java server (`10001`) | Dropwizard application logs | Logs | Exclude from backup; recreated empty on restore |
+| `log_frontend_main`, `log_frontend_content`, `log_frontend_openview`, `log_frontend_monitoring`, `log_frontend_bridging`, `log_frontend_workspace`, `log_frontend_template_designer` | `cedar-frontend` | Respective frontend nginx (`101`) | Frontend nginx logs | Logs | Exclude from backup; recreated empty on restore |
+
+### Backup Procedure (All Five Stateful Stores)
+
+Quiesce writers first so MongoDB, Neo4j, MySQL, Redis, and OpenSearch capture a mutually consistent
+point in time, then write all archives outside Git (for example, `BACKUP_DIR=/path/to/backup`).
+Source the Docker profile before running these commands:
+
+```bash
+export CEDAR_HOME=$HOME/CEDAR CEDAR_PROFILE=develop
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh"
+mkdir -p "$BACKUP_DIR"
+
+# 1. Stop writers (frontends, microservices, and Keycloak) while leaving data stores up
+cedarcli docker stop frontends
+cedarcli docker stop microservices
+cedarcli docker stop keycloak
+
+# 2. MongoDB 8.0.40 — logical archive of the cedar database (excludes container admin DB)
+docker exec infra-mongo mongodump \
+  --uri="mongodb://${CEDAR_MONGO_ROOT_USER_NAME}:${CEDAR_MONGO_ROOT_USER_PASSWORD}@127.0.0.1:27017/?authSource=admin" \
+  --db=cedar --archive --gzip > "$BACKUP_DIR/mongo-cedar.archive.gz"
+
+# 3. MySQL 8.4.13 + paired state markers (omit GTID state; log DB schema only)
+docker exec infra-mysql mysqldump \
+  -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" \
+  --single-transaction --set-gtid-purged=OFF --routines --triggers \
+  --databases "${CEDAR_KEYCLOAK_MYSQL_DB}" "${CEDAR_MESSAGING_MYSQL_DB}" \
+  > "$BACKUP_DIR/mysql-cedar.sql"
+docker exec infra-mysql mysqldump \
+  -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" \
+  --no-data --set-gtid-purged=OFF \
+  --databases "${CEDAR_LOG_MYSQL_DB}" \
+  > "$BACKUP_DIR/mysql-cedar-log-schema.sql"
+docker run --rm -v keycloak_state:/state:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/keycloak_state.tar.gz -C /state .
+docker run --rm -v resource_state:/state:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/resource_state.tar.gz -C /state .
+
+# 4. Redis 7.2.17 — trigger BGSAVE, wait for LASTSAVE to advance, then archive redis_data
+LAST_BEFORE=$(docker exec infra-redis-persistent redis-cli LASTSAVE | tr -d '\r')
+docker exec infra-redis-persistent redis-cli BGSAVE >/dev/null
+until [ "$(docker exec infra-redis-persistent redis-cli LASTSAVE | tr -d '\r')" != "$LAST_BEFORE" ]; do sleep 1; done
+docker run --rm -v redis_data:/data:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/redis_data.tar.gz -C /data .
+
+# 5. OpenSearch 2.19.9 — flush and archive volume (alternatively rebuild from Mongo + Neo4j on restore)
+curl -sf -X POST http://127.0.0.1:9200/_flush >/dev/null
+docker stop infra-opensearch
+docker run --rm -v opensearch_data:/data:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/opensearch_data.tar.gz -C /data .
+
+# 6. Neo4j 5.26.35 — clean shutdown with a 60s grace period before offline dump.
+#    A short 10s stop can SIGKILL Neo4j and leave an active logical log that
+#    neo4j-admin refuses to dump until the database restarts and shuts down cleanly.
+docker stop -t 60 infra-neo4j
+docker run --rm -v neo4j_data:/data -v "$BACKUP_DIR:/dump" \
+  --entrypoint sh "${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION}" \
+  -c 'neo4j-admin database dump neo4j --to-path=/dump --overwrite-destination=true'
+docker run --rm -v neo4j_state:/state:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/neo4j_state.tar.gz -C /state .
+```
+
+### Restore and Disposable-Stack Verification
+
+Verify every backup by restoring into empty named volumes on a disposable stack (never overwrite a
+live deployment in place without a verified copy):
+
+```bash
+# 1. Start from empty named volumes and fresh certificates
+cedarcli docker stop all
+cedarcli docker remove volumes
+cedarcli docker setup one-time-setup
+
+# 2. Pre-create Compose-labeled volumes for offline restores
+for v in keycloak_state neo4j_data neo4j_state redis_data opensearch_data; do
+  docker volume create --label com.docker.compose.project=cedar-infrastructure \
+    --label "com.docker.compose.volume=$v" "$v" >/dev/null
+done
+docker volume create --label com.docker.compose.project=cedar-microservices \
+  --label com.docker.compose.volume=resource_state resource_state >/dev/null
+
+# 3. Restore paired state markers, Redis, OpenSearch, and Neo4j offline
+docker run --rm -v keycloak_state:/state -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/keycloak_state.tar.gz -C /state
+docker run --rm -v neo4j_state:/state -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/neo4j_state.tar.gz -C /state
+docker run --rm -v resource_state:/state -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/resource_state.tar.gz -C /state
+docker run --rm -v redis_data:/data -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/redis_data.tar.gz -C /data
+docker run --rm -v opensearch_data:/data -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/opensearch_data.tar.gz -C /data
+docker run --rm -v neo4j_data:/data -v "$BACKUP_DIR:/dump:ro" \
+  --entrypoint sh "${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION}" \
+  -c 'neo4j-admin database load neo4j --from-path=/dump --overwrite-destination=true && chown -R 7474:7474 /data'
+
+# 4. Boot fresh MongoDB and MySQL alone so container init creates root/app users, then load logical dumps
+(cd "$CEDAR_HOME/cedar-docker-deploy/cedar-infrastructure" && docker compose up -d --pull never mongo mysql)
+# Wait until both infra-mongo and infra-mysql report healthy, then:
+docker exec -i infra-mongo mongorestore \
+  --uri="mongodb://${CEDAR_MONGO_ROOT_USER_NAME}:${CEDAR_MONGO_ROOT_USER_PASSWORD}@127.0.0.1:27017/?authSource=admin" \
+  --drop --nsInclude='cedar.*' --archive --gzip < "$BACKUP_DIR/mongo-cedar.archive.gz"
+docker exec -i infra-mysql mysql -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" < "$BACKUP_DIR/mysql-cedar.sql"
+docker exec -i infra-mysql mysql -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" < "$BACKUP_DIR/mysql-cedar-log-schema.sql"
+
+# 5. Start the full restored stack and verify readiness
+cedarcli docker start all --pull never
+cedarcli docker status
+```
+
+To rebuild OpenSearch from the authoritative MongoDB and Neo4j stores instead of (or after)
+restoring `opensearch_data`, run:
+
+```bash
+docker exec server-resource /cedar/app/cedarat.sh search-regenerateIndex
+```
+
+Finish restore verification by confirming restored artifacts, Keycloak login, messaging rows,
+Redis state, and OpenSearch hits, then running a targeted in-network REST acceptance gate over
+`cedarnet` (`node rest-smoke.mjs authentication profiles groups folders artifacts messaging search
+term-search apidocs`, using the container invocation in [REST Acceptance Gate](#rest-acceptance-gate)).
+
+### On-Disk Format Upgrades and Rollback Plan
+
+Any image upgrade that changes an on-disk store format or database schema (such as a MongoDB FCV
+step, MySQL major upgrade, Neo4j store-format upgrade, or Keycloak realm schema migration) requires
+an explicit migration and rollback plan before touching a shared environment:
+
+1. **Back up before upgrading.** Quiesce writers, record the current image digests, Compose commit,
+   and environment files, and take the full five-store backup above (plus paired state volumes).
+2. **Rehearse on an isolated copy.** Restore the backup into a disposable stack (or use
+   `ops/testing/disposable_docker_host.py`), apply the target image and any required store migration
+   steps, and pass the health, cross-store, and targeted REST acceptance gates.
+3. **Never downgrade a mutated volume in place.** An older server image must never open a volume
+   touched by a newer on-disk format or schema migration. To roll back before accepting post-upgrade
+   writes, stop the upgraded stack and restore the matched pre-upgrade images, Compose files, state
+   volumes, and database dumps together. Once post-upgrade writes have been accepted, reconcile
+   those writes before considering recovery from a pre-upgrade snapshot.
+4. **Store-specific runbooks.** Follow [Keycloak in Docker](#keycloak-in-docker) for Keycloak
+   22→26 realm migrations and [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80)
+   for sequential MongoDB FCV transitions.
 
 ## Moving a MongoDB 5.0 Volume to 8.0
 

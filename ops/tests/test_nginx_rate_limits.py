@@ -84,7 +84,7 @@ def nginx(tree, service):
         block = text[text.rindex('\nserver {'):]
         block = re.sub(r'^\s*(ssl_certificate(_key)?|error_log|access_log|server_name)\s[^;]+;', '', block, flags=re.M)
         block = re.sub(r'^\s*include\s+cedar/inc/ssl-common.conf;', '', block, flags=re.M)
-        block = re.sub(r'listen\s+443 ssl;', f'listen 127.0.0.1:{port} backlog=128;', block)
+        block = re.sub(r'listen\s+(?:443|8443) ssl;', f'listen 127.0.0.1:{port} backlog=128;', block)
         config = path / 'nginx.conf'
         config.write_text(f'daemon off; master_process off; pid {path}/pid; error_log {path}/error.log error;\n'
                           f'events {{ worker_connections 512; }}\nhttp {{ access_log off;\n{shared}\n{upstream}\n{block}\n}}\n')
