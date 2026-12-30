@@ -253,6 +253,8 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
       await tap(page.locator('cedar-description-editor').getByRole('button',{name:'Save',exact:true}));
       await toast.waitFor();
     },'The saved description, and the toast that confirms it.');
+    // The notification overlaps the row menu at phone width.
+    await toast.waitFor({state:'hidden'});
     await panel('information',false);
     await r('selection-delete-dialog',async()=>{
       await selectWorkspaceRow(session,page.locator(`[data-resource-id="${own.template}"]`));
