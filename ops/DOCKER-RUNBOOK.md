@@ -16,6 +16,7 @@ is covered in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md), build-train publication 
 | Upgrade Keycloak or verify a new realm | [Keycloak in Docker](#keycloak-in-docker) |
 | Rotate authentication keys | [Keycloak Signing Keys](#keycloak-signing-keys) |
 | Stop, restart, back up, restore or upgrade stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Persistence, Backup, Restore, and Upgrade Operations](#persistence-backup-restore-and-upgrade-operations), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
+| Verify reproducible pins, scheduled builds, SBOMs, Trivy exceptions, and image signatures | [Reproducible Builds, Scheduled Checks, and Supply-Chain Verification](#reproducible-builds-scheduled-checks-and-supply-chain-verification) |
 | Swap individual data stores for diagnostics | [Legacy Diagnostic Split](#legacy-diagnostic-split-native-servers-against-containerized-infrastructure) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
@@ -918,6 +919,98 @@ step 6.0 6.0 ''; step 7.0 7.0 ', confirm: true'; step 8.0.40 8.0 ', confirm: tru
 ```
 
 A later Neo4j 5.26 release opens 5.26.0 volumes directly; large-store volumes remain separate ([BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md)).
+
+## Reproducible Builds, Scheduled Checks, and Supply-Chain Verification
+
+### Base-Image Digest Pinning and OS Package Cadence
+
+Every external `FROM` line across all 31 Dockerfiles in `cedar-docker-build` pins a
+multi-architecture manifest-list/OCI-index `@sha256:` digest so both `linux/amd64` and
+`linux/arm64` resolve identically on every build:
+
+- Shared base versions remain clean semantic versions (`*_VERSION`) in
+  `cedar-docker-build/bin/cedar-images-base.sh` so `ops/checks/check_version_pairing.py` and
+  `cedar-cli/org/metadatacenter/release_support/toolchain_manifest.py` continue to compare
+  versions cleanly.
+- Each shared base declares a matching `*_DIGEST=sha256:...` pin beside its `*_VERSION`, and
+  standalone Dockerfiles (`cedar-java`, `cedar-admin-phpmyadmin`) pin `image:tag@sha256:...`
+  inline. Both `cedar_server_build_args()` and `cedar-cli`'s `DockerImages.server_versions()`
+  forward every `*_VERSION`, `*_DIGEST`, `*_SHA256`, and `*_REGISTRY` declaration automatically.
+- No Dockerfile runs blanket OS upgrades (`microdnf update`, `dnf upgrade`, `apt-get upgrade`,
+  `yum update`, `apk upgrade`). Operating-system security patches arrive by advancing the pinned
+  base-image digest through reviewed PRs (via Renovate or an operator using
+  `docker buildx imagetools inspect <image:tag>`) and rebuilding the affected image set.
+- Every package installation layer avoids extra weak/recommended packages and clears package-manager
+  caches (`rm -rf /var/lib/apt/lists/*`, `microdnf clean all`, `dnf clean all`) in the same `RUN`
+  layer. External archive/binary downloads (Keycloak tarball, Node.js Linux tarballs, `gosu`, and
+  train frontend tarballs) verify pinned SHA-256 checksums (and GPG signatures for `gosu`) at build
+  time.
+
+To inspect or verify all 31 Dockerfiles against their remote upstream base digests locally:
+
+```bash
+cd "$CEDAR_HOME/cedar-docker-build"
+python3 bin/report_base_digests.py --json-out /tmp/base-digests.json --markdown-out /tmp/base-digests.md --fail-on-error
+```
+
+`tests/test_image_reproducibility.py` enforces digest pinning, absence of blanket upgrades, cache
+cleanup, download verification, and Renovate regex coverage in CI.
+
+### Scheduled 31-Image Builds
+
+`cedar-docker-build/.github/workflows/scheduled-image-builds.yml` builds all 31 Dockerfiles against
+their real upstream bases every two days (and on `workflow_dispatch`):
+
+1. Runs `bin/trivy_exceptions.py validate`, the repository unit tests, and
+   `bin/report_base_digests.py`, writing the base-digest table to `$GITHUB_STEP_SUMMARY` and
+   uploading `base-image-digests` (JSON + Markdown) for 90 days.
+2. Builds all 31 images with `--no-cache` (the Java chain `cedar-java` -> `cedar-microservice` ->
+   all 11 `cedar-server-*` + `cedar-admin-tool`, all 7 `cedar-infra-*`, all 7 `cedar-frontend-*`
+   including runtime Angular/module checks, and the 3 remaining `cedar-admin-*` images).
+3. Fails loudly with a per-image failure-attribution table mapping any failing image to its
+   resolved base digest(s) and opens, updates, or closes one deduplicated GitHub issue titled
+   `Scheduled 31-image Docker build failed`.
+
+### Trivy Scanning, Vulnerability Exception Policy, SBOMs, Provenance, and Digest Signing
+
+- **Structured exception registry (`cedar-docker-build/security/trivy-exceptions.json`).** Every
+  vulnerability exception MUST declare four required fields — `id` (CVE or GHSA), named `owner`
+  (no placeholders), plain `justification`, and `expires` (`YYYY-MM-DD` ISO date) — plus optional
+  `images` scoping. Validate and render scoped `.trivyignore` files with:
+
+  ```bash
+  cd "$CEDAR_HOME/cedar-docker-build"
+  python3 bin/trivy_exceptions.py validate
+  python3 bin/trivy_exceptions.py render --image cedar-infra-mysql --output /tmp/.trivyignore
+  ```
+
+  Any malformed or expired entry fails both `trivy-scan.yml` and `build-train.yml`.
+- **Repository security scans (`cedar-docker-build/.github/workflows/trivy-scan.yml`).** Validates
+  `security/trivy-exceptions.json`, scans Dockerfiles for misconfigurations, generates CycloneDX
+  JSON SBOMs (`os,library`) for all 31 images, uploads SARIF reports for all 31 images, and
+  enforces a hard gate on fixable `CRITICAL` vulnerabilities without an active exception across all
+  27 core images.
+- **Train publication gates (`cedar-development/.github/workflows/build-train.yml`).** Inside
+  `verify-docker-train` — after all 27 multi-arch image digests are verified and before
+  `docker/current.json` advances — `ops/build/docker_supply_chain.py gate`:
+  1. Validates `security/trivy-exceptions.json` from the captured `cedar-docker-build` commit.
+  2. Generates CycloneDX JSON SBOMs (`os,library`) for all 27 images.
+  3. Runs Trivy OS + application scans with image-scoped `.trivyignore` and blocks publication on
+     any unwaived fixable `CRITICAL` finding.
+  4. Emits an in-toto / SLSA v1.0 provenance statement (`provenance.json`) mapping every published
+     `image@digest` to its train inputs, SBOM SHA-256s, and base-digest attribution report, attested
+     via `actions/attest-build-provenance` and uploaded as `docker-supply-chain-evidence` (90 days).
+- **Keyless Sigstore digest signing.** Before advancing `docker/current.json`,
+  `ops/build/docker_supply_chain.py sign` signs all 27 verified `repository@digest` references using
+  `cosign sign --yes` with GitHub Actions OIDC (`id-token: write`) and records
+  `docker/signatures/<TRAIN_ID>.json`. Verify any published train image digest with:
+
+  ```bash
+  cosign verify \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+    --certificate-identity-regexp "^https://github\\.com/metadatacenter/cedar-development/\\.github/workflows/build-train\\.yml@" \
+    "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource@sha256:<DIGEST>"
+  ```
 
 ## Known Limitations
 

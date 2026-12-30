@@ -23,16 +23,14 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    evidence mapping source commits to the promoted digests. Declare the supported architectures,
    minimum Docker and Compose versions, and measured deployment resource requirements.
 
-2. **Make every published image reproducible and verifiable.** Pin external base images by digest,
-   avoid blanket package upgrades, pin operating-system packages where practical, and verify every
-   downloaded distribution. Generate an SBOM and build provenance for every image, scan its
-   operating-system and application layers, sign the published digest, and make these checks
-   publication gates. Vulnerability exceptions need a named owner, justification, and expiry date.
-   Keep automated dependency updates as reviewed changes that rebuild and exercise the complete
-   affected image set. The public nginx edge and Temurin 17 runtime were brought to current stable
-   patch lines on 2026-08-26; continue that cadence rather than treating reproducible pins as frozen
-   dependencies. The repository exposes a Renovate Dependency Dashboard when the hosted bot runs,
-   but installation and authorization of that external GitHub App remains an organization task.
+2. **Finish external activation for reproducible and verifiable image delivery.** Install and
+   authorize the hosted Renovate GitHub App at the GitHub organization level so the configured
+   Dependency Dashboard and custom base-version/digest managers in `cedar-docker-build/renovate.json`
+   open reviewed update PRs automatically. Verify the first live `build-train.yml` run with
+   `id-token: write` and `attestations: write` end-to-end against the CEDAR Nexus Docker registry
+   (confirming keyless Sigstore `cosign sign`/`cosign verify` and `actions/attest-build-provenance`
+   storage/verification), and review tightening the Trivy publication gate from fixable `CRITICAL`
+   to `HIGH,CRITICAL` once live baseline scan findings across all 27 train images are triaged.
 
 3. **Publish stable CEDAR releases to Docker Hub.** Extend the train-backed release route so the
    tested runtime image manifests and layer bytes are copied to the public `metadatacenter`
@@ -48,16 +46,3 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
    Docker Hub prefix. A CEDAR release is not Docker-complete until its advertised image set can be
    pulled without CEDAR registry credentials, resolves to the recorded release digests, and starts
    with the matching Compose and configuration version.
-
-4. **Build every image on a schedule, not only when a train runs.** The image set is exercised only
-   by a train, so a base image that rots between trains is discovered by the release that needs it.
-   Debian bullseye's security suite expired 27 hours before a train ran and took two images with it.
-   `apt-get update` treats an expired Release file as fatal, so the two Dockerfiles that ran apt on
-   a bullseye base failed while the twenty-nine others passed. `publish train --dry-run` cannot see
-   this. It validates credentials, source alignment, CI settlement, smoke coverage and audit
-   baselines, all of which are inputs rather than build results.
-
-   Build every Dockerfile against its real bases on a fixed cadence, report a failure to whoever
-   owns the estate rather than to a train operator mid-release, and record which base each image
-   resolved so an expiry, a withdrawn tag or a moved digest is attributable. The cadence matters
-   more than the depth. A build that only proves the images still build would have caught this one.

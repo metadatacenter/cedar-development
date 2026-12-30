@@ -1852,7 +1852,8 @@ jobs:
           XML
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$CEDAR_DOCKER_MAVEN_SEED/repository:/seed" \
-            -v "$RUNNER_TEMP/seed-settings.xml:/seed-settings.xml:ro" maven:3.10.3-eclipse-temurin-21 \
+            -v "$RUNNER_TEMP/seed-settings.xml:/seed-settings.xml:ro" \
+            maven:3.10.3-eclipse-temurin-21@sha256:f730a52ec8fe6a7d1de467e7e06f5dc002691ef6c631ef6b7fb166f56b6e1ba2 \
             mvn -q -B --settings /seed-settings.xml -Dmaven.repo.local=/seed \
             org.apache.maven.plugins:maven-dependency-plugin:3.5.0:get \
             -Dtransitive=false -Dartifact=junit:junit:4.13.2
@@ -1912,6 +1913,11 @@ jobs:
     if: ${{ !cancelled() && needs.record-docker-plan.result == 'success' && needs.merge-java-base.result == 'success' && needs.merge-microservice-base.result == 'success' && needs.merge-runtime-manifests.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    permissions:
+      contents: write
+      packages: read
+      id-token: write
+      attestations: write
     env:
       CEDAR_HOME: ${{ github.workspace }}/CEDAR
       CEDAR_TRAIN_VERSION: ${{ inputs.version }}
@@ -1957,6 +1963,26 @@ jobs:
 
       - name: Check out the captured acceptance tooling
         run: python3 controller/ops/build/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"
+
+      - name: Install Trivy and Cosign for supply-chain publication gates
+        uses: aquasecurity/setup-trivy@v0.2.5
+
+      - name: Install Cosign for keyless Sigstore digest signing
+        uses: sigstore/cosign-installer@v3.8.2
+
+      - name: Run Trivy OS+app scan gate, generate CycloneDX SBOMs, and record SLSA provenance
+        run: |
+          python3 controller/ops/build/docker_supply_chain.py gate \
+            --version "$TRAIN_VERSION" \
+            --state "$GITHUB_WORKSPACE/build-trains" \
+            --docker-build "$CEDAR_HOME/cedar-docker-build" \
+            --output "$RUNNER_TEMP/supply-chain-evidence" \
+            --record-state
+
+      - name: Attest build provenance bundle with GitHub SLSA provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/supply-chain-evidence/provenance.json
 
       - name: Prepare the pre-baked acceptance harness image
         run: |
@@ -2079,11 +2105,27 @@ jobs:
               --report "$RUNNER_TEMP/docker-acceptance/report.json" \
               --smoke-report "$CEDAR_HOME/cedar-development/ops/e2e/reports/smoke-gate/latest.json"
 
+      - name: Sign verified image digests with keyless Sigstore OIDC
+        run: |
+          python3 controller/ops/build/docker_supply_chain.py sign \
+            --version "$TRAIN_VERSION" \
+            --state "$GITHUB_WORKSPACE/build-trains" \
+            --output "$RUNNER_TEMP/supply-chain-evidence" \
+            --record-state
+
       - name: Advance the completed Docker-train pointer
         run: |
           git -C build-trains add docker
           git -C build-trains commit -m "Complete Docker train $TRAIN_VERSION"
           python3 controller/ops/build/push_train_state.py --state build-trains
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: docker-supply-chain-evidence
+          path: ${{ runner.temp }}/supply-chain-evidence
+          if-no-files-found: ignore
+          retention-days: 90
 
       - uses: actions/upload-artifact@v7
         if: always()
