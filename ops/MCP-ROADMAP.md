@@ -68,23 +68,20 @@ by name in commits.
 
 <a id="property-iri-authoring"></a>
 
-- **4. Enforce child property IRIs in both artifact libraries after production coverage recheck.**
+- **4. Advance MCP consumers to the stricter child-property-IRI library releases.**
   MCP authoring (`cedar-artifact-mcp`), CEE YAML handoffs (`cedar-cee-mcp`), and REST handoff
-  descriptions (`cedar-artifact-rest-mcp`) now assign and preserve child property IRIs
-  automatically on ordinary fields and elements (while leaving static fields and attribute-value
-  groups un-minted and rejecting conflicting `@context` identities), and the multi-call authoring
-  to REST workflow and Java/TypeScript byte-identical YAML + matching JSON key-order parity have
-  been verified.
+  descriptions (`cedar-artifact-rest-mcp`) assign and preserve child property IRIs automatically on
+  ordinary fields and elements (while leaving static fields and attribute-value groups un-minted
+  and rejecting conflicting `@context` identities), and production coverage (`121,397/121,397`
+  ordinary fields and `18,352/18,352` child elements) plus strict enforcement across both
+  validators (`CedarValidator`, `SchemaArtifactValidator`), both JSON readers (`JsonArtifactReader`,
+  `JsonContainerArtifactReader`), and both expanded/full YAML readers (leaving compact YAML
+  read-only display exempt) are now in place and verified on the full production corpus.
 
-  Remaining library-side rollout:
+  Remaining rollout step (coordinate with item 6):
 
-  - Recheck production coverage before rollout and reconcile any remaining missing or conflicting
-    child property mappings in stored templates/elements.
-  - Require valid property IRIs on ordinary child fields and elements in both
-    `cedar-artifact-library` (Java) and `cedar-model-typescript-library` (TypeScript) JSON and YAML
-    readers, including compact and expanded exchange forms.
   - Advance MCP library dependencies, rebuild, and restart affected MCP consumers together once
-    the stricter library releases land.
+    the stricter `cedar-artifact-library` 3.0.16 and `cedar-model-typescript-library` releases land.
 
 - **5. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
   tools return the expanded exchange form, and `compact` survives only on the render tools. Whether
