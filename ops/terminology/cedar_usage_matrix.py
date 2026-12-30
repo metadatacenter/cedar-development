@@ -10,7 +10,6 @@ An atom is a (kind, acronym, target) triple:
   - ontology  -> a whole ontology                 target = "" (the acronym is the identity)
   - branch    -> a class + its descendants         target = the class URI
   - class     -> an individually picked class       target = the class URI
-  - valueSet  -> a value set                        target = the value-set URI
 
 Unlike a top-N diversity sample, this keeps EVERY distinct target, so a differential test
 built from it covers the full breadth of real usage. Each row carries how widely it is used
@@ -86,8 +85,6 @@ class Atom:
             block["branches"] = [{k: e[k] for k in ("source", "acronym", "uri", "name", "maxDepth") if k in e}]
         elif self.kind == "class":
             block["classes"] = [{k: e[k] for k in ("uri", "prefLabel", "label", "type", "source") if k in e}]
-        elif self.kind == "valueSet":
-            block["valueSets"] = [{k: e[k] for k in ("name", "vsCollection", "uri", "numTerms") if k in e}]
         return block
 
     def row(self):
@@ -119,10 +116,6 @@ def atoms_of_record(rec):
         a = c.get("source") or acronym_of(c.get("uri"))
         if a:
             yield "class", acronym_of(a), c.get("uri") or "", c
-    for vs in vc.get("valueSets") or []:
-        a = vs.get("vsCollection") or acronym_of(vs.get("uri"))
-        if a:
-            yield "valueSet", acronym_of(a), vs.get("uri") or "", vs
 
 
 def main():
@@ -181,7 +174,7 @@ def main():
     grid = defaultdict(lambda: defaultdict(int))
     for r in rows:
         grid[r["acronym"]][r["kind"]] += 1
-    kinds = ("ontology", "branch", "class", "valueSet")
+    kinds = ("ontology", "branch", "class")
     print(f"=== usage matrix from {records} field records ===")
     print(f"distinct atoms: {len(rows)}   ontologies: {len(grid)}")
     by_kind = defaultdict(int)
@@ -189,11 +182,11 @@ def main():
         by_kind[r["kind"]] += 1
     print("by kind: " + ", ".join(f"{k}={by_kind[k]}" for k in kinds))
     print(f"\ntop 25 ontologies by distinct targets:")
-    print(f"  {'acronym':22} {'onto':>4} {'branch':>6} {'class':>6} {'vset':>5} {'total':>6}")
+    print(f"  {'acronym':22} {'onto':>4} {'branch':>6} {'class':>6} {'total':>6}")
     ranked = sorted(grid.items(), key=lambda kv: -sum(kv[1].values()))
     for acr, g in ranked[:25]:
         tot = sum(g.values())
-        print(f"  {acr:22} {g['ontology']:>4} {g['branch']:>6} {g['class']:>6} {g['valueSet']:>5} {tot:>6}")
+        print(f"  {acr:22} {g['ontology']:>4} {g['branch']:>6} {g['class']:>6} {tot:>6}")
     if args.out:
         print(f"\nmatrix (JSONL): {args.out}", file=sys.stderr)
     if args.tsv:

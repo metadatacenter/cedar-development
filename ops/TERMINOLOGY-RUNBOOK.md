@@ -25,7 +25,7 @@ Sibling runbooks:
 | Inspect the catalog, snapshot identity, and ingest history | [The Store](#the-store), [Snapshot identity and ingest history](#snapshot-identity-and-ingest-history) |
 | Understand release pins, `codeMapping` replay, backfills, and cutover | [Release Pins, Code Mappings and Backfills](#release-pins-code-mappings-and-backfills), [Pre-Release Content-Form Cutover](#pre-release-content-form-cutover) |
 | Backfill or query versioned ontology properties | [Versioned Properties in Ontology Snapshots](#versioned-properties-in-ontology-snapshots) |
-| Ingest sources, EPA PFAS sets, or bulk harvests | [Ingesting](#ingesting), [Targeted EPA PFAS value sets](#targeted-epa-pfas-value-sets), [Bulk ingest drivers](#bulk-ingest-drivers) |
+| Ingest sources, EPA PFAS sets, or bulk harvests | [Ingesting](#ingesting), [Targeted EPA PFAS branches](#targeted-epa-pfas-branches), [Bulk ingest drivers](#bulk-ingest-drivers) |
 | Build or rebuild the cross-snapshot search index | [Building and Rebuilding the Search Index](#building-and-rebuilding-the-search-index), [Index rebuild performance](#index-rebuild-performance) |
 | Clean up orphans or recover from an interrupted write | [Publication, interruption and cleanup](#publication-interruption-and-cleanup) |
 | Schedule server checks, stage candidates, and approve releases | [Server-managed release checks](#server-managed-release-checks) |
@@ -837,15 +837,12 @@ disposable: pinned constraints can still reference them. Never delete snapshot r
 because `latest` moved; use the catalog-aware cleanup under
 [Publication, interruption and cleanup](#publication-interruption-and-cleanup).
 
-### Targeted EPA PFAS value sets
+### Targeted EPA PFAS branches
 
-`EPA-PFAS` is a native EPA collection with `sourceSystem: "epa"` and canonical collection IRI
-`https://metadatacenter.org/terminology/value-sets/epa-pfas`. It appears in the picker's **Value
-sets** results. Choose either method list for an ordinary controlled-term field, or select both lists
-on the same field to accept their union. Each selected list retains its own EPA SRS link in the
-specification. Publishing the template freezes the sets to the current snapshot; the populated
-instance keeps the chemical's CompTox IRI and label. The broader bridge-backed PFAS field remains
-available.
+`EPA-PFAS` is a vocabulary with `sourceSystem: epa`. Choose a method in the **Branches**
+tab. To accept only the chemicals directly under that method, use `operator: descendant-of`
+and `termMaxDepth: 1` in YAML. Each selected method retains its EPA SRS link. The instance
+records the chemical's CompTox IRI and label.
 
 The collection contains EPA Method 533, EPA Method 537.1, and their union. Membership comes from the
 [EPA SRS method lists](https://cdxapps.epa.gov/oms-substance-registry-services/) (list IDs 477 and
@@ -1364,7 +1361,7 @@ artifacts or mutate deployments):
   ```
 
 - **Production constraint target gate (`cedar_constraint_gate.py`)** — resolves every distinct
-  class, branch, ontology and value-set target from a production usage matrix on both deployments. One-sided server or network errors are
+  class, branch and ontology target from a production usage matrix on both deployments. One-sided server or network errors are
   classified as `unavailable` for review. Refuses an existing output file so prior evidence is never
   overwritten:
 
@@ -1850,16 +1847,11 @@ snapshot/index search (including pinned releases) without altering URI/CURIE que
 backslashes, or stored labels. `GET /bioportal/search` accepts the scopes `classes` and `all`. Both
 search ontology classes, and any other scope answers 400.
 
-**Value sets.** The terminology server answers a value set only from its own store. The EPA lists
-are the ones it holds. A constraint naming a value set it does not serve is refused with 422 by
-integrated search and retrieval, and membership checks report it as unavailable. BioPortal is never
-asked for one.
-
 ### Exact identifier membership verification
 
 `POST /bioportal/validate-term` accepts `{ "termIri": "…", "valueConstraints": { … } }` using the
 field's complete `_valueConstraints`, including source identity, release pins,
-ontology/class/branch/value-set constraints, and actions. Never submit a label query or a reduced
+ontology/class/branch constraints, and actions. Never submit a label query or a reduced
 list of acronyms. HTTP 200 returns `status` (`passed`, `failed`, `notChecked`, or `unavailable`),
 `code`, `message`, and the unchanged `iri`; malformed requests return 400.
 
@@ -1889,7 +1881,7 @@ moved value cannot escape its pin. Unpinned fallback keeps `latest` behavior.
 ### Integrated Retrieval Windows
 
 `POST /bioportal/integrated-retrieve` pages the ordered concatenation of explicit classes,
-ontologies, branches, and value sets. `offset` is relative to the complete concatenation, so an
+ontologies and branches. `offset` is relative to the complete concatenation, so an
 upstream page may start before the requested window; retrieval retains that page's internal offset
 and fills only the remaining requested capacity. `totalCount` covers all sources, and overlapping
 terms across sources remain repeated without cross-source deduplication. The HTTP offset adapter
@@ -1901,7 +1893,7 @@ retaining upstream descendant order before counting or paging. The branch root s
 and parent lookups encode the full IRI so fragment-bearing identifiers work in membership
 verification as well.
 
-Explicit `version` pins on retrieval sources (ontologies, branches, value sets, and enumerated
+Explicit `version` pins on retrieval sources (ontologies, branches, and enumerated
 classes) resolve only that local snapshot; a missing release, unavailable local backend, or backend
 unable to honor pins returns HTTP 422 `pinnedVersionUnavailable` and never substitutes `latest`.
 Pinned explicit classes absent from their release are omitted. On the development build,
@@ -1950,9 +1942,9 @@ duplicates.
 
 ### Resource descriptions and public links
 
-All four CEDAR controlled-term constraint kinds (ontology, branch, class, and value set) accept the
+All three controlled-term constraint kinds (ontology, branch and term) accept the
 optional `links` object in core JSON and YAML (instances still record only the selected identifier
-and label; multiple selected sets keep separate constraints and separate links):
+and label; multiple selections keep separate constraints and separate links):
 
 ```yaml
 links:
@@ -1981,8 +1973,8 @@ and Java integrated-search DTOs use `ConstraintLinks`.
 
 - **`POST /resources/description`** — resolves one identity reference without expanding constraints
   or altering selections. Takes a reduced reference (`type`: `class`, `branch`, `ontology`,
-  `valueSet`, or `property`; `sourceAcronym`; optional `sourceSystem` and canonical `sourceIri`;
-  `termIri` for class/property or `termBaseIri` for branch/valueSet; optional `version` with `id`,
+  or `property`; `sourceAcronym`; optional `sourceSystem` and canonical `sourceIri`;
+  `termIri` for class/property or `termBaseIri` for branch; optional `version` with `id`,
   optional `effectiveDate`/`declaredVersion`, or `"latest"`). Returns `constraint` and optional
   `links` (omitted when absent, never `{}`). Missing sources, resources, or exact pins return 404
   (never falling back to `latest`); invalid references return 400. Unpinned legacy BioPortal
@@ -2093,11 +2085,6 @@ apply). Always diagnose a missing ontology against this `types: ["ontology"]` re
 the main term page. Broad prefixes still scan many matching names and depend strongly on filesystem
 cache state; separate cold and warm timings on an idle stack before tuning.
 
-Value-set discovery uses `VersionAwareSearchService.valueSetHits` and snapshot `searchByLabel`
-rather than the cross-snapshot FTS index. Multi-word snapshot queries match when each word occurs as
-a substring of the same name; `_` is currently escaped literally in `LIKE` rather than treated as a
-word separator in `SnapshotStore.WORD_SEPARATORS`.
-
 ### Multilingual Labels and Synonyms (`lang=`)
 
 For locally served ontologies, the store captures every language variant of every name and every
@@ -2122,7 +2109,7 @@ Quick check (integrated search accepts anonymous callers and expects the flat JS
 ```bash
 curl -s -X POST 'http://localhost:9004/bioportal/integrated-search?lang=fr' \
   -H 'Content-Type: application/json' \
-  -d '{"valueConstraints":{"ontologies":[{"acronym":"ONTOPARON"}],"branches":[],"valueSets":[],"classes":[]},"inputText":"occupational","limit":3}' \
+  -d '{"valueConstraints":{"ontologies":[{"acronym":"ONTOPARON"}],"branches":[],"classes":[]},"inputText":"occupational","limit":3}' \
   | python3 -c 'import sys,json;[print(c["prefLabel"]) for c in json.load(sys.stdin)["collection"]]'
 ```
 
@@ -2393,11 +2380,10 @@ Because `/search` is permission-scoped, the walk inventories only what the key c
 complete instance-wide census, aggregate `_valueConstraints` directly in MongoDB.
 
 Passing `--emit-constraints PATH` also writes every controlled-term field's `_valueConstraints` as
-JSONL — trimmed to the shape `POST /bioportal/integrated-search` accepts (all four lists
-`ontologies`, `branches`, `classes`, `valueSets` present, empty when absent) — with provenance.
+JSONL — trimmed to the shape `POST /bioportal/integrated-search` accepts (all three lists
+`ontologies`, `branches`, `classes` present, empty when absent) — with provenance.
 `ops/terminology/cedar_usage_matrix.py` reduces that raw harvest to the **atomic-target usage
-matrix**: one row per distinct `(kind, acronym, target)` lookup (`ontology`, `branch`, `class`, or
-`valueSet`), with no sampling. Each row records `seenIn` fields, `nArtifacts` artifacts, branch
+matrix**: one row per distinct `(kind, acronym, target)` lookup (`ontology`, `branch` or `class`), with no sampling. Each row records `seenIn` fields, `nArtifacts` artifacts, branch
 `maxDepth`s, example provenance, and a minimal runnable single-target `valueConstraints` block.
 Display-name sources ending in a parenthesized acronym (e.g. `BioAssay Ontology (BAO)`) normalize to
 the acronym so ontologies do not split across rows:
@@ -2507,7 +2493,7 @@ commands, see [CEVCD's README](../../cedar-embeddable-value-constraint-designer/
 **Controlled terms in Designer and Editor:**
 
 - In CED, choose **Constraints → Edit** on a controlled field to open the picker. **Selected terms**
-  lists the draft constraints; search below to add classes, branches, ontologies, or value sets.
+  lists the draft constraints; search below to add classes, branches or ontologies.
   **Done** emits `constraintsSelected` back to CED (which checks the existing default and asks
   before clearing one that would be lost); **Cancel** leaves the field unchanged.
 - In CEE, search within a field's constraints without cross-field suggestion promotion. Remove
@@ -2516,9 +2502,9 @@ commands, see [CEVCD's README](../../cedar-embeddable-value-constraint-designer/
   branch depth and keep the four observations separate (search result, exact membership verdict,
   recorded answer, and scientific suitability; see [TERMINOLOGY-LESSONS.md](TERMINOLOGY-LESSONS.md)).
 
-**Term picker runtime contract.** `<cedar-embeddable-term-picker>` supports five selectable types
-(`class`, `branch`, `ontology`, `valueSet`, `property`) via the `termTypes` JS property (omitted
-enables all five; CED enables the original four so property selections are never serialized as class
+**Term picker runtime contract.** `<cedar-embeddable-term-picker>` supports four selectable types
+(`class`, `branch`, `ontology`, `property`) via the `termTypes` JS property (omitted
+enables all four. CED enables the three constraint types so property selections are never serialized as class
 constraints). Optional positive integer `maximumTerms` caps the combined selection table. The
 `language` property/attribute selects `en` (default) or `hu` at runtime per element (unknown values
 fall back to `en`). Property selections use the local `/properties` API and carry

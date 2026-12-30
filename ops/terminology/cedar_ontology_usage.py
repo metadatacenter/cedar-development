@@ -12,7 +12,6 @@ An ontology can be referenced four ways inside a controlled-term field's _valueC
   - ontologies[]  -> the whole ontology            (acronym / uri)
   - branches[]    -> a class + its descendants      (acronym / source / uri)
   - classes[]     -> individually picked classes    (source ontology of each class)
-  - valueSets[]   -> a value set                    (vsCollection)
 
 Partial results on failure:
   - The per-artifact CSV (--out) is written and flushed one row at a time, so a crash,
@@ -126,7 +125,7 @@ def acronym_of(value):
 
 def collect_refs(node, out):
     """Recursively find every _valueConstraints and record its ontology references in `out`,
-    where out maps kind ('ontology'|'branch'|'class'|'valueSet') -> set of acronyms."""
+    where out maps kind ('ontology'|'branch'|'class') -> set of acronyms."""
     if isinstance(node, dict):
         vc = node.get("_valueConstraints")
         if isinstance(vc, dict):
@@ -142,10 +141,6 @@ def collect_refs(node, out):
                 a = c.get("source") or acronym_of(c.get("uri"))
                 if a:
                     out["class"].add(acronym_of(a))
-            for vs in vc.get("valueSets") or []:
-                a = vs.get("vsCollection") or acronym_of(vs.get("uri"))
-                if a:
-                    out["valueSet"].add(acronym_of(a))
         for v in node.values():
             collect_refs(v, out)
     elif isinstance(node, list):
@@ -156,16 +151,16 @@ def collect_refs(node, out):
 # The keys of _valueConstraints that the terminology server's /bioportal/integrated-search consumes.
 # Its ValueConstraints model ignores unknown keys, but the enclosing request body binds strictly, so
 # the emitted block is trimmed to exactly these — a guaranteed-valid `valueConstraints`.
-TERM_KEYS = ("ontologies", "branches", "valueSets", "classes", "actions")
+TERM_KEYS = ("ontologies", "branches", "classes", "actions")
 # The four that actually point at a terminology lookup; a constraint with none of them is a plain
 # value field (a literal list, or nothing) and is not a terminology case.
-LOOKUP_KEYS = ("ontologies", "branches", "valueSets", "classes")
+LOOKUP_KEYS = ("ontologies", "branches", "classes")
 
 
 def trim_constraints(vc):
     """The terminology-relevant subset of a field's _valueConstraints, shaped as integrated-search
     requires: all four lookup lists present (empty when absent) — the endpoint's validator rejects a
-    null branches/classes/valueSets/ontologies — plus `actions` only when the field carries it."""
+    null branches/classes/ontologies — plus `actions` only when the field carries it."""
     out = {k: (vc.get(k) or []) for k in LOOKUP_KEYS}
     if vc.get("actions"):
         out["actions"] = vc["actions"]
@@ -203,8 +198,7 @@ def print_report(scanned, per_type_counts, any_ref, usage, status):
         print(f"  {acr:20} {n:5}   ({', '.join(kinds)})")
     for kind, label in (("ontology", "as WHOLE ontology"),
                         ("branch", "as a BRANCH"),
-                        ("class", "as the SOURCE of picked classes"),
-                        ("valueSet", "value-set collections")):
+                        ("class", "as the SOURCE of picked classes")):
         if usage[kind]:
             print(f"\n{label}:")
             for acr, n in usage[kind].most_common():
@@ -237,12 +231,12 @@ def main():
         if rtype not in TYPE_PATH:
             sys.exit(f"Unknown type '{rtype}'. Use: {', '.join(TYPE_PATH)}.")
 
-    usage = {k: Counter() for k in ("ontology", "branch", "class", "valueSet")}
+    usage = {k: Counter() for k in ("ontology", "branch", "class")}
     any_ref = Counter()
     per_type_counts = Counter()
     scanned = 0
 
-    fieldnames = ["type", "id", "name", "ontologies", "branches", "class_sources", "value_set_collections"]
+    fieldnames = ["type", "id", "name", "ontologies", "branches", "class_sources"]
     csv_file = csv_writer = None
     if args.out:
         csv_file = open(args.out, "w", newline="")
@@ -294,7 +288,6 @@ def main():
                         "ontologies": ";".join(sorted(refs["ontology"])),
                         "branches": ";".join(sorted(refs["branch"])),
                         "class_sources": ";".join(sorted(refs["class"])),
-                        "value_set_collections": ";".join(sorted(refs["valueSet"])),
                     })
                     csv_file.flush()  # so a hard kill still leaves a complete-up-to-here file
                 if scanned % 25 == 0:

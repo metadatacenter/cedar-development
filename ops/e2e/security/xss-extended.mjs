@@ -583,8 +583,8 @@ export const REFERENCE_VERSION = "1.0.0";
 const HP = "http://purl.obolibrary.org/obo/HP_";
 
 const classValue = (indent, iri, label) => [
-  `${indent}- type: class`, `${indent}  termIri: ${yamlString(iri)}`, `${indent}  termLabel: ${yamlString(label)}`,
-  `${indent}  sourceAcronym: HP`, `${indent}  termType: class`];
+  `${indent}- type: term`, `${indent}  termIri: ${yamlString(iri)}`, `${indent}  termLabel: ${yamlString(label)}`,
+  `${indent}  sourceAcronym: HP`];
 
 /** The published value constraint the draft references, as YAML. */
 export function referencedConstraintYaml(token) {

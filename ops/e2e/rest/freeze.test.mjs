@@ -60,13 +60,13 @@ test('available vocabularies exercise both publication and refusal', async t => 
   const refusals = new Map();
   let pinnedClasses;
   const result = await exercise(t, (url, options) => {
+    if (url.includes('/versions/current?source_acronym=EPA-PFAS')) return answer(200, { id: 'epa-version' });
     if (url.includes('/versions/current?source_acronym=')) return answer(200, { id: 'issva-version' });
-    if (url.includes('/versions/current?collection=')) return answer(200, { id: 'vs-version' });
     if (options.method === 'POST' && url.includes('/templates?')) {
       const template = JSON.parse(options.body);
-      const sets = template.properties['Ontology Value Field']._valueConstraints.valueSets;
+      const branches = template.properties['Ontology Value Field']._valueConstraints.branches;
       const classes = template.properties['Classes Value Field']._valueConstraints.classes;
-      const cause = sets.some(entry => entry.vsCollection === 'ZZVS') ? 'collection'
+      const cause = branches.some(entry => entry.acronym === 'ZZVS') ? 'branch'
           : classes.some(entry => entry.source === 'ZZNOCLASS') ? 'source'
           : classes.some(entry => entry.uri.endsWith('ISSVA_CEDAR_MISSING')) ? 'class' : null;
       if (cause) {
@@ -85,15 +85,14 @@ test('available vocabularies exercise both publication and refusal', async t => 
     if (options.method === 'GET' && url.includes('/templates/')) return answer(200, {
       _valueConstraints: {
         ontologies: [{ acronym: 'ISSVA', version: { id: 'issva-version' } }],
-        branches: [{ version: { id: 'issva-version' } }],
+        branches: [{ acronym: 'ISSVA', version: { id: 'issva-version' } }, { acronym: 'EPA-PFAS', version: { id: 'epa-version' } }],
         classes: pinnedClasses,
-        valueSets: [{ vsCollection: 'EPA-PFAS', version: { id: 'vs-version' } }],
       },
     });
     throw new Error(`Unexpected request: ${options.method} ${url}`);
   });
   assert.equal(result.failure, undefined);
-  assert.deepEqual([...refusals.keys()], ['collection', 'source', 'class']);
+  assert.deepEqual([...refusals.keys()], ['branch', 'source', 'class']);
   assert.equal(result.passed, 10);
   assert.equal(result.failed, 0);
   assert.equal(result.skipped, 0);

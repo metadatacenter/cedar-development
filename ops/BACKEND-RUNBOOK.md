@@ -784,7 +784,7 @@ which was not chosen for them.
 
 When BioPortal itself refuses a request, the terminology server answers `429` with `Retry-After: 1`, whatever
 the mode. The body has `errorKey: rateLimitExceeded` and `parameters.upstreamService` set to `BioPortal`, and
-no `policy`. A term or value-set lookup BioPortal refused stops there. It does not go on to the provisional
+no `policy`. A term lookup BioPortal refused stops there. It does not go on to the provisional
 lookup, whose 404 would report an existing term as missing. Term verification answers `unavailable` instead.
 
 An enforced refusal is the same `429` as a user quota's, with `parameters.policy` set to `anonymous`. The
@@ -1767,7 +1767,7 @@ printf 'type: template\nname: Minimal\n' | curl -sk -X POST -H "Authorization: a
   `rdf-nquad` returns 406 for schema artifacts).
 - **Canonical plain scalars (`YamlPlainScalarPolicy`):** Both writers leave scalars unquoted only
   for the nine controlled-vocabulary keys `type`, `modelVersion`, `status`, `version` (`N.N.N`),
-  `datatype`, `action`, `granularity`, `termType` and `inputTimeFormat` when their value belongs to
+  `datatype`, `action`, `granularity` and `inputTimeFormat` when their value belongs to
   that key's model vocabulary; everything else (IRIs, timestamps, user text, `sourceSystem`) stays
   double-quoted. Readers accept both quoted and plain forms.
 
@@ -1840,7 +1840,7 @@ npm run test:concordance
     `YamlKeyVocabularyConcordance`; see
     [Keys Outside the Form](https://metadatacenter.readthedocs.io/en/latest/yaml-spec/core-structure/#keys-outside-the-form)).
     Reading compact YAML requires explicit opt-in (`YamlArtifactReader(true)` / `getStrictForCompact()`).
-  - **Ontology service addresses & attribute-value group IRIs:** Ontology `uri`/`sourceUri` is
+  - **Ontology service addresses & attribute-value group IRIs:** The ontology service address (`uri` or `sourceUri` in JSON and `sourceServiceUri` in YAML) is
     optional, preserved verbatim when present and never synthesized when absent. Explicitly mapped
     attribute-value group property IRIs are preserved in `properties.@context.properties` (outside
     `@context.required` and instance inflation). Standalone attribute-value writers emit the
@@ -3551,7 +3551,7 @@ offered today. In a field that also states classes, branches or ontologies, the 
 become classes.
 
 Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authority, such as an
-[EPA method list](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets), is served from CEDAR's own
+[EPA method list](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches), is served from CEDAR's own
 terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
 EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
 

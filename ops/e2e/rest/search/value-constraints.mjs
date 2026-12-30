@@ -100,8 +100,8 @@ export function definitionYaml(name, description) {
 }
 export function codedDefinitionYaml(name, description) {
   return ['type: value-constraint', `name: ${scalar(name)}`, `description: ${scalar(description)}`, 'datatype: iri', 'values:',
-    ...ANSWERS.flatMap(({ label, iri }) => ['  - type: class', '    sourceAcronym: NCIT', `    termIri: ${scalar(iri)}`,
-      '    termType: class', `    termLabel: ${scalar(label)}`]), ''].join('\n');
+    ...ANSWERS.flatMap(({ label, iri }) => ['  - type: term', '    sourceAcronym: NCIT', `    termIri: ${scalar(iri)}`,
+      `    termLabel: ${scalar(label)}`]), ''].join('\n');
 }
 export function boundFieldYaml(name, description, constraintId, version = VERSION, type = 'text-field') {
   return [`type: ${type}`, `name: ${scalar(name)}`, `description: ${scalar(description)}`,

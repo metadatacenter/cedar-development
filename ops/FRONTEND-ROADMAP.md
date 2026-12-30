@@ -48,7 +48,7 @@ which are surfaced interactively in Workspace.
   `Status: published ×`) as removable filter chips in the existing filter bar only while set.
 - **Result metadata and `answerSearch()` ergonomics.** Display each hit's `valueCount` (for
   example `4 values`) and up to three `matchedValues` snippets on list rows and grid cards so
-  authors can distinguish value sets without opening them. Update `answerSearch()` to emit `[pv]=`
+  authors can distinguish value constraints without opening them. Update `answerSearch()` to emit `[pv]=`
   for pasted `https?://` IRIs and CURIEs and preserve compatible `resource_types=value-constraint`
   scoping.
 - **Product choices to agree before building.**

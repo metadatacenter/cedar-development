@@ -3407,23 +3407,26 @@
             "uri": "https://data.bioontology.org/ontologies/ISSVA"
           }
         ],
-        "valueSets": [
+        "valueSets": [],
+        "classes": [],
+        "branches": [
           {
             "uri": "https://cdxapps.epa.gov/oms-substance-registry-services/substance-list-details/477",
-            "name": "PFAS — EPA Method 533",
-            "vsCollection": "EPA-PFAS",
+            "name": "EPA Method 533",
+            "source": "EPA PFAS",
+            "acronym": "EPA-PFAS",
             "sourceSystem": "epa",
-            "numTerms": 25
+            "maxDepth": 1,
+            "operator": "descendant-of"
           },
           {
-            "uri": "https://cedar.metadatacenter.org/value-sets/ZZVS/root",
-            "name": "Unserved value set",
-            "vsCollection": "ZZVS",
-            "numTerms": 0
+            "uri": "https://example.org/unserved/root",
+            "name": "Unserved branch",
+            "source": "Unavailable vocabulary",
+            "acronym": "ZZVS",
+            "maxDepth": 1
           }
         ],
-        "classes": [],
-        "branches": [],
         "multipleChoice": false
       },
       "properties": {

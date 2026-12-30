@@ -287,10 +287,10 @@ provenance:
   compaction but gives the graph no ordering. Specify predicates for approval, review,
   endorsement and purpose, including how to associate a role with a particular revision.
 
-- **5. Survey what CompTox offers for PFAS, and make value sets from its PFAS categories.** CEDAR
+- **5. Survey what CompTox offers for PFAS, and make value constraints from its PFAS categories.** CEDAR
   uses CompTox in two places. The bridge server loads one structure list, `PFASSTRUCTV5`, for the PFAS
   field. The terminology server serves
-  [the `EPA-PFAS` value sets](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets), which hold the
+  [the `EPA-PFAS` branches](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches), which hold the
   chemicals of two drinking-water methods and the union of both. Neither uses the PFAS categories that
   EPA registers in CompTox. The list
   [`EPAPFASCAT`](https://comptox.epa.gov/dashboard/chemical-lists/EPAPFASCAT) defines each category by
@@ -305,14 +305,14 @@ provenance:
   - Which other PFAS lists are worth offering, and whether the bridge server should move to a newer
     structure list. The Dashboard also names `PFASSTRUCTV6`.
 
-  Then decide what the value sets hold. One value set of the categories lets a user record the category
-  itself. One value set for each category lets an author limit a field to the chemicals in it. The two
+  Then decide what the value constraints hold. One value constraint of the categories lets a user record the category
+  itself. One value constraint for each category lets an author limit a field to the chemicals in it. The two
   can coexist. A category with thousands of chemicals may suit the bridge server's lookup better than a
-  value set.
+  value constraint.
 
   Build on the `EPA-PFAS` ingest, which keeps each chemical's CompTox page as its IRI, archives EPA's
   responses and gives a changed list a new version. Done when the survey and the decision are recorded
-  and, for the categories chosen, an author can select the value set in the term picker and a user can
+  and, for the categories chosen, an author can bind the value constraint to a field and a user can
   save an instance with an answer from it.
 
 ## Security

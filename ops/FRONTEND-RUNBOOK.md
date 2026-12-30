@@ -1986,7 +1986,7 @@ Key sibling integration contracts:
   `readOnlyMode: true` with `{ kind: 'none' }` for accepted-value summaries) rather than duplicating
   field controls inside CED. Rebuild CEE and refresh copies when testing new default types.
 - **CEVCD / term-picker modes:** CED opens `<cedar-embeddable-term-picker>` in `constraints` mode
-  (`termTypes = ['ontology', 'class', 'branch', 'valueSet']`) for controlled-term constraints,
+  (`termTypes = ['ontology', 'class', 'branch']`) for controlled-term constraints,
   `termTypes = ['class']` for root/element Types, `termTypes = ['property']` (`maximumTerms = 1`)
   for Property IRIs, and term-only mode verified via `bioportal/integrated-search` for controlled
   defaults. Point `terminologyBaseUrl` at a terminology server supporting version-aware `/search`

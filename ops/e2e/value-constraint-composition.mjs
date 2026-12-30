@@ -51,10 +51,9 @@ const branchYaml = (t, indent) => [
   `${indent}  termMaxDepth: 0`,
 ];
 const classYaml = (t, indent) => [
-  `${indent}- type: class`,
+  `${indent}- type: term`,
   `${indent}  sourceAcronym: ${ISSVA_ACRONYM}`,
   `${indent}  termIri: ${t.iri}`,
-  `${indent}  termType: class`,
   `${indent}  termLabel: ${t.label}`,
 ];
 const referenceYaml = (id, indent) => [`${indent}- type: reference`, `${indent}  id: ${id}`, `${indent}  version: ${VERSION}`];
@@ -251,7 +250,7 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
       ok(rules.exclude?.length === 2, "the field's snapshot carries the exclusions");
 
       // The metadata editor sends a controlled-term field's rules to the terminology server verbatim.
-      const valueConstraints = { ontologies: rules.ontologies ?? [], valueSets: rules.valueSets ?? [],
+      const valueConstraints = { ontologies: rules.ontologies ?? [],
         classes: rules.classes ?? [], branches: rules.branches ?? [], actions: rules.actions ?? [],
         values: rules.values, exclude: rules.exclude };
       const search = async inputText => {

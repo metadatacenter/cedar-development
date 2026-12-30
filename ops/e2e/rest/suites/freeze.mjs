@@ -1,9 +1,9 @@
 // Freeze-on-publish: publishing a template pins every served controlled-term constraint to its
-// current vocabulary version, across all four constraint kinds (ontology, branch, class, value set).
+// current vocabulary version, across the three constraint kinds (ontology, branch and class).
 //
 // This is the one behavior that spans the whole versioning stack — the artifact-library freeze walk,
 // the resource-server publish hook + terminology-backed resolver, and the terminology server's
-// current release lookups by source, class and value set — and none of it was covered at the REST
+// current release lookups by source and class — and none of it was covered at the REST
 // layer. It also guards a real cross-service failure mode: a stale validation-library in the artifact
 // server silently dropped the injected `version` field on the publish PUT, which no test caught.
 //
@@ -34,9 +34,9 @@ function constraints(node, out = []) {
   if (node && typeof node === 'object') {
     const vc = node._valueConstraints;
     if (vc) {
-      for (const kind of ['ontologies', 'branches', 'classes', 'valueSets']) {
+      for (const kind of ['ontologies', 'branches', 'classes']) {
         for (const e of vc[kind] || []) {
-          out.push({ kind, key: e.acronym || e.vsCollection || e.uri, versionId: e.version?.id ?? null });
+          out.push({ kind, key: e.acronym || e.uri, versionId: e.version?.id ?? null });
         }
       }
     }
@@ -51,7 +51,7 @@ export async function run({ user1, folderId }) {
 
   // The positive publication needs both fixture releases to be available locally.
   const issva = await resolveCurrent(auth, 'source_acronym=ISSVA');
-  const epa = await resolveCurrent(auth, 'collection=EPA-PFAS&source_system=epa');
+  const epa = await resolveCurrent(auth, 'source_acronym=EPA-PFAS&source_system=epa');
   if (!issva || !epa) {
     const reason = `the local terminology store does not serve ISSVA/EPA-PFAS (ISSVA: ${!!issva}, EPA-PFAS: ${!!epa})`;
     for (const what of [
@@ -60,9 +60,9 @@ export async function run({ user1, folderId }) {
       'the ISSVA ontology constraint is pinned to ISSVA\'s current version',
       'the ISSVA branch constraint is pinned (resolved by acronym)',
       'the ISSVA class constraints are pinned to the selected source after exact IRI lookup',
-      'the EPA-PFAS value-set constraint is pinned to the collection\'s current version',
-      'an unserved value-set constraint is left unpinned',
-      'an unavailable collection blocks publication and preserves the complete draft',
+      'the EPA-PFAS branch constraint is pinned to the source\'s current version',
+      'an unserved branch constraint is left unpinned',
+      'an unavailable branch source blocks publication and preserves the complete draft',
       'a known ISSVA class cannot be pinned under an unavailable source and publication preserves the draft',
       'a class absent from the selected ISSVA release blocks publication and preserves the draft',
     ]) skip(what, reason);
@@ -72,7 +72,7 @@ export async function run({ user1, folderId }) {
   const unavailable = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
   const template = structuredClone(unavailable);
   const field = template.properties['Ontology Value Field']._valueConstraints;
-  field.valueSets = field.valueSets.filter(entry => entry.vsCollection !== 'ZZVS');
+  field.branches = field.branches.filter(entry => entry.acronym !== 'ZZVS');
   template['schema:name'] = `Freeze ${RUN}`;
   const created = await call(auth, 'POST', `/templates?folder_id=${enc(folderId)}`, template);
   if (!checkStatus(created, 201, 'a template constrained to ISSVA (ontology/branch/class) and EPA-PFAS is created')) {
@@ -94,17 +94,17 @@ export async function run({ user1, folderId }) {
   // Every served entry is pinned to the correct current triple, one per constraint kind.
   check(of('ontologies').some(e => e.key === 'ISSVA' && e.versionId === issva.id),
       'the ISSVA ontology constraint is pinned to ISSVA\'s current version', JSON.stringify(of('ontologies')));
-  check(of('branches').length > 0 && of('branches').every(e => e.versionId === issva.id),
+  check(of('branches').some(e => e.key === 'ISSVA' && e.versionId === issva.id),
       'the ISSVA branch constraint is pinned (resolved by acronym)', JSON.stringify(of('branches')));
   const selected = template.properties['Classes Value Field']._valueConstraints.classes;
   check(selected.length > 0 && of('classes').length === selected.length
       && selected.every(c => of('classes').some(e => e.key === c.uri && e.versionId === issva.id)),
       'the ISSVA class constraints are pinned to the selected source after exact IRI lookup', JSON.stringify(of('classes')));
-  check(of('valueSets').some(e => e.key === 'EPA-PFAS' && e.versionId === epa.id),
-      'the EPA-PFAS value-set constraint is pinned to the collection\'s current version', JSON.stringify(of('valueSets')));
+  check(of('branches').some(e => e.key === 'EPA-PFAS' && e.versionId === epa.id),
+      'the EPA-PFAS branch constraint is pinned to the source\'s current version', JSON.stringify(of('branches')));
 
-  await checkRefused(auth, folderId, unavailable, 'collection',
-      'an unavailable collection blocks publication and preserves the complete draft');
+  await checkRefused(auth, folderId, unavailable, 'branch',
+      'an unavailable branch source blocks publication and preserves the complete draft');
 
   // Keep a real class IRI whose namespace resolves to ISSVA, but select another source.
   // A term-only resolver would silently pin ISSVA here.
@@ -131,10 +131,10 @@ async function checkRefused(auth, folderId, unavailable, reason, name) {
   const before = await artifact(auth, 'GET', at);
   const refusal = await call(auth, 'PATCH', publicationPath(id), { newVersion: '1.0.0' }, { headers: { 'If-Match': '*' } });
   const after = await artifact(auth, 'GET', at);
-  if (reason === 'collection') {
-    const unserved = constraints(after.body).find(e => e.kind === 'valueSets' && e.key === 'ZZVS');
+  if (reason === 'branch') {
+    const unserved = constraints(after.body).find(e => e.kind === 'branches' && e.key === 'ZZVS');
     check(!!unserved && unserved.versionId === null,
-        'an unserved value-set constraint is left unpinned', JSON.stringify(unserved));
+        'an unserved branch constraint is left unpinned', JSON.stringify(unserved));
   }
   check(refusal.status === 503 && refusal.body?.errorKey === 'pinnedVersionUnavailable'
       && before.status === 200 && after.status === 200 && before.body?.['bibo:status'] === 'bibo:draft'

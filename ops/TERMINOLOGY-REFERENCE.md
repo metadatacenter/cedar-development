@@ -420,7 +420,6 @@ The local read path now serves the captured names:
 `search`/tree output, and honoring the submission's `naturalLanguage` for the default (it stays
 English-preferred).
 
-
 ## The Search API
 
 The picker uses `POST /search` to find terms and `GET /search/hierarchy`
@@ -430,21 +429,10 @@ question by applying the field’s constraints to candidate terms.
 
 ### Naming
 
-Every key naming a source, a term or a version is the key the versioned value-constraint
-specification uses — `type`, `sourceSystem`, `sourceAcronym`, `sourceName`, `sourceIri`,
-`termIri`, `termLabel`, `termType`, `termBaseIri`, `termBaseLabel`, `termCount`, and the
-`version` object with `id`, `effectiveDate` and `declaredVersion`.
-
-This is not tidiness. **A hit is a constraint entry plus the evidence for choosing it.** Take a
-class hit, drop the evidence, add the version from the envelope, and the result is the entry
-that goes into the template. Any renaming between the two would be a translation layer with
-nothing to translate, and translation layers are where a `label` quietly becomes a `prefLabel`.
-
-The specification is at
-[Versioned value constraints](https://metadatacenter.readthedocs.io/en/latest/yaml-spec/appendices/versioned-value-constraints/).
-Note the four constraint types are `ontology`, `branch`, `class` and `valueSet` — so the picker's
-"terms" tab searches for `class` entries, and its tabs are the constraint types rather than a
-vocabulary of their own.
+The search API uses JSON types `ontology`, `branch` and `class`. The Terms tab searches
+for `class`. When authoring YAML, write an individual choice as `type: term`. Its source
+acronym determines the JSON term type. Use `sourceVersion` for the release and
+`sourceServiceUri` for the service address. See the [YAML mapping](https://metadatacenter.readthedocs.io/en/latest/yaml-mapping/).
 
 ### The Request
 
@@ -452,7 +440,7 @@ vocabulary of their own.
 POST /search
 {
   "query": "melanoma",
-  "types": ["ontology", "branch", "class", "valueSet"],
+  "types": ["ontology", "branch", "class"],
   "sources": [
     { "sourceSystem": "bioportal", "sourceAcronym": "DOID", "version": { "id": "63ef56df1a…" } },
     { "sourceAcronym": "NCIT" },
@@ -475,11 +463,11 @@ current release. Use a version object with an exact ID for a pin. An absent
 or blank `sourceSystem` means BioPortal. A reviewed unversioned selection
 uses `bioportal-current` with no version.
 
-`types` omitted means all four. `lang` is the preferred display language and does not narrow the
+`types` omitted means all three. `lang` is the preferred display language and does not narrow the
 search: recall already spans every language and synonym the store holds, and `lang` chooses which
 label comes back.
 
-Paging applies to every type in the request, which is what makes one call answer four tabs. To
+Paging applies to every type in the request, which is what makes one call answer three tabs. To
 page inside one tab, ask for that type alone.
 
 ### The Response
@@ -491,8 +479,7 @@ page inside one tab, ask for that type alone.
   "results": {
     "ontology": { "totalCount": 0,    "countCapped": false, "collection": [] },
     "branch":   { "totalCount": 412,  "countCapped": false, "collection": [ … ] },
-    "class":    { "totalCount": 9572, "countCapped": false, "collection": [ … ] },
-    "valueSet": { "totalCount": 13,   "countCapped": false, "collection": [ … ] }
+    "class":    { "totalCount": 9572, "countCapped": false, "collection": [ … ] }
   }
 }
 ```
@@ -545,11 +532,7 @@ by `limit` and `offset`, 100 children by default and at most 500, with `childCou
 there are in all.
 
 `type` names the constraint type the term is asked about. `class` and `branch` read the same tree,
-and so does a request without it. `valueSet` asks about a value set, whose children are its values.
-The source must then be a value-set collection, and the release must hold the IRI with values below
-it, because a value of the collection and a class of an ontology are terms a release holds as well.
-The picker asks this of a value set pinned to a release before it records the pick, as it checks a
-pinned class or branch against the tree it reads.
+as does a request without a type.
 
 The index is never read for a tree. It holds one parent a term, which is enough for the step a
 search row names, and a tree drawn from it left a term with several parents out of every parent but
@@ -664,10 +647,6 @@ Three things differ from a source-scoped search, and a client can tell which it 
 - **A branch row carries its descendant count but no path or examples**, and `lang` does not choose
   the label. Both need the snapshot. Absent rather than wrong, and narrowing to the source returns
   them.
-
-Value sets are reached through the collection that holds them, which the index does not record, so
-a corpus-wide request searches every served collection instead. EPA-PFAS is the only one, so the set
-is bounded, and an author need not name it to be shown what is in it.
 
 **A corpus-wide query needs at least two characters.** A single character matches a large fraction
 of 24 million names, and the cost is in reaching the cap rather than in the cap itself: "a" took
@@ -826,26 +805,6 @@ that only matched names would be empty for the second kind, which is most of wha
 The vocabulary half is a group-by over the match rather than a tally of the page, and the difference
 is not small: "melanoma" is in 113 vocabularies where its first thousand hits come from 88.
 
-### `valueSet` — A Curated List
-
-```json
-{
-  "type": "valueSet",
-  "sourceSystem": "bioportal",
-  "sourceAcronym": "HRAVS",
-  "termBaseIri": "https://…/analyte-class",
-  "termBaseLabel": "Analyte class",
-  "termCount": 37,
-
-  "matchType": "member",
-  "matchedTerms": [{ "termIri": "https://…/protein", "termLabel": "protein" }]
-}
-```
-
-`matchType` is `termBaseLabel` or `member`, and `matchedTerms` names the values that matched. A
-value set is small and enumerable, so this is the one type where a row can carry enough for an
-author to decide without opening anything.
-
 ### What Is Not Here, on Purpose
 
 Collapsing identical labels across vocabularies, the match-reason chip, ordering the ontology
@@ -862,17 +821,17 @@ the work still open is in the numbered items.
 
 The Workbench picker (`cedar-template-editor/app/scripts/controlled-term/`, about 3,600
 lines of JavaScript and a 32 KB template) asks an author to choose a search mode before
-searching: a term, an ontology to explore, or a value set. The author finds out whether
+searching: a term or an ontology to explore. The author finds out whether
 that mode had anything to offer only afterwards, and switching modes restarts the search.
 
 The new component inverts that. One query runs against every kind at once, and the author
 picks the kind from what the query actually found. An author filling a field usually knows
 which kind they want before they open the picker, and the ones who do not are better served
-by seeing all four answers than by guessing.
+by seeing all three answers than by guessing.
 
 ### Decisions Taken
 
-**The picker searches four kinds: ontologies, branches, terms and value sets.** Searching for
+**The picker searches three kinds of constraint, including ontologies, branches and terms.** Searching for
 an existing CEDAR field to reuse was considered and dropped. Every kind the picker returns is
 therefore a value constraint on the field, which keeps the result contract to one shape, keeps
 the component to one server, and leaves field reuse to whatever surface in the Template
@@ -1046,7 +1005,7 @@ query as the Terms tab, filtered to hits with something beneath them and framed 
 "constrain to everything under this". The tab strip therefore keeps its promise that one
 query answers every tab.
 
-**Every settled keystroke queries all four kinds**, debounced and with superseded requests
+**Every settled keystroke queries all three kinds**, debounced and with superseded requests
 cancelled, so a badge never describes a query the author has moved on from.
 
 **A tab badge shows an exact count when it is small and a capped one when it is not**, and for the
@@ -1063,14 +1022,8 @@ already serves that recall, and taking it is the difference between an author fi
 term by the name they know and not finding it at all.
 
 **An author can narrow a search to named ontologies, and the narrowing applies to every
-tab.** One filter constrains terms, branches and value sets together, which is also the
+tab.** One filter constrains terms and branches together, which is also the
 cheapest way to make a query with hundreds of thousands of hits usable.
-
-**Provisional term and value-set creation is retired.** The old picker offers it from its
-first screen; the new one does not, and the capability leaves the authoring surface with it.
-Retiring creation does not retire the data — provisional terms already referenced by
-templates have to keep resolving — so the retirement is a decision about the picker, not
-about the terminology server's provisional endpoints.
 
 **The repository publishes itself**, as CEE and the TypeScript model library do. Its version
 moves when the component changes rather than with the platform release run. `cedar-cli` has
@@ -1121,7 +1074,7 @@ Integrated search evaluates a field’s allowed choices. It cannot replace
 version-aware authoring search.
 
 **Property search and relation-type selection are retired**, on the same terms as
-provisional creation: the picker keeps to the four kinds it advertises.
+provisional creation: the picker keeps to the configured search categories.
 
 **Ontologies are found by name first, then by the vocabularies the query landed in.** Name and
 acronym matches lead, ordered by match quality and then alphabetically. After them come the
@@ -1155,14 +1108,9 @@ requires a verified source assignment.
 
 ### What Each Tab Shows
 
-The four kinds are one question at three scales plus a fourth thing. How much of a vocabulary
-may this field draw from — all of it, a subtree, a single concept? A value set answers
-something else: whether somebody has already written the list by hand.
-
 Two of the tabs are views over one search. Terms and branches come from a single class query,
 branches being the hits that have descendants, so their counts are related rather than
-independent. Ontologies filter a list cached once per session, and value sets are their own
-corpus.
+independent. Ontologies filter a list cached once per session.
 
 **Terms — which concept, and whose.** One row per distinct preferred label, expanding to the
 vocabularies that offer it. A row carries the label, the ontology, a definition snippet, and a
@@ -1192,23 +1140,12 @@ root as a breadcrumb, the descendant count, and two or three example descendants
 breadcrumb is what separates *disease* in DOID from *disease* in an upper ontology, and the
 examples are what tell an author whether the subtree is the one they pictured.
 
-**Value sets — whether the list already exists.** The tab stays, though EPA-PFAS is the only
-value-set collection CEDAR serves: a value set is a distinct constraint kind with its own
-shape. The caDSR import ([legacy value-set migration](TERMINOLOGY-ROADMAP.md#legacy-value-set-migration)) binds imported fields to reusable CEDAR constraints. A
-search naming no source looks in every served collection, so an author is shown what is
-there without having to name it.
-
-It is the one tab where showing contents is cheap,
-because value sets are small and enumerable. The row gives the name, its collection, how many
-values it holds, which of its values matched the query, and the first few values inline. An
-author can usually decide without opening anything, which is not true of the other three.
-
 ### How It Behaves
 
 The component runs against the live corpus. `POST /search` on the terminology server backs it,
 and a cross-snapshot index backs corpus-wide queries.
 
-**The endpoint.** A query at a named version or the current one, across the four constraint
+**The endpoint.** A query at a named version or the current one, across the three constraint
 types, in one call. Per-source blocks say which snapshot answered, whether it can be pinned, and
 — for a source that could not be searched — why, rather than letting its absence read as an
 absence of matches. A source may be named once per request, because a hit carries the addressing
@@ -1433,7 +1370,6 @@ keystroke, including debounce, transfer and rendering.
 | Server completion across a representative query mix, 95th percentile | <150 ms |
 | First useful suggestions visible in the picker | <250 ms |
 | Full results page visible with counts | <500 ms |
-
 
 A 250 ms debounce consumes the entire first-suggestion budget. Separate backend
 timings from end-to-end measurements. Include paste, deletion, cancellation,

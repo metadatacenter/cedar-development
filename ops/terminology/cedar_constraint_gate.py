@@ -8,7 +8,6 @@ resolved the way the legacy editors resolve it, on the old and the new server:
   class     class detail, and term membership in the single-target constraint
   branch    class detail of the branch root, and a constrained empty search
   ontology  ontology detail, and a constrained empty search
-  valueSet  a constrained empty search
 
 Each row is then classified. `regression` means the old server answered and the new one did not,
 which needs review. `improvement` means the reverse. `bothFail` means the lookup already fails on
@@ -82,8 +81,6 @@ def probes(row):
     if kind == 'ontology':
         return [('detail', f'/bioportal/ontologies/{quote(acronym)}', None, found),
                 ('search', '/bioportal/integrated-search', search, nonempty)]
-    if kind == 'valueSet':
-        return [('search', '/bioportal/integrated-search', search, nonempty)]
     return []
 
 
@@ -126,28 +123,6 @@ def classify(checks):
     return 'bothFail'
 
 
-def sample(rows, limit):
-    """All rows, or a deterministic subset of each large collection's value sets."""
-    if limit is None:
-        return rows
-    kept, by_collection = [], {}
-    for row in rows:
-        if row['kind'] == 'valueSet':
-            by_collection.setdefault(row['acronym'], []).append(row)
-        else:
-            kept.append(row)
-    for collection, members in by_collection.items():
-        if len(members) <= limit:
-            kept.extend(members)
-            continue
-        # Every value set more than one artifact uses, then a hash-ordered spread of the rest.
-        shared = [r for r in members if r['nArtifacts'] > 1]
-        rest = sorted((r for r in members if r['nArtifacts'] <= 1),
-                      key=lambda r: hashlib.sha256(r['target'].encode()).hexdigest())
-        kept.extend(shared + rest[:max(0, limit - len(shared))])
-    return kept
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--matrix', type=Path, required=True, help='JSONL from cedar_usage_matrix.py --out')
@@ -156,9 +131,7 @@ def main():
     parser.add_argument('--old-key', type=Path, default=Path.home() / '.cedar-prod-martin-key')
     parser.add_argument('--new-key', type=Path, default=Path.home() / '.cedar-staging-martin-key')
     parser.add_argument('--output', type=Path, required=True, help='New JSONL report; an existing file is refused')
-    parser.add_argument('--kinds', default='class,branch,ontology,valueSet')
-    parser.add_argument('--value-set-sample', type=int,
-                        help='Test at most this many value sets per collection (all shared ones, then a fixed spread)')
+    parser.add_argument('--kinds', default='class,branch,ontology')
     parser.add_argument('--workers', type=int, default=4)
     args = parser.parse_args()
     if args.output.exists():
@@ -166,7 +139,7 @@ def main():
     keys = [p.expanduser().read_text().strip() for p in (args.old_key, args.new_key)]
     kinds = set(args.kinds.split(','))
     rows = [json.loads(line) for line in args.matrix.open() if line.strip()]
-    rows = sample([r for r in rows if r['kind'] in kinds and r['acronym']], args.value_set_sample)
+    rows = [r for r in rows if r['kind'] in kinds and r['acronym']]
     args.output.parent.mkdir(parents=True, exist_ok=True)
 
     def run(row):
@@ -185,7 +158,7 @@ def main():
         out.write(json.dumps({'header': {'startedUtc': datetime.now(timezone.utc).isoformat(),
             'oldUrl': args.old_url, 'newUrl': args.new_url, 'matrix': str(args.matrix),
             'matrixSha256': hashlib.sha256(args.matrix.read_bytes()).hexdigest(),
-            'rows': len(rows), 'valueSetSample': args.value_set_sample}}) + '\n')
+            'rows': len(rows)}}) + '\n')
         for done, record in enumerate(pool.map(run, rows), 1):
             out.write(json.dumps(record) + '\n')
             out.flush()

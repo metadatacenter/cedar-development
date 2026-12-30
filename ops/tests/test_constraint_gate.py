@@ -46,26 +46,10 @@ class ProbeTest(unittest.TestCase):
         self.assertTrue(membership({'status': 200, 'response': {'status': 'passed'}}))
         self.assertFalse(membership({'status': 200, 'response': {'status': 'unavailable'}}))
 
-    def test_an_ontology_or_value_set_search_must_return_terms(self):
-        for kind in ('ontology', 'valueSet'):
-            search = gate.probes(row(kind, ''))[-1][3]
-            self.assertFalse(search({'status': 200, 'response': {'collection': []}}))
-            self.assertTrue(search({'status': 200, 'response': {'collection': [{}]}}))
-
-
-class SampleTest(unittest.TestCase):
-    def test_shared_value_sets_are_always_kept_and_the_rest_is_stable(self):
-        rows = [row('class', 'c')] + [row('valueSet', f'v{i}', artifacts=2 if i < 3 else 1) for i in range(20)]
-        first = gate.sample(rows, 5)
-        kept = {r['target'] for r in first}
-        self.assertIn('c', kept)
-        self.assertTrue({'v0', 'v1', 'v2'} <= kept)
-        self.assertEqual(6, len(first))
-        self.assertEqual(kept, {r['target'] for r in gate.sample(list(reversed(rows)), 5)})
-
-    def test_no_limit_keeps_everything(self):
-        rows = [row('valueSet', f'v{i}') for i in range(10)]
-        self.assertEqual(rows, gate.sample(rows, None))
+    def test_an_ontology_search_must_return_terms(self):
+        search = gate.probes(row('ontology', ''))[-1][3]
+        self.assertFalse(search({'status': 200, 'response': {'collection': []}}))
+        self.assertTrue(search({'status': 200, 'response': {'collection': [{}]}}))
 
 
 if __name__ == '__main__':
