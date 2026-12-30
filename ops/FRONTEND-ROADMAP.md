@@ -301,8 +301,7 @@ and does not exempt that page. Keep justified N/A ratings distinct from missing 
   authentication or timing; record the real journey and its accessibility outcome. The
   [local sign-in check](FRONTEND-RUNBOOK.md#sign-in-page-accessibility) covers the sign-in,
   recovery, registration and error pages. Repeat it on staging and production, whose deployed
-  theme it does not reach, and complete recovery through the mailed link. Give the username field
-  on Keycloak's own recovery page a stated purpose.
+  theme it does not reach, and complete recovery through the mailed link.
 - Review actual template-authored media, including caption accuracy, transcripts or alternatives,
   audio description, live captions and player keyboard operation. Record the video, language,
   alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media

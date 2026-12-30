@@ -83,13 +83,13 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const theme={};
 const dockerTheme=new URL('../../../cedar-docker-build/cedar-infra-keycloak/config/themes/cedar-03/login/',import.meta.url);
 const docker=await readFile(new URL('template.ftl',dockerTheme)).then(()=>true,()=>false);
-for(const file of ['template.ftl','login.ftl','register.ftl','theme.properties','resources/css/login.css']) {
+for(const file of ['template.ftl','login.ftl','login-reset-password.ftl','register.ftl','theme.properties','resources/css/login.css']) {
  const source=await readFile(new URL('../../os-mirror/development-macos/CEDAR_HOME/keycloak/themes/cedar-03/login/'+file,import.meta.url));
  // The Docker image carries its own copy of the theme, which must not fall behind the native one.
  if(docker)assert.deepEqual(source,await readFile(new URL(file,dockerTheme)),'The Docker image must carry the same theme: '+file);
  theme[file]=hash(source);
- // The virtualbox-ubuntu mirror has its own login templates and no registration page.
- if(file.endsWith('login.ftl')||file==='register.ftl')continue;
+ // The virtualbox-ubuntu mirror has its own page templates, written for an older Keycloak, and no registration page.
+ if(file.endsWith('.ftl')&&file!=='template.ftl')continue;
  const server=await readFile(new URL('../../os-mirror/virtualbox-ubuntu/CEDAR_HOME/keycloak/themes/cedar-03/login/'+file,import.meta.url));
  if(file!=='template.ftl')assert.deepEqual(source,server,'Both platform styles must agree: '+file);
  if(file==='template.ftl')theme.serverTemplate=hash(server);
@@ -124,8 +124,7 @@ for(const profile of ['chromium','webkit-touch']) {
    if(!metrics.lang)issues.push('Document language is missing');
    if(metrics.scrollWidth>metrics.viewport)issues.push(`Horizontal overflow: ${metrics.scrollWidth}/${metrics.viewport}`);
    for(const c of metrics.controls)if(c.x<-.5||c.right>metrics.viewport+.5)issues.push('Control outside viewport: '+c.label);
-   // Keycloak's own recovery page states no purpose for its one field, so only this theme's pages are held to it.
-   if(!state.startsWith('recovery'))for(const [field,purpose] of Object.entries({...PURPOSES,...metrics.registration?{password:'new-password','password-confirm':'new-password'}:{}}))
+   for(const [field,purpose] of Object.entries({...PURPOSES,...metrics.registration?{password:'new-password','password-confirm':'new-password'}:{}}))
     if(field in metrics.purposes&&metrics.purposes[field]!==purpose)issues.push(`${field} states the purpose "${metrics.purposes[field]}", not "${purpose}"`);
    for(const v of axe.violations)issues.push(v.id+': '+v.nodes.map(n=>n.target.join(' ')).join(', '));
    if(width===1440&&metrics.videoWidth!==500)issues.push('Desktop video width changed');

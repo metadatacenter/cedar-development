@@ -2728,13 +2728,16 @@ npm --prefix ops/e2e run smoke:signin-theme -- --widths=1440,375 --output=/absol
 It opens nine states in Chromium and in WebKit with touch: sign-in, a rejected password, recovery,
 a recovery error, registration, registration errors, an unknown client, an expired link and a
 missing cookie. Each state must state its language, fit its window, draw its links at 4.5:1 or more
-and pass axe. Sign-in and registration fields must carry the `autocomplete` purpose a password
-manager reads, and must accept pasted text. The run ends with a real sign-in using pasted
+and pass axe. Sign-in, recovery and registration fields must carry the `autocomplete` purpose a
+password manager reads, and must accept pasted text. The run ends with a real sign-in using pasted
 credentials. The check also fails when the theme in the Keycloak image differs from the
 `os-mirror` theme it is copied from.
 
 On 2026-12-29 all 36 combinations passed at 1440 and 375 px against Keycloak 26.8.4 on macOS
-26.7.3, with captures in `$CEDAR_HOME/.cedar/reports/signin-theme-20261229/after`.
+26.7.3, with captures in `$CEDAR_HOME/.cedar/reports/signin-theme-20261229/after`. The theme now
+carries its own copy of Keycloak's recovery template, which gives the username field the purpose
+`username`. On 2026-12-30 all 36 combinations passed again with the recovery states held to that
+purpose. That run kept no captures.
 
 An earlier capture of a deployed server showed links at 3.87:1, no page language, a 500 px page in
 a 375 px window and a video link wider than its container. The capture dates from 2026-12-10, and
@@ -2744,8 +2747,7 @@ theme lacked the fixes until 2026-12-23. When a deployed page shows one of these
 compare its theme with `os-mirror` before editing the source.
 
 The check does not reach a staging or production server, follow a mailed recovery link or let a
-session expire. Keycloak's own recovery page leaves its username field without a stated purpose,
-and the check exempts that field.
+session expire.
 
 <a id="monitoring-screen-reader-protocol"></a>
 
