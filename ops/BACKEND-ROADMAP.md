@@ -503,34 +503,7 @@ provenance:
 
   Done when every browser application on both hosts sends the headers and those checks pass there.
 
-- **10. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
-  **Production consequence:** server certificates and client trust have to exist before rollout, and
-  messaging, monitor and worker restart into the change. No schema migration.
-
-  Both shipped connection blocks hardcode the same three properties: `useSSL: "false"`,
-  `allowPublicKeyRetrieval: "true"` and `serverTimezone: "America/Los_Angeles"`
-  (`cedar-main.yml:95` for messaging, `:121` for the log store). The first two together permit
-  public-key substitution on an unencrypted authentication channel, which is the part to fix.
-
-  The timezone is a different matter. The comment beside it says that the aggregator is
-  self-consistent under the connection timezone, and that forcing UTC would make the connection
-  misread the years of existing rows in `log_request`, `log_cypher` and their `_pre284`
-  predecessors. Hibernate 6 writes each `Instant` as UTC wall-clock time whatever the connection
-  timezone is, and the logging library's native SQL now reads and binds `DATETIME` values as text
-  through `LogSqlTime`, so no zone is applied and the aggregator and explorer agree with what was
-  written. The comment's first claim is therefore stale and should go with this change.
-
-  The second claim still holds for rows stored before the upgrade in Los Angeles time, so the tables
-  can hold both forms, and no single setting reads all of them correctly. Converting those rows is
-  its own piece of work with its own evidence, starting with where the UTC rows begin, so this item
-  only moves the value out of the constant and into the profile.
-
-  Make all three profile-controlled, ship TLS on and public-key retrieval off everywhere but a
-  developer machine, and record the developer exception where the profile is documented. Done when
-  no deployment reads the hardcoded values, a non-development stack refuses an untrusted server
-  certificate, and the timezone is set by the profile that owns the data it was chosen for.
-
-- **11. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **10. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
@@ -552,7 +525,7 @@ provenance:
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **12. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **11. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -580,7 +553,7 @@ provenance:
 
 ## Maintenance
 
-- **13. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
+- **12. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
   upgrades.** The first restores the nightly backups on production and staging. The second and third
   put in Puppet the settings CEDAR's releases need on its hosts. The last brings every server on the
   hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR run on
@@ -698,7 +671,7 @@ provenance:
     host. It holds the log schemas of both deployments, so staging cannot be upgraded ahead of
     production.
   - **OpenSearch.** This is a major version, so CEDAR's side moves with it. The OpenSearch client
-    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 18 holds behind this one,
+    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 16 holds behind this one,
     so the upgrade ships with the CEDAR release built for it. CEDAR's index can be rebuilt from the
     stores, so install 3.10.1 beside 2.19.9 with the same heap setting, rebuild the index, and
     remove 2.19.9 once the release is accepted. OpenSearch 3 bundles its own JDK, so the host's
@@ -706,7 +679,7 @@ provenance:
   - **Neo4j.** 5.26 upgrades in place to any 2025 or 2026 release, and nothing downgrades it, so a
     dump taken before the upgrade is the only way back. Changing the store format is optional and
     can follow later. Neo4j runs on the host's JDK 25. The driver moves from
-    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 18 also holds behind
+    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 16 also holds behind
     this one, so this upgrade also ships with a CEDAR release. Run every Cypher query CEDAR issues
     against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
 
@@ -733,7 +706,7 @@ provenance:
   target versions, each upgrade was rehearsed on a copy of production data and passed the
   end-to-end smoke, and no image pin is older than the version the hosts run.
 
-- **14. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **13. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -830,7 +803,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **15. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **14. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -889,31 +862,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **16. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
-  consequence:** diagnostic detail drops after rollout, so choose the size limits against production
-  capacity before deploying. Nothing migrates.
-
-  Eleven shipped `config.yml` files set `org.metadatacenter: DEBUG`, and the artifact server sets
-  `org.metadatacenter.config: DEBUG` beside it. Every console appender takes `threshold: ALL`, and
-  every file appender archives by day with no size limit: `maxFileSize` and `totalSizeCap` appear in
-  no configuration in the estate. A busy day therefore writes one file that nothing bounds, and
-  request-path DEBUG buys I/O that nobody reads. Archive depth already disagrees, measured
-  2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
-  on their application log and 30 on their second appender.
-
-  Nothing connects these files to the Redis queue of item 15. `AppLogger` hands every message to
-  `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
-  shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
-  files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
-  a file by what the disk can hold.
-
-  Ship INFO with an environment-controlled override for a service under investigation, put
-  `maxFileSize` and `totalSizeCap` on every file appender, and use one retention policy across
-  services rather than one per configuration file. Done when no shipped configuration sets DEBUG for
-  a whole package, every file appender carries both limits, and the retention policy is recorded
-  where the deployment is documented.
-
-- **17. Choose the response timeouts from the durations the request log now carries, and give a
+- **15. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -974,7 +923,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **18. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+- **16. Take the remaining dependency upgrades when what holds them moves.** The versions that could
   move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
   age. The rest follow something else, or have no final release to move to.
 
@@ -994,7 +943,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 13 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5.
@@ -1048,7 +997,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **19. Withdraw the first-generation terminology routes and the value recommendation field when the
+- **17. Withdraw the first-generation terminology routes and the value recommendation field when the
   legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
   routes breaks any caller still on them, so it waits for the editor's retirement and for the
   anonymous search caller to be known. Removing the field from the meta-schema invalidates every
@@ -1094,7 +1043,7 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **20. Give the accounts without a home folder theirs.** **Production consequence:** a person who
+- **18. Give the accounts without a home folder theirs.** **Production consequence:** a person who
   registered with the same first and last name as an earlier one has an account without a home folder.
   Releases from 3.0.10 to 3.0.12 are affected.
 
@@ -1108,7 +1057,7 @@ provenance:
 
   Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
 
-- **21. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
+- **19. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
   legacy Template Editor and `cedar-template-designer` already call `POST /template-update-checks/{id}`
   (`CommandVersionResource.checkUpdateTemplate` + `DeltaFinder`) before saving a template and prompt
   the author to publish the original and create a new draft (`POST /template-drafts/{id}`) when

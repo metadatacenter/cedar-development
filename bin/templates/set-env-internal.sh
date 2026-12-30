@@ -42,6 +42,23 @@ export CEDAR_LOG_MYSQL_DB="cedar_log"
 export CEDAR_LOG_MYSQL_USER="cedarMySQLLogUser"
 export CEDAR_LOG_MYSQL_PASSWORD="changeme"
 
+# MySQL TLS, truststore and connection timezone (defaults live in cedar-main.yml).
+# Servers inherit sslMode=VERIFY_CA and allowPublicKeyRetrieval=false; do not relax these on a
+# server. Point CEDAR_MYSQL_TRUSTSTORE_* at a truststore carrying the MySQL/MariaDB server CA if
+# it is not in the JVM's default truststore. Deployments carrying pre-upgrade log_request/log_cypher
+# rows stored in Pacific time set CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles" until those
+# rows are converted; new deployments leave it unset (UTC).
+#export CEDAR_MYSQL_SSL_MODE="VERIFY_CA"
+#export CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL="false"
+#export CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"
+#export CEDAR_MYSQL_TRUSTSTORE_URL="file:///path/to/mysql-truststore.p12"
+#export CEDAR_MYSQL_TRUSTSTORE_PASSWORD="changeme"
+#export CEDAR_MYSQL_TRUSTSTORE_TYPE="PKCS12"
+
+# Microservice package log level for org.metadatacenter across all 11 shipped config.yml files.
+# Defaults to INFO; set temporarily (e.g. DEBUG) on a service under investigation.
+#export CEDAR_LOG_LEVEL="INFO"
+
 # CEDAR log-aggregation jobs (cedar-worker-server). Opt-in; all off by default.
 export CEDAR_LOG_BACKFILL_ENABLED="false"
 export CEDAR_LOG_LIVE_AGG_ENABLED="false"

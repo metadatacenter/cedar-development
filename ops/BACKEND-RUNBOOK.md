@@ -111,6 +111,36 @@ development CA and leave the flag unset. Never set it in staging or production; 
 truststore contains the Keycloak issuer CA, leave the flag absent or `false`, and verify both token
 verification and an admin operation after deployment.
 
+**MySQL TLS verification and connection timezone are profile-controlled.** Both `messagingServer`
+and `dbLogging` in `cedar-main.yml` default to `sslMode: "${CEDAR_MYSQL_SSL_MODE:-VERIFY_CA}"`,
+`allowPublicKeyRetrieval: "${CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:-false}"`, and
+`serverTimezone: "${CEDAR_MYSQL_SERVER_TIMEZONE:-UTC}"`, with optional custom truststore settings
+(`CEDAR_MYSQL_TRUSTSTORE_URL`, `CEDAR_MYSQL_TRUSTSTORE_PASSWORD`, `CEDAR_MYSQL_TRUSTSTORE_TYPE`)
+when the MySQL or MariaDB server CA is not installed in the JVM's default truststore. A native
+`server` profile leaves `CEDAR_MYSQL_SSL_MODE` and `CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` unset so
+servers always verify the database CA and refuse untrusted certificates. **Developer exception:**
+both `cedar-profile-native.sh` (`develop` branch) and `cedar-profile-docker.sh` default
+`CEDAR_MYSQL_SSL_MODE` to `REQUIRED` because local Homebrew MySQL and `cedar-infra-mysql` generate
+self-signed CAs; TLS encryption stays enabled and `allowPublicKeyRetrieval` remains `false`.
+Deployments carrying pre-upgrade rows stored in Pacific time set
+`CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"` in their `set-env-internal.sh` until those
+rows are converted. Verify the policy from `cedar-development` with:
+
+```bash
+../cedar-cli/.venv/bin/python -m unittest ops.tests.test_mysql_tls_timezone_policy
+```
+
+**Unified `INFO` default logging and bounded log files.** All 11 shipped microservice `config.yml`
+files set `org.metadatacenter: "${CEDAR_LOG_LEVEL:-INFO}"` with no package-wide `DEBUG` loggers;
+override `CEDAR_LOG_LEVEL` temporarily when investigating a service. All 22 file appenders across
+the 11 servers (`dropwizard.log` and `access.log`) enforce one size-and-time rolling policy:
+`archivedLogFilenamePattern` with `.%i.log.gz`, `maxFileSize: 100MiB`, `totalSizeCap: 2GiB`, and
+`archivedFileCount: 30`. Verify the policy from `cedar-development` with:
+
+```bash
+../cedar-cli/.venv/bin/python -m unittest ops.tests.test_logging_policy
+```
+
 **A server never changes its relational schemas at startup.** Messaging, monitor and worker open the
 messaging and log databases through Hibernate, controlled by `CEDAR_MYSQL_SCHEMA_ACTION`.
 `cedar-main.yml` defaults it to `validate`: Hibernate compares each mapped table and column with the
@@ -1462,15 +1492,42 @@ the queue drains.
 The server regression suites are `VersionChainTransactionTest`, `VersionProjectionServiceTest`,
 `ArtifactLifecycleMatrixTest` and REST `versioning`.
 
-### Renumbering a Draft by Hand
+<a id="renumbering-a-draft-by-hand"></a>
 
-No route renumbers a draft today (tracked in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md)). Both
-ordinary updates and verbatim writes refuse changing `pav:version`, `bibo:status` or
-`pav:previousVersion` (`VERBATIM_WRITE_REFUSED`, except canonical respelling such as `1` → `1.0.0`)
-because verbatim writes do not project lifecycle fields into Neo4j. Do **not** run the retired
-two-step graph-then-verbatim procedure (its second write fails and leaves graph ahead of Mongo).
-Until a lifecycle command exists, either wait until publication (where Workspace prompts for the
-version) or delete the draft and create a new one.
+### Renumbering a Head Draft
+
+Use the conditional version lifecycle command to change `pav:version` on the head draft of a
+template, element, field or value-constraint series without publishing it:
+
+- **Routes:** `PATCH /templates/{id}/version`, `PATCH /template-elements/{id}/version`,
+  `PATCH /template-fields/{id}/version`, `PATCH /value-constraints/{id}/version`
+- **Headers & body:** `Content-Type: application/json`, required `If-Match: "<etag>"` (the ETag
+  from `GET /{collection}/{id}`), and body `{"newVersion": "<major>.<minor>.<patch>"}`.
+- **Example:**
+  ```bash
+  ETAG=$(curl -sSI -H "Authorization: apiKey $CEDAR_API_KEY" \
+    "https://resource.${CEDAR_HOST}/templates/${UUID}" | awk -F': ' 'tolower($1)=="etag"{gsub(/\r/,"",$2); print $2}')
+  curl -sS -X PATCH \
+    -H "Authorization: apiKey $CEDAR_API_KEY" \
+    -H "Content-Type: application/json" \
+    -H "If-Match: ${ETAG}" \
+    -d '{"newVersion":"2.0.0"}' \
+    "https://resource.${CEDAR_HOST}/templates/${UUID}/version"
+  ```
+- **Preconditions and responses:** Returns `200 OK` with the updated `ArtifactRecord` and new
+  `ETag`, updating the stored document conditionally (restoring the pre-image if Neo4j fails),
+  updating the graph node's `pav_version` and modification provenance, and projecting the change to
+  search. Refuses invalid versions, versions not strictly greater than any published predecessor, or
+  already-published artifacts (`400`), non-owners or callers lacking update permission (`403`),
+  non-head drafts that already have a successor (`409`), stale `If-Match` (`412`), and missing
+  `If-Match` (`428`).
+- **Clients:** Exposed in Workspace and via `cedar-artifact-rest-mcp`
+  (`renumber_template_draft`, `renumber_element_draft`, `renumber_field_draft`,
+  `renumber_value_constraint_draft`).
+
+Ordinary updates and verbatim writes still refuse changing `pav:version`, `bibo:status` or
+`pav:previousVersion` (`VERBATIM_WRITE_REFUSED`, except canonical respelling such as `1` → `1.0.0`).
+Do **not** use the retired two-step graph-then-verbatim manual procedure.
 
 ## Artifact Write and Diagnostic Contracts
 

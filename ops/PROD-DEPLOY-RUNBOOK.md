@@ -380,6 +380,18 @@ duration of a table copy. On staging, check whether the log schema shares a MySQ
 messaging or Keycloak so migration/backfill load does not starve those services. Leave log
 aggregation, backfill and pruning disabled until their separate rollout checks pass.
 
+- **MySQL / MariaDB TLS trust and timezone (before restarting `messaging`, `monitor`, `worker`):**
+  Both `messagingServer` and `dbLogging` default to `sslMode=VERIFY_CA`,
+  `allowPublicKeyRetrieval=false`, and `serverTimezone=UTC`. Before restarting those three services:
+  1. Confirm the MySQL (`cedar_messaging`) and MariaDB (`cedar_log`) server certificates are valid
+     and signed by a CA in the host JVM's default truststore, or configure
+     `CEDAR_MYSQL_TRUSTSTORE_URL`, `CEDAR_MYSQL_TRUSTSTORE_PASSWORD`, and
+     `CEDAR_MYSQL_TRUSTSTORE_TYPE` in `set-env-internal.sh`. Leave `CEDAR_MYSQL_SSL_MODE` unset
+     (or `VERIFY_CA` / `VERIFY_IDENTITY`) and `CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` unset (or
+     `false`).
+  2. On deployments carrying pre-upgrade `log_request`/`log_cypher` rows stored in Pacific time,
+     confirm `export CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"` is set in
+     `set-env-internal.sh` so historical timestamps do not shift by 7–8 hours.
 - **Application-log receipt ledger:** When upgrading a worker that predates `log_event_receipt`,
   follow the [application-log ledger rollout](BACKEND-RUNBOOK.md#application-log-persistence-and-rollout):
   create and verify the additive table before startup, stop old consumers before starting the new
@@ -446,6 +458,10 @@ Run after [restarting microservices](DEPLOYMENT-RUNBOOK.md#restart-and-verify):
   check fetches `https://auth.<host>` and fails if the host cannot reach it).
 - `cedarcli check versions --strict` — expected version/modifier, no checkout behind its remote.
 - Confirm `CEDAR_MYSQL_SCHEMA_ACTION` is absent or `validate`.
+- Confirm `CEDAR_MYSQL_SSL_MODE` is absent or `VERIFY_CA` / `VERIFY_IDENTITY`, and
+  `CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` is absent or `false`. Confirm `messaging`, `monitor` and
+  `worker` health checks pass over verified TLS and (on deployments with pre-upgrade Pacific-time
+  log rows) `CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"` is active in the profile.
 - Confirm `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS` is absent or `false`. Never enable the dev bypass on a
   server; install the issuer CA in the JVM truststore and fix the hostname instead.
 - Check CEDAR provider selection, certificate validity and the private rotation record against

@@ -74,6 +74,10 @@ if [ "$CEDAR_PROFILE" = "develop" ]; then
   # A workstation may build its messaging and log schemas from empty databases, so Hibernate may
   # change them at startup. A server profile sets nothing, and cedar-main.yml then only validates.
   export CEDAR_MYSQL_SCHEMA_ACTION="update"
+  # Developer exception: local Homebrew MySQL ships an auto-generated self-signed CA that no JVM
+  # truststore carries. REQUIRED keeps TLS encryption enabled while skipping CA verification, and
+  # CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL stays unset (false).
+  export CEDAR_MYSQL_SSL_MODE="${CEDAR_MYSQL_SSL_MODE:-REQUIRED}"
   # The host-side e2e suite signs in with these, as the test realm's two fixture users. Only a
   # workstation runs it.
   export CEDAR_FRONTEND_local_USER1_LOGIN="test1@test.com"
@@ -89,6 +93,10 @@ else
   export CEDAR_FRONTEND_BEHAVIOR="server"
   export CEDAR_FRONTEND_TARGET="server"
   export CEDAR_DEV_BUILD_FRONTENDS="false"
+  # Leave CEDAR_MYSQL_SSL_MODE unset (inherits VERIFY_CA from cedar-main.yml) and
+  # CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL unset (inherits false). Deployments carrying pre-upgrade
+  # rows stored under a legacy local timezone (such as America/Los_Angeles) set
+  # CEDAR_MYSQL_SERVER_TIMEZONE in set-env-internal.sh; otherwise cedar-main.yml defaults to UTC.
 fi
 
 #------------------------------------------------------
