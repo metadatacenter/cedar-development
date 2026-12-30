@@ -287,33 +287,69 @@ provenance:
   compaction but gives the graph no ordering. Specify predicates for approval, review,
   endorsement and purpose, including how to associate a role with a particular revision.
 
-- **5. Survey what CompTox offers for PFAS, and make value constraints from its PFAS categories.** CEDAR
-  uses CompTox in two places. The bridge server loads one structure list, `PFASSTRUCTV5`, for the PFAS
-  field. The terminology server serves
-  [the `EPA-PFAS` branches](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches), which hold the
-  chemicals of two drinking-water methods and the union of both. Neither uses the PFAS categories that
-  EPA registers in CompTox. The list
-  [`EPAPFASCAT`](https://comptox.epa.gov/dashboard/chemical-lists/EPAPFASCAT) defines each category by
-  chemical structure and gives it a DTXSID of its own. Without these categories, an author cannot limit
-  a field to one family of PFAS or ask which category a chemical belongs to.
+- **5. Upgrade the bridge server to `PFASSTRUCTV6`, ingest chosen CompTox vocabularies as value
+  constraints, and settle CompTox licensing and live-search boundaries.** CEDAR uses CompTox in two
+  places: the bridge server loads `PFASSTRUCTV5` for the PFAS field, and the terminology server
+  serves [the `EPA-PFAS` branches](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches) for EPA
+  drinking-water methods 533 and 537.1. A live survey of CTX API v1.2.0 (`chemical`, `exposure`,
+  `hazard`, `bioactivity`) on 2026-12-30 established the constraints below.
 
-  Start with a survey of CompTox that answers these questions:
+  **Bridge server upgrade (`PFASSTRUCTV5` → `PFASSTRUCTV6`).** EPA now marks `PFASSTRUCTV5`
+  (14,735 DTXSIDs, Aug 2022) `RETIRED` in favor of `PFASSTRUCTV6` (21,029 DTXSIDs, Jan 2026;
+  +6,321 added, −27 removed including polymers, mixtures and Markush parent `DTXSID401015355`).
+  Move `SubstanceRegistry` to the pinned versioned list name `PFASSTRUCTV6` (not the floating alias
+  `PFASSTRUCT`) and size its memory/cache budget for ~21k substances.
 
-  - Which categories exist, how many chemicals each one holds, and how far they overlap. EPA describes
-    the list as under continuous curation, so record the date of each answer.
-  - Whether the CTX API returns the chemicals of a category, or only the Dashboard does.
-  - Which other PFAS lists are worth offering, and whether the bridge server should move to a newer
-    structure list. The Dashboard also names `PFASSTRUCTV6`.
+  **`EPAPFASCAT` and the Markush child-chemical blocker (observed 2026-12-30).**
+  [`EPAPFASCAT`](https://comptox.epa.gov/dashboard/chemical-lists/EPAPFASCAT) holds 112 category
+  DTXSIDs (`updatedAt` 2021-06-15; 111 `isMarkush: true`, 1 `DTXSID701015354` `isMarkush: null`),
+  a subset of `PFASMARKUSH` (326 entries, `updatedAt` 2021-12-07). CTX Chemical API v1.2.0 returns
+  the 112 category records themselves, scalar `relatedSubstanceCount` (0–67, median 9, sum 1,337
+  including overlap; 6 categories at 0; `C4+ Perfluoronated chemicals` at 9) and ChemAxon `.mrv`
+  query files, **but has no endpoint for related or child substances** (EPA GitHub issues
+  `USEPA/ccte-api-chemical#10` and `#104` remain open). Exact overlap between categories cannot be
+  measured from the CTX API, and only the Dashboard UI shows child lists. The 112 categories
+  themselves (all `NOCAS_*`, no Beilstein synonyms) are ready to ingest today; per-category chemical
+  sets either wait for EPA to expose a related-substance endpoint (or confirm a bulk mapping table
+  via `ccte_api@epa.gov`) or require manual Dashboard exports for a small curated subset.
 
-  Then decide what the value constraints hold. One value constraint of the categories lets a user record the category
-  itself. One value constraint for each category lets an author limit a field to the chemicals in it. The two
-  can coexist. A category with thousands of chemicals may suit the bridge server's lookup better than a
-  value constraint.
+  **Versioning and ingest-vs-live boundary.** CompTox does not lock vocabularies as immutable API
+  releases: even versioned list names (`PFASSTRUCTV1`–`V5`, `CPDATv1`) carry 2025–2026 `updatedAt`
+  timestamps; there is no historical snapshot API or `ETag`; Dashboard v2.7.0 deleted >25,000
+  low-QC records; Exposure vocabulary endpoints return no version metadata; and CEDAR's local
+  `EPA-PFAS` snapshot hash already changed between 2026-10-27 and 2026-12-13 on identical
+  membership due to upstream name curation. Keep the hybrid split:
+  - **Ingest as content-hashed archived snapshots** (extending `EPA-PFAS`) for curated vocabularies
+    and regulatory lists up to ~5,000 terms so template pins stay reproducible and validate offline.
+    Top EPA PFAS candidates beyond `EPAPFASCAT`: `PFASTRIV2` (189), `PFOAPFOSCERCLAV1` (98) and
+    `PFASDEV5` (2,701 UVCBs/polymers). Clean non-chemical CTX Exposure/Bioactivity candidates:
+    CPDat Product Use Categories (476, 4-level hierarchy), CPDat List Presence Tags (170, 2-level),
+    MMDB Harmonized Media (32), Harmonized Functional Use Categories (131, OECD-derived) and
+    ToxCast/InvitroDB assay annotations (1,647).
+  - **Serve via `cedar-bridge-server`** for broad chemical spaces: `PFASSTRUCTV6` (21,029) cached
+    in memory/disk, and optionally a live all-DSSTox proxy (`GET /chemical/search/...`, ~1.38M
+    substances). Note that CTX's list-scoped search returns DTXSIDs only and requires a second
+    batch-detail round-trip (~1.5–2 s total), making pure live list-scoped search a poor fit.
 
-  Build on the `EPA-PFAS` ingest, which keeps each chemical's CompTox page as its IRI, archives EPA's
-  responses and gives a changed list a new version. Done when the survey and the decision are recorded
-  and, for the categories chosen, an author can bind the value constraint to a field and a user can
-  save an instance with an answer from it.
+  **Copyright and licensing guardrails.** Core EPA-authored data is U.S. public domain
+  (17 U.S.C. § 105; Figshare releases are CC0 1.0), but the CTX API portal explicitly disclaims
+  third-party non-infringement. Restrict bulk ingestion to audited EPA/federal public-domain lists
+  and open-license vocabularies with recorded attribution (OECD Functional Uses; CC-BY NORMAN
+  lists); do not rely on CTX's `type: "federal"` flag alone (it includes CC BY-SA Wikipedia lists
+  such as `WIKIANTISEPTICS` and `WIKIFLAVORS`); do not bulk-ingest restricted third-party lists
+  (`DRUGBANK`, `DRUGBANKV2`, `T3DB`, `LIPIDMAPSv2`, `COSMOSDB`, `SWISSLIPIDS2022`). Keep the
+  DTXSID / CompTox IRI as primary identifier (CASRN as secondary search/display), and decide whether
+  to drop CompTox's `beilstein` synonym bucket (or filter `BRN *` and Beilstein Handbook refs) in
+  `EpaPfasSource` and future CompTox ingests.
+
+  **Decisions and completion.** Decide: (1) whether to ship `EPAPFASCAT` (112) now and defer
+  per-category child lists until EPA ships `#10`/`#104` (or manually archive a few top families);
+  (2) `EPAPFASCAT` (112) vs. `PFASMARKUSH` (326) and which other EPA PFAS and Exposure vocabularies
+  to ingest; (3) whether to add a live all-DSSTox authority to `cedar-bridge-server`; and (4) the
+  `beilstein` synonym policy. Done when `cedar-bridge-server` serves `PFASSTRUCTV6`, those
+  decisions and licensing rules are settled, and for every chosen CompTox vocabulary an author can
+  bind its versioned value constraint to a field and a user can save an instance with an answer
+  from it.
 
 ## Security
 
