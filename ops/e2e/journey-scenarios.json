@@ -950,7 +950,11 @@
     },
     {
       "id": "newer-release-unreadable",
-      "promise": "A newer release the author cannot read is never offered or attached, and the parent stays unchanged and unwritten"
+      "promise": "A newer release the author cannot read is never named, offered or attached, and the parent stays unchanged and unwritten"
+    },
+    {
+      "id": "readable-release-below-unreadable",
+      "promise": "A readable release between the author's and an unreadable newest one is offered and attached, and the newest one is never disclosed"
     },
     {
       "id": "origin-unreadable",
@@ -989,6 +993,14 @@
       "promise": "field: a parent edited while Save as reusable draft is unsent keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
     },
     {
+      "id": "field-child-edited-lost-reply",
+      "promise": "field: a child edited after its reusable draft was unconfirmed is stored with the edit under the identity first sent, attaches once, and saves and reopens"
+    },
+    {
+      "id": "field-child-edited-unsent",
+      "promise": "field: a child edited after its reusable draft was unsent is stored with the edit under the identity first sent, attaches once, and saves and reopens"
+    },
+    {
       "id": "element-parent-edited-pending",
       "promise": "element: a parent edited while Save as reusable draft is pending keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
     },
@@ -999,6 +1011,14 @@
     {
       "id": "element-parent-edited-unsent",
       "promise": "element: a parent edited while Save as reusable draft is unsent keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
+    },
+    {
+      "id": "element-child-edited-lost-reply",
+      "promise": "element: a child edited after its reusable draft was unconfirmed is stored with the edit under the identity first sent, attaches once, and saves and reopens"
+    },
+    {
+      "id": "element-child-edited-unsent",
+      "promise": "element: a child edited after its reusable draft was unsent is stored with the edit under the identity first sent, attaches once, and saves and reopens"
     }
   ],
   "value-constraint": [

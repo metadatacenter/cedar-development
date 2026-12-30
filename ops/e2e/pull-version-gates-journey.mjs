@@ -98,6 +98,13 @@ function linkingTemplate(label, child) {
   return body;
 }
 
+/** Edits the description of the child placed as Reused, leaving its name and placement alone. */
+async function editChild(page, kind, value) {
+  const settings = kind === "field" ? await reusedSettings(page) : page.locator("app-element-card").first();
+  await settings.getByRole("tab", {name: "Presentation", exact: true}).first().click();
+  await settings.getByLabel(kind === "field" ? "Field description" : "Element description", {exact: true}).first().fill(value);
+}
+
 /** Asserts that the parent is unmodified, shows no exceptional control, was never written and is stored as it was made. */
 async function untouched(ctx, template, observed) {
   const {page} = ctx;
@@ -116,8 +123,9 @@ async function reopensClean(page) {
 
 /**
  * The first user may read the first release of the second user's source but not its second release,
- * and may read nothing of another source. The tab never offers or attaches a release the author cannot
- * read. An unreadable origin is reported as such, and the parent stays editable with its link intact.
+ * the first two releases of another but not its third, and nothing of a last one. The tab offers the
+ * newest release the author can read, and never names, offers or attaches one the author cannot. An
+ * unreadable origin is reported as such, and the parent stays editable with its link intact.
  */
 export async function sourceAccessJourney(ctx) {
   const {page, user, name, write, pass} = ctx;
@@ -168,15 +176,51 @@ export async function sourceAccessJourney(ctx) {
     try {
       await open(ctx, partly, folderId);
       const tab = await versionTab(page);
-      assert.equal(tab.notes[0], "This is Reused v1.0.0.");
-      assert.ok(!tab.actions.some(action => /^Upgrade to /.test(action)), `no upgrade to a release the author cannot read: ${tab.actions}`);
-      assert.ok(tab.actions.includes("Detach to edit"));
+      assert.deepEqual(tab.notes, ["This is Reused v1.0.0.", "No newer published version is available."],
+        "the tab does not disclose a release the author cannot read");
+      assert.deepEqual(tab.actions, ["Open original", "Detach to edit"]);
       const embedded = (await page.locator("cedar-embeddable-designer").evaluate(el => el.currentArtifact)).properties.Reused;
       assert.equal(embedded["@id"], first, "the child stays linked to the release the author can read");
       await untouched(ctx, partly, observed);
     } finally { observed.stop(); }
     await reopensClean(page);
-    pass("newer-release-unreadable", "A newer release the author cannot read is never offered or attached, and the parent stays unchanged and unwritten");
+    pass("newer-release-unreadable", "A newer release the author cannot read is never named, offered or attached, and the parent stays unchanged and unwritten");
+
+    // A readable release stands between the author's and an unreadable newest one. The history the
+    // server gives the author ends at the readable one, and the tab offers it.
+    const [used, between, newest] = await releases(user2.auth, ownerFolder, "Reused", ["1.0.0", "1.1.0", "2.0.0"], own);
+    await viewer(used);
+    await viewer(between);
+    await readAs(user.auth, newest, 403);
+    const historyAs = async auth => {
+      const result = await call(auth, "GET", "/template-fields/" + enc(used) + "/versions");
+      assert.equal(result.status, 200, result.text.slice(0, 600));
+      return {rows: result.body.resources.map(row => [row["@id"], row["pav:version"]]), count: result.body.totalCount, text: result.text};
+    };
+    assert.deepEqual((await historyAs(user2.auth)).rows, [[newest, "2.0.0"], [between, "1.1.0"], [used, "1.0.0"]], "the owner sees every release");
+    const visible = await historyAs(user.auth);
+    assert.deepEqual([visible.rows, visible.count], [[[between, "1.1.0"], [used, "1.0.0"]], 2], "the author sees only readable releases");
+    assert.ok(!visible.text.includes(uuid(newest)) && !visible.text.includes("2.0.0"), "the author's history does not disclose the unreadable release");
+    const middle = await create("template", linkingTemplate(name + " readable release below an unreadable one", await readAs(user.auth, used)));
+    observed = writesOf(page);
+    try {
+      await open(ctx, middle, folderId);
+      const tab = await versionTab(page);
+      assert.deepEqual(tab.notes, ["This is Reused v1.0.0.", "The newest available published version is v1.1.0.",
+        "It is compatible: every instance that is valid now stays valid."]);
+      assert.deepEqual(tab.actions, ["Open original", "Upgrade to v1.1.0 (compatible)", "Detach to edit"]);
+      assert.equal(await tab.panel.getByRole("alert").count(), 0);
+      await untouched(ctx, middle, observed);
+      await tab.panel.getByRole("button", {name: "Upgrade to v1.1.0 (compatible)", exact: true}).click();
+      await page.locator("#state").filter({hasText: /^Modified$/}).waitFor();
+    } finally { observed.stop(); }
+    await write(page, "PUT", "/templates/", () => page.locator("#save").click(), 200, true);
+    await page.locator("#state").filter({hasText: /^Saved$/}).waitFor();
+    const upgraded = await read("template", middle["@id"]);
+    assert.equal(upgraded.properties.Reused["@id"], between, "the parent links the newest release the author can read");
+    assert.deepEqual(upgraded.properties.Sibling, middle.properties.Sibling);
+    await reopensClean(page);
+    pass("readable-release-below-unreadable", "A readable release between the author's and an unreadable newest one is offered and attached, and the newest one is never disclosed");
 
     // The author can read nothing of this source. The tab says so, offers only detachment, and the
     // parent still saves an edit of its own with the link intact.
@@ -313,11 +357,12 @@ export async function sourceDeletionJourney(ctx) {
 }
 
 /**
- * The parent changes while Save as reusable draft is unsettled. A result that arrives for a document
- * that has since changed is stored but not attached, and repeating the action attaches that stored
- * artifact without creating another. A lost reply whose readback also fails, and a create that never
- * reached the server, settle on repetition under the identity first sent. Either way the parent keeps
- * its edit and saves it with the reusable child, and one reusable artifact is stored.
+ * The parent or the child changes while Save as reusable draft is unsettled. A result that arrives for a
+ * document that has since changed is stored but not attached, and repeating the action attaches that
+ * stored artifact without creating another. A lost reply whose readback also fails, and a create that
+ * never reached the server, settle on repetition under the identity first sent. If the child itself was
+ * edited, the repetition stores the edited child under that identity. Either way the parent keeps its
+ * edit and saves it with the reusable child, and one reusable artifact is stored.
  */
 export async function reusableChangedDraftJourney(ctx) {
   const {page, name, write, pass} = ctx;
@@ -360,12 +405,17 @@ export async function reusableChangedDraftJourney(ctx) {
   await reopensClean(page);
   pass("local-child-untouched", "A local child's Version tab offers only storage, with no failure, no exceptional control and no write");
 
-  for (const kind of ["field", "element"]) for (const fault of ["pending", "lost-reply", "unsent"]) {
+  // A child cannot be edited while its save is pending, so only a settled failure precedes its edit.
+  const cases = ["field", "element"].flatMap(kind => [
+    ...["pending", "lost-reply", "unsent"].map(fault => ({kind, fault, edits: "parent"})),
+    ...["lost-reply", "unsent"].map(fault => ({kind, fault, edits: "child"}))]);
+  for (const {kind, fault, edits} of cases) {
+    const childEdited = edits === "child";
     const reusables = collection(kind);
     const before = await held(kind);
-    const template = await create("template", parentWith(kind, `${name} ${kind} changed ${fault}`));
+    const template = await create("template", parentWith(kind, `${name} ${kind} ${edits} changed ${fault}`));
     await open(ctx, template, folderId);
-    const panel = await versionPanel(page, kind);
+    let panel = await versionPanel(page, kind);
     const sent = [];
     let release, arrived, failure;
     const gate = new Promise(resolve => { release = resolve; });
@@ -408,7 +458,8 @@ export async function reusableChangedDraftJourney(ctx) {
         await enabled(saveDraft(panel));
       } else {
         await panel.getByRole("alert").waitFor();
-        await description.fill(`Edited after the ${kind} save was ${fault === "unsent" ? "unsent" : "lost"}`);
+        if (childEdited) await editChild(page, kind, "Edited child");
+        else await description.fill(`Edited after the ${kind} save was ${fault === "unsent" ? "unsent" : "lost"}`);
       }
     } finally { release(); await page.unroute(target, intercept); }
     assert.equal(failure, undefined, failure?.stack);
@@ -422,8 +473,12 @@ export async function reusableChangedDraftJourney(ctx) {
     assert.deepEqual(await held(kind), [...before, ...stored].sort(), "the unsettled create stored at most its own identity");
 
     // Repeating the action settles that identity and attaches it without another artifact.
-    const creates = [];
-    const count = request => { if (request.method() === "PUT" && target(new URL(request.url()))) creates.push(fixtureAt(request.url())?.id); };
+    const creates = [], updates = [];
+    const count = request => {
+      if (request.method() !== "PUT" || !target(new URL(request.url()))) return;
+      (request.headers()["if-match"] ? updates : creates).push(fixtureAt(request.url())?.id);
+    };
+    if (childEdited) panel = await versionPanel(page, kind);
     page.on("request", count);
     try {
       await saveDraft(panel).click();
@@ -431,6 +486,8 @@ export async function reusableChangedDraftJourney(ctx) {
         !!document.querySelector("cedar-embeddable-designer")?.currentArtifact?.properties?.Reused?.["pav:derivedFrom"]);
     } finally { page.off("request", count); }
     assert.deepEqual(creates, fault === "unsent" ? [identity] : [], "settling never creates under a new identity");
+    assert.deepEqual(updates, childEdited && fault === "lost-reply" ? [identity] : [],
+      "only an edited child whose create was stored is written again, under its own identity");
     const child = await embedded();
     assert.equal(child["pav:derivedFrom"], identity);
     assert.notEqual(child["@id"], identity, "a reusable draft stays an editable copy");
@@ -439,6 +496,8 @@ export async function reusableChangedDraftJourney(ctx) {
     assert.deepEqual(await held(kind), [...before, identity].sort(), "exactly one reusable artifact is stored");
     const reusable = await read(kind, identity);
     assert.deepEqual([reusable["bibo:status"], reusable["schema:name"]], ["bibo:draft", "Reused"]);
+    if (childEdited) assert.equal(reusable["schema:description"], "Edited child", "the retry stores the edit");
+    assert.equal(child["schema:description"], reusable["schema:description"], "the attached copy holds what was stored");
 
     await write(page, "PUT", "/templates/", () => page.locator("#save").click(), 200, true);
     await page.locator("#state").filter({hasText: /^Saved$/}).waitFor();
@@ -448,7 +507,8 @@ export async function reusableChangedDraftJourney(ctx) {
     assert.deepEqual(saved.properties.Sibling, template.properties.Sibling);
     await reopensClean(page);
     assert.equal((await embedded())["pav:derivedFrom"], identity);
-    pass(`${kind}-parent-edited-${fault}`, `${kind}: a parent edited while Save as reusable draft is ${fault === "pending" ? "pending" : fault === "unsent" ? "unsent" : "unconfirmed after a lost reply"} keeps its edit, attaches one stored artifact on repetition, and saves and reopens`);
+    if (childEdited) pass(`${kind}-child-edited-${fault}`, `${kind}: a child edited after its reusable draft was ${fault === "unsent" ? "unsent" : "unconfirmed"} is stored with the edit under the identity first sent, attaches once, and saves and reopens`);
+    else pass(`${kind}-parent-edited-${fault}`, `${kind}: a parent edited while Save as reusable draft is ${fault === "pending" ? "pending" : fault === "unsent" ? "unsent" : "unconfirmed after a lost reply"} keeps its edit, attaches one stored artifact on repetition, and saves and reopens`);
   }
 }
 
