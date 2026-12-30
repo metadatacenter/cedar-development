@@ -81,12 +81,11 @@ Dublin Core dates 12%. **There is no canonical source date.**
 ### 3. Prior Art
 
 Every community that solved this separates the identity of a frozen state from the labels describing
-it. **FHIR** splits a `ValueSet` *definition* (may float) from its **expansion** (immutable,
-timestamped, own identity) — our per-submission snapshot. **Content-addressing** (Git, Nix, OCI
-digests, lockfiles): identity = content hash, the human name rides alongside. **Dated releases**
-(SNOMED `effectiveTime`, UMLS `2023AA`, LOINC `2.74`, OBO `versionIRI`) work when maintained — most
-don't. **BioPortal/OntoPortal** version by `submissionId` and retain history, so they *are* pinnable,
-just not via the version string. Nobody uses the self-declared version as identity.
+it. **Content-addressing** (Git, Nix, OCI digests, lockfiles): identity = content hash, the human
+name rides alongside. **Dated releases** (SNOMED `effectiveTime`, UMLS `2023AA`, LOINC `2.74`, OBO
+`versionIRI`) work when maintained — most don't. **BioPortal/OntoPortal** version by `submissionId`
+and retain history, so they *are* pinnable, just not via the version string. Nobody uses the
+self-declared version as identity.
 
 ### 4. The Definition
 
@@ -160,8 +159,8 @@ have not been extracted. See [the property backfill procedure](TERMINOLOGY-RUNBO
 The identity selects concepts, preferred labels, obsolescence and replacement links, edges, typed
 relations and property data. It does not select a code's meaning: a code resolves through a notation
 map outside the identity, so code resolution carries a separate code mapping identity, and replaying
-a code needs both. The complete specification, including the extraction guarantees, the FHIR
-coverage table and the length-prefixed form, is the [ontology hash
+a code needs both. The complete specification, including the extraction guarantees
+and the length-prefixed form, is the [ontology hash
 decision](https://github.com/metadatacenter/cedar-research/blob/main/decisions/OntologyHash.MD)
 in the private research notebook. Operating it is described in [Release Pins, Code Mappings and
 Backfills](TERMINOLOGY-RUNBOOK.md#release-pins-code-mappings-and-backfills).
@@ -1312,11 +1311,6 @@ it. Check the value constraint, template, element, IRI field, multi-instance
 field and literal field meta-schemas, the YAML readers and writers,
 `cedar-test-artifacts` and the designer corpus before retiring the old shape.
 
-The original five-package HL7 coverage study found 1,880 of 2,188 ValueSets
-expressible as flat rules (85.9%). See the [coverage study](https://github.com/metadatacenter/cedar-research/blob/main/findings/020-fhir-coverage.md)
-and [capability matrix](https://github.com/metadatacenter/cedar-research/blob/main/findings/018-fhir-cedar-value-constraint-matrix.md).
-Coverage of a rule shape does not demonstrate equivalent expansion.
-
 ## Source review
 
 These historical samples identify comparison cases for [promotion](TERMINOLOGY-RUNBOOK.md#verified-snapshot-promotion-local--staging--production).
@@ -1388,12 +1382,7 @@ Reconsider these options when a concrete use case justifies them.
 - **`lockedDate`**, resolving unpinned dependencies as of a date. CEDAR already freezes exact pins
   on publish.
 - **Archival expansion snapshots.** Content-addressed snapshots already reproduce an expansion.
-- **A read-only FHIR terminology facade** (`$expand`, `$validate-code`, `$subsumes`), only if
-  external FHIR clients need it.
-- **Verification across the whole 2,188-definition FHIR corpus** against an independent FHIR
-  server.
-- **Typed external identifiers and versions**: FHIR canonical URL, VSAC OID, caDSR public ID, and
-  business versions such as `4.0.1-ballot`.
+- **Typed external identifiers and versions**, such as VSAC OIDs and caDSR public IDs.
 - **Per-member designations and a constraint-level term language**.
 - **Richer non-coded domains**: UCUM or QUDT units and allowed unit sets, exclusive bounds, `step`,
   temporal and relative bounds, and hybrid domains such as a decimal or a coded qualifier.
@@ -1402,11 +1391,8 @@ Reconsider these options when a concrete use case justifies them.
   designer.
 - **Assisted upgrade across templates**, combining a constraint's references with its diff to create
   drafts and rebind fields in bulk.
-- **Local narrowing of a shared constraint** on one field, and R5-style additional bindings.
+- **Local narrowing of a shared constraint** on one field.
 
 Some capabilities are out of scope. SNOMED CT ECL and description-logic reasoning need a dedicated
-engine, so an import reports them as unsupported. CEDAR consumes code systems rather than authoring
-them, so it does not author CodeSystems, supplements or `NamingSystem`s, and small local code lists
-use permissible-value lists instead. FHIR XML, RDF and a full FHIR REST server, `FHIRPath`
-invariants and profile slicing, contained CodeSystems, and `ConceptMap` authoring with `$translate`
-are also outside value-constraint management.
+engine. CEDAR consumes code systems rather than authoring them, and small local code lists use
+permissible-value lists instead.

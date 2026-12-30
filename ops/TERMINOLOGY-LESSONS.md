@@ -66,15 +66,6 @@ units survive conversion and whether a compound answer retains its meaning befor
 
 **Established for listed answers.** Search indexes the labels and identifiers of the answers that a value constraint or a field lists in its own document. A query reaches them only through `[pv]`, so an ordinary search returns what it returned before. The [offline search comparison](https://github.com/metadatacenter/cedar-microservice-libraries/tree/257d0324340c35839b7f942895cce8b0272c7efb#value-constraint-search-comparison) measured the cost of the index. Count value constraints separately from bound fields, because each bound field holds a copy of its list. Each resource matches under its own permissions, including counts, so a match on a readable field does not disclose a private source.
 
-## FHIR ValueSet coverage
-
-**Established for the [pinned corpus](TERMINOLOGY-RUNBOOK.md#fhir-coverage-experiment).** Check
-rule transport, membership on a specified release and full resource exchange separately.
-Whole-system rules need a matching CodeSystem and an explicit selection policy. Removing all
-retired, deprecated or non-selectable codes can remove members retained by the publisher.
-Compare the root in browse and validation results for every hierarchy rule. A single inclusive
-branch minus its own root can use strict descendants if no other operand can admit that root.
-
 ## What a Release Pin Reproduces
 
 **Verify a saved ID against the exact snapshot.** Release discovery groups extractions

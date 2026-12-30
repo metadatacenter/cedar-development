@@ -163,7 +163,7 @@ class ConstraintSourceSystemTest(unittest.TestCase):
                     {"source": "DOID", "uri": "http://purl.obolibrary.org/obo/DOID_7"},
                     {"source": "https://data.bioontology.org/ontologies/DOID", "uri": "http://purl.obolibrary.org/obo/DOID_9"},
                     {"source": "LOCAL", "type": "Value", "uri": "https://example.org/local/1"},
-                    {"source": "DOID", "sourceSystem": "fhir", "uri": "http://example.org/term/1"},
+                    {"source": "DOID", "sourceSystem": "agroportal", "uri": "http://example.org/term/1"},
                 ],
             }
         }
@@ -181,7 +181,7 @@ class ConstraintSourceSystemTest(unittest.TestCase):
         self.assertEqual("bioportal", doc["_valueConstraints"]["classes"][1]["sourceSystem"])
         self.assertEqual("bioportal", doc["_valueConstraints"]["classes"][2]["sourceSystem"])
         self.assertNotIn("sourceSystem", doc["_valueConstraints"]["classes"][3])
-        self.assertEqual("fhir", doc["_valueConstraints"]["classes"][4]["sourceSystem"])
+        self.assertEqual("agroportal", doc["_valueConstraints"]["classes"][4]["sourceSystem"])
         # Idempotent on rerun
         self.assertEqual([], list(PATCHER.inspect_document(doc, "fixture.json", {35}, self.catalog)))
 

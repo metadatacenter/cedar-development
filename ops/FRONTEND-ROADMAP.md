@@ -44,7 +44,7 @@ which are surfaced interactively in Workspace.
 - **Two-way query sync and contextual chips.** Show a live `Query:` preview and a link to the
   search syntax documentation (`finding-resources.md`) in the popover footer, write the compiled
   query into the search bar on submit, and parse existing queries back into the form when reopened.
-  Render active advanced parameters (`Answers: 2 ×`, `Category: FHIR ×`, `Datatype: iri ×`,
+  Render active advanced parameters (`Answers: 2 ×`, `Category: Clinical ×`, `Datatype: iri ×`,
   `Status: published ×`) as removable filter chips in the existing filter bar only while set.
 - **Result metadata and `answerSearch()` ergonomics.** Display each hit's `valueCount` (for
   example `4 values`) and up to three `matchedValues` snippets on list rows and grid cards so
@@ -62,7 +62,7 @@ which are surfaced interactively in Workspace.
     inputs advertise lookup by name alone (`Search value constraints by name`, `Enter a name to find
     reusable fields.`, `Value constraint name`) and mention neither `[pv]` nor a cardinality filter.
     Either way the pickers stay visually consistent with the rest of each designer.
-  - Whether revisions of one value constraint, or near-duplicate caDSR and FHIR families sharing
+  - Whether revisions of one value constraint, or near-duplicate caDSR families sharing
     one answer set, group into a single result row, and whether an ordinary search without `[pv]`
     should ever match answers. Both change what `/search` returns, so the backend carries out
     whichever is decided.

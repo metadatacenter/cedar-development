@@ -152,15 +152,13 @@ jobs:
           path: cedar-embeddable-designer
           sparse-checkout: src/app/features
 
-      - name: Check out shared templates and offline FHIR contracts
+      - name: Check out shared templates
         uses: actions/checkout@v7
         with:
           repository: metadatacenter/cedar-test-artifacts
           ref: develop
           path: cedar-test-artifacts
-          sparse-checkout: |
-            artifacts/templates
-            contracts/fhir
+          sparse-checkout: artifacts/templates
 
       # The hosted macOS image has Temurin 21 installed under arm64, but setup-java looks for aarch64.
       # It then downloads another copy, which fails whenever Adoptium's API is down.
