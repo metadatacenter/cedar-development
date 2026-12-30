@@ -1965,10 +1965,10 @@ jobs:
         run: python3 controller/ops/build/docker_acceptance.py checkout --state "$GITHUB_WORKSPACE/build-trains"
 
       - name: Install Trivy and Cosign for supply-chain publication gates
-        uses: aquasecurity/setup-trivy@v0.2.5
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
 
       - name: Install Cosign for keyless Sigstore digest signing
-        uses: sigstore/cosign-installer@v3.8.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Run Trivy OS+app scan gate, generate CycloneDX SBOMs, and record SLSA provenance
         run: |
@@ -1980,7 +1980,7 @@ jobs:
             --record-state
 
       - name: Attest build provenance bundle with GitHub SLSA provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/supply-chain-evidence/provenance.json
 
