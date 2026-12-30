@@ -440,8 +440,8 @@ routing without inventing one.
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
-release, one waits on CEDAR's choice of Node runtime, one is held by a design decision, one failed
-its trial and the Keycloak realm compatibility shims wait on retiring the legacy Template Editor.
+release, one waits on CEDAR's choice of Node runtime, one is held by a design decision, and the
+Keycloak realm compatibility shims wait on retiring the legacy Template Editor.
 The upstream figures were measured on 2026-12-29.
 
 **Waiting on upstream.**
@@ -494,19 +494,6 @@ The upstream figures were measured on 2026-12-29.
   with 1.69.0, since the release notes cannot be relied on to list a redrawn icon. Move the pin
   when a release brings an icon CEDAR needs or the redrawn question mark is accepted, and review
   every changed baseline as a design change.
-
-**Held after a trial.**
-
-- **`@axe-core/playwright` 4.14** in the browser and visual suites of every application, which pin
-  4.13.0 exactly. Under 4.14.1, axe no longer measures the colour contrast of text inside the
-  shadow roots of the term picker and CEE. It reports the text's background as covered by another
-  element and leaves the check undecided, and the suites fail on an undecided result. The term
-  picker fails twelve Chromium scans at 375 and 1280 px, and CEE fails its open calendar in
-  Firefox. Under 4.13.0 the same elements measure and pass. Find out whether 4.14 detects a real
-  overlap or misreads shadow-root layering before the pin moves, rather than recording the
-  undecided checks as exceptions. Monitoring's exception for its user menu no longer reproduces
-  under 4.14.1, so it leaves with the move, and any new finding goes in the
-  [Accessibility](#accessibility) item.
 
 **Retire the legacy Keycloak realm compatibility shims.**
 
