@@ -969,11 +969,6 @@ provenance:
   suites showed it on 2026-12-16 and bytecode inspection confirmed it on `5.7` final. The pair moves
   when a Metrics release is built against 5.7.
 
-  Maven 3.9.16 to 3.10.3 is a sweep rather than a version. Each of the 27 repositories with a Maven
-  wrapper, three of them under `mcp/`, carries its own wrapper at 3.9.16, as do `toolchain.json`, the
-  local CI runner and the images' jar-fetch builder. The move is one change across all of them,
-  gated on the full build and a train dry run and made just after a release.
-
   Dropwizard holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.18.Final, Jersey
   3.1.12 to 4.0.3 and RESTEasy 6.2.21.Final to 7.0.7.Final have finals, as do the Jakarta
   Persistence 3.2.0, Servlet 6.1.0, Validation 3.1.1, RESTful Web Services 4.0.0 and Annotations
@@ -994,10 +989,26 @@ provenance:
   against Netty 4.2.22 (its 4.2-only `IoUring`/`MultiThreadIoEventLoopGroup` calls are guarded by
   `Class.forName`, so running it on 4.1.142 has no broken linkage), and the 4.1 pin exists for
   neo4j-harness 5.26.35, which declares 4.1.141 and runs its embedded Bolt server on it. A test
-  dependency therefore sets the Netty every production server runs the driver on. Constant-pool
-  inspection on 2026-12-21 showed `neo4j-bolt` 5.26.32 has zero missing classes or methods against
-  Netty 4.2.22, so ending the hold needs the harness proved at runtime (including Linux epoll and
-  macOS kqueue native transports) on 4.2, or replaced as the parent POM's harness note anticipates.
+  dependency therefore sets the Netty every production server runs the driver on.
+
+  The harness does not start on 4.2.22, although its linkage is complete. Constant-pool inspection
+  on 2026-12-21 found no class or method that `neo4j-bolt` 5.26.32 calls missing from 4.2.22. The
+  refusal comes at runtime. Bolt's in-JVM `LocalNettyConnector` registers a `LocalServerChannel` on
+  the server's event loop, and each Netty 4.2 I/O handler refuses a channel of another transport
+  with `IoHandle of type LocalServerChannel$LocalServerUnsafe not supported`. Netty 4.1 accepted it.
+  On 2026-12-29, `cedar-neo4j-harness-library`'s suite failed this way on 4.2.22 under macOS kqueue
+  (`KQueueIoHandler`) and under Linux epoll (`EpollIoHandler`, `maven:3.10.3-eclipse-temurin-21` on
+  arm64), and passed 3 of 3 on 4.1.142 under both. Turning native transport off
+  (`internal.dbms.bolt.netty_server_use_native_transport`) does not help, because `NioIoHandler`
+  refuses the channel as well.
+
+  Disabling the local connector does help. The same suite on 4.2.22 passed under both transports
+  with `BoltConnectorInternalSettings.enable_local_connector` set to false, together with a test
+  that wrote 200 nodes and counted them through the driver over Bolt TCP. CEDAR's suites reach the
+  embedded database only over Bolt TCP, through `boltURI()`. Ending the hold therefore needs that
+  setting in `EmbeddedCedarNeo4j` and in the harness library's suite, then the pin raised under the
+  full build and the e2e smoke. A harness release whose local connector runs on 4.2 would also end
+  it, as would replacing the harness as the parent POM's harness note anticipates.
 
   **Versions whose newest release is not a final.** These have no final to move to: SLF4J
   2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta activation, JSON and

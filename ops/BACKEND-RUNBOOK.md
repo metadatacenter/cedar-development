@@ -1961,7 +1961,7 @@ with `cedarcli build this --wd "$PWD"`, or individual reactors with `cedarcli bu
 (enforcer requires Java `[17,18)`), and surrounds each Maven process with embedded-Mongo orphan
 guards.
 
-- **Maven wrapper & settings:** Java repos pin `./mvnw` to 3.9.16 (`mvn` may still be needed for
+- **Maven wrapper & settings:** Java repos pin `./mvnw` to 3.10.3 (`mvn` may still be needed for
   external `-f` invocations; container builds use `MAVEN_BUILDER_VERSION` in
   `cedar-images-base.sh`). If shared personal `~/.m2/settings.xml` sends snapshots to a legacy
   Sonatype URL (HTTP 402), point local `develop` installs at the CEDAR Nexus settings in
