@@ -969,27 +969,3 @@ provenance:
 
   Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
 
-- **17. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
-  legacy Template Editor and `cedar-template-designer` already call `POST /template-update-checks/{id}`
-  (`CommandVersionResource.checkUpdateTemplate` + `DeltaFinder`) before saving a template and prompt
-  the author to publish the original and create a new draft (`POST /template-drafts/{id}`) when
-  instances exist and the model changes. Three gaps remain outside that browser flow:
-
-  - **Direct REST / MCP `PUT /templates/{id}`:** `TemplatesResource.updateTemplate` does not run
-    `checkUpdateTemplate`, so non-UI callers (REST API, scripts, MCP) can save breaking edits over a
-    draft that has existing instances and silently invalidate them. Decide whether `PUT /templates/{id}`
-    should refuse breaking edits when `numberOfInstances > 0` without an explicit override, or require
-    callers to pass through `/template-update-checks/{id}` first.
-  - **Save-time JSON Schema normalization invisible to `DeltaFinder`:** `checkUpdateTemplate` compares
-    parsed `TemplateSchemaArtifact` models, so re-saving a template stored in an older JSON Schema
-    shape reports `canBeUpdated: true` even when the canonicalized schema would invalidate stored
-    instances. Align the impact check with the exact stored schema a save will write (as
-    `ops/artifacts/cedar_template_impact.py` does GET-only), and surface inaccessible/unreadable
-    dependent counts so a permission-scoped check never reports "no impact" when hidden instances exist.
-  - **Additive draft edits vs. publish-and-new-draft:** Decide whether purely additive edits (such as
-    adding an optional field to a draft with instances) should continue requiring publish + new draft,
-    or support mechanical dependent migration or Complete-on-Read (`InstanceInflater`).
-
-  Done when direct template updates cannot silently invalidate dependent instances, the impact check
-  reflects the exact stored schema and hidden-instance visibility, and the policy for additive vs.
-  breaking draft edits is documented and enforced consistently across UI and API callers.

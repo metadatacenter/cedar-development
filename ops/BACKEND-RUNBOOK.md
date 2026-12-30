@@ -1556,6 +1556,21 @@ Do **not** use the retired two-step graph-then-verbatim manual procedure.
   gets 412). `POST /template-update-checks/{id}` reports `numberOfInstances: 0` when none exist
   (advisory, not a universal proof). Never clear an unresolved reservation merely because it is old
   — confirm the writer stopped and inspect Mongo first. Run bulk imports with live writers stopped.
+- **Draft-template update impact guard:** `POST /template-update-checks/{id}` and direct
+  `PUT /templates/{id}` share one impact check (`TemplateUpdateImpact`). Both count every dependent
+  instance — readable and hidden — and report `numberOfInstances`, `numberOfReadableInstances`, and
+  `numberOfHiddenInstances` without leaking hidden instance IDs or contents. Any model or
+  effective-schema change on a draft with instances (including additive edits such as adding an
+  optional field) is refused by `PUT /templates/{id}` with `409 Conflict` (`errorKey:
+  templateNotUpdated`, `errorReasonKey: templateReferencedInInstances`) so callers publish and
+  create a new draft (`POST /template-drafts/{id}`). When a save would only canonicalize an older
+  stored JSON Schema without changing the model, CEDAR validates stored instances against both
+  schemas (bounded at 1,000 instances or 10 seconds, failing closed on `unverifiedInstances`) and
+  allows the save if every checked instance stays valid. `?allow_breaking_update=true` overrides
+  the resource-server guard for edits to existing fields/elements (`cedar-artifact-server` still
+  refuses adding, removing, or replacing a child while instances exist); administrator
+  `verbatim=true` writes remain exempt. The REST MCP `update_template` tool forwards
+  `allow_breaking_update=true` only when explicitly requested and prompts for a new draft first.
 - **Proxy strong-ETag preservation & browser guards:** `StrongEtagResponseFilter` adds
   `Cache-Control: no-transform` to every strong-ETag response so edge proxies (Cloudflare Brotli)
   cannot weaken `"1"` to `W/"1"` and break `If-Match`; verify strong `ETag` + `no-transform` on
