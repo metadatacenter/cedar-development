@@ -2600,9 +2600,10 @@ criterion ratings): **218 Met, 137 Partial, 4 Fails and 24 Unverified** (plus 24
 - **Inherited limits:** An embedded shadow-root component is not exempt from host conformance:
   OpenView, Bridging and Template Designer inherit CEE's 5 Unverified media criteria and 1.3.5
   failure, and integrated keyboard order / spoken announcements remain Partial until verified end
-  to end. Real Keycloak login/paste/session recovery is outside stubbed fixture suites, leaving
-  **3.3.8 Accessible Authentication** `Unverified` (and timing `Partial`) on Workspace, Bridging,
-  Monitoring and Template Designer.
+  to end. The [sign-in check](#sign-in-page-accessibility) covers the local Keycloak pages. No
+  deployed sign-in or session recovery has been verified, leaving **3.3.8 Accessible
+  Authentication** `Unverified` (and timing `Partial`) on Workspace, Bridging, Monitoring and
+  Template Designer.
 - **Shared resolved baselines:** Every target is ≥24px (or has a ≥24px equivalent target),
   `control-border-default` measures ≥3.09:1 as drawn, selection never relies on tint alone
   (`patterns.selected-outline` / `patterns.selected-frame`), and layout checks have zero recorded
@@ -2634,8 +2635,10 @@ WebKit (plus the shared layout checker's 70 regression fixtures across all 3 eng
 order fixtures use explicit host-boundary markers where Playwright cannot reliably Tab into browser
 chrome ([Playwright issue 39268](https://github.com/microsoft/playwright/issues/39268)).
 
-**Resize Text (1.4.4) is Partial in all eight scorecards:** a 640×400 viewport is a layout proxy,
-not proof of native browser zoom.
+**Resize Text (1.4.4) is Partial in all eight scorecards.** Native page zoom passes through 200%
+in Chrome, Firefox and WebKit, and Firefox's text-only zoom has been measured. Safari's own zoom
+controls and its text-only zoom have not been checked, and Workspace, CED and Monitoring each keep
+a text-only finding. The 640×400 viewport in the automated gate remains a layout proxy.
 
 **Native zoom verification protocol:**
 1. Use the browser's native page-zoom control (confirming displayed percentage) from 100% through
@@ -2648,6 +2651,101 @@ not proof of native browser zoom.
    1280px window for Reflow (1.4.10), recording the resulting CSS viewport and permitted 2D content.
 4. Record browser/version, OS, page/state, zoom setting and outcome (with screenshots for findings),
    then restore 100%. Device scale factors, CSS zoom and viewport resizing do not substitute.
+
+**Native zoom results, 2026-12-29.** Each frontend's own `layout-resilience.spec` ran in a real
+window on macOS 26.7.3, with the zoom set by the browser rather than by the page. Chrome
+159.0.8154.113 and Firefox set it through their extension interface for tabs. Playwright's WebKit
+27.2 set it through its page-zoom factor, which is WebKit's own zoom but not Safari's interface.
+Firefox was 162.0 for CED, the picker and OpenView, 162.0.1 for CEE, and 157.0 for the other four.
+A state was measured only after the browser reported the zoom and the CSS viewport matched it. Each
+run then tabbed through the state to its end.
+
+| Zoom | Window | CSS viewport |
+| --- | --- | --- |
+| 150% | 1280×800 | 853×533 |
+| 200% | 1280×800 | 640×400 |
+| 400% | 1280×900 | 320×225 |
+| 400%, Firefox | 1200×900, because Firefox draws it at 375% | 320×240 |
+| 200%, Firefox text only | 1280×800 | 1280×800 |
+
+The table counts the states measured at each zoom. They include ordinary editing, long values,
+nested content, menus, dialogs, errors and failed loads.
+
+| Surface | Source | 150% and 200%, each engine | 400%, each engine | Text only, Firefox |
+| --- | --- | --- | --- | --- |
+| CED | `01697cf` | 15 pass | 18 pass | 14 of 15 pass |
+| CEE | `a9f10044` | 36 pass | 38 pass | 36 pass |
+| Term picker | `143e0a1` | 12 pass | 13 pass | 12 pass |
+| Workspace | `0be5fdc2` | 25 pass | 25 pass | 10 of 25 pass |
+| OpenView | `3f9d051` | 31 pass | 31 pass | 31 pass |
+| Bridging | `dd7f6ab` | 22 pass | 22 pass, 6 of them by eye in Firefox | 22 pass |
+| Monitoring | `9d0d76f` | 38 pass | 38 pass | 36 of 38 pass |
+| Template Designer host | `f2c81781` | 37 pass | 37 pass | 37 pass |
+
+Some results need reading with care:
+
+- **Workspace, text only.** The list view shortens a name its column cannot hold, in all 15 states
+  that show the list. The name's tooltip and the details panel give it whole. The list does the same
+  with a longer name at 100%.
+- **CED, text only.** The example address inside the empty **Annotation property IRI** box is cut.
+  The box keeps its label.
+- **Monitoring, text only.** The small label above the filled **Resource id** box loses its top
+  edge on two pages.
+- **CED, 150% and text only.** The check reports controls behind Preferences and Define Presets as
+  covered. An open dialog is meant to cover them, and the check reports the same at 100%.
+- **Bridging, 400% in Firefox.** Six states assert that a notification is wholly in view, and
+  Firefox's rounding leaves 99.8% of it there. The captures show it whole.
+- **Workspace, 400% in WebKit.** The category description reports 1072 px of content in a 286 px
+  box. The figure is four times the width of its text, which wraps and does not scroll sideways.
+- **CEE, text only.** One test fails because it expects a long email address to take two lines,
+  and the address fits on one in a 1280 px viewport.
+
+Tables in Monitoring and CED scroll sideways inside their own container at 400%, which Reflow
+permits. The checker's estimate of a placeholder's width doubles under Firefox's text-only zoom, so
+the driver halves it.
+
+The component states ran against each repository's fixtures, not a deployed server. Captures,
+per-state records and the driver are in `$CEDAR_HOME/.cedar/reports/native-zoom-20261229/`. To
+repeat a run, load `driver/native-zoom.cjs` through `NODE_OPTIONS=--require`, as `driver/run.sh`
+does.
+
+Safari 27.2 needs a person: its driver refuses to start until **Allow remote automation** is
+enabled in Safari's Developer settings, and it offers no control over zoom. Follow the protocol
+with **View > Zoom In**, then hold Option for **Make Text Bigger**.
+
+<a id="sign-in-page-accessibility"></a>
+
+### Sign-In Page Accessibility
+
+Workspace, Bridging, Monitoring and the Template Designer host all sign in through Keycloak's
+`cedar-03` theme, which no frontend fixture draws. `smoke:signin-theme` checks the theme that a
+running Keycloak serves:
+
+```bash
+npm --prefix ops/e2e run smoke:signin-theme -- --widths=1440,375 --output=/absolute/path/to/new/evidence
+```
+
+It opens nine states in Chromium and in WebKit with touch: sign-in, a rejected password, recovery,
+a recovery error, registration, registration errors, an unknown client, an expired link and a
+missing cookie. Each state must state its language, fit its window, draw its links at 4.5:1 or more
+and pass axe. Sign-in and registration fields must carry the `autocomplete` purpose a password
+manager reads, and must accept pasted text. The run ends with a real sign-in using pasted
+credentials. The check also fails when the theme in the Keycloak image differs from the
+`os-mirror` theme it is copied from.
+
+On 2026-12-29 all 36 combinations passed at 1440 and 375 px against Keycloak 26.8.4 on macOS
+26.7.3, with captures in `$CEDAR_HOME/.cedar/reports/signin-theme-20261229/after`.
+
+An earlier capture of a deployed server showed links at 3.87:1, no page language, a 500 px page in
+a 375 px window and a video link wider than its container. The capture dates from 2026-12-10, and
+`os-mirror` has carried the four fixes since 2026-11-30, so the server had an older copy than the
+source. A server running the Keycloak image would show the same, because the image's copy of the
+theme lacked the fixes until 2026-12-23. When a deployed page shows one of these again,
+compare its theme with `os-mirror` before editing the source.
+
+The check does not reach a staging or production server, follow a mailed recovery link or let a
+session expire. Keycloak's own recovery page leaves its username field without a stated purpose,
+and the check exempts that field.
 
 <a id="monitoring-screen-reader-protocol"></a>
 

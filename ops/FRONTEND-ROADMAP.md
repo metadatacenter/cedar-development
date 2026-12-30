@@ -136,10 +136,9 @@ sees neither control, and a refused change leaves the list matching the server.
 - **Continuing reusable drafts and recovery across tabs.** Make continuing work on a
   saved reusable draft possible without silently turning the embedded copy into a mutable
   link. Define retrieval of confirmed but unattached results after the original tab closes,
-  and deliberate cleanup of reusable artifacts whose parent edits were discarded. Once a
-  reusable creation is unconfirmed, editing the child refuses every further Save as reusable
-  draft, although the message asks the author to retry. A retry should settle the identity
-  first sent.
+  and deliberate cleanup of reusable artifacts whose parent edits were discarded. Agree what
+  Save as reusable draft does for a child edited after an unconfirmed Publish as reusable. It
+  refuses today, because the release may already be published.
 - **Source revisions and descendant identity.** Record which revision of a mutable draft
   was copied, with a retrievable baseline if future comparison requires it. Resolve the
   identity scope of editable inline descendants before changing detachment: retaining
@@ -147,11 +146,8 @@ sees neither control, and a refused change leaves the list matching the server.
   published descendant references and parent property IRIs. Do not rewrite stored
   published artifacts or infer provenance for legacy copies.
 - **Version families and candidate choice.** Resolve a stable version family across
-  releases and deletion so duplicate uses at different versions can be recognized. The
-  resource server's version history lists every release to anyone who can read the version
-  asked about, so the Version tab names a newer release the author cannot read and offers no
-  readable release between the two. List only readable releases, and offer the latest of
-  them. Agree what Upgrade does with a release deleted after its assessment. Today it attaches
+  releases and deletion so duplicate uses at different versions can be recognized. Agree what
+  Upgrade does with a release deleted after its assessment. Today it attaches
   the assessed content, and Save stores a link to the deleted artifact. Agree the
   interaction for selecting an older or latest compatible release, and for reviewing
   meaningful changes and local divergence, before adding controls.
@@ -161,9 +157,7 @@ sees neither control, and a refused change leaves the list matching the server.
   Retire bubbling's REST mutation and preview endpoints once the replacement workflow and its
   existing-data path are usable.
 - **Further journey gates.** Add a journey for cross-tab outcome retrieval once retrieval of
-  confirmed but unattached results is defined. Once version histories list only readable
-  releases, extend `version-source-access` to a readable release between the author's and an
-  unreadable newest one, which the tab should then offer. Verify untouched screens separately
+  confirmed but unattached results is defined. Verify untouched screens separately
   from failure paths and keep exceptional controls absent without their triggering condition.
 
 <a id="doi-minting-recovery"></a>
@@ -297,18 +291,18 @@ and does not exempt that page. Keep justified N/A ratings distinct from missing 
   tokens for covered current-user fields. Preserve the existing default for generic metadata and
   fields about other people; verify repeated/nested instances and browser autofill before enabling
   it. Verify the fix in CEE and its three affected hosts; these ratings share one underlying defect.
-- Complete the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom)
-  across all eight frontends and supported browsers: intermediate levels through 200%, text-only
-  zoom where supported, and 400% page zoom for reflow. Check ordinary editing, long values, nested
-  content, menus and errors. Reduced viewports and one checked screen do not settle whole workflows.
+- Finish the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom) in
+  Safari itself, by hand: page zoom through 200% and 400%, and its text-only zoom, across all eight
+  frontends. Then settle what Firefox's text-only zoom still cuts: names in the Workspace list, the
+  example address in CED's annotation box, and the top of Monitoring's **Resource id** label. Check
+  the integrated applications on a deployed server, since the recorded runs use fixtures.
 - Verify each host's real sign-in, password-manager/paste use, session expiry and in-session
   save/access recovery. Identity-provider fixtures and functional smoke do not settle accessible
-  authentication or timing; record the real journey and its accessibility outcome. Resolve the
-  deployed Keycloak findings retained in `ui-review/automatic/20261210T201017Z-721f59ff` under
-  the local reports root: two link-contrast groups at 3.87:1, a missing document language, a
-  500px page in a 375px viewport, and a video link extending beyond that viewport. Establish
-  whether source or deployment drift causes each finding, preserve the agreed design, and verify
-  the real sign-in/recovery states.
+  authentication or timing; record the real journey and its accessibility outcome. The
+  [local sign-in check](FRONTEND-RUNBOOK.md#sign-in-page-accessibility) covers the sign-in,
+  recovery, registration and error pages. Repeat it on staging and production, whose deployed
+  theme it does not reach, and complete recovery through the mailed link. Give the username field
+  on Keycloak's own recovery page a stated purpose.
 - Review actual template-authored media, including caption accuracy, transcripts or alternatives,
   audio description, live captions and player keyboard operation. Record the video, language,
   alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media
@@ -365,8 +359,7 @@ header.
 
 The canonical policy is in the `os-mirror` vhosts, with
 `staging-centos/etc/nginx/sites-enabled/frontend-openview.inc.conf` as the model. Until 2026-10-07
-every mirrored copy failed `nginx -t`, so it could not have been installed. The staging mirror has
-no vhost for Workspace or the Designer yet; add both.
+every mirrored copy failed `nginx -t`, so it could not have been installed.
 
 `CEDAR_VERSION_MODIFIER` exists to tell apart two builds of one source commit, and no cached file
 needs it. Every file whose bytes depend on the deployment is written under `app/config/` and served

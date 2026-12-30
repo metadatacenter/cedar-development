@@ -2310,7 +2310,9 @@ For a local deployment follow these steps.
    refresh.
 5. Start Keycloak: `cedarcli native start keycloak`.
 6. Verify served CSS hash, `${lang}`, axe, keyboard order, link/tutorial contrast
-   (`metrics.tutorialContrast`) and sign-in across 1440–320 px viewports in Chromium and WebKit:
+   (`metrics.tutorialContrast`), field purposes, paste and sign-in across 1440–320 px viewports in
+   Chromium and WebKit. The check also opens the
+   [recovery, registration and error pages](FRONTEND-RUNBOOK.md#sign-in-page-accessibility):
 
 ```bash
 npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/evidence
