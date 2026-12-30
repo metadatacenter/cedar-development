@@ -1354,7 +1354,7 @@ All routes follow uniform rules:
 | User profile update & messaging summary | `PATCH /users/{id}`, `GET /messages/summary` |
 | DataCite DOI form, metadata & registration | `GET /datacite/doi-form`, `GET /datacite/doi-metadata/{id}`, `POST /datacite/dois` (`sourceArtifactId`, `state`, `metadata`; requires edit permission) |
 | Jobs & monitor relays | `GET /jobs/{id}`, `GET /jobs?kind=…`, `POST /jobs/{id}/reset`; Monitor `/healthcheck/{server}`, `/resources/{kind}/{id}`, `/resources/lookup?input=`, `/logs/trace/{id}?max_spans=`, `min_duration_ms` |
-| Current terminology version | `GET /versions/current` (exactly one of `source_acronym`, `term_iri`, `collection`; authenticated) |
+| Current terminology version | `GET /versions/current` (use `source_acronym`, `term_iri` or both, with optional `source_system`) |
 | Terminology versioned routes & term validation | `source_acronym`, `version_id`, `term_iri`, `property_iri` on `/search/hierarchy`, `/properties/*`, `/bioportal/search`, `/bioportal/property-search`; `POST /bioportal/validate-term` with `{"termIri":"…","valueConstraints":{…}}` (retired camelCase/`iri` keys → 400) |
 
 ### Request-Body Boundaries
@@ -2616,7 +2616,7 @@ npm run smoke:rest -- --update-inventory   # fails on partial runs or unnamed re
 - **Known coverage boundaries & verification discipline:** Embedded suites use `RouteSurface` and
   `PermissionMatrix` (`cedar-test-support-library`) against in-process fakes (`FakeBioPortal`,
   DataCite fake, dead ports). Thin servers verify boot and 401. Publication requires verified
-  pins or a confirmed unversioned source. An unavailable collection must leave the draft unchanged.
+  pins or a confirmed unversioned source. An unavailable branch source must leave the draft unchanged.
   **Suites verify logic; redeploy + `cedarcli test e2e` verifies reality.** Always rebuild,
   redeploy, confirm `BINARY=current` and run `cedarcli test e2e` after changing inter-service HTTP,
   validation or startup wiring.

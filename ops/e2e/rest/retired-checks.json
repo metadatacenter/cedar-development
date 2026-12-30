@@ -1038,6 +1038,42 @@
       "section": "RDF: complete stored graph",
       "name": "RDF exports leave the saved instance unchanged",
       "reason": "Renamed to “RDF exports and rejected writes leave the saved instance unchanged” when the Radio and List rejection checks were added. The same readback still compares the entire saved document and its ETag after the exports and now also covers the rejected writes."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "the EPA-PFAS value-set constraint is pinned to the collection's current version",
+      "reason": "The EPA-PFAS constraint uses a branch. The corresponding check is “the EPA-PFAS branch constraint is pinned to the source's current version”."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "an unserved value-set constraint is left unpinned",
+      "reason": "The EPA-PFAS constraint uses a branch. The corresponding check is “an unserved branch constraint is left unpinned”."
+    },
+    {
+      "suite": "freeze",
+      "section": "freeze: publishing pins every served controlled-term constraint to its current version",
+      "name": "an unavailable collection blocks publication and preserves the complete draft",
+      "reason": "The EPA-PFAS constraint uses a branch. The corresponding check is “an unavailable branch source blocks publication and preserves the complete draft”."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the search for EPA-PFAS value sets for \"method\" answers",
+      "reason": "The EPA-PFAS constraint uses a branch. The corresponding check is “the search for EPA-PFAS branches for \"method\" answers”."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "the answer for EPA-PFAS value sets for \"method\" is one the picker accepts",
+      "reason": "The EPA-PFAS constraint uses a branch. The corresponding check is “the answer for EPA-PFAS branches for \"method\" is one the picker accepts”."
+    },
+    {
+      "suite": "term-search",
+      "section": "term-search: the terminology server answers each kind of search in the shape the picker reads",
+      "name": "and it finds EPA-PFAS value sets for \"method\"",
+      "reason": "The EPA-PFAS constraint uses a branch. The corresponding check is “and it finds EPA-PFAS branches for \"method\"”."
     }
   ]
 }

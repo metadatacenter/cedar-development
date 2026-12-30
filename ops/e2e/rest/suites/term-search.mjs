@@ -179,7 +179,7 @@ export async function run({ user1 }) {
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
   const issva = await served(user1.auth, 'source_acronym=ISSVA');
-  const epa = await served(user1.auth, 'collection=EPA-PFAS&source_system=epa');
+  const epa = await served(user1.auth, 'source_acronym=EPA-PFAS&source_system=epa');
   if (!issva || !epa) {
     const reason = `the local terminology store does not serve ISSVA/EPA-PFAS (ISSVA: ${issva}, EPA-PFAS: ${epa})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,

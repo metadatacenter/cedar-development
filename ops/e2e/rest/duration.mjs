@@ -232,5 +232,5 @@ export async function durationCases({ user1, user2, folderId }) {
   for (const rules of [time + "\ngranularity: minute\ntimezoneEnabled: true\ninputTimeZone: true",
     binding(shared.id) + "\ngranularity: second", binding(shared.id) + "\ntimezoneEnabled: false"])
     await create("template-fields", wire("temporal-field", name(), rules + "\n" + clock), invalid);
-  check(true, "temporal: incompatible precision, unrecognized keys and local overrides are refused");
+  check(true, "temporal: incompatible precision, aliases and local overrides are refused");
 }
