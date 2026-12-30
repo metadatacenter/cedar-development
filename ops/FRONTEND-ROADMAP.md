@@ -346,19 +346,27 @@ justify a complete conformance claim. Remove finished sub-parts from this item a
 ### 11. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
-should reuse a file that an earlier build served. Neither holds on staging or production yet.
+should reuse a file that an earlier build served. Neither holds on production yet.
 
-Staging and production serve OpenView, Monitoring and Bridging with no `Cache-Control` header. A
-browser then judges from a file's age how long its copy stays fresh, and can reuse an un-hashed
-file for weeks without asking the server. OpenView's folder page showed raw translation keys for
-this reason, because browsers held the June 2024 `en.json`. Production's Workspace and Designer
-already answer their entry pages, deep links and `/config/` with `no-store`, but their other
-stable-name files are uneven. The Designer's scripts and every origin's `favicon.ico` carry no
-header.
+A file served with no `Cache-Control` header can be reused for weeks, because the browser judges
+from the file's age how long its copy stays fresh. OpenView's folder page once showed raw
+translation keys for this reason, because browsers held the June 2024 `en.json`.
+
+On 2026-12-30 staging served the policy on every frontend origin. Entry pages, deep links and
+`/config/` answered `no-store`, other stable-name files `no-cache`, hashed bundles `immutable`, and
+a missing bundle a 404 with no `Cache-Control`. Production's Workspace and Designer answered the
+same way. Production's OpenView, Monitoring and Bridging answered their entry pages, deep links and
+`/config/` with `no-store` and their hashed bundles with `immutable`. Cloudflare, in front of those
+three, delivered their other stable-name files, such as `favicon.ico` and the OpenView logo, and
+the 404 for a missing bundle with `max-age=14400`, so a browser can reuse them for four hours
+without asking.
 
 The canonical policy is in the `os-mirror` vhosts, with
-`staging-centos/etc/nginx/sites-enabled/frontend-openview.inc.conf` as the model. Until 2026-10-07
-every mirrored copy failed `nginx -t`, so it could not have been installed.
+`staging-ubuntu/etc/nginx/sites-enabled/frontend-openview.inc.conf`, which staging serves, as the
+model. `ops/tests/test_nginx_staging.py` runs staging's nginx files and holds Workspace and the
+Designer to the policy. Staging's frontend vhosts send no security headers yet, so its cache
+locations have none to repeat. When the [backend roadmap](BACKEND-ROADMAP.md)'s work to send security
+headers from the browser applications adds them, each cache location must include them again.
 
 `CEDAR_VERSION_MODIFIER` exists to tell apart two builds of one source commit, and no cached file
 needs it. Every file whose bytes depend on the deployment is written under `app/config/` and served
@@ -373,8 +381,8 @@ modifier. Workspace's Settings page loses its "Version modifier" row with it, as
 variable can leave the deployment only after that editor is retired. Operators read a build's source
 commit from `/config/build-info.json` and from Monitoring's deploy matrix.
 
-Apply the policy on staging (`cedr-stg-app-07`) first, then on production (`cedr-prd-app-05`), to
-each frontend vhost, as root:
+On production (`cedr-prd-app-05`), compare each frontend vhost with its `staging-ubuntu`
+counterpart and apply the policy where they differ, as root:
 
 1. Find the vhost with `grep -l -E "openview|monitoring|bridging|workspace|designer|cedar" /etc/nginx/sites-enabled/*`.
    If `grep -il puppet <vhost>` finds Puppet's marker, make the change in Puppet, or the next agent
@@ -394,7 +402,7 @@ each frontend vhost, as root:
    }
    # esbuild names a hashed file name-XXXXXXXX.js, the hash being eight upper-case base32 characters.
    location ~ "-[A-Z2-7]{8}\.(js|css)$" {
-       add_header Cache-Control "public, max-age=31536000, immutable" always;
+       add_header Cache-Control "public, max-age=31536000, immutable";
        try_files $uri =404;
    }
    ```
@@ -402,22 +410,24 @@ each frontend vhost, as root:
    Then add `add_header Cache-Control "no-cache" always;` as the first line of the existing
    `location / {` block, and keep the rest of it. The quotes around the regular expression are
    required. `=404` keeps a request for a deleted bundle from receiving `index.html`, which the
-   browser would otherwise cache for a year under the bundle's name. The hashed-bundle location
-   matches only files a build names `name-XXXXXXXX.js`, so it changes nothing on an origin that
-   has none.
+   browser would otherwise cache for a year under the bundle's name. The hashed-bundle header
+   omits `always`, as the `os-mirror` vhosts do, because nginx then adds it only to a successful
+   answer. With `always`, the 404 for a deleted bundle would also be cached for a year, and the
+   browser would not fetch the bundle again if a later deployment restored it. The hashed-bundle
+   location matches only files a build names `name-XXXXXXXX.js`, so it changes nothing on an origin
+   that has none.
 5. Run `nginx -t`, and reload with `systemctl reload nginx` only if it passes.
 6. Check the headers. On every origin, the entry page and a deep link must answer `no-store`,
    stable-name files `no-cache`, and hashed bundles `immutable`. For OpenView:
 
    ```bash
-   H=https://openview.staging.metadatacenter.org; for p in /index.html /folders/x /assets/img/logo/cedar-open-view-logo.png /node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js "/$(curl -s $H/index.html | grep -o 'main-[A-Z0-9]*\.js')"; do echo "$p: $(curl -sI "$H$p" | grep -i '^cache-control')"; done
+   H=https://openview.metadatacenter.org; for p in /index.html /folders/x /assets/img/logo/cedar-open-view-logo.png /node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js "/$(curl -s $H/index.html | grep -o 'main-[A-Z0-9]*\.js')"; do echo "$p: $(curl -sI "$H$p" | grep -i '^cache-control')"; done
    ```
 
-Production OpenView, Monitoring and Bridging sit behind Cloudflare, which adds `max-age=14400` to
-JavaScript and caches static files at its edge. After the reload, purge
-`openview.metadatacenter.org`, `monitoring.metadatacenter.org` and `bridging.metadatacenter.org`
-there. If the CEE bundle that OpenView and Bridging serve still carries `max-age=14400`, set
-Cloudflare's Browser Cache TTL to "Respect Existing Headers".
+Production OpenView, Monitoring and Bridging sit behind Cloudflare, which caches static files at
+its edge. After the reload, purge `openview.metadatacenter.org`, `monitoring.metadatacenter.org`
+and `bridging.metadatacenter.org` there. If a stable-name file still arrives with
+`max-age=14400`, set Cloudflare's Browser Cache TTL to "Respect Existing Headers".
 
 Run the cache-delivery smoke, `npm run smoke:frontend-cache` in `ops/e2e`, on staging and then
 production after rebuilding every frontend from recorded commits. Name the host in `CEDAR_HOST`, the
