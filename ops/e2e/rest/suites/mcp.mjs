@@ -13,7 +13,7 @@ import { createInterface } from 'node:readline';
 import { dirname, join, resolve } from 'node:path';
 import { env } from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { suite, check, call, cleanup, artifactBody, enc, RESOURCE, RUN } from '../lib.mjs';
+import { suite, check, call, cleanup, artifactBody, enc, poll, RESOURCE, RUN } from '../lib.mjs';
 import { assertLocalHosts } from '../value-constraint-guard.mjs';
 import { searchResources } from '../mcp-search.mjs';
 
@@ -261,6 +261,67 @@ export async function run({ user1, user2, folderId }) {
       check(stored.body?.['schema:description'] === 'changed', 'update: the resource server holds the change',
           `schema:description was ${JSON.stringify(stored.body?.['schema:description'])}`);
       await remove(server, user1.auth, made, 'update');
+    }
+
+    // Head-draft renumbering through MCP: publish 1.0.0, start draft 1.0.1, refuse invalid targets,
+    // renumber up to 2.0.0 and down to 1.1.0, confirm document/graph/search agree, and clean up.
+    const renumberToken = `McpRenumber${RUN.replace(/[^0-9A-Za-z]/g, '')}`;
+    const renumberMade = await create(server, user1.auth,
+        `type: template\nname: ${renumberToken}\ndescription: renumber test\n`, 'renumber');
+    if (renumberMade) {
+      const pub = await server.tool('publish_template', { id: renumberMade.id, version: '1.0.0' });
+      const storedPub = await call(user1.auth, 'GET', renumberMade.at);
+      if (check(!pub.isError && storedPub.body?.['bibo:status'] === 'bibo:published'
+          && storedPub.body?.['pav:version'] === '1.0.0',
+          'renumber: publish_template publishes the predecessor at 1.0.0',
+          pub.isError ? pub.text.slice(0, 400) : `status ${storedPub.body?.['bibo:status']}, version ${storedPub.body?.['pav:version']}`)) {
+        const draftRes = await server.tool('create_template_draft',
+            { id: renumberMade.id, version: '1.0.1', folder_id: folderId });
+        const draftId = draftRes.text.match(KINDS.template.iri)?.[0];
+        if (check(!draftRes.isError && !!draftId && draftId !== renumberMade.id,
+            'renumber: create_template_draft creates the 1.0.1 head draft',
+            draftRes.text.slice(0, 400))) {
+          const draftAt = `/templates/${enc(draftId)}`;
+          const draftMade = { id: draftId, at: draftAt };
+          cleanup('template', draftAt, `${renumberToken} draft`);
+
+          const pubRefused = await server.tool('renumber_template_draft',
+              { id: renumberMade.id, version: '2.0.0' });
+          check(pubRefused.isError, 'renumber: renumber_template_draft refuses a published template',
+              pubRefused.text.slice(0, 400));
+
+          const lowRefused = await server.tool('renumber_template_draft',
+              { id: draftId, version: '1.0.0' });
+          check(lowRefused.isError, 'renumber: renumber_template_draft refuses a version not above predecessor',
+              lowRefused.text.slice(0, 400));
+
+          const up = await server.tool('renumber_template_draft', { id: draftId, version: '2.0.0' });
+          const docUp = await call(user1.auth, 'GET', draftAt);
+          const graphUp = await call(user1.auth, 'GET', `${draftAt}/details`);
+          const searchUp = await poll(async () => {
+            const res = await call(user1.auth, 'GET', `/search?q=${enc(renumberToken)}&version=all&limit=20`);
+            const hit = (res.body?.resources ?? []).find(r => r['@id'] === draftId);
+            return { done: hit?.['pav:version'] === '2.0.0', version: hit?.['pav:version'] };
+          }, { tries: 30, delayMs: 500 });
+          check(!up.isError && docUp.body?.['pav:version'] === '2.0.0'
+              && graphUp.body?.['pav:version'] === '2.0.0' && searchUp.done,
+              'renumber: renumber_template_draft renumbers upward to 2.0.0 across document, graph and search',
+              up.isError ? up.text.slice(0, 400)
+                : `doc=${docUp.body?.['pav:version']}, graph=${graphUp.body?.['pav:version']}, search=${searchUp.version}`);
+
+          const down = await server.tool('renumber_template_draft', { id: draftId, version: '1.1.0' });
+          const docDown = await call(user1.auth, 'GET', draftAt);
+          const graphDown = await call(user1.auth, 'GET', `${draftAt}/details`);
+          check(!down.isError && docDown.body?.['pav:version'] === '1.1.0'
+              && graphDown.body?.['pav:version'] === '1.1.0',
+              'renumber: renumber_template_draft lowers to 1.1.0 above the published predecessor',
+              down.isError ? down.text.slice(0, 400)
+                : `doc=${docDown.body?.['pav:version']}, graph=${graphDown.body?.['pav:version']}`);
+
+          await remove(server, user1.auth, draftMade, 'renumber draft');
+        }
+      }
+      await remove(server, user1.auth, renumberMade, 'renumber');
     }
 
     // An element and a field, each created from the same valid document the other suites use.

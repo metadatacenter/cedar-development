@@ -459,14 +459,17 @@ def _verify_compose_alignment(
 def _resolve_docker_host(env: dict[str, str]) -> str | None:
     if env.get("DOCKER_HOST"):
         return env["DOCKER_HOST"]
-    proc = subprocess.run(
-        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
-        env=env,
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=15,
-    )
+    try:
+        proc = subprocess.run(
+            ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
     if proc.returncode == 0:
         host = proc.stdout.strip()
         if host:

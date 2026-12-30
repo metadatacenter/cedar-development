@@ -13,33 +13,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Features
 
-- **1. Let an author renumber a draft.** A draft's version is the number its publication will
-  carry. The Workspace asks for it when the draft is created, starting at the next patch and
-  accepting anything higher, and asks again at publication, where it accepts anything no lower.
-  Between the two, nothing can change it. An ordinary update refuses any change to `pav:version`,
-  `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain, and a verbatim write
-  that changes any of the three is refused with `VERBATIM_WRITE_REFUSED` unless it only re-spells
-  the same value. An author who decides partway through a draft that the change is a major one can
-  wait for publication, or delete the draft and lose its edits. The manual procedure an
-  administrator used until October needs that verbatim write, so it no longer works either, as
-  [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand) records.
-
-  Add a lifecycle command that renumbers the head draft of a series. Under the version lock it
-  refuses anything but a draft with no successor, and requires the new version to exceed the
-  published predecessor's, as creating the draft did. It writes the document's `pav:version`
-  conditionally on the stored body's ETag, keeping a pre-image, then sets the graph node's
-  `pav_version`, restores the document if the graph update fails, and queues the version
-  projection so that search follows. Offer it on a draft in the Workspace, with the version
-  validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
-
-  Once the renumbering command is available, replace the runbook's account of the retired
-  procedure with instructions for using the command.
-
-  Done when an author can renumber a draft from the Workspace, the document, graph and search
-  agree afterwards, and the command refuses a published artifact, a draft with a successor and a
-  version not above its predecessor's.
-
-- **2. Decide who may read DOI metadata with the repository's DataCite credential, and add an e2e
+- **1. Decide who may read DOI metadata with the repository's DataCite credential, and add an e2e
   journey that creates a DOI and a draft DOI.** **Production consequence:** a narrower gate refuses
   some callers that read today. No data migration. A findable DOI is permanent, so the journey must
   never reach production DataCite.
@@ -62,7 +36,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
   a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
   afterwards.
 
-- **3. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
+- **2. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
   system-provided, hierarchical classification capability (for imported taxonomies such as NCI
   caDSR and official CEDAR classifications that only administrators manage) and introduce **Tags**
   as a separate, flat user-tagging feature. Do not force user tagging into the hierarchical category
@@ -101,7 +75,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 <a id="shared-artifact-provenance"></a>
 
-- **4. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
+- **3. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
   context and a shared set of rules for templates, elements, fields, value constraints and
   metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
   Record scientific authorship, editing, curation, review, endorsement and publication separately.
@@ -287,7 +261,7 @@ provenance:
   compaction but gives the graph no ordering. Specify predicates for approval, review,
   endorsement and purpose, including how to associate a role with a particular revision.
 
-- **5. Upgrade the bridge server to `PFASSTRUCTV6`, ingest chosen CompTox vocabularies as value
+- **4. Upgrade the bridge server to `PFASSTRUCTV6`, ingest chosen CompTox vocabularies as value
   constraints, and settle CompTox licensing and live-search boundaries.** CEDAR uses CompTox in two
   places: the bridge server loads `PFASSTRUCTV5` for the PFAS field, and the terminology server
   serves [the `EPA-PFAS` branches](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches) for EPA
@@ -353,7 +327,7 @@ provenance:
 
 ## Security
 
-- **6. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+- **5. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-three repositories, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
@@ -423,7 +397,7 @@ provenance:
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **7. Review realm policies and key provenance.**
+- **6. Review realm policies and key provenance.**
   Audit production redirect URIs, direct grants, brute-force protection, registration, external
   identity providers, admin exposure and token, code and action-link lifetimes. Agree on limits
   with client owners and validate them first on staging using the
@@ -436,7 +410,7 @@ provenance:
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
 
-- **8. Enforce the edge limits on production, and choose which application limits to enforce.**
+- **7. Enforce the edge limits on production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
   RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
   refused.
@@ -482,7 +456,7 @@ provenance:
   Done when production refuses a burst from one address, every environment's modes and rates are
   recorded in the runbook, and a request over each enforced limit has been refused there.
 
-- **9. Send security headers from the browser applications on staging and production.**
+- **8. Send security headers from the browser applications on staging and production.**
   **Production consequence:** a rule that is too strict can stop a page from loading, signing in or appearing
   inside another site, so each application is tested on staging first.
 
@@ -503,7 +477,7 @@ provenance:
 
   Done when every browser application on both hosts sends the headers and those checks pass there.
 
-- **10. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **9. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
@@ -516,7 +490,7 @@ provenance:
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 8 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 7 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
@@ -525,7 +499,7 @@ provenance:
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **11. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **10. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -553,7 +527,7 @@ provenance:
 
 ## Maintenance
 
-- **12. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
+- **11. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
   upgrades.** The first restores the nightly backups on production and staging. The second and third
   put in Puppet the settings CEDAR's releases need on its hosts. The last brings every server on the
   hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR run on
@@ -671,7 +645,7 @@ provenance:
     host. It holds the log schemas of both deployments, so staging cannot be upgraded ahead of
     production.
   - **OpenSearch.** This is a major version, so CEDAR's side moves with it. The OpenSearch client
-    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 16 holds behind this one,
+    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 15 holds behind this one,
     so the upgrade ships with the CEDAR release built for it. CEDAR's index can be rebuilt from the
     stores, so install 3.10.1 beside 2.19.9 with the same heap setting, rebuild the index, and
     remove 2.19.9 once the release is accepted. OpenSearch 3 bundles its own JDK, so the host's
@@ -679,7 +653,7 @@ provenance:
   - **Neo4j.** 5.26 upgrades in place to any 2025 or 2026 release, and nothing downgrades it, so a
     dump taken before the upgrade is the only way back. Changing the store format is optional and
     can follow later. Neo4j runs on the host's JDK 25. The driver moves from
-    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 16 also holds behind
+    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 15 also holds behind
     this one, so this upgrade also ships with a CEDAR release. Run every Cypher query CEDAR issues
     against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
 
@@ -706,7 +680,7 @@ provenance:
   target versions, each upgrade was rehearsed on a copy of production data and passed the
   end-to-end smoke, and no image pin is older than the version the hosts run.
 
-- **13. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **12. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -803,7 +777,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **14. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **13. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -862,7 +836,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **15. Choose the response timeouts from the durations the request log now carries, and give a
+- **14. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -923,7 +897,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **16. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+- **15. Take the remaining dependency upgrades when what holds them moves.** The versions that could
   move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
   age. The rest follow something else, or have no final release to move to.
 
@@ -943,7 +917,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 12 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 11 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5.
@@ -997,7 +971,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **17. Withdraw the first-generation terminology routes and the value recommendation field when the
+- **16. Withdraw the first-generation terminology routes and the value recommendation field when the
   legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
   routes breaks any caller still on them, so it waits for the editor's retirement and for the
   anonymous search caller to be known. Removing the field from the meta-schema invalidates every
@@ -1016,7 +990,7 @@ provenance:
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 8 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 7 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
   `valueRecommendationEnabled` is a boolean in a field's `_ui`, written `valueRecommendation` in
@@ -1043,7 +1017,7 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **18. Give the accounts without a home folder theirs.** **Production consequence:** a person who
+- **17. Give the accounts without a home folder theirs.** **Production consequence:** a person who
   registered with the same first and last name as an earlier one has an account without a home folder.
   Releases from 3.0.10 to 3.0.12 are affected.
 
@@ -1057,7 +1031,7 @@ provenance:
 
   Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
 
-- **19. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
+- **18. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
   legacy Template Editor and `cedar-template-designer` already call `POST /template-update-checks/{id}`
   (`CommandVersionResource.checkUpdateTemplate` + `DeltaFinder`) before saving a template and prompt
   the author to publish the original and create a new draft (`POST /template-drafts/{id}`) when

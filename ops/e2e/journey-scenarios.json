@@ -1148,5 +1148,23 @@
       "id": "workspace-kinds",
       "promise": "Details lists the category attached to a template, element, field, metadata and value constraint and drops it once detached, changing none of them, and a folder lists none"
     }
+  ],
+  "renumber-draft": [
+    {
+      "id": "dialog-validation",
+      "promise": "Renumber draft is offered on the head draft, absent on the published predecessor, and rejects versions at or below the predecessor before sending a request"
+    },
+    {
+      "id": "renumber-up-three-stores",
+      "promise": "Renumbering a head draft upward updates Workspace and agrees across document, graph and search stores"
+    },
+    {
+      "id": "renumber-down-three-stores",
+      "promise": "Renumbering a head draft downward above its published predecessor updates Workspace and agrees across document, graph and search stores"
+    },
+    {
+      "id": "live-server-refusals",
+      "promise": "The live resource server refuses published artifacts, versions not above predecessor, missing or stale If-Match, and non-owners without mutating any store"
+    }
   ]
 }

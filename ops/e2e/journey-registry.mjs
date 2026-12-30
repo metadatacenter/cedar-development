@@ -33,6 +33,7 @@ import { duplicationJourney } from "./duplication-journey.mjs";
 import { copyOpenViewJourney } from "./copy-openview-journey.mjs";
 import { templateEvolutionJourney } from "./template-evolution-journey.mjs";
 import { publicationJourney } from "./publication-journey.mjs";
+import { renumberDraftJourney } from "./renumber-draft-journey.mjs";
 import { selectionDeleteJourney, partialSelectionDeleteJourney } from "./selection-delete-journey.mjs";
 import { largeMetadataJourney, mixedMetadataJourney, keyboardMetadataJourney, keyboardRepeatedMetadataJourney,
   metadataNavigationJourney, metadataRecordSwitchJourney, designerReturnContextJourney, metadataReturnContextJourney } from "./ordinary-editing-journey.mjs";
@@ -121,6 +122,7 @@ export const ORDINARY = [
   { key: "copy-openview", run: copyOpenViewJourney },
   { key: "template-evolution", run: templateEvolutionJourney },
   { key: "publication", run: publicationJourney },
+  { key: "renumber-draft", run: renumberDraftJourney },
   { key: "selection-delete", run: selectionDeleteJourney },
   { key: "partial-selection-delete", run: partialSelectionDeleteJourney },
   { key: "large-metadata", run: largeMetadataJourney },

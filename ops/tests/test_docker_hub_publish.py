@@ -259,6 +259,14 @@ class DockerHubPublishTest(unittest.TestCase):
             self.assertEqual(1, len(report["startupChecks"]))
             self.assertTrue(all(cfg == {"auths": {}} for cfg in observed_docker_configs))
 
+    def test_resolve_docker_host_returns_none_when_docker_binary_is_unavailable(self):
+        with patch.object(docker_hub_publish.subprocess, "run", side_effect=FileNotFoundError("docker")):
+            self.assertIsNone(docker_hub_publish._resolve_docker_host({"PATH": ""}))
+        self.assertEqual(
+            "unix:///custom/docker.sock",
+            docker_hub_publish._resolve_docker_host({"DOCKER_HOST": "unix:///custom/docker.sock"}),
+        )
+
     def test_render_docs_lists_all_25_public_repositories(self):
         md = docker_hub_publish.render_docs(argparse.Namespace(
             config=docker_hub_publish.DEFAULT_CONFIG,

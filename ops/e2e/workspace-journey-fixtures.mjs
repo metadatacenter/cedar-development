@@ -150,6 +150,7 @@ export async function menu(p, name, label, activate = click) {
 export const confirmLabel = (method, path) => {
   if (method === "PUT") return "Create";
   if (/publication/.test(path)) return "Publish";
+  if (/\/version$/.test(path)) return "Renumber draft";
   if (/create-draft-artifact/.test(path)) return "Create Draft";
   if (/copy-artifact-to-folder/.test(path)) return "Copy";
   if (/move-resource-to-folder/.test(path)) return "Move";

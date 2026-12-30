@@ -13,6 +13,7 @@
     "test:journey-harness": "mkdir -p test-reports && npm run test:journey-runner && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-b4f1a77f-$$.xml journey-browser.test.mjs",
     "presmoke:journey": "npm run test:journey-harness",
     "smoke:journey": "node focused-journey-smoke.mjs",
+    "smoke:renumber-draft": "node focused-journey-smoke.mjs renumber-draft",
     "smoke": "node login-smoke-test.mjs && node metadata-first-save-smoke.mjs",
     "smoke:first-save": "node metadata-first-save-smoke.mjs",
     "smoke:docker": "CEDAR_RESOURCE_BASE=https://resource.metadatacenter.orgx CEDAR_USER_BASE=http://127.0.0.1:9005 CEDAR_GROUP_BASE=http://127.0.0.1:9009 CEDAR_KEYCLOAK_BASE=http://127.0.0.1:8080 CEDAR_OPENVIEW_BASE=http://127.0.0.1:9013 CEDAR_WORKER_BASE=http://127.0.0.1:9011 CEDAR_TERMINOLOGY_BASE=https://terminology.metadatacenter.orgx NODE_TLS_REJECT_UNAUTHORIZED=0 node login-smoke-test.mjs",

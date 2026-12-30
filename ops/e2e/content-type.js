@@ -3,12 +3,12 @@
 
 /**
  * The servers read the body of a resource PATCH as an RFC 7396 merge patch. A PATCH of a user, or of
- * a resource's permissions, publication or annotations, takes plain JSON, as every other method does.
+ * a resource's permissions, publication, version or annotations, takes plain JSON, as every other method does.
  */
 export function jsonContentType(method, path) {
   const pathname = path.split('?')[0];
   const mergePatch = method === 'PATCH'
     && !pathname.startsWith('/users/')
-    && !/\/(permissions|publication|annotations)$/.test(pathname);
+    && !/\/(permissions|publication|version|annotations)$/.test(pathname);
   return mergePatch ? 'application/merge-patch+json' : 'application/json';
 }
