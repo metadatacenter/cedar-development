@@ -524,7 +524,7 @@ the core build and release train.
 
   ```bash
   curl -sS -D- -o /dev/null -H 'Accept: application/json' -H "x-api-key: $CEDAR_COMP_TOX_API_KEY" \
-    'https://comptox.epa.gov/ctx-api/chemical/list/chemicals/search/by-listname/PFASSTRUCTV5'
+    'https://comptox.epa.gov/ctx-api/chemical/list/chemicals/search/by-listname/PFASSTRUCTV6'
   curl -sk http://localhost:9115/healthcheck \
     | python3 -c 'import sys,json;print(json.load(sys.stdin)["comp-tox"]["message"])'
   ```
@@ -1383,7 +1383,7 @@ All routes follow uniform rules:
 | Artifact download | `GET /{collection}/{id}/download` |
 | Attach categories | `POST /command/attach-categories` |
 | User profile update & messaging summary | `PATCH /users/{id}`, `GET /messages/summary` |
-| DataCite DOI form, metadata & registration | `GET /datacite/doi-form`, `GET /datacite/doi-metadata/{id}`, `POST /datacite/dois` (`sourceArtifactId`, `state`, `metadata`; requires edit permission) |
+| DataCite DOI form, metadata & registration | `GET /datacite/doi-form`, `GET /datacite/doi-metadata/{id}` (requires read permission on the owning CEDAR artifact; unowned DOIs return `404 resourceNotFound` and unreadable artifacts return `403 noReadAccessToArtifact` without contacting DataCite), `POST /datacite/dois` (`sourceArtifactId`, `state`, `metadata`; requires edit permission) |
 | Jobs & monitor relays | `GET /jobs/{id}`, `GET /jobs?kind=…`, `POST /jobs/{id}/reset`; Monitor `/healthcheck/{server}`, `/resources/{kind}/{id}`, `/resources/lookup?input=`, `/logs/trace/{id}?max_spans=`, `min_duration_ms` |
 | Current terminology version | `GET /versions/current` (use `source_acronym`, `term_iri` or both, with optional `source_system`) |
 | Terminology versioned routes & term validation | `source_acronym`, `version_id`, `term_iri`, `property_iri` on `/search/hierarchy`, `/properties/*`, `/bioportal/search`, `/bioportal/property-search`; `POST /bioportal/validate-term` with `{"termIri":"…","valueConstraints":{…}}` (retired camelCase/`iri` keys → 400) |
@@ -1691,6 +1691,51 @@ RETURN r.doi, r.state, r.supersededDois, r.createdBy, r.createdAt, r.updatedAt
 
 Attaching a DOI manually via `PATCH /{collection}/{id}/annotations` leaves `CedarDoiRegistration`
 unchanged until the next DOI request reconciles it to `ATTACHED` (answering 409).
+
+**DOI metadata authorization gate (`GET /datacite/doi-metadata/{id}`).** Because this route sends
+the deployment's DataCite Basic Auth repository credentials (which can read unpublished drafts),
+`DataCiteResource.getDOIMetadata` resolves the owning CEDAR artifact from Neo4j
+(`CedarDoiRegistration` or historical artifact `doi`) and verifies `READ_RESOURCE` before calling
+DataCite. A signed-in caller without read access to that artifact receives `403 Forbidden`
+(`noReadAccessToArtifact`) and an unowned DOI receives `404 Not Found` (`resourceNotFound`), with
+zero upstream requests sent to DataCite.
+
+**Gated local stand-in DataCite DOI E2E journey (`datacite-doi`).** Registered in
+`ops/e2e/journey-registry.mjs` and `ops/e2e/journey-scenarios.json` so `cedarcli test e2e` runs it
+as part of the gated split tier (or standalone via `npm run smoke:datacite-doi` in `ops/e2e`). The
+journey starts a loopback-only HTTP stand-in DataCite server (`ops/e2e/datacite-standin.mjs`, bound
+to `127.0.0.1:0` — never contacting `api.datacite.org` or `api.test.datacite.org`) and an isolated
+temporary `cedar-bridge-server` instance pointed at it, then verifies draft DOI creation and
+authorized metadata read, the `403 noReadAccessToArtifact` / `404 resourceNotFound` gate with zero
+DataCite calls, findable DOI minting with artifact `_annotations` + graph `doi` projection +
+`ATTACHED` registration state, and clean teardown of temporary artifacts, Neo4j registration nodes,
+and local processes.
+
+### CompTox PFAS Registry and Vocabulary Adapter
+
+- **Bridge server (`PFASSTRUCTV6`):** `cedar-bridge-server` (`SubstanceRegistry`) loads the pinned
+  versioned EPA CompTox list `PFASSTRUCTV6` (21,029 substances; never the floating `PFASSTRUCT`
+  alias) into memory (with optional disk cache via `compToxCacheFile` / `compToxRefreshHours` in
+  `config.yml`).
+- **Offline CompTox vocabulary adapter (`metadatacenter/cedar-adapters`, `comptox/`):** Fetches
+  audited EPA SRS and CTX API v1.2.0 collections, archives raw responses with SHA-256 provenance
+  (never writing `CEDAR_COMP_TOX_API_KEY` to disk or logs), and emits
+  [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files) for
+  `IngestJob --source neutral-file --source-system epa`.
+  - **Supported vocabularies (10):** `epa-pfas` (`EPA-PFAS`), `epapfascat` (`EPAPFASCAT`, 112
+    category DTXSIDs; per-category child lists deferred pending `USEPA/ccte-api-chemical#10` &
+    `#104`), `pfastriv2` (`PFASTRIV2`), `pfoapfoscerclav1` (`PFOAPFOSCERCLAV1`), `pfasdev5`
+    (`PFASDEV5`), `cpdat-puc` (`CPDAT-PUC`, 4-level hierarchy), `cpdat-lpt` (`CPDAT-LPT`, 2-level
+    hierarchy), `mmdb-media` (`MMDB-MEDIA`), `cpdat-func-use` (`CPDAT-FUNC-USE`, OECD attribution
+    recorded in `provenance`), and `toxcast-assays` (`TOXCAST-ASSAYS`).
+  - **Beilstein synonym policy:** Defaults to `drop` (`BeilsteinSynonymFilter` drops the
+    `beilstein` synonym bucket, `BRN *` registry numbers, and `Beilstein Handbook` references; pass
+    `--beilstein keep` explicitly to opt in).
+  - **Copyright and licensing allowlist (`ComptoxLicensePolicy`):** Permits only audited
+    EPA/federal public-domain lists and approved open-license vocabularies with recorded
+    attribution; never trusts CTX `type: "federal"` alone; explicitly refuses restricted third-party
+    lists (`DRUGBANK`, `DRUGBANKV2`, `T3DB`, `LIPIDMAPSv2`, `COSMOSDB`, `SWISSLIPIDS2022`) and CC
+    BY-SA Wikipedia lists (`WIKIANTISEPTICS`, `WIKIFLAVORS`) before any upstream call or emission.
 
 ### Recovering an Existing DOI Attachment
 

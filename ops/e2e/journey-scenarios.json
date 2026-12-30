@@ -1166,5 +1166,19 @@
       "id": "live-server-refusals",
       "promise": "The live resource server refuses published artifacts, versions not above predecessor, missing or stale If-Match, and non-owners without mutating any store"
     }
+  ],
+  "datacite-doi": [
+    {
+      "id": "draft-doi-creation",
+      "promise": "Creating a draft DOI records it on the local stand-in DataCite API, persists the DRAFT registration record in Neo4j, and lets an authorized reader fetch its metadata"
+    },
+    {
+      "id": "metadata-auth-gate",
+      "promise": "GET /datacite/doi-metadata refuses a signed-in user without read access (403 noReadAccessToArtifact) and an unowned DOI (404 resourceNotFound) with zero requests to DataCite"
+    },
+    {
+      "id": "findable-doi-minting",
+      "promise": "Publishing a DOI mints a findable DOI on the local stand-in DataCite API, attaches it to the artifact document and graph metadata, and advances the bridge registration record to ATTACHED"
+    }
   ]
 }

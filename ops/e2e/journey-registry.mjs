@@ -53,6 +53,7 @@ import { durationJourney } from "./duration-journey.mjs";
 import { codedValueConstraintJourney } from "./coded-value-constraint-journey.mjs";
 import { valueConstraintJourney } from "./value-constraint-journey.mjs";
 import { categoryKindsJourney, categoryTaggingJourney } from "./category-journey.mjs";
+import { dataciteDoiJourney } from "./datacite-doi-journey.mjs";
 import { OPT_IN_VARIABLE as VALUE_CONSTRAINT_VARIABLE } from "./value-constraint-fixtures.mjs";
 
 // JOURNEYS lists every self-contained journey under the key the runners know it by. Each journey
@@ -156,6 +157,7 @@ export const ORDINARY = [
   { key: "coded-value-constraint", run: codedValueConstraintJourney },
   { key: "category-tagging", run: categoryTaggingJourney, authentication: "signs in as another user" },
   { key: "category-kinds", run: categoryKindsJourney },
+  { key: "datacite-doi", run: dataciteDoiJourney },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));
 
 // OPT_IN lists the journeys that need a stack configured beyond the ordinary one. Each runs only when

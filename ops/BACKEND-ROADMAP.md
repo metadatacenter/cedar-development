@@ -13,30 +13,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Features
 
-- **1. Decide who may read DOI metadata with the repository's DataCite credential, and add an e2e
-  journey that creates a DOI and a draft DOI.** **Production consequence:** a narrower gate refuses
-  some callers that read today. No data migration. A findable DOI is permanent, so the journey must
-  never reach production DataCite.
-
-  The DataCite metadata route, `GET /datacite/doi-metadata/{id}` (`DataCiteResource.getDOIMetadata`), asks DataCite what it holds for a
-  DOI, and the request carries the deployment's DataCite basic credentials, so DataCite answers for
-  the repository's drafts as well as for public DOIs. The route's only check is `LoggedIn`: any
-  signed-in user can have CEDAR spend that credential on any DOI.
-
-  Decide whether `LoggedIn` is the right gate for a route that spends repository credentials, or
-  whether a caller must hold a right over the artifact the DOI was minted for, or the route should
-  answer public DOIs without the credential. Done when the route enforces the chosen gate, with a
-  test of a caller it refuses.
-
-  No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
-  DataCite minting path. The native profile ships placeholder DataCite credentials
-  (`bin/templates/set-env-external.sh`), so a journey can run only against a DataCite test account
-  or against a stand-in for the DataCite API that the bridge server is pointed at. Neither exists.
-  Choose between them, then add the journey to the gated tiers. Done when `cedarcli test e2e` creates
-  a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
-  afterwards.
-
-- **2. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
+- **1. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
   system-provided, hierarchical classification capability (for imported taxonomies such as NCI
   caDSR and official CEDAR classifications that only administrators manage) and introduce **Tags**
   as a separate, flat user-tagging feature. Do not force user tagging into the hierarchical category
@@ -75,7 +52,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 <a id="shared-artifact-provenance"></a>
 
-- **3. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
+- **2. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
   context and a shared set of rules for templates, elements, fields, value constraints and
   metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
   Record scientific authorship, editing, curation, review, endorsement and publication separately.
@@ -261,82 +238,34 @@ provenance:
   compaction but gives the graph no ordering. Specify predicates for approval, review,
   endorsement and purpose, including how to associate a role with a particular revision.
 
-- **4. Upgrade the bridge server to `PFASSTRUCTV6`, ingest chosen CompTox vocabularies as value
-  constraints, and settle CompTox licensing and live-search boundaries.** CEDAR uses CompTox in two
-  places: the bridge server loads `PFASSTRUCTV5` for the PFAS field, and the terminology server
-  serves [the `EPA-PFAS` branches](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches) for EPA
-  drinking-water methods 533 and 537.1. A live survey of CTX API v1.2.0 (`chemical`, `exposure`,
-  `hazard`, `bioactivity`) on 2026-12-30 established the constraints below.
-
-  **Where the work belongs.** Offline CompTox vocabulary ingestion belongs in
+- **3. Complete live CTX fetch, terminology ingest, and value-constraint verification for the
+  settled CompTox vocabularies.** `cedar-bridge-server` is upgraded to pinned `PFASSTRUCTV6`
+  (21,029 substances, never the floating `PFASSTRUCT` alias). All four CompTox decisions and
+  licensing guardrails are settled and implemented in
   [`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters) under
-  `comptox/`, not in `cedar-terminology-server-ingest`. That covers `EPAPFASCAT`, `PFASTRIV2`,
-  CPDat, ToxCast and the licensing and Beilstein rules applied to them. The adapter writes
-  [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files), which the terminology
-  server ingests without CompTox code. Live `PFASSTRUCTV6` chemical search remains in
-  `cedar-bridge-server`.
+  `comptox/` (emitting [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files) for
+  `IngestJob --source neutral-file --source-system epa`; see
+  [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#comptox-pfas-registry-and-vocabulary-adapter)):
 
-  **Bridge server upgrade (`PFASSTRUCTV5` → `PFASSTRUCTV6`).** EPA now marks `PFASSTRUCTV5`
-  (14,735 DTXSIDs, Aug 2022) `RETIRED` in favor of `PFASSTRUCTV6` (21,029 DTXSIDs, Jan 2026;
-  +6,321 added, −27 removed including polymers, mixtures and Markush parent `DTXSID401015355`).
-  Move `SubstanceRegistry` to the pinned versioned list name `PFASSTRUCTV6` (not the floating alias
-  `PFASSTRUCT`) and size its memory/cache budget for ~21k substances.
+  - **Settled scope and policies:** ship `EPAPFASCAT` (112 category DTXSIDs) now and defer
+    per-category Markush child lists pending `USEPA/ccte-api-chemical#10` and `#104`; ingest the
+    chosen EPA PFAS (`EPA-PFAS`, `EPAPFASCAT`, `PFASTRIV2`, `PFOAPFOSCERCLAV1`, `PFASDEV5`) and
+    Exposure/Bioactivity (`CPDAT-PUC`, `CPDAT-LPT`, `MMDB-MEDIA`, `CPDAT-FUNC-USE`,
+    `TOXCAST-ASSAYS`) vocabularies as content-hashed snapshots; defer adding a live all-DSSTox
+    proxy to `cedar-bridge-server`; default the Beilstein synonym policy to `drop`
+    (`BeilsteinSynonymFilter`, opt-in `--beilstein keep`); and enforce the copyright/licensing
+    allowlist (`ComptoxLicensePolicy`, refusing restricted third-party and CC BY-SA Wikipedia lists
+    without trusting CTX `type: "federal"` alone).
 
-  **`EPAPFASCAT` and the Markush child-chemical blocker (observed 2026-12-30).**
-  [`EPAPFASCAT`](https://comptox.epa.gov/dashboard/chemical-lists/EPAPFASCAT) holds 112 category
-  DTXSIDs (`updatedAt` 2021-06-15; 111 `isMarkush: true`, 1 `DTXSID701015354` `isMarkush: null`),
-  a subset of `PFASMARKUSH` (326 entries, `updatedAt` 2021-12-07). CTX Chemical API v1.2.0 returns
-  the 112 category records themselves, scalar `relatedSubstanceCount` (0–67, median 9, sum 1,337
-  including overlap; 6 categories at 0; `C4+ Perfluoronated chemicals` at 9) and ChemAxon `.mrv`
-  query files, **but has no endpoint for related or child substances** (EPA GitHub issues
-  `USEPA/ccte-api-chemical#10` and `#104` remain open). Exact overlap between categories cannot be
-  measured from the CTX API, and only the Dashboard UI shows child lists. The 112 categories
-  themselves (all `NOCAS_*`, no Beilstein synonyms) are ready to ingest today; per-category chemical
-  sets either wait for EPA to expose a related-substance endpoint (or confirm a bulk mapping table
-  via `ccte_api@epa.gov`) or require manual Dashboard exports for a small curated subset.
-
-  **Versioning and ingest-vs-live boundary.** CompTox does not lock vocabularies as immutable API
-  releases: even versioned list names (`PFASSTRUCTV1`–`V5`, `CPDATv1`) carry 2025–2026 `updatedAt`
-  timestamps; there is no historical snapshot API or `ETag`; Dashboard v2.7.0 deleted >25,000
-  low-QC records; Exposure vocabulary endpoints return no version metadata; and CEDAR's local
-  `EPA-PFAS` snapshot hash already changed between 2026-10-27 and 2026-12-13 on identical
-  membership due to upstream name curation. Keep the hybrid split:
-  - **Ingest as content-hashed archived snapshots** through the `comptox/` adapter (extending
-    `EPA-PFAS`) for curated vocabularies and regulatory lists up to ~5,000 terms so template pins
-    stay reproducible and validate offline.
-    Top EPA PFAS candidates beyond `EPAPFASCAT`: `PFASTRIV2` (189), `PFOAPFOSCERCLAV1` (98) and
-    `PFASDEV5` (2,701 UVCBs/polymers). Clean non-chemical CTX Exposure/Bioactivity candidates:
-    CPDat Product Use Categories (476, 4-level hierarchy), CPDat List Presence Tags (170, 2-level),
-    MMDB Harmonized Media (32), Harmonized Functional Use Categories (131, OECD-derived) and
-    ToxCast/InvitroDB assay annotations (1,647).
-  - **Serve via `cedar-bridge-server`** for broad chemical spaces: `PFASSTRUCTV6` (21,029) cached
-    in memory/disk, and optionally a live all-DSSTox proxy (`GET /chemical/search/...`, ~1.38M
-    substances). Note that CTX's list-scoped search returns DTXSIDs only and requires a second
-    batch-detail round-trip (~1.5–2 s total), making pure live list-scoped search a poor fit.
-
-  **Copyright and licensing guardrails.** Core EPA-authored data is U.S. public domain
-  (17 U.S.C. § 105; Figshare releases are CC0 1.0), but the CTX API portal explicitly disclaims
-  third-party non-infringement. Restrict bulk ingestion to audited EPA/federal public-domain lists
-  and open-license vocabularies with recorded attribution (OECD Functional Uses; CC-BY NORMAN
-  lists); do not rely on CTX's `type: "federal"` flag alone (it includes CC BY-SA Wikipedia lists
-  such as `WIKIANTISEPTICS` and `WIKIFLAVORS`); do not bulk-ingest restricted third-party lists
-  (`DRUGBANK`, `DRUGBANKV2`, `T3DB`, `LIPIDMAPSv2`, `COSMOSDB`, `SWISSLIPIDS2022`). Keep the
-  DTXSID / CompTox IRI as primary identifier (CASRN as secondary search/display), and decide whether
-  to drop CompTox's `beilstein` synonym bucket (or filter `BRN *` and Beilstein Handbook refs) in
-  the `comptox/` adapter for `EPA-PFAS` and later CompTox vocabularies.
-
-  **Decisions and completion.** Decide: (1) whether to ship `EPAPFASCAT` (112) now and defer
-  per-category child lists until EPA ships `#10`/`#104` (or manually archive a few top families);
-  (2) `EPAPFASCAT` (112) vs. `PFASMARKUSH` (326) and which other EPA PFAS and Exposure vocabularies
-  to ingest; (3) whether to add a live all-DSSTox authority to `cedar-bridge-server`; and (4) the
-  `beilstein` synonym policy. Done when `cedar-bridge-server` serves `PFASSTRUCTV6`, those
-  decisions and licensing rules are settled, and for every chosen CompTox vocabulary an author can
-  bind its versioned value constraint to a field and a user can save an instance with an answer
-  from it.
+  **Remaining work:** run live CTX fetch and archiving against EPA CTX API v1.2.0 with
+  `CEDAR_COMP_TOX_API_KEY` on the target host, ingest the resulting `CEDAR-VOCAB-JSON` v1 files into
+  the terminology server's SQLite catalog/search index, and verify for every chosen CompTox
+  vocabulary that an author can bind its versioned value constraint to a field and a user can save
+  an instance with an answer from it.
 
 ## Security
 
-- **5. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+- **4. Protect `main` in every repository, and give the release an identity of its own.** `main` is
   unprotected in all forty-three repositories, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
@@ -406,7 +335,7 @@ provenance:
   an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
   repository whose rules would refuse the release.
 
-- **6. Review realm policies and key provenance.**
+- **5. Review realm policies and key provenance.**
   Audit production redirect URIs, direct grants, brute-force protection, registration, external
   identity providers, admin exposure and token, code and action-link lifetimes. Agree on limits
   with client owners and validate them first on staging using the
@@ -419,7 +348,7 @@ provenance:
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
 
-- **7. Enforce the edge limits on production, and choose which application limits to enforce.**
+- **6. Enforce the edge limits on production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
   RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
   refused.
@@ -465,7 +394,7 @@ provenance:
   Done when production refuses a burst from one address, every environment's modes and rates are
   recorded in the runbook, and a request over each enforced limit has been refused there.
 
-- **8. Send security headers from the browser applications on staging and production.**
+- **7. Send security headers from the browser applications on staging and production.**
   **Production consequence:** a rule that is too strict can stop a page from loading, signing in or appearing
   inside another site, so each application is tested on staging first.
 
@@ -486,7 +415,7 @@ provenance:
 
   Done when every browser application on both hosts sends the headers and those checks pass there.
 
-- **9. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **8. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
@@ -499,7 +428,7 @@ provenance:
   **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
   carry credentials.** It has one complication worth settling with it. The embeddable editor is
   hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 7 keeps that route anonymous. A deny-by-default list closes it
+  know, which is one reason item 6 keeps that route anonymous. A deny-by-default list closes it
   unless the policy names it.
 
   Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
@@ -508,7 +437,7 @@ provenance:
   fallback, each environment's origins are recorded where it is documented, and tests cover blank,
   exact, multiple and wildcard configurations.
 
-- **10. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **9. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -536,7 +465,7 @@ provenance:
 
 ## Maintenance
 
-- **11. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
+- **10. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
   upgrades.** The first restores the nightly backups on production and staging. The second and third
   put in Puppet the settings CEDAR's releases need on its hosts. The last brings every server on the
   hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR run on
@@ -654,7 +583,7 @@ provenance:
     host. It holds the log schemas of both deployments, so staging cannot be upgraded ahead of
     production.
   - **OpenSearch.** This is a major version, so CEDAR's side moves with it. The OpenSearch client
-    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 15 holds behind this one,
+    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 14 holds behind this one,
     so the upgrade ships with the CEDAR release built for it. CEDAR's index can be rebuilt from the
     stores, so install 3.10.1 beside 2.19.9 with the same heap setting, rebuild the index, and
     remove 2.19.9 once the release is accepted. OpenSearch 3 bundles its own JDK, so the host's
@@ -662,7 +591,7 @@ provenance:
   - **Neo4j.** 5.26 upgrades in place to any 2025 or 2026 release, and nothing downgrades it, so a
     dump taken before the upgrade is the only way back. Changing the store format is optional and
     can follow later. Neo4j runs on the host's JDK 25. The driver moves from
-    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 15 also holds behind
+    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 14 also holds behind
     this one, so this upgrade also ships with a CEDAR release. Run every Cypher query CEDAR issues
     against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
 
@@ -689,7 +618,7 @@ provenance:
   target versions, each upgrade was rehearsed on a copy of production data and passed the
   end-to-end smoke, and no image pin is older than the version the hosts run.
 
-- **12. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **11. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -786,7 +715,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **13. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **12. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -845,7 +774,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **14. Choose the response timeouts from the durations the request log now carries, and give a
+- **13. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -906,7 +835,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **15. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+- **14. Take the remaining dependency upgrades when what holds them moves.** The versions that could
   move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
   age. The rest follow something else, or have no final release to move to.
 
@@ -926,7 +855,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 11 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 10 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5.
@@ -980,7 +909,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **16. Withdraw the first-generation terminology routes and the value recommendation field when the
+- **15. Withdraw the first-generation terminology routes and the value recommendation field when the
   legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
   routes breaks any caller still on them, so it waits for the editor's retirement and for the
   anonymous search caller to be known. Removing the field from the meta-schema invalidates every
@@ -999,7 +928,7 @@ provenance:
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 7 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 6 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
   `valueRecommendationEnabled` is a boolean in a field's `_ui`, written `valueRecommendation` in
@@ -1026,7 +955,7 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **17. Give the accounts without a home folder theirs.** **Production consequence:** a person who
+- **16. Give the accounts without a home folder theirs.** **Production consequence:** a person who
   registered with the same first and last name as an earlier one has an account without a home folder.
   Releases from 3.0.10 to 3.0.12 are affected.
 
@@ -1040,7 +969,7 @@ provenance:
 
   Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
 
-- **18. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
+- **17. Close the remaining draft-template update impact gaps beyond the browser warning.** Both the
   legacy Template Editor and `cedar-template-designer` already call `POST /template-update-checks/{id}`
   (`CommandVersionResource.checkUpdateTemplate` + `DeltaFinder`) before saving a template and prompt
   the author to publish the original and create a new draft (`POST /template-drafts/{id}`) when
