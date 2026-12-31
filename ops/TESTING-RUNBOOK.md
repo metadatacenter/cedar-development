@@ -306,14 +306,16 @@ train waits for the rehearsals.
 
 The rehearsal starts the newest train of the previous release and seeds users, a group, nested
 folders, every kind of artifact, version chains, grants, an ownership transfer, categories and an
-open artifact. It then stops the worker, changes a permission so that the event stays queued, and
+open artifact. Two of the users share a first and last name, so the home folder of the second has a
+number after the name. It then stops the worker, changes a permission so that the event stays queued, and
 replaces the containers with the target train's while keeping every volume. Next it runs the steps
 in [upgrade-migrations.json](testing/upgrade-migrations.json), which name the [production
 runbook](PROD-DEPLOY-RUNBOOK.md) sections they rehearse. Add a release's admin-tool steps to that
 file in the change that documents them.
 
 Two inventories decide the result. Documents, grants, versions, memberships, accounts, credentials,
-search results and anonymous access must be equal, and the stores must agree with each other.
+search results, anonymous access and the home folders of the two users who share a name must be equal,
+and the stores must agree with each other.
 `comparison.json` lists what the release added, such as indexes, columns and categories. The
 rehearsal then edits, publishes and drafts from seeded artifacts and signs in with an account from
 before the upgrade. `--e2e` finishes with `cedarcli test e2e`, and `--from-train` selects another

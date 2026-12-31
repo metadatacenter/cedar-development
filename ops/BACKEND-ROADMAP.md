@@ -964,8 +964,5 @@ provenance:
   deployment, count the accounts that own no home folder, and decide whether to create theirs with the
   admin tool or to leave it to the next sign-in.
 
-  The [upgrade rehearsal](TESTING-RUNBOOK.md#upgrade) seeds no two accounts of one name, because the
-  release it starts from cannot create the second. Add such a pair once the previous release can.
-
-  Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
+  Done when no production account lacks a home folder.
 

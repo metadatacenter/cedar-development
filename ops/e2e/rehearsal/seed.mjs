@@ -14,6 +14,7 @@ import {
 import { boundFieldYaml, definitionYaml, YAML } from '../rest/value-constraints.mjs';
 import { keycloakAdmin, signInAs } from './accounts.mjs';
 import { STAMP } from './stamp.mjs';
+import { pendingJobs, queueDepths } from './stores.mjs';
 
 const { values: options } = parseArgs({ options: {
   output: { type: 'string' }, instances: { type: 'string', default: '40' },
@@ -39,14 +40,31 @@ const { user1, user2, admin } = await actors();
 if (!admin) throw new Error('CEDAR_ADMIN_USER_API_KEY is required to seed categories');
 const auth = user1.auth;
 
-// A person who joined through Keycloak, beside the two the realm seed ships.
+// Two people of one name who joined through Keycloak, beside the two the realm seed ships. Home
+// folders are named after their owners and share a parent, so the second one's name takes a number.
 const keycloak = await keycloakAdmin();
-const joined = { username: `rehearsal-${STAMP}@test.com`, password: `rehearsal-${STAMP}` };
-await keycloak.createUser(joined);
-const user3 = await signInAs(joined);
-state.joined = joined;
-for (const [name, user] of Object.entries({ user1, user2, user3 })) {
+const joining = who => ({ username: `${who}-${STAMP}@test.com`, password: `${who}-${STAMP}`,
+  firstName: 'Rehearsal', lastName: `Namesake ${STAMP}` });
+state.joined = joining('rehearsal');
+state.namesake = joining('namesake');
+await keycloak.createUser(state.joined);
+await keycloak.createUser(state.namesake);
+const user3 = await signInAs(state.joined);
+const user4 = await signInAs(state.namesake);
+const people = { user1, user2, user3, user4 };
+for (const [name, user] of Object.entries(people)) {
   state.users[name] = { id: user.profile['@id'], homeFolderId: user.profile.homeFolderId };
+}
+const [home, secondHome] = await Promise.all([user3, user4].map(async person =>
+  expect(await call(person.auth, 'GET', `/folders/${enc(person.profile.homeFolderId)}`), 200, 'home folder').body));
+if (home['@id'] === secondHome['@id'] || secondHome['schema:name'] !== `${home['schema:name']} (2)`) {
+  throw new Error(`Two people of one name need home folders of their own, not "${home['schema:name']}" and "${secondHome['schema:name']}"`);
+}
+// Something of their own in each, so the comparison can tell the two folders apart by what they hold.
+const ownWork = {};
+for (const [name, person] of Object.entries({ user3, user4 })) {
+  ownWork[name] = expect(await call(person.auth, 'POST', '/folders', { folderId: person.profile.homeFolderId,
+    'schema:name': label('own work'), 'schema:description': `Seeded before an upgrade (${STAMP})` }), 201, 'a folder in a home folder').body['@id'];
 }
 
 async function folder(name, parent) {
@@ -158,14 +176,20 @@ for (const [entry, categoryId] of [[everyone, childCategory], [managed, parentCa
 
 // ── what each person can find ───────────────────────────────────────────────
 const term = `Rehearsal ${STAMP}`;
-const lastCount = new Map();
-for (const [name, user] of Object.entries({ user1, user2, user3 })) {
+const last = new Map();
+// A grant on a folder reaches what the folder holds through the worker, some time after it is made.
+const spreading = async () => Object.values(queueDepths()).some(Boolean)
+  || (await pendingJobs()).some(job => job.label === 'CedarSearchPermissionOutbox');
+for (const [name, user] of Object.entries(people)) {
   const settled = await poll(async () => {
     const found = await call(user.auth, 'GET', `/search?q=${enc(term)}&limit=500`);
-    const count = found.body?.resources?.length ?? 0;
-    const steady = count > 0 && count === lastCount.get(name);
-    lastCount.set(name, count);
-    return { done: steady, count };
+    const ids = (found.body?.resources ?? []).map(resource => resource['@id']).sort();
+    const seen = ids.join(' ');
+    // Two early searches can agree before everything is indexed, so what must be found is named.
+    const steady = seen === last.get(name) && ids.includes(everyone.id)
+      && (!ownWork[name] || ids.includes(ownWork[name])) && !await spreading();
+    last.set(name, seen);
+    return { done: steady, count: ids.length };
   }, { tries: 30, delayMs: 2000 });
   if (!settled.done) throw new Error(`search never settled for ${name} (${settled.count} results)`);
 }

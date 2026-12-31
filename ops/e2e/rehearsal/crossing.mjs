@@ -10,13 +10,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { actors, artifactBody, call, enc, mutate, permissions, poll } from '../rest/lib.mjs';
 import { signInAs } from './accounts.mjs';
-import { docker, pendingJobs, queueDepths } from './stores.mjs';
+import { docker, pendingJobs, queueDepths, storedHomes } from './stores.mjs';
 
 const { values: options } = parseArgs({ options: {
   state: { type: 'string' }, leave: { type: 'boolean' }, finish: { type: 'boolean' },
 } });
 if (!options.state || options.leave === options.finish) throw new Error('use --state with --leave or --finish');
 const state = JSON.parse(readFileSync(options.state, 'utf8'));
+if (options.finish) {
+  // Signing in repairs a home folder the new release recorded wrongly, so this precedes every sign-in.
+  const recorded = await storedHomes(Object.values(state.users).map(user => user.id));
+  for (const [name, { id, homeFolderId }] of Object.entries(state.users)) {
+    if (recorded[id] !== homeFolderId) throw new Error(`the upgrade changed the home folder recorded for ${name}`);
+  }
+}
 const { user1 } = await actors();
 const auth = user1.auth;
 const finds = async (as, id) => ((await call(as, 'GET', `/search?q=${enc(state.crossing.term)}&limit=50`)).body?.resources ?? [])
