@@ -1330,12 +1330,15 @@ sort, and every active filter.
   whole answer, code/CURIE, or IRI. The
   [user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
   the syntax. Both `/search` and `/search-deep` accept it.
-- **Indexed `possibleValues` metadata & `ResourceSummary` projection:** `ListedAnswers` extracts
-  `termSources` (vocabulary acronyms such as `NCIT`, `HP`, `LOINC`), `sourceSystems` (`bioportal`,
-  `fhir`, `comptox`), and `ruleKinds` (`enumerated`, `branch`, `ontology`, `value-set`, `reference`,
+- **Indexed `possibleValues` metadata, field `datatype` & `ResourceSummary` projection:** `ListedAnswers`
+  extracts `termSources` (vocabulary acronyms such as `NCIT`, `HP`, `LOINC`), `sourceSystems` (`bioportal`,
+  `fhir`, `comptox`), and `ruleKinds` (`enumerated`, `branch`, `ontology`, `reference`,
   `intersection`) directly from `_valueConstraints` operands even when expansion is skipped or exceeds
   the 1,000-term cap, recording `answersExpanded` (`true` when fully enumerated, `false` otherwise) and
   retaining exact uncapped `valueCount` totals above 1,000 when reported by terminology expansion.
+  `TemplateInstanceContentExtractor` indexes `info.datatype` on both value constraints and standalone
+  fields (`numeric`, `temporal`, `duration`, `boolean`, `iri` for IRI/controlled-term fields, `xsd:string`
+  for text/choice fields; static and attribute-value fields omit it).
   Search hits project `datatype`, `valueCount`, `matchedValues`, `termSources`, and `answersExpanded`
   natively on `ResourceSummary` without post-fetch graph enrichment.
 - **V1 REST search filters (both `/search` and `/search-deep`):**
@@ -3792,88 +3795,6 @@ and boundaries:
 - `declare-instance-field` (`--declare-fields`): supply explicit name, kind, multiplicity, ID and
   property IRI; include all dependent instances in the same campaign to complete the new slot.
 - Never invent missing required terms, dates, numbers or text merely to pass validation.
-
-### Replacing Legacy Value Sets
-
-`ops/repairs/retire_value_sets.py` moves every field that lists its answers through
-`_valueConstraints.valueSets` to rules CEDAR holds itself, and re-addresses the answers saved
-against it. A copied CDE becomes a copy of the published CDE from the direct importer. Other
-fields are bound to a published value constraint, or to a new one holding exactly the answers
-offered today. In a field that also states classes, branches or ontologies, the set's answers
-become classes.
-
-Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authority, such as an
-[EPA method list](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-branches), is served from CEDAR's own
-terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
-EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
-
-The plan holds back a field whose set no source lists, because its answers are unknown. Obtain the
-list, or decide to make the field plain text. For plain text, remove its vocabulary rules and any
-length limit that described the codes, and replace `@id` with `@value`. Check first whether anyone
-has filled in the form, because a saved answer would need the same change.
-
-Before converting a deployment:
-
-1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
-   `crosswalk.json`, and the published definitions from the server.
-   The import needs `CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES` and
-   `CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES` on in the artifact and resource servers. Forms that use
-   the new CDEs need them on afterwards.
-   Add missing NCI categories first, because the plan records each CDE's categories. The category
-   updater also changes and deletes categories, so preview those changes before running it. Do not
-   restart a server while either tool writes.
-   If a write fails, run the dry run again after the import ends. It plans only what is missing, under
-   a new digest.
-   The importer's folders start private to its account. Give Everybody the viewer role on both, or
-   nobody else can find or copy the new CDEs. Text search catches up afterwards: about 14 minutes
-   for 77,535 artifacts on staging. Until then, compare the same search from an ordinary account and
-   the importer's.
-2. Confirm that its terminology and resource servers accept an answer whose source is `LOCAL`.
-   Earlier servers refuse a default answer from an imported list and refuse to publish a field
-   that mixes such answers with an ontology.
-3. Take a fresh snapshot with `cedar_snapshot.py`, and keep the plan and all run files outside Git.
-
-The catalogue also takes two JSON files. `--members` holds the answers of each legacy set, keyed by
-the set's address: `{"values": [{"id", "iri", "ownIri", "label", "code", "source"}]}`.
-`--legacy-fields` holds the `identifier` and `version` of each field the legacy importer created,
-keyed by address.
-
-```bash
-python3 ops/repairs/retire_value_sets.py catalogue --ledger ledger.json --crosswalk crosswalk.json \
-  --members members.json --legacy-fields legacy-fields.json --server https://resource.example.org \
-  --api-key-file key --out catalogue.json
-python3 ops/repairs/retire_value_sets.py plan --catalogue catalogue.json --out plan.json
-python3 ops/repairs/retire_value_sets.py apply --plan plan.json --catalogue catalogue.json \
-  --folder <folder IRI> --server https://resource.example.org --api-key-file key --work run/
-```
-
-`apply` reports until `--apply` is given. The key needs `WRITE_ARTIFACT_VERBATIM`, because published
-templates change in place. New value constraints are published in `--folder`. Share that folder with
-everyone who can read the converted templates.
-
-Read these parts of the plan before writing:
-
-- `held` lists fields whose answers no source gives. They stay on their value set until their owner
-  decides.
-- `defaultsRemoved` lists defaults the field never offered. The server refuses them.
-- `kept` lists fields left on a set another authority maintains. A field that mixes such a set with
-  a legacy one is in `held`.
-- An answer NCI has dropped stays in the instance as stored. The editor shows a warning on it and
-  still saves.
-
-Run `apply` again to resume. A second plan over the converted artifacts must list no changes other
-than the held fields. `restore` puts the saved bodies back and skips any document that changed after
-its conversion. The new value constraints stay published.
-
-Validate the converted documents with `cedar_snapshot_read_audit.py --fail-on-disagreement`, and
-compare each verdict with the one from before the conversion.
-
-Delete the legacy importer's fields only after the conversion and from an approved list. List those
-that no template, element, instance or other field identifies in a fresh snapshot, and check again
-for documents changed since it. Delete each field under the ETag of a body that still matches the
-snapshot, and record every result so that a stopped run can continue. On production, 74,402
-deletions with four workers took 32 minutes. Sharing the importer's folders at the same time slowed
-them by about a third.
 
 ### Compose, Verify and Resume
 

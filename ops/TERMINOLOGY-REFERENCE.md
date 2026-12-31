@@ -8,7 +8,7 @@ them with a deployed catalog.
 - [The model](#the-model) covers release identity, constraints and multilingual labels.
 - [The search API](#the-search-api) describes source selection, results and hierarchy.
 - [The term picker](#the-term-picker) records the interaction design.
-- [Migration inventories](#legacy-value-set-inventory), [source review](#source-review),
+- [caDSR direct-import scope](#cadsr-direct-import-scope), [source review](#source-review),
   [performance targets](#search-performance-targets) and [deferred scope](#deferred-scope)
   supply comparison data and limits.
 
@@ -1293,13 +1293,7 @@ Three things the work measured that the plan below rests on:
   endpoints unavailable rather than answering from BioPortal, which is what makes the difference
   visible instead of silent.
 
-## Legacy value set inventory
-
-The 16 November 2026 production snapshot contained 40,741 artifacts with
-non-empty `valueSets` across 40,606 fields, 112 templates and 23 elements.
-Occurrences included 41,086 `CADSR-VS`, 48 `CEDARVS` (37 by acronym and
-11 by full IRI) and 12 `NLMVS`. The 25 December 2026 conversion replaced every one on
-production and staging. Single answers whose source is `CADSR-VS` or `NLMVS` remain.
+## caDSR direct-import scope
 
 The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md) with
 `--duration` planned 60,265 of 60,301 released CDE versions and 15,646 definitions
@@ -1340,7 +1334,7 @@ Recompute the counts on the proposed catalog and its matching index.
 - The 22 December 2026 [Rule 31 review](TERMINOLOGY-RUNBOOK.md#reviewing-constraint-iris)
   supersedes the earlier estimate of 26,552 patchable entries. On the same
   16 November archive, 9,200 of 31,287 entries met the release, ownership and
-  configured local source checks. The count excludes value sets. Of those
+  configured local source checks. Of those
   eligible entries, 1,867 retain a declared `.owl` suffix. Both OBO PURL
   drafts identify GAZ, which is served unversioned. Leave them unchanged.
   These are report counts, with no authorization to write artifacts.

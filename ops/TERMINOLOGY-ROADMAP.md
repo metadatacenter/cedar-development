@@ -51,9 +51,9 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 Coordinate the [YAML cutover and caDSR reimport](TERMINOLOGY-YAML-ROADMAP.md).
 Rehearse on each local installation before staging and production.
 
-<a id="legacy-value-set-migration"></a>
+<a id="cadsr-binding-maintenance"></a>
 
-4. **Protect existing caDSR bindings and review the [remaining CDE mappings](TERMINOLOGY-REFERENCE.md#legacy-value-set-inventory).**
+4. **Protect existing caDSR bindings and review the [remaining CDE mappings](TERMINOLOGY-REFERENCE.md#cadsr-direct-import-scope).**
    Check bindings, saved answers and predecessor links before removing definitions
    from an existing catalog. Verify each external branch against the served
    release. Confirm the remaining Uberon, OBIB and ICD-10-CM scopes and examples.

@@ -627,7 +627,7 @@ function fakeValueConstraintStack(fault) {
       .filter(item => !status || status === 'all' || item.status === status)
       .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
       .map(item => ({ '@id': item.id, 'schema:name': item.name, resourceType: item.kind, activeUserCanRead: true,
-        ...(item.kind === 'value-constraint' && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
+        ...((item.kind === 'value-constraint' || item.kind === 'field') && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
         currentUserPermissions: actor === 'owner'
           ? { role: 'owner', owner: true, capabilities: ['readResource', 'updateResource', 'manageGrants'] }
           : { role: 'viewer', owner: false, capabilities: ['readResource'] } }));

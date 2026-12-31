@@ -24,7 +24,7 @@ See the [organism vocabulary cutover](TERMINOLOGY-RUNBOOK.md#organism-vocabulary
 
 **Count the thing the reader cares about.** Evaluate a shared definition once, trace it to every field occurrence, then count distinct affected templates. For observations, distinguish coded occurrences from distinct records. A repeated field or a template that uses two changed branches can otherwise inflate impact. A floating constraint does not identify the release used at entry.
 
-**Look for reusable sets in ordinary fields.** A branch or an explicit list can encode a community convention even when nobody has published a value set. Report whether repetition means multiple fields, revisions or independent families. Check purpose, order, release bindings and ownership before treating equal membership as evidence that a shared set would work.
+**Look for reusable constraints in ordinary fields.** A branch or an explicit list can encode a community convention even when nobody has published a standalone value constraint. Report whether repetition means multiple fields, revisions or independent families. Check purpose, order, release bindings and ownership before treating equal membership as evidence that a shared constraint would work.
 
 **Keep four questions separate.**
 
@@ -64,7 +64,7 @@ depending on wall-clock speed. Verify the ancestor order, depth limit and source
 
 **Confidence is a hypothesis.** A high general relevance score can suppress a useful specialist source. Compare against the strongest simpler rule and remove individual signals to identify what contributed. A label such as “high confidence” needs calibration before it can communicate risk to a user.
 
-## Migrating legacy value sets
+## Migrating caDSR constraints and bindings
 
 **Follow the references before filtering an import.** Check workflow on the CDE and the exact domain revision separately. A released field can refer to an older or draft definition. Filtering the source before planning can renumber later CEDAR revisions without changing their rules. A definition unused by the new import can still be bound in a template, element or standalone field. Verify existing bindings, saved answers and predecessor links independently before retiring anything.
 
@@ -78,7 +78,7 @@ depending on wall-clock speed. Verify the ancestor order, depth limit and source
 
 **Distinguish the list publisher from the code system.** A list can enumerate codes from several vocabularies, and a newer import can mint different addresses. Trace the old set identifier and field path through the conversion receipts. Preserve the exact member IRIs and compare the complete offered set before binding to a replacement. Count saved selections by template, field path and IRI so that a different field using the same code does not inflate the impact.
 
-**Established.** A legacy caDSR value-set identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on external value sets, report the comparison as unverifiable until the corresponding expansion is available.
+**Established.** A caDSR domain identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on unexpanded external vocabularies, report the comparison as unverifiable until the corresponding expansion is available.
 
 **Established for the direct importer.** A reusable temporal definition supplies the datatype. Each field supplies its own granularity on creation. Check year-only and month-only inputs explicitly. Treat unknown clock formats, durations and quantities as unresolved until the source semantics are clear. An offline import plan alone cannot verify the initial request. Publish a sample through the API, read the fields back and replay it with both the original and a fresh ledger.
 
@@ -370,7 +370,7 @@ local restore on a case-insensitive volume says little about portability to a
 case-sensitive server. Check index selections, historical IDs and representative
 search results as well as file digests.
 
-**Verify the actual members before rebinding a legacy value set.** Equal counts can
+**Verify the actual members before rebinding a constraint.** Equal counts can
 hide different members. Conflicting counts can refer to the same domain. Verify
 the canonical domain IRI, public ID, version, defaults and exclusions. Keep a
 retired data element separate from a missing or unsupported domain.

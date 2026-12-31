@@ -231,14 +231,14 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
     });
     await record(`publication/draft-absent/${endpoint}`, async () => exactResults(await search('owner', [VALUE_CONSTRAINT_KIND],
       { endpoint, parameters: { publication_status: 'bibo:draft' } }), []));
-    // A value-constraint result carries its datatype, so a designer can tell a compatible definition
-    // without reading each one. Other kinds carry none.
+    // Both value-constraint and field results carry their datatype so search can filter and display
+    // compatible definitions and fields without reading each artifact.
     await record(`projection/datatype/${endpoint}`, async () => {
       const response = await search('owner', typeCases.combined.types, { endpoint });
       exactResults(response, both);
       const row = id => response.body.resources.find(item => item?.['@id'] === id);
       assert.equal(row(definitionId)?.datatype, RULES.datatype, 'A value-constraint result does not carry its datatype');
-      assert.ok(row(fieldId)?.datatype == null, 'A field result carries a datatype');
+      assert.equal(row(fieldId)?.datatype, RULES.datatype, 'A field result does not carry its datatype');
     });
     for (const [name, { types, expect }] of Object.entries(typeCases)) await record(`types/${name}/${endpoint}`, async () => {
       const response = await search('owner', types, { endpoint });

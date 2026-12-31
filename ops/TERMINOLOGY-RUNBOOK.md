@@ -36,7 +36,7 @@ Sibling runbooks:
 | Refresh ontology ranking signals, tune toggles, or inspect shadow telemetry | [Ontology Ranking Signals and Shadow Telemetry](#ontology-ranking-signals-and-shadow-telemetry), [Safe Signal Refresh and Prior Materialization](#safe-signal-refresh-and-prior-materialization) |
 | Benchmark lookups, inspect companion label indexes, run differential tests, or diagnose slow queries | [What a Lookup Costs](#what-a-lookup-costs), [Companion Label Indexes](#companion-label-indexes), [Terminology Differential Testing Corpus](#terminology-differential-testing-corpus), [When a Lookup Is Slow](#when-a-lookup-is-slow) |
 | Run, build, test, and publish CEVCD and the term picker | [Value Constraint Designer and Term Picker (CEVCD)](#value-constraint-designer-and-term-picker-cevcd), [Building and Testing the Picker](#building-and-testing-the-picker), [Releasing the Picker](#releasing-the-picker) |
-| Check public resource references or inventory legacy value sets | [Research and analytics](#research-and-analytics), [Checking public resource references](#checking-public-resource-references), [Inventory of legacy value sets](#inventory-of-legacy-value-sets) |
+| Check public resource references | [Research and analytics](#research-and-analytics), [Checking public resource references](#checking-public-resource-references) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
 
@@ -2758,24 +2758,6 @@ browser type check. Keep the endpoint’s URI restrictions and explicit aliases 
 comparing the shapes. Run the editor’s resource reference round trips for JSON and YAML,
 including pins, then the coordinator suite for retry, tab visibility and account changes.
 Measure request and response bytes independently when evaluating conditional requests.
-
-### Inventory of legacy value sets
-
-Run `python3 ops/terminology/cedar_legacy_value_sets.py /path/to/SNAPSHOT.tar.zst` from
-`cedar-development` on a trusted local snapshot. Keep the aggregate JSON with the private
-audit. The inventory reads available templates, elements and fields, including inline
-constraints, cached rules and other references to the legacy collections. Independently
-check standalone definitions and saved answers. Exit 0 means the scan found no gaps,
-1 indicates incomplete coverage and 2 means the archive could not be read. A successful
-scan can still find dependencies. Compare the actual members and revisions whenever
-counts disagree and before treating equal counts as equal choices.
-
-For caDSR reconciliation, append `--plan /private/plan.json --review /private/NEW.json`.
-Keep the review file private. It contains individual field locations and must be a new
-file. Compare conflicting counts with the matching public ID and version. Check the
-domain IRI, members and defaults even if one stored count matches. Review retired CDEs
-separately from unsupported domains. An unreadable child schema leaves coverage
-incomplete even when the parent was read. Resolve those locations before removal.
 
 ## Planning refreshes
 
