@@ -97,6 +97,17 @@ Test both verdicts. Generic instance readers can preserve a typed `xsd:duration`
 round trip alone establishes neither a field type nor an enforceable value constraint. Check which
 units survive conversion and whether a compound answer retains its meaning before migrating data.
 
+**Check both directions before updating a FHIR reader.** The same generated
+rules can hide changes to release diagnostics, canonical URIs and mapping
+extensions. Replay the package plans, then export the eligible rules. Include
+OID aliases and systems the selected catalog does not hold.
+
+**Measure filtering separately from membership.** A short code can match
+thousands of display labels. Check later pages and the ceiling flag before
+treating a missing first-page result as a lost answer. For a known IRI, use
+exact membership verification. When optimizing expansion, compare whole pages,
+order, totals and diagnostics against the same catalog.
+
 ## Finding reusable constraints
 
 **Established for explicit lists.** A name or description can omit every answer someone searches for. Distinguish finding a definition by its metadata, finding one that lists several answers, and verifying that it permits exactly those answers. A list can contain additional choices or different codes with the same display label. For an exact set, compare distinct answer identities within a revision. Evaluating branches, exclusions or ranges also requires the effective rules and any applicable terminology release.
