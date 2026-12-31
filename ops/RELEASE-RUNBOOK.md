@@ -206,7 +206,7 @@ The plan settles four groups of checks:
 `main` in each repository whose `main` the release has still to push. A release pushes an unsigned
 merge commit directly, so it cannot satisfy a rule that restricts updates or requires a pull request,
 a status check, a deployment, a signature or linear history. The gate refuses such a repository
-unless the identity that pushes bypasses the ruleset. A bypass limited to pull requests does not
+unless the identity that pushes bypasses the rule. A bypass limited to pull requests does not
 count.
 
 A release pushes with the operator's credentials, so the check asks GitHub whether the account signed
@@ -218,8 +218,14 @@ ruleset's bypass actors. GitHub returns those actors only to an account that can
 The gate reports that an answer "could not be determined" when GitHub hides it, when the request fails
 or meets a rate limit, when Git may push as another account, and when a rule's effect depends on the
 commit's content. It refuses the release in each case. `gh api rate_limit` shows the remaining
-requests, and a signed-out `gh` has 60 an hour, which one run can use up. The check reads rulesets
-only. It does not read classic branch protection.
+requests, and a signed-out `gh` has 60 an hour, which one run can use up.
+
+The gate reads classic branch protection as well as rulesets. GitHub tells any account whether `main` has
+it, and returns the settings only to an account with administrative access to the repository. Without that
+access the answer "could not be determined", and the release stops. The settings do not bind an
+administrator unless the protection includes administrators. The restriction on who can push and the pull
+request requirement can also exempt named users, teams and apps. GitHub's answer does not say whether the
+protection requires a deployment, so check that setting on the repository's branch settings page.
 
 `cedarcli check main` also reports the repositories without the rulesets that should protect `main`.
 One restricts creation, updates and deletion to the release app. Repositories released through

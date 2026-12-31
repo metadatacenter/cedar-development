@@ -262,7 +262,7 @@ declare the tokens held at the commit the version names, and when the page reads
 version lacks. It also fails when the pin lags the token checkout and the package's `scss/` or
 `css/` sources changed after the commit the version names, since the vendored stylesheets may then
 differ from current ones. Advance the pin then, or when the page needs a newer token. To advance it, take the version the `dev`
-dist-tag names, replace the vendored files from that tarball, and rewrite the manifest. The same
+dist-tag names, replace the files the manifest lists from that tarball, and rewrite the manifest. The same
 check fails when the page links the vendored stylesheets without `focus.css`, which draws the
 shared focus ring.
 
@@ -271,8 +271,8 @@ cd $CEDAR_HOME/mcp/cedar-cee-mcp/src/main/resources/web/vendor/cedar-design-toke
 version=$(curl -s https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter%2fcedar-design-tokens \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["dist-tags"]["dev"])')
 curl -sf "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-design-tokens/-/cedar-design-tokens-$version.tgz" \
-  | tar -xzf - --strip-components=2 package/dist/custom-properties.css package/dist/focus.css \
-      package/dist/secondary-action.css
+  | tar -xzf - --strip-components=2 $(python3 -c \
+      'import json; print(*("package/dist/" + name for name in json.load(open("manifest.json"))["files"]))')
 python3 - "$version" <<'PY'
 import hashlib, json, pathlib, sys
 manifest = json.loads(pathlib.Path('manifest.json').read_text())

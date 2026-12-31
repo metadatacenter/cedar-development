@@ -266,7 +266,7 @@ provenance:
 ## Security
 
 - **4. Protect `main` in every repository, and give the release an identity of its own.** `main` is
-  unprotected in all forty-three repositories, so a commit can land there without ever reaching a
+  unprotected in every repository of the build train, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
   one reading of an advisory line of going that way. The release gate refuses such a source now, and
@@ -274,12 +274,12 @@ provenance:
 
   **The goal is that no ordinary push lands on `main`.** A protection rule written around whoever
   runs the release protects nothing against the case that prompted this. `cedarcli release start`
-  pushes to `main` in thirty-nine repositories as that person, so granting them the bypass reopens
+  pushes to `main` as that person in every train repository that takes a platform release, so granting them the bypass reopens
   the hole the rule closes. The release therefore needs credentials of its own.
 
   **Give the release a GitHub App, and let only the app bypass the rule.** Register an app owned by
   the `metadatacenter` organization with read and write access to repository contents, and install
-  it on the forty-three repositories. Its private key stays with the release operator, outside every
+  it on the train's repositories. Its private key stays with the release operator, outside every
   repository. The release writes refs with plain `git push` in two places, `_push` and the deletion
   of superseded branches (`release_support/integration.py`), and both would authenticate through a
   credential helper that mints an installation token. A token lasts an hour and a release runs
@@ -287,7 +287,7 @@ provenance:
   change. Only the pusher does.
 
   Apply two rulesets to `main` in each repository. Organization rulesets need the Team plan, and the
-  organization is on Free. Free does support rulesets on public repositories, which all forty-three
+  organization is on Free. Free does support rulesets on public repositories, which all of them
   are, so a script applies them one repository at a time through the repository rulesets API. The
   first ruleset restricts updates, creation and deletion of `main`, and lists the app as its only
   bypass actor, so a push by anyone else is refused, an administrator's included. The second blocks
@@ -307,8 +307,8 @@ provenance:
   rules would refuse the release's push. With no app registered, it asks whether the operator's account
   bypasses each ruleset. When the app exists, record its ID as `RELEASE_APP_ID` in `cedar-cli`'s
   `github_rules.py`, so the preflight looks for the app instead. GitHub lists a ruleset's bypass actors
-  only for an account that can edit the ruleset, so the operator's `gh` account needs that access in all
-  forty-three repositories. Without it the preflight cannot tell, and refuses the release.
+  only for an account that can edit the ruleset, so the operator's `gh` account needs that access in every
+  repository. Without it the preflight cannot tell, and refuses the release.
 
   **The rule stops an accidental push, not a deliberate one.** The app's key sits where the release
   runs, so an operator who means to push to `main` still can. What the rule prevents is the accident
@@ -321,14 +321,14 @@ provenance:
   API. GitHub's merge produces a commit other than the one the release prepared, so the ledger's
   `expectedCommit` check would have to verify `main` by the tree it records beside that commit
   (`release_support/integration.py`). If the release may merge its own pull requests, the route buys
-  an audit trail rather than a review. If an approval is required, a person approves forty-three pull
+  an audit trail rather than a review. If an approval is required, a person approves dozens of pull
   requests mid-release, since GitHub refuses self-approval. A pull request can also be closed or
   merged out of order by someone else, which weakens the guarantee that a resumed run reproduces the
   refs it recorded.
 
   Prove the rulesets on one repository first. Confirm that an operator's push to `main` is refused,
   that the app's push succeeds, and that the preflight refuses a ruleset without the app, then
-  apply them to the rest by script. `cedarcli check main` reports each released repository that
+  apply them to the rest by script. `cedarcli check main` reports each train repository that
   lacks either ruleset. Until every repository carries them, run it on a schedule, so divergence is
   found the next morning rather than mid-release. Done when every repository refuses an ordinary push
   to `main`, and a release lands `main` as the app.
@@ -803,9 +803,10 @@ provenance:
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
   the sum of whatever each hop is allowed. Only a budget stamped on `CedarRequestContext` and
   decremented across the hops can say that the second call gets what is left of fifteen seconds.
-  Worth doing when a response-time guarantee is promised, not before. Integrated terminology search has
-  [a limit of its own](BACKEND-RUNBOOK.md#the-integrated-search-limit) over the BioPortal calls it
-  makes in series. `POST /bioportal/integrated-retrieve` makes such calls too and has none.
+  Worth doing when a response-time guarantee is promised, not before. Integrated terminology search
+  and retrieval have
+  [a limit of their own](BACKEND-RUNBOOK.md#the-integrated-search-and-retrieval-limit) over the BioPortal
+  calls each makes in series.
 
   **That deadline is also what a lease-timeout retry is waiting for.** A GET repeats once on a
   connect failure or a connection closed before any response, and a PUT or DELETE carrying

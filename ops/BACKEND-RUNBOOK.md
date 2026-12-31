@@ -895,22 +895,23 @@ restart affected services:
 | `EXTERNAL_MAX_PER_ROUTE`, `EXTERNAL_MAX_TOTAL` | `20`, `40` | External pool limits |
 | `ARTIFACT_RESPONSE_MS` | `15000` | Interactive artifact-hop response override (batch keeps batch timeout). Keep it above the 10 s a write may spend on [semantic checks](#validation-and-semantic-verification) |
 | `AUTHORITIES_RESPONSE_MS` | `20000` | External authority response override |
-| `INTEGRATED_SEARCH_MS` | `25000` | The whole of one [integrated search](#the-integrated-search-limit) |
+| `INTEGRATED_SEARCH_MS` | `25000` | The whole of one [integrated search or retrieval](#the-integrated-search-and-retrieval-limit) |
 
 Per-hop overrides may change only connect/response timeouts; lease and pool belong to the class.
 
-### The Integrated Search Limit
+### The Integrated Search and Retrieval Limit
 
-`POST /bioportal/integrated-search` reads each source of a field in turn, and each BioPortal call can
-wait 30 seconds for an answer. `CEDAR_HTTP_INTEGRATED_SEARCH_MS` limits the whole search, 25 seconds by
-default. When the time runs out, the server cancels the BioPortal call in progress, reads no further
-source and answers 503 with the message "The search did not finish within 25 seconds". It returns no
-partial results. When BioPortal gives no answer at all, the route also returns 503, with the message
-"BioPortal did not answer". A server error from BioPortal becomes a 502.
+`POST /bioportal/integrated-search` and `POST /bioportal/integrated-retrieve` read each source of a field
+in turn, and each BioPortal call can wait 30 seconds for an answer. `CEDAR_HTTP_INTEGRATED_SEARCH_MS`
+limits the whole of either request, 25 seconds by default. When the time runs out, the server cancels the
+BioPortal call in progress, reads no further source and answers 503 with the message "The search did not
+finish within 25 seconds", or "The retrieval did not finish within 25 seconds". It returns no partial
+results. When BioPortal gives no answer at all, both routes also return 503, with the message "BioPortal
+did not answer". A server error from BioPortal becomes a 502.
 
 CEE and CEVCD stop waiting after 30 seconds, so keep the limit below that. The server refuses to start
 with a value under 100 or over 600000. The limit does not cut off a read of the local store that has
-already begun. A search whose last read is local can therefore finish late and still return its
+already begun. A request whose last read is local can therefore finish late and still return its
 results.
 
 ### What Is Retried, and What Is Not
