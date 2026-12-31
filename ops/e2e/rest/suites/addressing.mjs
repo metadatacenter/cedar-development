@@ -6,11 +6,11 @@ const selector = iri => iri.split('/').slice(-2).join('/');
 const at = iri => '/' + selector(iri);
 const resourceDirect = `http://${process.env.CEDAR_RESOURCE_SERVER_HOST ?? 'localhost'}:${process.env.CEDAR_RESOURCE_HTTP_PORT ?? '9007'}`;
 
-export async function run({ user1, user2, admin, homeFolderId }) {
+export async function run({ user1, user2, admin, folderId }) {
   suite('addressing: typed selectors and legacy identities');
   const auth = user1.auth;
   const folder = await call(auth, 'POST', '/folders', {
-    folderId: selector(homeFolderId), 'schema:name': `Addressing ${RUN}`, 'schema:description': 'Typed addressing smoke',
+    folderId: selector(folderId), 'schema:name': `Addressing ${RUN}`, 'schema:description': 'Typed addressing smoke',
   });
   if (!checkStatus(folder, 201, 'folder created using a type-qualified parent')) return {};
   const fid = folder.body['@id'];
@@ -55,9 +55,14 @@ export async function run({ user1, user2, admin, homeFolderId }) {
     if (checkStatus(copy, 201, 'copy accepts typed source and destination selectors')) {
       const id = copy.body['@id'];
       cleanup('template', at(id), `Addressing copy ${RUN}`, undefined, undefined, id);
+      // Dashboard journeys request reports for every template in home while REST teardown runs.
+      // Move between the child and the suite's own folder so the copy never appears there.
       checkStatus(await mutate(auth, 'POST', '/command/move-resource-to-folder', {
-        '@id': selector(id), targetFolderId: selector(homeFolderId),
+        '@id': selector(id), targetFolderId: selector(folderId),
       }, { etagPath: at(id) + '/details' }), 200, 'move accepts typed source and destination selectors');
+      const destination = await call(auth, 'GET', at(folderId) + '/contents');
+      check(destination.status === 200 && destination.body?.resources?.some(item => item['@id'] === id),
+        'the moved template stays in the isolated suite folder', destination.text);
     }
     const search = await call(auth, 'GET', `/search?is_based_on=${enc(selector(template))}`);
     checkStatus(search, 200, 'search accepts a typed template selector');

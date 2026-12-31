@@ -2637,6 +2637,7 @@
     "addressing\u001faddressing: typed selectors and legacy identities\u001finstance: a legacy revision is fenced after a short-address update",
     "addressing\u001faddressing: typed selectors and legacy identities\u001fcopy accepts typed source and destination selectors",
     "addressing\u001faddressing: typed selectors and legacy identities\u001fmove accepts typed source and destination selectors",
+    "addressing\u001faddressing: typed selectors and legacy identities\u001fthe moved template stays in the isolated suite folder",
     "addressing\u001faddressing: typed selectors and legacy identities\u001fsearch accepts a typed template selector",
     "addressing\u001faddressing: typed selectors and legacy identities\u001fsearch paging links retain the type-qualified selector",
     "addressing\u001faddressing: typed selectors and legacy identities\u001fa typed selector cannot be used on the wrong resource route",
