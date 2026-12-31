@@ -44,15 +44,14 @@ export const TERMS = Object.freeze({
 
 const branchYaml = (t, indent) => [
   `${indent}- type: branch`,
-  `${indent}  sourceAcronym: ${ISSVA_ACRONYM}`,
-  `${indent}  sourceName: ${ISSVA_ACRONYM}`,
+  `${indent}  vocabulary: {acronym: ${ISSVA_ACRONYM}, system: bioportal, name: ${ISSVA_ACRONYM}}`,
   `${indent}  termBaseIri: ${t.iri}`,
   `${indent}  termBaseLabel: ${t.label}`,
   `${indent}  termMaxDepth: 0`,
 ];
 const classYaml = (t, indent) => [
   `${indent}- type: term`,
-  `${indent}  sourceAcronym: ${ISSVA_ACRONYM}`,
+  `${indent}  vocabulary: {acronym: ${ISSVA_ACRONYM}, system: bioportal}`,
   `${indent}  termIri: ${t.iri}`,
   `${indent}  termLabel: ${t.label}`,
 ];

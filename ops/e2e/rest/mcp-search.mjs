@@ -23,7 +23,7 @@ async function verify(name, action) {
 async function seed(auth, folderId, fixture) {
   const yaml = ['type: value-constraint', `name: ${fixture.name}`, 'description: Synthetic MCP answers',
     'datatype: iri', 'values:', ...fixture.answers.flatMap(({ label, iri }) => [
-      '  - type: term', '    sourceAcronym: LOCAL',
+      '  - type: term',
       `    termLabel: "${label}"`, `    termIri: "${iri}"`]), ''].join('\n');
   const created = await call(auth, 'POST', `/value-constraints?folder_id=${enc(folderId)}`, yaml, { contentType: YAML });
   assert.equal(created.status, 201, `create value constraint returned ${created.status}`);

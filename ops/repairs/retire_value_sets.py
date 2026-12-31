@@ -70,9 +70,9 @@ CORE = "https://schema.metadatacenter.org/core/"
 FIELD, ELEMENT = CORE + "TemplateField", CORE + "TemplateElement"
 MODEL_VERSION = "1.7.0"
 SOURCES = ("ontologies", "valueSets", "classes", "branches")
-# The source of an answer that its list defines, as the direct importer writes it. A kept answer takes it too,
-# so that no converted field depends on a legacy collection.
-LIST_SOURCE = "LOCAL"
+# A historical list retained by CEDAR can mix origins. Only the direct importer
+# assigns caDSR provenance to a published value domain from the export.
+LIST_SOURCE = "CEDAR"
 CONSTRAINT_CONTEXT = {
     "xsd": "http://www.w3.org/2001/XMLSchema#", "pav": "http://purl.org/pav/",
     "bibo": "http://purl.org/ontology/bibo/", "oslc": "http://open-services.net/ns/core#",

@@ -295,6 +295,11 @@ test('full artifact graph is deterministic and preserves distinct names, values,
   assert.equal(names.properties.publisherCode['skos:prefLabel'], 'Publishing organisation');
   assert.equal(names._ui.propertyLabels.publisherCode, 'Public facing label');
   const ny = first.get('ny-stats');
+  const topics = first.get('catalog-template').properties.topic._valueConstraints.classes;
+  assert.ok(topics.length && topics.every(term => term.type === 'Value'));
+  for (const body of first.values()) {
+    if (body.topic?.['@id']) assert.ok(topics.some(term => term.uri === body.topic['@id']));
+  }
   assert.equal(ny['schema:isBasedOn'], first.get('catalog-template')['@id']);
   assert.equal(ny.topic['@id'], first.get('term-other-label').topic['@id']);
   assert.notEqual(ny.topic['@id'], first.get('term-other-uri').topic['@id']);

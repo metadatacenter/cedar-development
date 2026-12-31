@@ -584,7 +584,7 @@ const HP = "http://purl.obolibrary.org/obo/HP_";
 
 const classValue = (indent, iri, label) => [
   `${indent}- type: term`, `${indent}  termIri: ${yamlString(iri)}`, `${indent}  termLabel: ${yamlString(label)}`,
-  `${indent}  sourceAcronym: HP`];
+  `${indent}  vocabulary: {acronym: HP, system: bioportal}`];
 
 /** The published value constraint the draft references, as YAML. */
 export function referencedConstraintYaml(token) {
@@ -616,11 +616,15 @@ export function draftConstraintYaml(token, referenceId) {
     "  - type: branch",
     `    termBaseIri: ${yamlString(`${HP}0011355`)}`,
     `    termBaseLabel: ${yamlString(poisoned(`${token} branch label`, "cevcd.branch.termBaseLabel"))}`,
-    "    sourceAcronym: HP",
-    `    sourceName: ${yamlString(poisoned(`${token} branch source`, "cevcd.branch.sourceName"))}`,
+    "    vocabulary:",
+    "      acronym: HP",
+    "      system: bioportal",
+    `      name: ${yamlString(poisoned(`${token} branch source`, "cevcd.branch.sourceName"))}`,
     "  - type: ontology",
-    "    sourceAcronym: HP",
-    `    sourceName: ${yamlString(poisoned(`${token} ontology name`, "cevcd.ontology.sourceName"))}`,
+    "    vocabulary:",
+    "      acronym: HP",
+    "      system: bioportal",
+    `      name: ${yamlString(poisoned(`${token} ontology name`, "cevcd.ontology.sourceName"))}`,
     "  - type: reference",
     `    id: ${yamlString(referenceId)}`,
     `    version: ${yamlString(REFERENCE_VERSION)}`,

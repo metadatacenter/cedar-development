@@ -19,6 +19,23 @@ function withoutWriteTimes(value) {
   visit(copy); return copy;
 }
 
+// Two independent guards. The explicit override gets past the resource-server impact
+// check so the storage policy for adding or replacing a child is still exercised.
+async function checkProtectedChange(auth, at, before, proposed, label, storageCheck) {
+  const options = {headers: {'If-Match': before.headers.get('etag')}};
+  // The resource API maps both refusals to a conflict and reports visible and hidden records.
+  const isConflict = response => response.status === 409 && response.body?.errorKey === 'templateNotUpdated' &&
+    response.body?.errorReasonKey === 'templateReferencedInInstances' &&
+    Number(response.body.parameters?.numberOfInstances) === 1 &&
+    Number(response.body.parameters?.numberOfReadableInstances) === 1 &&
+    Number(response.body.parameters?.numberOfHiddenInstances) === 0;
+  const refused = await call(auth, 'PUT', at, proposed, options);
+  check(isConflict(refused), `${label}: resource server refuses a breaking update with records`, refused.text);
+  const guarded = await call(auth, 'PUT', at + '?allow_breaking_update=true', proposed, options);
+  check(isConflict(guarded) && guarded.body.message?.includes('allow_breaking_update does not permit it'),
+    storageCheck, guarded.text);
+}
+
 /** Direct REST callers receive the same storage protections as Designer, without its preflight. */
 export async function run({user1, folderId}) {
   const auth = user1.auth;
@@ -44,7 +61,7 @@ export async function run({user1, folderId}) {
       artifactBody('instance', `${RUN} pull record ${label}`, {'schema:isBasedOn': id}));
     if (!checkStatus(record, 201, `${label}: record arrives before template write`)) continue;
     cleanup('instance', `/template-instances/${enc(record.body['@id'])}`, `Pull record ${label} ${RUN}`);
-    checkStatus(await call(auth, 'PUT', at, after, {headers: {'If-Match': before.headers.get('etag')}}), 412,
+    await checkProtectedChange(auth, at, before, after, label,
       `${label}: schema write is rejected at storage`);
     const unchanged = await call(auth, 'GET', at);
     check(isDeepStrictEqual(unchanged.body, before.body) && unchanged.headers.get('etag') === before.headers.get('etag'),
@@ -110,8 +127,9 @@ export async function run({user1, folderId}) {
       }
       const opened = await call(auth, 'GET', at); const changed = structuredClone(opened.body);
       changed.properties.Reused = release;
-      checkStatus(await call(auth, 'PUT', at, changed, {headers: {'If-Match': opened.headers.get('etag')}}), records ? 412 : 200,
-        `${label}: final write applies the instance policy`);
+      const policyCheck = `${label}: final write applies the instance policy`;
+      if (records) await checkProtectedChange(auth, at, opened, changed, label, policyCheck);
+      else checkStatus(await call(auth, 'PUT', at, changed, {headers: {'If-Match': opened.headers.get('etag')}}), 200, policyCheck);
       const saved = await call(auth, 'GET', at);
       check(saved.body.properties.Reused['@id'] === (records ? source : next) && isDeepStrictEqual(saved.body._ui, opened.body._ui) &&
         isDeepStrictEqual(saved.body.properties['@context'], opened.body.properties['@context']), `${label}: stored identity and placement are correct`, saved.text);

@@ -42,21 +42,25 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 3. **Extend source coverage and history.** Keep OLS and authorized OntoPortal
    sources distinct. Backfill DDSS, GAZ and NCBITAXON within measured resource
-   limits. Keep GAZ history separate from the current distribution. Use a compatible
-   NCBITAXON representation or a [verified IRI mapping](#class-iri-mappings). Compare all
-   saved identifiers, trees, branches, membership and pins before changing routing.
+   limits. Keep GAZ history separate from the current distribution. Verify the
+   [OBO cutover](TERMINOLOGY-RUNBOOK.md#organism-vocabulary-cutover) on each destination
+   before enabling the new routes.
 
 ### Value Constraints
 
+Coordinate the [YAML cutover and caDSR reimport](TERMINOLOGY-YAML-ROADMAP.md).
+Rehearse on each local installation before staging and production.
+
 <a id="legacy-value-set-migration"></a>
 
-4. **Map the caDSR CDEs that have no faithful constraint.** Rerun the comparison
-   for the [43 unmapped CDEs](TERMINOLOGY-REFERENCE.md#legacy-value-set-inventory)
-   against the current caDSR export. Map domains enumerated by reference to
-   ontology or branch constraints on the local store. Settle the temporal formats
-   and datatypes, decide whether floating-point length limits become warnings as
-   they do for other numeric types, and report the contradictory bounds to caDSR.
-   Check whether a reused answer IRI has changed meaning across domain versions.
+4. **Protect existing caDSR bindings and review the [remaining CDE mappings](TERMINOLOGY-REFERENCE.md#legacy-value-set-inventory).**
+   Check bindings, saved answers and predecessor links before removing definitions
+   from an existing catalog. Verify each external branch against the served
+   release. Confirm the remaining Uberon, OBIB and ICD-10-CM scopes and examples.
+   Decide how to export requested codes and names within their length limits.
+   Confirm clock formats and ambiguous temporal types with the source. Report
+   contradictory bounds to caDSR. Check whether a reused answer IRI has changed
+   meaning across domain versions.
 
 <a id="store-ingest-and-identity"></a>
 
@@ -284,8 +288,11 @@ See the [runbook](TERMINOLOGY-RUNBOOK.md) for procedures, the
 
 33. **Obtain authoritative class IRI mappings.** Request a public base IRI and a
     mapping for COGAT submission 8 `file:` IRIs, corrected percent escapes for
-    the ELD and NCOD burns concepts and a BioPortal-to-OBO mapping for NCBITAXON
-    if needed. Require mappings that preserve existing identifiers for saved answers.
+    the ELD and NCOD burns concepts and a verified BioPortal-to-OBO mapping for
+    NCBITAXON. Review the unrelated MeSH selection in a taxonomy field separately.
+    Repeat the [organism vocabulary cutover](TERMINOLOGY-RUNBOOK.md#organism-vocabulary-cutover)
+    on each outstanding installation. Verify conditional writes, permissions,
+    indexing, editor behavior and rollback on a populated copy before production.
 
 <a id="source-ownership"></a>
 

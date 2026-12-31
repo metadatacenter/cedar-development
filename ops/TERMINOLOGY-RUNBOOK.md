@@ -1362,7 +1362,7 @@ artifacts or mutate deployments):
 
 - **Runtime compatibility smoke (`cedar_picker_compatibility.py`)** — verifies exact IRI/CURIE and
   synonym ranking, definitions, stable pagination, historical pins, missing-vs-empty branches,
-  unpinned BioPortal retrieval, and legacy NCBITAXON fallback. An omitted branch operator defaults
+  unpinned BioPortal retrieval and the deployed NCBITAXON namespace. Add `--obo-taxonomy` after the [taxonomy cutover](#organism-vocabulary-cutover). An omitted branch operator defaults
   to `is-a` (including the root, so a leaf returns itself); use `descendant-of` to test an empty
   leaf page and distinguish it from HTTP 404 on a missing root:
 
@@ -1396,13 +1396,88 @@ artifacts or mutate deployments):
     --output "$REPORT/constraint-gate.jsonl"
   ```
 
+### Organism vocabulary cutover
+
+Use a separate private directory and inventory for each deployment. Freeze writes and scheduled
+refreshes during an actual cutover. Confirm permissions, backups of the artifacts, graph and
+indexes, and the release IDs in the catalog and search index. Keep the corresponding service
+build and profile for rollback. Verify the NCBITAXON snapshot has OBO identifiers, including
+`http://purl.obolibrary.org/obo/NCBITaxon_1`. Also check NCIT, STY and companion sources
+such as MHCRO. A file on disk alone gives no assurance the API serves the release.
+
+From the workspace root, make a private JSON policy. Supply full 64-character release digests.
+Review every semantic-type branch by parent IRI and path of property names, omitting array indices.
+Use `cellular` only where the field asks for cell origin or species. Use `organism-types` for
+the semantic categories. A missing decision stops planning. A single STY term stays a single term.
+
+```json
+{
+  "releases": {"NCBITAXON": "<taxonomy hash>", "NCIT": "<thesaurus hash>", "STY": "<semantic types hash>"},
+  "decisions": [{"parent": "<template IRI>", "path": ["sample", "species"], "choice": "cellular"}]
+}
+```
+
+```bash
+python3 cedar-development/ops/repairs/migrate_organism_terms.py \
+  --snapshot "$ARCHIVE" --policy "$PRIVATE/policy.json" --work "$PRIVATE/run" --audit-archives
+```
+
+This command works offline. It creates a new directory, plans by parent and field path, rehearses
+guarded replacements and restores the copies in reverse order. Every body must match its before
+and after digest. Inspect `plan.json` and run the [snapshot reader audit](TESTING-RUNBOOK.md) with
+`--fail-on-disagreement` on both `original.tar.zst` and `candidate.tar.zst`. Both contain the
+affected parents, their instances and unchanged controls. Compare validation results as well as
+reader agreement. Keep all plans, membership inputs and document copies outside version control.
+
+- Replace NCIT-ORG with NCIT Organism (C14250). Replace NCBITAXON-GNA with jawed vertebrates
+  (7776), keeping Mammalia (40674) and Primates (9443) where more specific. Use inclusive
+  branches with unlimited depth. Verify the wider future scopes with the owners.
+- Replace the former Viroids root (12884) with 185751, 185752 and 265963. Keep independent
+  companion operands. These replacements and the semantic corrections carry reviewed release pins.
+- Preserve numeric TaxIDs when moving the main vocabulary to OBO. Check explicit classes,
+  branches, actions, defaults and repeated answers. Leave ordinary links, descriptions, type
+  restrictions, unrelated lists and answer labels alone. The JSON Schema format stays unchanged.
+- In the native host's private settings, set `CEDAR_TERMINOLOGY_OBO_TAXONOMY=true` before
+  the generic profile runs. This enables search, browse and local identifier enforcement
+  together. Restart with `cedarcli native restart microservice terminology`. A missing local
+  release must stop the switch. Verify the exact pins through the versions API and run
+  `cedar_picker_compatibility.py --obo-taxonomy` with the destination URL and key file.
+- Replay each `membership.json` item against the destination's `POST /bioportal/validate-term`
+  with `termIri` from `iri` and `valueConstraints` from `rule`. Count by `count`. Investigate
+  failures separately from unavailable sources. Probe mixed fields without records too, including
+  searches for a member of each companion vocabulary and a nonmember.
+
+On a populated destination, run the following read-only preflight against the exact resource
+origin that supplied the snapshot. Keep the API key in a private file. Use `--ca-file` with
+the local CA when needed.
+
+```bash
+python3 cedar-development/ops/repairs/apply_organism_terms.py \
+  --work "$PRIVATE/run" --server "$RESOURCE_ORIGIN" --api-key-file "$KEY_FILE"
+```
+
+The preflight rederives the conversion, compares every in-scope body, requires strong ETags
+and validates candidates. On an authorized cutover, add `--apply` to write with
+`verbatim=true` and `If-Match`. The tool records preimages and checks each stored body and
+graph modification metadata. Read `forward/records.jsonl` before resuming an interrupted run.
+Already converted records are skipped. Reconcile any third state before continuing. This is
+a sequence of individual writes, so keep the destination closed to other writers throughout.
+Coordinate the route change and reindexing. Recheck grants, both editors, search, defaults and
+repeated answers before reopening.
+
+For rollback, use `--restore` to preflight and `--restore --apply` to write. A matching
+preimage from the forward operation and an unchanged converted body are required. Restore
+instances before schemas. Restore the matching indexes and profile, remove the switch,
+restart and retest with the old probes.
+
+<a id="sources-kept-on-bioportal"></a>
+
 **Sources kept on BioPortal.** The shared profile [`bin/util/set-env-generic.sh`](../bin/util/set-env-generic.sh)
-keeps three groups outside the local allowlists:
+keeps the following sources remote by default.
 
 - **UMLS-licensed sources:** `SNOMEDCT`, `MEDDRA`, `RCD`, `ICPC2P` (cannot be held or pinned locally).
-- **`NCBITAXON`:** excluded until BioPortal legacy IRIs (`http://purl.bioontology.org/ontology/NCBITAXON/…`)
-  and OBO IRIs (`http://purl.obolibrary.org/obo/NCBITaxon_…`) are served compatibly across lookup,
-  branch expansion, tree browsing, and membership.
+- **`NCBITAXON`** moves to the OBO snapshot when the deployment completes the
+  [organism vocabulary cutover](#organism-vocabulary-cutover).
 - **Six import/root-dependent BioPortal sources:** `CCONT`, `CHEAR`, `COGAT`, `DINTO`, `HHEARP`,
   and `NDDO` (deferred pending import-only target and COGAT base-URI resolution).
 
@@ -1676,8 +1751,9 @@ BioPortal and local version-aware endpoints are unavailable. Without a search in
 and scoped lookups still work, while corpus-wide `POST /search` and `GET /search/hierarchy` cannot
 use the cross-snapshot index. Sources outside the applicable allowlist still route remotely (even
 with `localOnly=true`, so a fallback-enabled suite does not prove local coverage). UMLS-licensed
-sources (`SNOMEDCT`, `MEDDRA`, `RCD`, `ICPC2P`), `NCBITAXON`, and the six BioPortal-deferred
+sources (`SNOMEDCT`, `MEDDRA`, `RCD`, `ICPC2P`) and the six BioPortal-deferred
 ontologies (`CCONT`, `CHEAR`, `COGAT`, `DINTO`, `HHEARP`, `NDDO`) remain remote.
+NCBITAXON follows the per-deployment cutover switch.
 
 Corpus-wide `POST /search` also enforces `localOntologies`: an indexed source must be allowed and
 its indexed content hash must resolve to a readable snapshot file. Excluded sources contribute no

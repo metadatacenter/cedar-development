@@ -75,7 +75,13 @@ async function numericRangeJourney(auth, folderId) {
   Object.assign(latestTemplate.body.properties.Measurements.items._valueConstraints,{minValue:150,maxValue:175});
   latestTemplate.body.properties.Code._valueConstraints.regex = '^[A-Z]+$';
   latestTemplate.body.properties.Choice._valueConstraints.literals = [{label:'Allowed'}];
-  if (!checkStatus(await updateArtifact(auth,templatePath,latestTemplate.body),200,'tighten bounds, regex and literal membership while the client holds the old record')) return;
+  const refusal = await updateArtifact(auth,templatePath,latestTemplate.body,{current:latestTemplate});
+  check(refusal.status === 409 && refusal.body?.errorKey === 'templateNotUpdated' &&
+    refusal.body?.errorReasonKey === 'templateReferencedInInstances',
+    'the default write refuses tightening constraints with a stored record',refusal.text);
+  // This fixture intentionally creates a mismatch between an existing answer and its field.
+  const overridePath = templatePath + '?allow_breaking_update=true';
+  if (!checkStatus(await updateArtifact(auth,overridePath,latestTemplate.body,{current:latestTemplate}),200,'tighten bounds, regex and literal membership while the client holds the old record')) return;
   const validation = await call(auth,'POST','/artifact-validations/instance',current.body);
   check(validation.status === 200 && validation.body?.validates === 'true' && validation.body?.canSave === true && validation.body?.isValid === false,
     'well-formed answers outside current constraints are saveable quality findings',validation.text);
@@ -145,7 +151,7 @@ async function numericRangeJourney(auth, folderId) {
   const defaultReport = await call(auth,'POST','/artifact-validations/template',inconsistent);
   check(defaultReport.status === 200 && defaultReport.body?.canSave === false && defaultReport.body?.validates === 'false',
     'an out-of-range numeric default makes the template unsaveable',defaultReport.text);
-  checkStatus(await call(auth,'PUT',templatePath,inconsistent,{headers:{'If-Match':definition.headers.get('etag')}}),400,
+  checkStatus(await call(auth,'PUT',overridePath,inconsistent,{headers:{'If-Match':definition.headers.get('etag')}}),400,
     'an inconsistent numeric default cannot update a template');
   const unchangedDefinition = await call(auth,'GET',templatePath);
   check(isDeepStrictEqual(unchangedDefinition.body,definition.body) && unchangedDefinition.headers.get('etag') === definition.headers.get('etag'),
@@ -515,6 +521,22 @@ export async function run({ user1, folderId }) {
   check(unreadable.status === 400,
       'YAML that cannot be read answers 400, not 500',
       `${unreadable.status}: ${(unreadable.text ?? '').slice(0, 160)}`);
+
+  suite('validate: literal choice labels and selections in YAML');
+  // Each option label becomes a stored answer, including when selection is omitted.
+  for (const type of ['radio-field', 'single-select-list-field', 'checkbox-field', 'multi-select-list-field']) {
+    const validateChoices = values => call(auth, 'POST', '/artifact-validations/field',
+        `type: ${type}\nname: Choice\nvalues: [${values}]\n`, asYaml);
+    const duplicate = await validateChoices('{label: A, selected: false}, {label: A}');
+    checkStatus(duplicate, 400, `${type} refuses duplicate labels in YAML`);
+    const two = await validateChoices('{label: A, selected: true}, {label: B, selected: true}');
+    if (type === 'checkbox-field' || type === 'multi-select-list-field') {
+      check(two.status === 200 && two.body?.validates === 'true',
+          `${type} allows distinct selected options in YAML`, `${two.status}: ${(two.text ?? '').slice(0, 160)}`);
+    } else {
+      checkStatus(two, 400, `${type} refuses two selected options in YAML`);
+    }
+  }
 
   return {};
 }

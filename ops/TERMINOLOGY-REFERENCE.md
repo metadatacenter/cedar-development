@@ -429,9 +429,23 @@ question by applying the field’s constraints to candidate terms.
 ### Naming
 
 The search API uses JSON types `ontology`, `branch` and `class`. The Terms tab searches
-for `class`. When authoring YAML, write an individual choice as `type: term`. Its source
-acronym determines the JSON term type. Use `sourceVersion` for the release and
-`sourceServiceUri` for the service address. See the [YAML mapping](https://metadatacenter.readthedocs.io/en/latest/yaml-mapping/).
+for `class`. In constraint YAML a choice is a `term`. A `vocabulary` mapping
+requests lookup and requires nonblank `system` and `acronym` strings, including
+on actions and nested operands. Without it the list admits that exact IRI. Optional `source` text
+records list provenance and defaults to `CEDAR`. It never selects a terminology
+service. JSON retains its explicit kind, including on actions and in intersections.
+
+For example, replace the old `sourceAcronym: LOCAL` on an ordinary new list choice
+by omitting the key. When carrying forward known provenance, use `source: caDSR`
+or the appropriate provider. To preserve an existing JSON source verbatim, keep
+`source: LOCAL` as plain text. Replace `sourceAcronym: CL` on a vocabulary term by
+`vocabulary: {acronym: CL, system: bioportal}`. An acronym of `LOCAL` inside that mapping would request
+a vocabulary lookup. For a branch or ontology, also move `sourceName` to `vocabulary.name`.
+Move `sourceSystem`, `sourceIri` and `sourceVersion` to `system`, `iri` and `version`
+under `vocabulary`. Supply `system: bioportal` for an implicit BioPortal source.
+An ontology's service address becomes `vocabulary.serviceUri`.
+Keep instance provenance and JSON API names unchanged. See the
+[YAML mapping](https://metadatacenter.readthedocs.io/en/latest/yaml-mapping/).
 
 ### The Request
 
@@ -1287,29 +1301,36 @@ Occurrences included 41,086 `CADSR-VS`, 48 `CEDARVS` (37 by acronym and
 11 by full IRI) and 12 `NLMVS`. The 25 December 2026 conversion replaced every one on
 production and staging. Single answers whose source is `CADSR-VS` or `NLMVS` remain.
 
-The `cedar-cadsr-tools` rehearsal against the 1 July 2026 export identified
-43 released CDEs in 19 domains without a faithful mapping. These are the
-original cases for rerunning the comparison.
+The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md) with
+`--duration` planned 60,265 of 60,301 released CDE versions and 15,646 definitions
+offline from the 1 July 2026 export. Both the CDE and its exact domain revision must
+be `RELEASED`. Only referenced eligible domains enter publication planning. Five
+released CDEs refer to four draft or retired domains. The same **31 additional
+CDEs across 13 domain versions** remained unsupported on 18 June and 1 July.
 
-- **Enumerated by reference** (16 CDEs, 9 domains): caDSR ships only placeholder rows for
-  Uberon, NCI Thesaurus, ICD-10-CM, NCBI Taxonomy, OBIB and HGNC; map them to ontology or
-  branch constraints on the local store, with a policy for the bundled rows.
-- **Temporal formats and datatypes** (20 CDEs, 6 domains): `rr` (AM/PM) time formats in
-  `7169246v1` and `3412599v1` (check whether recent `hh:mm:rr` handling clears them);
-  variable-precision `HL7TSv3` in `5332931v1`; `TIME` with unit `min` in `2719039v1` (a
-  duration); `DATETIME` with `decimals=0` in `2178085v1`; and `DATE/TIME` with `hh:mm` in
-  `10428052v1`.
-- **Floating-point values with length limits** (4 CDEs, 2 domains: `7771543v1` and
-  `15099152v1`): currently refused while length limits on other numeric types become warnings;
-  decide whether to align the two.
-- **Contradictory bounds** (3 CDEs, 3 domains: `3134663v1`, `6835333v1` and `2429797v1`):
-  invalid upstream; keep refusing them and report them to caDSR.
+| Source restriction | CDEs | Domain versions | Evidence |
+|---|---:|---:|---|
+| Enumerated by reference | 11 | 5 | Uberon, ICD-10-CM and OBIB still need confirmed scope or output semantics. |
+| Clock or date interpretation | 17 | 5 | Two masks end in `rr` with unverified meaning. A shared `HL7TSv3` domain covers both date and time questions. Two other masks or facets conflict with their datatypes. |
+| Contradictory bounds | 3 | 3 | `3134663v1`, `6835333v1` and `2429797v1` have minima above their maxima. |
 
-The `--separate-code-meanings` option recovered 357 released CDEs in that
-experiment. Compare effective values, public ID and version with and without
-it. Check the value constraint, template, element, IRI field, multi-instance
-field and literal field meta-schemas, the YAML readers and writers,
-`cedar-test-artifacts` and the designer corpus before retiring the old shape.
+The earlier rehearsal produced 60,258 fields and 17,277 definitions. The new plan
+includes four floating-point fields and three decimal minute quantities with
+advisory character limits and five [external vocabulary fields](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#reviewed-external-vocabularies).
+It withholds the five fields with ineligible domains. Publication requires all
+relevant releases to be served. The [routing exclusions](TERMINOLOGY-RUNBOOK.md#sources-kept-on-bioportal)
+affect NCBITAXON even when the pinned snapshot is installed.
+Removing domain revisions from an empty catalog's plan can change publication
+numbers. Check existing bindings and predecessor links before replacing a catalog.
+
+Separating distinct meanings of repeated codes recovered 357 released CDEs in
+the earlier rehearsal. The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision)
+now uses one answer format for every permissible value. It combines agreeing
+labels and complete ordered mappings within an exact code and uses the lowest
+numeric meaning ID in each group. Meaning versions remain in the crosswalk.
+For migration, join the previous full answer IRI with the value domain public
+ID and version. The same old IRI can correspond to different meanings in
+different revisions.
 
 ## Source review
 
@@ -1328,11 +1349,13 @@ Recompute the counts on the proposed catalog and its matching index.
   1,606,019 edges contributed by imports. Live refetching cannot reproduce an
   earlier capture by itself. In a separate identity rehearsal, 348 of 5,827
   releases lacked an assignable source IRI.
-- The November archive contained 107 distinct legacy NCBITAXON IRIs across
-  91 templates, 40 elements, seven fields and 877 instances. Test `561`, `9606`,
-  `131567` and `10239` in both namespaces. For example, verify equivalence
-  between `http://purl.bioontology.org/ontology/NCBITAXON/561` and
-  `http://purl.obolibrary.org/obo/NCBITaxon_561` with the publisher.
+- The 30 December 2026 archive contained 107 distinct direct legacy NCBITAXON IRIs
+  across 92 templates, 40 elements, seven fields and 877 instances. The [migration replay](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#ncbitaxon-migration-replay-on-30-december-2026)
+  separates the main vocabulary, GNA module, ordinary links and encoded type references.
+  The [cutover procedure](TERMINOLOGY-RUNBOOK.md#organism-vocabulary-cutover) uses OBO
+  IRIs such as `http://purl.obolibrary.org/obo/NCBITaxon_561` and replaces the two
+  modules with ordinary pinned branches. The vocabulary system stays `bioportal`.
+  Test `561`, `9606`, `131567` and `10239` in the deployed namespace.
 - The 5 December FLOPO candidate `468a58de0cdb888b7fda2b301b6f6f6141ccbc3322c874d211819631222e7ff6`
   held 33,434 concepts, 64,309 edges and five browse roots. It retained all
   24,693 previous FLOPO identifiers, added 3,809 and removed 5,972 imported IDs.

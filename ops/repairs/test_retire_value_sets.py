@@ -225,7 +225,7 @@ class ConversionTest(unittest.TestCase):
         branch = {"uri": "urn:b", "acronym": "X", "source": "X", "name": "b", "maxDepth": 0}
         mixed = self.convert(field(sets=["VD99v1"], branches=[branch]), known)["_valueConstraints"]["classes"]
         own = r.decide(field(sets=["VD99v1"]), known)["own"]["values"]
-        self.assertEqual({entry["source"] for entry in mixed} | {value["sourceAcronym"] for value in own}, {"LOCAL"})
+        self.assertEqual({entry["source"] for entry in mixed} | {value["sourceAcronym"] for value in own}, {"CEDAR"})
 
     def test_own_list_is_bound_to_the_constraint_created_for_it(self):
         source = field(sets=["VD10v1"], actions=[delete("hash-no")])

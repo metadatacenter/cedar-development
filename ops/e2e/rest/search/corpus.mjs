@@ -51,7 +51,11 @@ function fieldBody(spec) {
     body.properties = { '@type': body.properties['@type'], '@id': { type: 'string', format: 'uri' },
       'rdfs:label': { type: ['string', 'null'] } };
     delete body.required;
-    if (spec.type === 'term') body._valueConstraints = { requiredValue: false, ontologies: [], branches: [], classes: [], valueSets: [] };
+    if (spec.type === 'term') {
+      // Keep the search corpus self-contained. Answers may omit or vary the listed label.
+      body._valueConstraints = { requiredValue: false, ontologies: [], branches: [], valueSets: [],
+        classes: spec.terms.map(({ uri, label }) => ({ type: 'Value', source: 'Study', uri, label, prefLabel: label })) };
+    }
   } else if (spec.type === 'numeric') {
     body._ui.inputType = 'numeric';
     body._valueConstraints = { requiredValue: false, numberType: 'xsd:int' };

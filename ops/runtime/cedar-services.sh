@@ -613,6 +613,10 @@ run_one_foreground() {
       # this service so the -D overrides do not touch other JVMs. Unset the env var to revert to proxy.
       local opts=""
       local -a policy_opts=()
+      if [ "$name" = "terminology" ] && [ -n "${CEDAR_TERMINOLOGY_LOCAL_IDENTIFIER_ONTOLOGIES:-}" ] && [ -z "${CEDAR_TERMINOLOGY_STORE_CATALOG:-}" ]; then
+        echo "Local terminology identifiers require a store catalog" >&2
+        return 1
+      fi
       if [ "$name" = "terminology" ] && [ -n "$CEDAR_TERMINOLOGY_STORE_CATALOG" ]; then
         local policy="$(dirname "$CEDAR_TERMINOLOGY_STORE_CATALOG")/cedar-terminology.yml"
         if [[ -f "$policy" && "${CEDAR_JAVA_OPTS:-}" != *-Dcedar.config.terminology.policyFile=* ]]; then
@@ -620,6 +624,7 @@ run_one_foreground() {
         fi
         opts="-DterminologyStore.catalogPath=$CEDAR_TERMINOLOGY_STORE_CATALOG -DterminologyStore.localOntologies=$CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES"
         [ -n "$CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES" ] && opts="$opts -DterminologyStore.localRootsOntologies=$CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES"
+        [ -n "${CEDAR_TERMINOLOGY_LOCAL_IDENTIFIER_ONTOLOGIES:-}" ] && opts="$opts -DterminologyStore.localIdentifierOntologies=$CEDAR_TERMINOLOGY_LOCAL_IDENTIFIER_ONTOLOGIES"
         [ -n "$CEDAR_TERMINOLOGY_LOCAL_ONLY" ] && opts="$opts -DterminologyStore.localOnly=$CEDAR_TERMINOLOGY_LOCAL_ONLY"
         # The cross-snapshot search index, which POST /search and /search/hierarchy need. Its own
         # variable because it is its own file: the catalog can be served without it, and those two
