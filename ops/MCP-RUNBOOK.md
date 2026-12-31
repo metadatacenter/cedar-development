@@ -84,17 +84,17 @@ rebuild a server it moved.
 
 ### Library Versions
 
-`cedar-artifact-mcp` and `cedar-cee-mcp` each pin a `cedar-artifact-library` version in the POM.
+`cedar-artifact-mcp` and `cedar-cee-mcp` use the shared `cedar.version` for `cedar-artifact-library`.
 `cedar-artifact-rest-mcp` does not use the library and resolves from Maven Central alone.
 
-A released pin resolves from the BMIR Nexus, which allows anonymous reads, and needs no sibling
-checkout. A `-SNAPSHOT` pin resolves only from the local Maven repository, because the two POMs name
-the Nexus repository that holds releases. `cedarcli build java` installs that version before it
-builds the servers. GitHub Actions has no such copy, so a server's CI fails while its pin is a
-snapshot. Pin the release as soon as it is published.
+`cedarcli build java` installs the platform libraries and supplies the checked-out
+`cedar-parent` version to both Java consumers. `cedarcli build java-clients` verifies them
+and the adapters against that same version. A standalone clone resolves releases and
+development snapshots from BMIR Nexus. CI refreshes the published snapshots with Maven
+`--update-snapshots`. Publish the library before pushing client code that uses a new API.
 
-`cedarcli check versions` fails when either pin is older than the newest `release-<version>` tag in
-`cedar-parent`, and names each server and its pin.
+`cedarcli check versions` checks the declared versions against `cedar-parent` and checks
+that both servers use at least the latest tagged platform release.
 
 ### Releases
 
@@ -104,8 +104,8 @@ its users build it from a clone. The local build includes them for a different r
 tool descriptions out of the jar, so an old jar describes tools that have since changed, and a change
 to the artifact library can break a server that nobody rebuilt.
 
-After a platform release, move the two library pins to it, build both servers and commit the new
-pins in their repositories.
+When the platform advances, follow the [shared client update](RELEASE-RUNBOOK.md)
+to refresh the standalone POMs and verify the clients.
 
 ## Configure
 

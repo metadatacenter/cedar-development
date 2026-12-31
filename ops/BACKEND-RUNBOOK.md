@@ -2175,6 +2175,18 @@ with `cedarcli build this --wd "$PWD"`, or individual reactors with `cedarcli bu
 (the enforcer requires Java `[21,22)`), and surrounds each Maven process with embedded-Mongo orphan
 guards.
 
+- **Standalone Java clients.** `cedarcli build java-clients` runs Maven verification for the
+  cloned adapters, Artifact MCP and CEE MCP. It passes the version from `cedar-parent/pom.xml`
+  as `-Dcedar.version` without editing files. The full Java build supplies the same override
+  to its two MCP consumers. Build the platform first to test local library edits. A version
+  selects a SNAPSHOT line and does not identify a specific build of each library.
+  To verify another client, use `cedarcli build java-clients --repo spreadsheet-validator-api`.
+  Give each client one root `cedar.version` property, use `${cedar.version}` for all platform
+  dependencies and inherit managed versions in modules. Add a regular consumer to
+  `CLIENTS` in `cedar-cli/org/metadatacenter/java_clients.py` to include it by default.
+  `cedarcli check versions` detects drift. Use `cedarcli check java-clients` to preview
+  [post-release updates](RELEASE-RUNBOOK.md) to the standalone defaults.
+
 - **Maven wrapper & settings:** Java repos pin `./mvnw` to 3.10.3 (`mvn` may still be needed for
   external `-f` invocations; container builds use `MAVEN_BUILDER_VERSION` in
   `cedar-images-base.sh`). If shared personal `~/.m2/settings.xml` sends snapshots to a legacy

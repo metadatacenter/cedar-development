@@ -518,11 +518,15 @@ the `tools/conformance/pom.xml` update on `develop` described in [Source Freeze]
   commits and run `cedarcli build split-frontends --server-payload` (no Docker required), while
   containerized deployments follow [DOCKER-RUNBOOK.md](DOCKER-RUNBOOK.md).
 
-- **MCP servers.** The four repositories under `$CEDAR_HOME/mcp` are companions in the registry, not
-  release repositories. `cedarcli build java` builds the three Java servers, but no train captures
-  them and no platform release versions, tags or publishes them. After a release, move the
-  `cedar-artifact-library` pins in `cedar-artifact-mcp` and `cedar-cee-mcp` to it. `cedarcli check
-  versions` fails until both have moved. See [MCP-RUNBOOK.md](MCP-RUNBOOK.md#releases).
+- **Standalone Java clients.** The adapters and [MCP servers](MCP-RUNBOOK.md#releases)
+  release independently. After `cedar-parent` advances on `develop` and the new library
+  snapshots are published, run `cedarcli check java-clients` in a workspace with
+  `cedar-adapters`, `mcp/cedar-artifact-mcp` and `mcp/cedar-cee-mcp` cloned. The check
+  reports only installed clients. Run `cedarcli check java-clients --apply` to update
+  the three standalone `cedar.version` defaults together. Review each diff, run
+  `cedarcli check versions` and `cedarcli build java-clients`, then commit and push
+  the verified POM changes to each client's usual development branch. Keep the clients'
+  own project versions and tags unchanged.
 
 ## Branch Layout for Publication
 

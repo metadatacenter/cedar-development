@@ -849,10 +849,17 @@ java -cp "$CP" org.metadatacenter.terms.ingest.IngestJob \
     "$CEDAR_HOME/cedar-term/snapshots" <ACRONYM> --source neutral-file <path>
 ```
 
-The format is the only contract between the adapters and `cedar-terminology-server`. Credentials,
+The format is the contract for vocabulary ingestion. Credentials,
 provider requests and source-specific checks stay in the adapter. The ingest produces an ordinary
 snapshot, so catalog selection, version pins, search and serving work as they do for any other
 source. Rebuild the vocabulary's search index and restart the terminology server afterwards.
+
+FHIR ValueSet exchange separately opens a read-only catalog with the terminology core
+and store libraries. The adapter supplies the FHIR canonical URIs and aliases, checks
+the selected release and exports the publisher's version and code. Use
+`cedarcli build java-clients --repo cedar-adapters` to test against the current platform
+version. For a replay, keep the input packages, catalog, snapshot files and published
+reference map fixed. Compare eligibility, diagnostics, exported rules and code mappings.
 
 ### Targeted EPA PFAS branches
 
