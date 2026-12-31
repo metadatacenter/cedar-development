@@ -597,9 +597,13 @@ export async function run({ user1, user2, admin, folderId }) {
   check(pastBound.status === 400, 'and refuses one past it with 400',
       `expected 400, got ${pastBound.status}: ${(pastBound.text ?? '').slice(0, 120)}`);
 
-  // Neither bound belongs to the graph-backed views, which page with SKIP and never touch the index.
-  const sharedDeep = await call(auth, 'GET', '/search?sharing=shared-with-me&offset=20000&limit=5');
-  check(sharedDeep.status === 200, 'a graph-backed sharing view still pages to any depth',
+  // All search views (including sharing views and is_based_on) run on OpenSearch and enforce the
+  // same 10,000-row shallow window cap on /search; deep paging uses /search-deep.
+  const sharedShallowOver = await call(auth, 'GET', '/search?sharing=shared-with-me&offset=20000&limit=5');
+  check(sharedShallowOver.status === 400, 'a sharing view past the shallow window is refused on /search with 400',
+      `expected 400, got ${sharedShallowOver.status}: ${(sharedShallowOver.text ?? '').slice(0, 120)}`);
+  const sharedDeep = await call(auth, 'GET', '/search-deep?sharing=shared-with-me&offset=20000&limit=5');
+  check(sharedDeep.status === 200, 'a sharing view pages past the shallow window on /search-deep',
       `expected 200, got ${sharedDeep.status}: ${(sharedDeep.text ?? '').slice(0, 120)}`);
 
   suite('pagination: a continuation walks a whole result set');

@@ -65,7 +65,7 @@ export async function runRest({ fixtures, request, report, scope, check, workers
     const params = new URLSearchParams({ limit: '1' });
     if (row.test === 'malformed-query') params.set('q', '"Rad');
     if (row.test === 'template-query-conflict') {
-      params.set('q', scope || 'Statistics');
+      params.set('resource_types', 'template');
       params.set('is_based_on', fixtures.id('catalog-template'));
     }
     if (row.test.startsWith('identifier-')) {

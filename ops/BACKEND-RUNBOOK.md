@@ -1293,11 +1293,15 @@ curl -s -X POST http://localhost:9007/jobs/<jobId>/reset -H "Authorization: apiK
 
 ### Searching Recorded Boolean Answers
 
-`GET /search` and `GET /search-deep` accept `is_based_on` (URL-encoded template revision ID),
-`boolean_path` (structural RFC 6901 JSON Pointer omitting occurrence indexes; escape `~` as `~0`
-and `/` as `~1` before URL encoding, e.g. `boolean_path=/Samples/Frozen`) and `boolean_answer`
-(`true`, `false`, `answered` or `unanswered`). Ordinary `is_based_on` keeps its graph lookup when
-both Boolean parameters are omitted.
+`GET /search` and `GET /search-deep` execute `is_based_on` (URL-encoded template revision ID, UUID, or
+`templates/<uuid>`) uniformly on OpenSearch, composing freely with `q`, `category_id`, `category_match`,
+`sharing`, `owned_by`, `created_by`, `created_after`/`created_before`, `modified_after`/`modified_before`,
+`folder_id`, `is_open`, and 1 to 10 paired `boolean_path`/`boolean_answer` predicates (ANDed).
+`boolean_path` is a structural RFC 6901 JSON Pointer omitting occurrence indexes (escape `~` as `~0`
+and `/` as `~1` before URL encoding, e.g. `boolean_path=/Samples/Frozen`) and `boolean_answer` is
+`true`, `false`, `answered` or `unanswered`. Incompatible selectors (non-instance `resource_types`,
+`id`, `mode`, `datatype`, `value_count`/`min_values`/`max_values`, `term_source`, `source_system`,
+`rule_kind`, `min_version`/`max_version`, or non-`all` `version`/`publication_status`) are refused with 400.
 
 Each readable instance counts at most once per query (an instance holding both true and false
 matches both value queries and counts once as `answered`; blank alongside a valid answer adds no
@@ -1310,22 +1314,76 @@ keyword `path` and boolean `values`). Rebuild the search index to populate histo
 (and reindex affected instances if a template's declarations change in place), verify cohort counts
 against `info.schema:isBasedOn`, and never retry without the filter if coverage is incomplete.
 
-## Answer Search
+## Answer Search and Unified OpenSearch `/search`
 
-`q=[pv]Female` finds the value constraints and fields that list an answer containing the word, and
-`q=[pv]=Female` those that list exactly that answer. The
-[user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
-the syntax. Both `/search` and `/search-deep` accept it.
+`/search` and `/search-deep` run all search views (`q`, `VIEW_ALL`, `sharing=shared-with-me`,
+`sharing=shared-with-everybody`, `sharing=owned-by-me`, `category_id`, `is_based_on`, and all V1
+filters) through one OpenSearch pipeline. Only single-resource lookup (`?id=`) and Community
+Folders (`?mode=special-folders`) remain on Neo4j. Shallow `/search` enforces the standard 10,000-row
+OpenSearch result window uniformly across all search views; clients paging past 10,000 use
+`/search-deep?continuation=start`, whose opaque continuation token fingerprints the user, query,
+sort, and every active filter.
 
-The index holds these answers under `possibleValues`: the labels, and the identifiers of the terms.
-`ListedAnswers` reads them from the rules in the artifact's own document. It leaves out an answer the
-rules exclude, and it records nothing for a branch, an ontology or a referenced value constraint. A
-template or element records none, although its fields do when they are artifacts of their own. No search
-response returns the answers.
-
-An index created before this mapping holds no answers. Rebuild it as
-[the admin command](#the-redis-queues-and-where-failed-permission-events-go) describes. An ordinary save also
-records the answers of the artifact saved.
+- **Answer search (`[pv]`):** `q=[pv]Female` finds value constraints and fields whose listed or
+  locally expanded (≤ 1,000 terms) answers contain the word, and `q=[pv]=Female` matches an exact
+  whole answer, code/CURIE, or IRI. The
+  [user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
+  the syntax. Both `/search` and `/search-deep` accept it.
+- **Indexed `possibleValues` metadata & `ResourceSummary` projection:** `ListedAnswers` extracts
+  `termSources` (vocabulary acronyms such as `NCIT`, `HP`, `LOINC`), `sourceSystems` (`bioportal`,
+  `fhir`, `comptox`), and `ruleKinds` (`enumerated`, `branch`, `ontology`, `value-set`, `reference`,
+  `intersection`) directly from `_valueConstraints` operands even when expansion is skipped or exceeds
+  the 1,000-term cap, recording `answersExpanded` (`true` when fully enumerated, `false` otherwise) and
+  retaining exact uncapped `valueCount` totals above 1,000 when reported by terminology expansion.
+  Search hits project `datatype`, `valueCount`, `matchedValues`, `termSources`, and `answersExpanded`
+  natively on `ResourceSummary` without post-fetch graph enrichment.
+- **V1 REST search filters (both `/search` and `/search-deep`):**
+  - `q_fields` (`name`, `description`, `identifier`): restricts plain text terms in `q`.
+  - `min_version` / `max_version` (Option A inclusive semantic bounds `M`, `M.m`, or `M.m.p`;
+    `M` covers `M.0.0..M.2147483647.2147483647`, `M.m` covers `M.m.0..M.m.2147483647`; excludes
+    folders and instances) and `sort=version` / `-version` backed by top-level `versionKey`.
+  - `publication_status`: strict — `bibo:draft` and `bibo:published` match only schema artifacts
+    carrying that status and exclude non-versioned resources (folders and instances).
+  - `created_after` (inclusive) / `created_before` (exclusive): ISO-8601 instants matching
+    `modified_after` / `modified_before`.
+  - `sharing=owned-by-me` alongside `shared-with-me` and `shared-with-everybody`; plain
+    `shared-with-me` and `shared-with-everybody` browse requests (no `q` and no content/advanced
+    filters) return only direct sharing roots (via `directUsers` / `info.everybodyPermission`,
+    excluding user home folders via `info.isUserHome`) without flattening shared folders, while
+    adding `q` (including `q=*`) or any content/advanced filter searches all matching descendants
+    via materialized `users` / `computedEverybodyPermission`; `owned_by` and
+    `created_by` (up to 20 UUIDs, `users/<uuid>`, `me`, or full user IRIs; OR within param).
+  - Multi-`category_id` (repeatable or comma-separated, up to 20 full IRIs) + `category_match=any|all`.
+  - `term_source`, `source_system`, `rule_kind` (value constraints and fields; cannot combine with
+    `id`, `is_based_on`, or `mode`).
+  - `folder_id` (recursive subtree via materialized `ancestorFolderIds`; verifies live
+    `READ_RESOURCE` authority on the requested folder before running OpenSearch — missing and
+    unreadable folders return identical empty `200` responses without disclosing existence or
+    directly shared descendants) and `is_open` (`true`|`false` via `isOpenEffective`, covering
+    direct and ancestor-inherited OpenView access).
+  - Graph-backed `?id=` and `?mode=special-folders` reject incompatible V1 filters (`q_fields`,
+    `min_version`, `max_version`, `created_*`, `owned_by`, `created_by`, `term_source`,
+    `source_system`, `rule_kind`, `folder_id`, `is_open`) with `400`; shallow `/search` suppresses
+    `next`/`last` paging links whose `offset + limit > 10,000`.
+- **Zero-downtime migration & index rebuild:** On startup, both `cedar-resource-server` and
+  `cedar-worker-server` call `ensureIndexAndAliasExist(...)`, which runs an idempotent additive
+  `PUT /{index}/_mapping` on the existing serving index before live writes land. If a single
+  pre-V1 field (typically `info.schema:identifier`, dynamically mapped as `text` by pre-V1 clusters)
+  conflicts, the updater falls back to per-property additive updates so all compatible V1 fields
+  (`versionKey`, `ancestorFolderIds`, `isOpenEffective`, `directUsers`,
+  `info.everybodyPermission`, `info.isUserHome`, `info.schema:description.raw`,
+  `info.isLatestPublishedVersion`, `info.isLatestDraftVersion`, and
+  `possibleValues.{termSources,sourceSystems,ruleKinds,answersExpanded}`) still install cleanly
+  without preventing rolling upgrades. In addition, search reads project `possibleValues.termSources`
+  and `possibleValues.answersExpanded` via selective `_source` includes (never fetching the large
+  `valueLabels`/`valueConcepts`/`valueCodes`/`valueSynonyms` arrays), so even an un-upgraded index
+  with dynamically mapped `termSources` never raises a `fielddata` error. Run
+  `POST /command/regenerate-search-index` with `{"force": true}` for a zero-downtime alias swap to
+  backfill all historical documents and install the clean `info.schema:identifier` keyword+text
+  mapping. Live writes and permission/move projections (`PERMISSION_PROJECTION_SCRIPT`) keep
+  top-level body-derived fields intact while updating `directUsers`, `versionKey`,
+  `ancestorFolderIds`, and `isOpenEffective`; move outbox events (`RESOURCE_MOVED` / `FOLDER_MOVED`)
+  commit atomically in the same Neo4j transaction as the move.
 
 ## How the REST API Changes
 
@@ -1372,8 +1430,10 @@ All routes follow uniform rules:
   signed-in user can read this listing, so it carries no email address. A picker searches with `q`
   as the person types and never reads the whole user collection. A server that predates `q` ignores
   it and answers with every user, so deploy the resource server before a frontend that searches.
-  Time filters use ISO-8601 instants (`modified_after` inclusive, `modified_before` exclusive;
-  `from` inclusive / `to` exclusive for windows); version diffs
+  Time filters use ISO-8601 instants (`modified_after`/`created_after` inclusive,
+  `modified_before`/`created_before` exclusive; `from` inclusive / `to` exclusive for windows);
+  version range filters on `/search` and `/search-deep` use `min_version` and `max_version` (Option A
+  inclusive `M`, `M.m`, or `M.m.p`), while terminology version diffs
   (`GET /bioportal/ontologies/{acronym}/versions/diff`) use `from_version` and `to_version`.
 - **Formats & media types:** `?format=jsonld|json|yaml|rdf-nquad` overrides `Accept` on artifact
   reads/downloads (`compact=true` for compact YAML; `rdf-nquad` returns 406 on schema artifacts;
@@ -2641,7 +2701,8 @@ python3 ops/artifacts/cedar_search_matrix_audit.py \
 ```
 
 Contracts verified: quoted punctuation/phrases preserved; escaped `\*` literal; `Field: Value`
-spacing respected; syntax errors and conflicting `q` + `is_based_on` return 400; pagination links
+spacing respected; syntax errors and incompatible `is_based_on` combinations (e.g. non-instance
+`resource_types` or schema-only filters) return 400 while `q` + `is_based_on` composes; pagination links
 URI-template-encode `%`/`{`/`}` and emit `https://` with empty last-page `offset=0`; equal sorts
 tie-break on identifier; `id=` takes precedence over `q` and rejects garbage continuations; square
 brackets are literal text. Admin probes do not establish ordinary-user isolation.
