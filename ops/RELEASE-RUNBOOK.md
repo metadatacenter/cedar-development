@@ -191,13 +191,40 @@ The plan settles four groups of checks:
   be authenticated for both `npm-cedar` and `npm-cedar-releases`, `<VER>` must be absent from Maven
   and both npm registries, and dry-run pushes must succeed for `main`, `develop`,
   `release/pre-<VER>`, `release-<VER>` and `release/post-<NEXT>` (for the model library, only
-  `develop` and `release/post-<NEXT>`).
+  `develop` and `release/post-<NEXT>`). GitHub evaluates no rule against a dry run, so a separate
+  check reads [GitHub's rules for `main`](#githubs-rules-for-main).
 - **Stampability and `main` divergence.** Every Maven-regenerated version file is declared, every
   `license.txt` has a recognizable copyright line, the model library's `tools/conformance/pom.xml`
   matches the train capture at the source version, and remote `main` holds nothing `develop` lacks
   (branch-specific version stamps excluded). Run `cedarcli check main` before the train; port
   hotfixes to `develop` or, for intentional removals, pass `--accept-main-only <repository>`
   (retained in the ledger for resume).
+
+### GitHub's Rules for `main`
+
+`plan`, `start`, `resume` and a train dispatched for a release read the rules GitHub applies to
+`main` in each repository whose `main` the release has still to push. A release pushes an unsigned
+merge commit directly, so it cannot satisfy a rule that restricts updates or requires a pull request,
+a status check, a deployment, a signature or linear history. The gate refuses such a repository
+unless the identity that pushes bypasses the ruleset. A bypass limited to pull requests does not
+count.
+
+A release pushes with the operator's credentials, so the check asks GitHub whether the account signed
+in to `gh` bypasses each ruleset. That answer counts only when Git pushes as the same account, which
+`gh auth setup-git` arranges for an HTTPS remote. Once a release pushes as a GitHub App, record its ID
+as `RELEASE_APP_ID` in `cedar-cli`'s `github_rules.py`. The check then looks for that app among each
+ruleset's bypass actors. GitHub returns those actors only to an account that can edit the ruleset.
+
+The gate reports that an answer "could not be determined" when GitHub hides it, when the request fails
+or meets a rate limit, when Git may push as another account, and when a rule's effect depends on the
+commit's content. It refuses the release in each case. `gh api rate_limit` shows the remaining
+requests, and a signed-out `gh` has 60 an hour, which one run can use up. The check reads rulesets
+only. It does not read classic branch protection.
+
+`cedarcli check main` also reports the repositories without the rulesets that should protect `main`.
+One restricts creation, updates and deletion to the release app. Repositories released through
+`cedarcli release npm` need one that requires a pull request with no approvals instead. The other
+blocks force pushes and has no bypass actors. This report does not affect the command's exit code.
 
 ## Running the Release
 

@@ -302,14 +302,13 @@ provenance:
   merge. Give each repository whose npm release works that way a ruleset that requires a pull
   request with no approvals instead, until the route can merge as the app.
 
-  **Fix the release preflight before any ruleset lands.** The preflight checks that each remote
-  accepts every ref the release writes by running `git push --dry-run`
-  (`release_support/preflight.py`). A dry run never sends the ref updates, so GitHub never evaluates
-  its rules against them. The check proves write access and nothing more, although its remedy names
-  branch protection. A repository whose ruleset lacks the app would therefore pass the preflight and
-  refuse the real push after the builds have run. Make the preflight ask GitHub instead.
-  `GET /repos/{owner}/{repo}/rules/branches/main` returns the rules in force on the branch, and
-  reading each ruleset shows whether the app is among its bypass actors.
+  **Tell the release preflight which app to look for.** The preflight reads
+  [GitHub's rules for `main`](RELEASE-RUNBOOK.md#githubs-rules-for-main) and refuses a repository whose
+  rules would refuse the release's push. With no app registered, it asks whether the operator's account
+  bypasses each ruleset. When the app exists, record its ID as `RELEASE_APP_ID` in `cedar-cli`'s
+  `github_rules.py`, so the preflight looks for the app instead. GitHub lists a ruleset's bypass actors
+  only for an account that can edit the ruleset, so the operator's `gh` account needs that access in all
+  forty-three repositories. Without it the preflight cannot tell, and refuses the release.
 
   **The rule stops an accidental push, not a deliberate one.** The app's key sits where the release
   runs, so an operator who means to push to `main` still can. What the rule prevents is the accident
@@ -328,12 +327,11 @@ provenance:
   refs it recorded.
 
   Prove the rulesets on one repository first. Confirm that an operator's push to `main` is refused,
-  that the app's push succeeds, and that the new preflight reports a ruleset without the app, then
-  apply them to the rest by script. Extend `cedarcli check main` to report any repository missing
-  either ruleset. Until every repository carries them, run `cedarcli check main` on a schedule, so
-  divergence is found the next morning rather than mid-release. Done when every repository refuses
-  an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
-  repository whose rules would refuse the release.
+  that the app's push succeeds, and that the preflight refuses a ruleset without the app, then
+  apply them to the rest by script. `cedarcli check main` reports each released repository that
+  lacks either ruleset. Until every repository carries them, run it on a schedule, so divergence is
+  found the next morning rather than mid-release. Done when every repository refuses an ordinary push
+  to `main`, and a release lands `main` as the app.
 
 - **5. Review realm policies and key provenance.**
   Audit production redirect URIs, direct grants, brute-force protection, registration, external
