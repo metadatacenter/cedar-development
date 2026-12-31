@@ -948,14 +948,3 @@ provenance:
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
 
-- **16. Give the accounts without a home folder theirs.** **Production consequence:** a person who
-  registered with the same first and last name as an earlier one has an account without a home folder.
-  Releases from 3.0.10 to 3.0.12 are affected.
-
-  A second home folder of one name is now created with a number, as in "Jane Smith (2)". An account
-  that has none receives it at its next sign-in, once a release with that change is deployed. After the
-  deployment, count the accounts that own no home folder, and decide whether to create theirs with the
-  admin tool or to leave it to the next sign-in.
-
-  Done when no production account lacks a home folder.
-
