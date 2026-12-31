@@ -120,6 +120,16 @@ server. An inactive ancestor can still lead to active descendants. Rebuilding th
 hierarchy can change the snapshot ID without changing the declared release. Replay
 the saved constraint against its exact pin before accepting a migration.
 
+**Check the choices returned by the whole definition.** Compare complete sets of term
+IRIs before and after a catalog change. Apply each referenced rule's inactive policy,
+intersect simultaneous filters, combine inclusions and subtract exclusions. An empty
+branch can coexist with choices from another inclusion. A repaired branch can also
+change definitions that refer to it indirectly. For an empty result, repeat the
+calculation with inactive terms included to separate retired choices from disjoint
+filters and exclusions. Keep that diagnostic separate from the published rule.
+When a server caps its results, check the changed terms individually and report the
+limit on full-set verification.
+
 **Compare the parsed assertions as well as the stored rows.** A stable concept count and
 two matching replays can still conceal intermittent loss of a property label. Repeat the
 same input in a different batch order. When a replay disagrees, preserve the failure, compare
