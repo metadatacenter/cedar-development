@@ -330,6 +330,7 @@ home. The repository is offline-only and outside the core release train:
 - `fhir/` covers FHIR exchange, CodeSystem mapping and ValueSet tooling.
 - `comptox/` covers EPA and CompTox vocabularies.
 - `cadsr/` covers the caDSR import, category and form tools.
+- `ubkg/` exports templates to the Unified Biomedical Knowledge Graph.
 
 The adapters reach `cedar-terminology-server` only through the neutral
 [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files) ingest format. Core
