@@ -1732,6 +1732,11 @@ The ontology allowlists and fallback mode are declared once for every environmen
 - `CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES` — independent allowlist for local tree browsing (roots
   and class trees). Blank falls back to `CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES`; search-only sources
   browse through BioPortal, and browse-only entries are supported.
+- `CEDAR_TERMINOLOGY_ADDITIONAL_LOCAL_SOURCES` — optional comma-separated keys from the
+  installation's `set-env-internal.sh` appended to both lists. Use qualified keys such as
+  `example:ABC` or `example:*` for an entire authority. Check the catalog, releases and search
+  index on the destination before enabling them. Remove the setting and restart terminology
+  to return to the shared lists.
 - `CEDAR_TERMINOLOGY_LOCAL_ONLY` — `false` permits BioPortal fallback when a routed local operation
   is unsupported; `true` makes unsupported routed operations fail instead (used by equivalence
   harnesses).
