@@ -173,3 +173,6 @@ export CEDAR_TRUSTED_FOLDERS="{\\\"caDSR\\\":[\\\"https://repo.metadatacenter.or
 # reported as failed and still be stored.
 #export CEDAR_HTTP_ARTIFACT_RESPONSE_MS="15000"
 #export CEDAR_HTTP_AUTHORITIES_RESPONSE_MS="20000"
+# The whole of one integrated terminology search, over all the BioPortal calls it makes. The CEDAR
+# editors stop waiting after 30 seconds.
+#export CEDAR_HTTP_INTEGRATED_SEARCH_MS="25000"

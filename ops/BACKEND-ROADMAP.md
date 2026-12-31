@@ -803,12 +803,9 @@ provenance:
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
   the sum of whatever each hop is allowed. Only a budget stamped on `CedarRequestContext` and
   decremented across the hops can say that the second call gets what is left of fifteen seconds.
-  Worth doing when a response-time guarantee is promised, not before. The terminology server shows
-  the case a per-hop value cannot bound. In the same week it took 20 s or more on 9 requests, nearly
-  all `POST /bioportal/integrated-search`, and the slowest took 49 s before ending in a 503. A
-  BioPortal call has a 30-second response timeout of its own, `terminology.bioPortal.socketTimeout`,
-  and `IntegratedSearchWindow` reads every source and every page in series. One search can therefore
-  wait for that timeout more than once.
+  Worth doing when a response-time guarantee is promised, not before. Integrated terminology search has
+  [a limit of its own](BACKEND-RUNBOOK.md#the-integrated-search-limit) over the BioPortal calls it
+  makes in series. `POST /bioportal/integrated-retrieve` makes such calls too and has none.
 
   **That deadline is also what a lease-timeout retry is waiting for.** A GET repeats once on a
   connect failure or a connection closed before any response, and a PUT or DELETE carrying
