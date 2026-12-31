@@ -111,6 +111,15 @@ names. Verify that the source permits that ID and that the server can open its f
 Keep the picker grouped. Test a saved pin after a re-extraction, after removal of the
 latest tag and with the file missing.
 
+**Check the hierarchy behind a saved branch.** A complete list of codes can still
+lose most of its parent links during conversion. FHIR CodeSystems can nest concepts,
+declare a parent or child property under a local name, or use both forms. Read the
+declaration URI, preserve multiple parents and compare the resulting edges with the
+source. Check transitive descendants separately from active choices returned by the
+server. An inactive ancestor can still lead to active descendants. Rebuilding the
+hierarchy can change the snapshot ID without changing the declared release. Replay
+the saved constraint against its exact pin before accepting a migration.
+
 **Compare the parsed assertions as well as the stored rows.** A stable concept count and
 two matching replays can still conceal intermittent loss of a property label. Repeat the
 same input in a different batch order. When a replay disagrees, preserve the failure, compare
