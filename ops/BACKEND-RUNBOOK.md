@@ -2895,6 +2895,29 @@ and [reference backfill](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-refere
 (403 `permissionMissing` means pending profile upgrades — run
 `cedarat userProfile-upgradeValueConstraintPermissions` to count pending accounts).
 
+#### Retiring many value constraints
+
+Delete referring fields first and process version chains newest first. Send each deletion through
+the resource server with the current ETag and keep a journal of confirmed results. HTTP 202 means
+the deletion was queued. Check the resource and the deletion outbox before recording completion or
+retrying. A later request can still see the resource while the queued deletion is pending.
+
+On one artifact server, concurrent deletions can share the full MongoDB reference scan. Each request
+must first fence its own revision and check its own writer reservations. The guard groups up to 64
+distinct targets for up to 25 ms, then closes the group before reading stored documents. References
+between members still count. Each delete requires its own zero count, revision and fence token.
+An unreadable document or a failed scan prevents every member from using the result. The next
+group always reads the store again.
+
+Keep concurrency within the resource server's batch connection limits and leave capacity for
+other traffic. Measure scans with the change in MongoDB query counts for the referring collections
+on an otherwise idle test installation. In a local check, 384 deletions in groups of eight needed
+48 field collection scans, down from 384. Arrival times and routing across servers affect grouping.
+The embedded MongoDB tests in `ValueConstraintReferenceGuardTest` check the query count and
+the individual decisions, including concurrent writes.
+
+#### Candidate checks
+
 Run candidate checks separately from `cedar-development/ops/e2e` with the native `develop` profile
 sourced, keeping `CEDAR_VALUE_CONSTRAINT_JOURNEY=1` scoped to each command:
 
