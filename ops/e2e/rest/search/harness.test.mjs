@@ -217,11 +217,11 @@ test('parallel matrices finish every read before the next permission mutation or
       const cfg = configOf(path.slice('/artifacts/'.length));
       return { status: grantedByConfig.get(cfg) ? 200 : 403 };
     }
-    const q = new URL(path, 'http://localhost').searchParams.get('q') ?? '';
-    const match = /SearchAccess(\d+)/.exec(q);
+    const params = new URL(path, 'http://localhost').searchParams;
+    const match = /SearchAccess(\d+)/.exec(params.get('q') ?? '');
     if (!match) return response([]);
     const cfg = Number(match[1]);
-    return response(actor === 'owner' || grantedByConfig.get(cfg) ? [`SearchAccess${cfg}`] : []);
+    return response((actor === 'owner' && !params.has('sharing')) || grantedByConfig.get(cfg) ? [`SearchAccess${cfg}`] : []);
   };
   // Test scheduling independently of the result oracle, whose corruption cases are covered below.
   const check = async id => {
