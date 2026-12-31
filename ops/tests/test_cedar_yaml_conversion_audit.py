@@ -51,6 +51,12 @@ VALIDATION_LIBRARY_CLASSES = CEDAR_HOME / "cedar-model-validation-library" / "ta
 EXPECTED_REJECTIONS = (CEDAR_HOME / "cedar-artifact-library" / "src" / "test" / "resources"
                        / "concordance" / "corpus-expected-rejections.json")
 
+# The corpus records JSON reader diagnostics. The same missing property IRI in full YAML
+# is reported on the child itself because YAML has no separate JSON-LD context.
+YAML_REJECTION_MESSAGES = {
+    "templates/003/template-003.json": "Missing propertyIri for child field for field propertyIri at /TextfieldChild",
+}
+
 # One directory per artifact, holding the YAML the Java library generates from the reference JSON.
 CORPUS_DIRECTORIES = {"template": "templates", "element": "elements", "field": "fields"}
 PER_TYPE = 4
@@ -249,7 +255,8 @@ class YamlConversionAuditEndToEnd(unittest.TestCase):
         for identifier, case in declared.items():
             for lane in conversion.LANES:
                 self.assertNotEqual(outcomes[identifier][lane], "valid", f"{lane} accepted {identifier}")
-            self.assertIn(case["exceptionMessage"], reasons[identifier], identifier)
+            message = YAML_REJECTION_MESSAGES.get(case["source"], case["exceptionMessage"])
+            self.assertIn(message, reasons[identifier], identifier)
 
     def test_the_validator_is_the_same_one_for_both_lanes(self):
         toolchain = self.summary["toolchain"]
