@@ -186,9 +186,10 @@ Every place a CEDAR setting can be written is held to a reader at startup or in 
 
 The shared Dropwizard CORS filter reads `CEDAR_CORS_ALLOWED_ORIGINS` as a comma-separated list of
 Jetty origin patterns (no paths or trailing slashes). An unset or blank value retains the historical
-`*` compatibility default. The filter sets `allowCredentials` explicitly: an exact origin list
-enables credentials, while any list containing `*` forces credentials off. Never mix `*` into an
-exact allowlist, or the entire list becomes credentialless.
+`*` compatibility default. The filter sets `allowCredentials` explicitly. A list of exact origins
+enables credentials. One entry containing a wildcard, either `*` alone or a pattern such as
+`https://*.example.org`, turns credentials off for the whole list, including its exact origins. Keep
+wildcards out of a list whose origins need credentials.
 
 Set the variable before starting or restarting backend services, after inventorying every legitimate
 browser origin (Workspace, Designer, OpenView, Monitoring, Bridging, and the monolith if still

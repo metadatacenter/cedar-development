@@ -420,22 +420,19 @@ provenance:
   first, so every environment needs its list before the default changes.
 
   `resolveCorsAllowedOrigins` falls back to `DEFAULT_CORS_ALLOWED_ORIGINS`, which is `"*"`, whenever
-  `CEDAR_CORS_ALLOWED_ORIGINS` is unset or blank
-  (`CedarMicroserviceApplication.java:59`, `:363`). Credentials are then allowed unless an entry
-  equals exactly `*` (`:393`), so a pattern Jetty's `CrossOriginHandler` accepts —
-  `https://*.example.org` — receives credentialed access while the bare wildcard does not.
+  `CEDAR_CORS_ALLOWED_ORIGINS` is unset or blank (`CedarMicroserviceApplication.java`). The fallback lets a
+  page on any site read an answer. Like every list with
+  [a wildcard in an entry](BACKEND-RUNBOOK.md#cors-allowed-origins-cedar_cors_allowed_origins), it never
+  allows credentials.
 
-  **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
-  carry credentials.** It has one complication worth settling with it. The embeddable editor is
-  hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 6 keeps that route anonymous. A deny-by-default list closes it
-  unless the policy names it.
+  **The decision is which origins each deployment serves.** It has one complication worth settling with
+  it. The embeddable editor is hosted by third parties and calls `POST /bioportal/integrated-search`
+  from origins CEDAR does not know, which is one reason item 6 keeps that route anonymous. A
+  deny-by-default list closes it unless the policy names it.
 
-  Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
-  refuse credentials for any origin expression containing a wildcard rather than only for the bare
-  one, and state what the third-party-embedded routes get. Done when no deployment relies on the
-  fallback, each environment's origins are recorded where it is documented, and tests cover blank,
-  exact, multiple and wildcard configurations.
+  Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile, and
+  state what the third-party-embedded routes get. Done when no deployment relies on the fallback and
+  each environment's origins are recorded where it is documented.
 
 - **9. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
