@@ -100,6 +100,14 @@ class FrontendInventoryTest(unittest.TestCase):
         self.assertLess(commands.index(['npm', 'test']), built)
         self.assertLess(built, commands.index(['npm', 'run', 'test:visual']))
 
+    def test_workspace_measures_both_components_it_serves(self):
+        row = next(s for s in self.config['surfaces'] if s['id'] == 'workspace')
+        self.assertIn('third_party_components', row['payloadBudget']['extraRoots'])
+        commands = frontend_inventory.commands(self.config, 'cedar-workspace')
+        for copied in (['npm', 'run', 'copy:cee'], ['node', 'tools/workspace.mjs', 'copy-cevcd']):
+            with self.subTest(command=copied):
+                self.assertLess(commands.index(copied), commands.index(['npm', 'run', 'test:visual']))
+
     def test_designer_installs_all_three_engines_before_its_complete_gate(self):
         commands = frontend_inventory.commands(self.config, 'cedar-embeddable-designer')
         dist = commands.index(['npm', 'run', 'dist'])

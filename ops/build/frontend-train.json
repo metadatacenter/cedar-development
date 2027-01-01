@@ -712,6 +712,11 @@
           "copy:cee"
         ],
         [
+          "node",
+          "tools/workspace.mjs",
+          "copy-cevcd"
+        ],
+        [
           "npm",
           "run",
           "test:visual"
@@ -741,8 +746,8 @@
           "gzip": 360000
         },
         "total": {
-          "raw": 3900000,
-          "gzip": 1100000
+          "raw": 5000000,
+          "gzip": 1400000
         },
         "urlPrefix": "/workspace-build/",
         "extraRoots": {

@@ -536,8 +536,9 @@ Each application has a limit on its initial download and on its total download, 
 level 9. They live under `payloadBudget` in `ops/build/frontend-train.json`. Initial counts follow
 `<script>`/`<link>` tags and static imports in `browser-stats.json`; total inventory includes dynamic
 imports and copied component scripts (assets counted once per URL; missing files, external URLs or
-exceeded limits fail the gate). Angular also enforces the `initial` budget in each application's
-`angular.json` when it builds.
+exceeded limits fail the gate). Workspace's total covers the two component bundles it serves, CEE and
+CEVCD, so its gate copies both before measuring. Angular also enforces the `initial` budget in each
+application's `angular.json` when it builds.
 
 Each packaged component enforces raw and gzip ceilings of its own, for its standalone and host-fonts
 bundles. They live in `cedar-embeddable-editor/visual/check-bundle-size.mjs`,
