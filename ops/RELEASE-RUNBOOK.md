@@ -92,8 +92,10 @@ cedarcli check unattended --npm
 ```
 
 This refuses a red head, uncommitted or unpushed changes, a checkout off `develop`, stale/red
-cross-repository contracts, missing GitHub or Nexus credentials, and (with `--npm`) a missing npmjs
-sign-in. Running CI and an outdated smoke record are reported without failing (the scheduled run
+cross-repository contracts, a train configuration the train would refuse, such as a stale npm lock
+baseline, missing GitHub or Nexus credentials, and (with `--npm`) a missing npmjs sign-in. The train
+configuration is read from the checkouts, so run `cedarcli git pull` first. Running CI and an
+outdated smoke record are reported without failing (the scheduled run
 waits for CI and runs smoke); a checkout behind its remote and untracked files pass because the run
 pulls before starting.
 
