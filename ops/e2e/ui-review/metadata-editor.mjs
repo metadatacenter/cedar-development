@@ -25,7 +25,8 @@ export async function collectMetadataEditor(session,record,options={}) {
   const cee=page.locator('cedar-embeddable-editor');
   const pager=()=>cee.locator('app-cedar-multi-pager').first();
   const tap=locator=>pointer(session,locator);
-  const save=async()=>{await tap(page.locator('#button-save-metadata'));await status('Saved').waitFor();};
+  // Save first waits for a registry to confirm an identifier, for which the editor allows 30 seconds.
+  const save=async()=>{await tap(page.locator('#button-save-metadata'));await status('Saved').waitFor({timeout:45000});};
   // Tags is the form's first repeating field, so its occurrence actions come first.
   const tagAction=name=>cee.getByRole('button',{name,exact:true}).first();
   const option=n=>pager().getByRole('option',{name:String(n),exact:true});

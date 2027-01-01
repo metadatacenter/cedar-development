@@ -139,19 +139,17 @@ export async function selectWorkspaceRow(session,row) {
 }
 // Scroll deliberately, then hit the displayed position. Playwright's click may scroll again
 // to escape an overlap; doing so would erase evidence about the original pointer target.
+// A control pushed out of the window after it was scrolled to, by a part of the page that loaded
+// late, is covered by nothing. It is scrolled to again, and one covered inside the window is not.
 export async function pointer(session,locator,{scroll=true}={}) {
-  if(scroll)await locator.scrollIntoViewIfNeeded();
-  const target=await locator.evaluate(element=>{
-    const box=element.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
-    let hit=document.elementFromPoint(x,y);const seen=new Set();
-    while(hit?.shadowRoot&&!seen.has(hit)){seen.add(hit);const next=hit.shadowRoot.elementFromPoint(x,y);if(!next||next===hit)break;hit=next;}
-    // A label activates its control, so a hit on one of the control's labels reaches it too.
-    const receivers=[element,...(element.labels??[])];
-    let belongs=false;for(let n=hit;n;n=n.parentNode||n.getRootNode()?.host)if(receivers.includes(n))belongs=true;
-    return {x,y,belongs,disabled:!!element.disabled,tab:element.getAttribute('role')==='tab',label:element.getAttribute('aria-label')||element.textContent?.trim(),receiver:hit?.tagName};
-  });
-  const {label,tab,...hit}=target;
+  const deadline=Date.now()+5000;let target;
+  do{
+    if(scroll)await locator.scrollIntoViewIfNeeded();
+    target=await displayedTarget(locator);
+  }while(scroll&&target.outside&&Date.now()<deadline);
+  const {label,tab,outside,...hit}=target;
   session.actions.push({label:'Displayed pointer target',control:label,...hit});await session.flush(false);
+  assert(!outside,`Displayed control is outside the window: ${label}`);
   assert(hit.belongs,`Displayed control is obstructed: ${label}`);
   assert(!hit.disabled,`Displayed control is disabled: ${label}`);
   // A touch profile taps where a pointer profile clicks.
@@ -159,6 +157,18 @@ export async function pointer(session,locator,{scroll=true}={}) {
   // A tab is clicked to open it, and a pointer left resting on it draws the hover state, which in a
   // capture reads as a second open tab. The pointer leaves the tab once it has opened.
   if(tab&&!session.touch)await session.page.mouse.move(0,0);
+}
+// Where the middle of a control stands, and what a press there reaches.
+function displayedTarget(locator) {
+  return locator.evaluate(element=>{
+    const box=element.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
+    let hit=document.elementFromPoint(x,y);const seen=new Set();
+    while(hit?.shadowRoot&&!seen.has(hit)){seen.add(hit);const next=hit.shadowRoot.elementFromPoint(x,y);if(!next||next===hit)break;hit=next;}
+    // A label activates its control, so a hit on one of the control's labels reaches it too.
+    const receivers=[element,...(element.labels??[])];
+    let belongs=false;for(let n=hit;n;n=n.parentNode||n.getRootNode()?.host)if(receivers.includes(n))belongs=true;
+    return {x,y,belongs,outside:x<0||y<0||x>=innerWidth||y>=innerHeight,disabled:!!element.disabled,tab:element.getAttribute('role')==='tab',label:element.getAttribute('aria-label')||element.textContent?.trim(),receiver:hit?.tagName};
+  });
 }
 // Tab through the page from a starting control. Each stop logs the focused element and, when it lies
 // in the viewport, keeps a crop of it with its focus indicator; the next capture names the crops
