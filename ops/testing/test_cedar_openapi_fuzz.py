@@ -91,8 +91,8 @@ class CedarOpenApiFuzzTest(unittest.TestCase):
         self.assertIn('"--artifact-service-key-file"', step)
         self.assertIn('".cedar" / "secrets" / "artifact-service.sh"', step)
         # Nightly smoke also runs BOLA/IDOR replay and OWASP ZAP baseline on the disposable stack.
-        self.assertIn("controller/ops/testing/cedar_bola_replay.py", workflow)
-        self.assertIn("controller/ops/testing/cedar_zap_baseline.py", workflow)
+        self.assertIn('"$CEDAR_HOME/cedar-development/ops/testing/cedar_bola_replay.py"', workflow)
+        self.assertIn('"$CEDAR_HOME/cedar-development/ops/testing/cedar_zap_baseline.py"', workflow)
         self.assertIn('"--exclude-bioportal"', step)
         self.assertIn("CEDAR_ADMIN_USER_API_KEY", step)
         with patch.dict("os.environ", {"CEDAR_ARTIFACT_BASE": "http://172.19.0.2:9001/"}):

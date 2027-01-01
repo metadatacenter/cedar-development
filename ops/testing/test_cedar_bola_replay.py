@@ -168,6 +168,38 @@ class CedarBolaReplayTest(unittest.TestCase):
         self.assertEqual("server_error", by_id["p-500"].outcome)
         self.assertEqual("unexpected_status", by_id["p-400"].outcome)
 
+    def test_only_the_named_error_key_says_a_route_is_switched_off(self):
+        off = json.dumps({"status": "BAD_REQUEST", "errorKey": bola.DATACITE_OFF})
+        answers = {
+            "off": (400, off),
+            "another-error": (400, json.dumps({"errorKey": "invalidInput"})),
+            "not-json": (400, "DataCite DOI integration is disabled: dataCiteDOIDisabled"),
+            "another-status": (422, off),
+            "opened": (200, off),
+            "discloses": (400, json.dumps({"errorKey": bola.DATACITE_OFF, "message": "PRIVATE-MARKER"})),
+        }
+        probes = [bola.Probe(name, "bridge", "GET", f"/{name}", "user2", switched_off_error_key=bola.DATACITE_OFF,
+                             forbidden_substrings=("PRIVATE-MARKER",)) for name in answers]
+        probes.append(bola.Probe("undeclared", "bridge", "GET", "/off", "user2"))
+
+        class FakeClient:
+            def request(self, method, url, **kwargs):
+                status, text = answers[url.rsplit("/", 1)[1]]
+                return status, {}, text
+
+        results = bola.execute_probes(FakeClient(), {"bridge": "http://127.0.0.1:9015"}, probes, "tok1", "tok2")
+        self.assertEqual({
+            "off": "switched_off", "another-error": "unexpected_status", "not-json": "unexpected_status",
+            "another-status": "unexpected_status", "opened": "bola", "discloses": "leak",
+            "undeclared": "unexpected_status",
+        }, {r.id: r.outcome for r in results})
+
+    def test_only_the_datacite_routes_can_be_switched_off(self):
+        probes = bola.build_probes(bola.placeholder_resources(HOST))
+        self.assertEqual({"bridge:datacite:doi-form:user2", "bridge:datacite:doi-form:anon",
+                          "bridge:datacite:dois:post:user2", "bridge:datacite:dois:post:anon"},
+                         {p.id for p in probes if p.switched_off_error_key})
+
     def test_resolve_service_bases_honors_env_overrides_and_http_local(self):
         bases = bola.resolve_service_bases(
             "metadatacenter.orgx",

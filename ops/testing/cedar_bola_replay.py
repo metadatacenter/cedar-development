@@ -13,7 +13,8 @@ Any 2xx response to an unauthorized caller is reported as a BOLA/IDOR finding; a
 reported as a server error; unexpected 4xx responses (such as 400/422/428) are reported as warnings
 or failures so probe payloads and authz-before-validation ordering can be verified. A response of any
 status that discloses a private marker of User 1's (the zero-grant template's field name or private
-value-constraint name) is reported as a leak.
+value-constraint name) is reported as a leak. A route whose feature the deployment has switched off,
+such as DataCite on the hosted stacks, is listed as switched off: nothing was checked and nothing failed.
 
 Beyond the zero-grant set, the harness checks four ways a partial grant could be stretched:
 
@@ -113,6 +114,10 @@ E2E_FIXTURES = Path(__file__).resolve().parent.parent / "e2e" / "fixtures"
 
 MCP_SERVER_NAME = "cedar-artifact-rest-mcp"
 MCP_JAR_NAME = "cedar-artifact-rest-mcp.jar"
+
+# The bridge server answers every signed-in caller with 400 and this errorKey while
+# CEDAR_DATACITE_ENABLED is false, before it looks at the artifact. The hosted stacks run that way.
+DATACITE_OFF = "dataCiteDOIDisabled"
 MCP_PROTOCOL_VERSION = "2025-06-18"
 MCP_HTTP_STATUS = re.compile(r"CEDAR returned HTTP (\d{3})")
 
@@ -133,6 +138,8 @@ class Probe:
     forbidden_substrings: tuple[str, ...] = ()
     # A create that must be refused. If it succeeds, the harness deletes what it made, as the actor.
     cleanup_created: bool = False
+    # The errorKey with which the route answers 400 to every caller while its feature is switched off.
+    switched_off_error_key: str = ""
 
 
 @dataclass
@@ -144,7 +151,9 @@ class ProbeResult:
     actor: str
     expected_statuses: list[int]
     actual_status: Optional[int]
-    outcome: str  # "pass", "bola", "leak", "server_error", "unexpected_status", "network_error"
+    # "pass", "bola", "leak", "server_error", "unexpected_status", "network_error", or "switched_off" for a
+    # route whose feature the deployment has off. That route checked nothing, which is not a failure.
+    outcome: str
     detail: str = ""
     note: str = ""
 
@@ -1189,6 +1198,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
         anon_expected: tuple[int, ...] = (401, 403, 404),
         note: str = "",
         cleanup_created: bool = False,
+        switched_off_error_key: str = "",
     ) -> None:
         probes.append(
             Probe(
@@ -1203,6 +1213,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
                 if_match=if_match,
                 note=note,
                 cleanup_created=cleanup_created,
+                switched_off_error_key=switched_off_error_key,
             )
         )
         probes.append(
@@ -1218,6 +1229,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
                 if_match=if_match,
                 note=note,
                 cleanup_created=cleanup_created,
+                switched_off_error_key=switched_off_error_key,
             )
         )
 
@@ -1818,6 +1830,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
             "bridge",
             "GET",
             f"/datacite/doi-form?source_artifact_id={enc(res.template_id)}",
+            switched_off_error_key=DATACITE_OFF,
         )
         add_both(
             "bridge:datacite:dois:post",
@@ -1825,6 +1838,7 @@ def build_probes(res: MintedResources) -> list[Probe]:
             "POST",
             "/datacite/dois",
             body={"sourceArtifactId": res.template_id, "state": "draft", "metadata": {}},
+            switched_off_error_key=DATACITE_OFF,
         )
     probes.append(
         Probe(
@@ -2113,6 +2127,15 @@ def _collection_of(resource_id: str) -> str:
     return segments[0] if segments and segments[0] in ARTIFACT_COLLECTIONS else ""
 
 
+def _error_key(text: str) -> Optional[str]:
+    """The errorKey of a CEDAR error body, or None for anything else."""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return None
+    return body.get("errorKey") if isinstance(body, dict) else None
+
+
 def _stray_from_response(probe: Probe, text: str) -> Optional[StrayResource]:
     try:
         created = json.loads(text)
@@ -2186,6 +2209,8 @@ def execute_probes(
             outcome = "bola"
         elif status >= 500:
             outcome = "server_error"
+        elif p.switched_off_error_key and status == 400 and _error_key(text) == p.switched_off_error_key:
+            outcome = "leak" if leaked else "switched_off"
         else:
             outcome = "unexpected_status"
         if leaked and outcome != "pass":
@@ -2759,6 +2784,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "server_error": sum(1 for r in results if r.outcome == "server_error"),
         "unexpected_status": sum(1 for r in results if r.outcome == "unexpected_status"),
         "network_error": sum(1 for r in results if r.outcome == "network_error"),
+        "switched_off": sum(1 for r in results if r.outcome == "switched_off"),
     }
     report = {
         "timestamp": stamp,
@@ -2766,7 +2792,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "counts": counts,
         "categories": dict(collections.Counter(probe_category(r.id) for r in results)),
         "cleanupErrors": cleanup_errors,
-        "failures": [asdict(r) for r in results if r.outcome != "pass"],
+        "failures": [asdict(r) for r in results if r.outcome not in ("pass", "switched_off")],
         "results": [asdict(r) for r in results],
     }
     report_path = report_dir / "report.json"
@@ -2775,7 +2801,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(
         f"BOLA replay complete: {counts['pass']}/{counts['total']} passed | "
         f"bola={counts['bola']} leak={counts['leak']} server_error={counts['server_error']} "
-        f"unexpected={counts['unexpected_status']} network={counts['network_error']}"
+        f"unexpected={counts['unexpected_status']} network={counts['network_error']} "
+        f"switched_off={counts['switched_off']}"
     )
     for r in results:
         if r.outcome != "pass":
