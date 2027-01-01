@@ -3,8 +3,8 @@ name: Nightly source CI
 # A train captures the develop head of every source repository, and its preflight refuses one whose
 # CI is not green. Before this ran, cedar-development's release-tooling CI stayed red for six commits
 # until a train found it. Each night this asks the same question the preflight asks, so a repository
-# that turns red is reported the day it breaks. A failed scheduled run notifies through GitHub's
-# workflow notifications, and its summary names each repository and run that is not green.
+# that turns red is reported the day it breaks. scheduled-failure-issue.yml opens an issue for a failed
+# scheduled run, and the run's summary names each repository and run that is not green.
 on:
   schedule:
     - cron: "23 5 * * *"
