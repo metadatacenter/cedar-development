@@ -62,12 +62,12 @@ export async function collectFilterWorkflows(session,record){
     await tap(page.getByRole('button',{name:'More filters',exact:true}));
     await menu.getByRole('textbox',{name:'Find a filter',exact:true}).waitFor();
   };
-  // On a phone the filter row stands low, which leaves a popover little room. A person scrolls to it.
+  // On a phone the filter row stands low. A person scrolls to it to see what it lists.
   const toRow=async()=>{
     if(page.viewportSize().width===375)await page.locator('.filters').evaluate(row=>row.scrollIntoView({block:'start'}));
   };
   const choose=async name=>{
-    await toRow();await open();await menu.getByRole('textbox',{name:'Find a filter',exact:true}).fill(name);
+    await open();await menu.getByRole('textbox',{name:'Find a filter',exact:true}).fill(name);
     await tap(menu.getByRole('button',{name,exact:true}));await popover(name).waitFor();
     return popover(name);
   };
@@ -101,7 +101,7 @@ export async function collectFilterWorkflows(session,record){
       await r('filters-menu-none',async()=>{await find.fill('colour');await menu.getByText('No filter matches.',{exact:true}).last().waitFor();});
       await r('filters-menu-unavailable',async()=>{
         await page.goto(address({folderId:selector(f.root.id),is_based_on:selector(f.study.id)}));await listingReady(page,f.records.map(({id})=>id));
-        await toRow();await open();await tap(menu.getByRole('button',{name:'Show all 18 filters',exact:true}));
+        await open();await tap(menu.getByRole('button',{name:'Show all 18 filters',exact:true}));
         await menu.getByText('Not with Template',{exact:true}).first().waitFor();
       });
     });

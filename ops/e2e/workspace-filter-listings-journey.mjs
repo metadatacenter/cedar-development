@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { actors } from "./rest/lib.mjs";
 import { givenCategory } from "./category-fixtures.mjs";
 import { CIGARS, indexed, makeFilterFixtures, QUOTED } from "./filter-fixtures.mjs";
 import { keepingListingPreferences } from "./journey-fixtures.mjs";
-import { apply, chipsRead, choose, clear, contents, ids, menu, opened, popover, rowOf, searched } from "./workspace-filter-controls.mjs";
+import { apply, chipsRead, choose, clear, contents, ids, menu, offered, opened, popover, rowOf, searched } from "./workspace-filter-controls.mjs";
 import { listing, navigate, selector, signInSecondUser } from "./workspace-journey-fixtures.mjs";
 
 // Each filter of Workspace's More filters menu that workspace-filters-journey.mjs leaves out, set in its own
@@ -110,7 +111,7 @@ async function resourceFilters(args) {
   await lists({
     filter: "Folder", asks: { folder_id: fixtures.ids.inner }, chip: `Folder: ${names.inner}`, lists: ["first", "third"],
     async set(dialog) {
-      await dialog.getByRole("textbox", { name: "Find a folder", exact: true }).fill(names.inner);
+      await offered(page, "Folder", "Find a folder", names.inner, 1);
       await dialog.getByRole("radio", { name: names.inner, exact: true }).check();
     },
     id: "filter-folder", promise: "Folder, set to a folder found by name, lists what that folder holds rather than the folder on show",
@@ -225,10 +226,12 @@ async function answerFilters(args) {
 
   // Three conditions of one query: the words typed, a field's value, and the template.
   await choose(page, "Template");
-  await popover(page, "Template").getByRole("textbox", { name: "Find a template", exact: true }).fill(names.study);
+  await offered(page, "Template", "Find a template", `coastal ${fixtures.word}`, 2);
+  await offered(page, "Template", "Find a template", `coastal stud ${fixtures.word}`, 1);
   await popover(page, "Template").getByRole("radio", { name: new RegExp("^" + names.study) }).check();
   await apply(page, "Template");
   assert.deepEqual(await shownKeys(page, fixtures), ["first", "second", "third"]);
+  pass("filter-find-words", "Each word typed in the Template filter's find box leaves fewer templates, those whose names hold every word in any order, and the one left can be chosen");
   await choose(page, "Field value");
   await popover(page, "Field value").getByRole("textbox", { name: "Field name", exact: true }).fill("Disease");
   await popover(page, "Field value").getByRole("textbox", { name: "Value", exact: true }).fill("CRC");
@@ -237,10 +240,9 @@ async function answerFilters(args) {
   let sent = await search(page, "first OR third");
   assert.deepEqual([sent.get("q"), sent.get("is_based_on"), sent.get("folder_id")], ['(first OR third) AND "Disease":"CRC"', made.study, root]);
   const set = [`Folder: ${names.root}`, `Template: ${names.study}`, "Field Disease: CRC"];
-  // The Folder chip, which no one set here, changes its place in the row once words are typed.
-  await chipsRead(page, set, "A template, a field's value and typed words", { ordered: false });
+  await chipsRead(page, set, "A template, a field's value and typed words");
   assert.deepEqual(await shownKeys(page, fixtures), ["third"]);
-  pass("filters-with-typed-words", "A template, a field's value and words typed in the search bar narrow the listing together, and the words keep their own OR");
+  pass("filters-with-typed-words", "A template, a field's value and words typed in the search bar narrow the listing together, the words keep their own OR, and every chip keeps its place");
 
   // The server refuses typed syntax it cannot read. The page says what it said, and keeps the filters.
   const box = page.getByRole("textbox", { name: "Search workspace", exact: true });
@@ -251,7 +253,7 @@ async function answerFilters(args) {
   const { message } = await refused.json();
   assert.ok(message, "The refusal says why");
   await page.locator('div.alert[role="alert"]').filter({ hasText: message }).waitFor();
-  await chipsRead(page, set, "A refused search", { ordered: false });
+  await chipsRead(page, set, "A refused search");
   sent = await search(page, "second");
   assert.deepEqual(await shownKeys(page, fixtures), ["second"]);
   assert.equal(await page.locator('div.alert[role="alert"]').count(), 0);
@@ -312,6 +314,13 @@ async function filterLink(args) {
     assert.deepEqual(await ids(reader), []);
     assert.ok(!(await reader.locator("body").innerText()).includes(names.root), "The closed folder's name is not shown");
     pass("filter-link-closed-folder", "An address that names a folder the second person cannot read lists nothing from it and does not show its name");
+
+    // No one holds this identity. A page that reads the user directory to name it fails the journey.
+    closed.search = new URLSearchParams({ view: "list", search: fixtures.word, owned_by: randomUUID() });
+    await searched(reader, () => navigate(reader, closed.href));
+    await chipsRead(reader, ["Owner: unknown"], "A person with nothing the reader can see");
+    assert.deepEqual(await ids(reader), []);
+    pass("filter-link-unknown-person", "An address that names a person with nothing the second person can see lists nothing and says the person is unknown, without reading the directory of every user");
   } finally {
     await context.close();
   }

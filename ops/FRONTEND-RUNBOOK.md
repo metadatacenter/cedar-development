@@ -387,6 +387,10 @@ retired URLs return to the dashboard.
   - `src/app/more-filters.ts` lists the filters and holds the rules for which of them `/search`
     accepts together. A change to those rules on the server changes that file too. The menu gives the
     reason for a filter it cannot offer.
+  - A chip names a person from what they own or made. It says "unknown" for someone with nothing there
+    that the viewer can see, because Workspace never reads the directory of every user.
+  - On a phone or at 200% zoom a chip can stand low in the window. Opening its popover then scrolls
+    the page up as far as the popover needs. `fitPopover` in `src/app/resource-filters.ts` does that.
   - Verify the live flow in `ops/e2e` with `npm run smoke:journey -- <journey>`. Four journeys cover
     the filters: `workspace-more-filters`, `workspace-resource-filters`, `workspace-answer-filters`
     and `workspace-filter-link`. The `search-filters` REST suite asks the server the same questions

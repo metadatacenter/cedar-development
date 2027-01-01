@@ -15,9 +15,9 @@ export const rowOf = (page, filter) => menu(page).getByRole("button", { name: fi
 export const chips = page => page.locator("cedar-filter-chip").evaluateAll(nodes =>
   nodes.map(node => node.querySelector("button").innerText.trim()));
 
-/** Waits until the row holds the chips expected between its standing ones, in their order unless told otherwise. */
-export async function chipsRead(page, expected, what, { ordered = true } = {}) {
-  const row = texts => (ordered ? texts : [...texts].sort()).join("|");
+/** Waits until the row holds the chips expected between its standing ones, in their order. */
+export async function chipsRead(page, expected, what) {
+  const row = texts => texts.join("|");
   let read;
   const settled = await poll(async () => {
     read = await chips(page);
@@ -32,6 +32,14 @@ export async function listed(page, count, what) {
   const settled = await poll(async () => ({ done: (read = await names.allInnerTexts()).length === count }), { tries: 51, delayMs: 100 });
   assert.ok(settled.done, `${what}: the menu lists ${JSON.stringify(read)}`);
   return read;
+}
+/** Types words in the find box of a filter that takes one choice, and waits until it offers exactly `count`. */
+export async function offered(page, filter, box, words, count) {
+  await popover(page, filter).getByRole("textbox", { name: box, exact: true }).fill(words);
+  const choices = popover(page, filter).getByRole("radio");
+  let read;
+  const settled = await poll(async () => ({ done: (read = await choices.count()) === count }), { tries: 51, delayMs: 100 });
+  assert.ok(settled.done, `${filter} offers ${read} choices for "${words}", not ${count}`);
 }
 /** Makes a gesture that lists a search, and answers with the parameters the listing sent. */
 export async function searched(page, gesture) {

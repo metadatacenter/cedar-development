@@ -65,6 +65,9 @@ function cases({ ids, marker, vocabularies: [A, B, C], categories: [top, other],
       ['descriptions', { q_fields: 'description' }, ['study'], [marker]],
       ['identifiers', { q_fields: 'identifier' }, ['note'], [marker]],
       ['names and descriptions', { q_fields: 'name,description' }, ['survey', 'study'], [marker]],
+      // The Template and Folder filters find a name by every word typed in them.
+      ['every word of a name, in any order', { q_fields: 'name' }, ['study'], ['study', 'coastal']],
+      ['a word of a name and a part of another', { q_fields: 'name' }, ['survey'], ['coastal', 'surv']],
     ],
     'Answer': [
       ['part of an answer', {}, ['smoking', 'scores'], ['[pv]"smoker"']],

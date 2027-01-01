@@ -915,8 +915,12 @@
       "promise": "Field value finds the record whose field holds a text with quotation marks, parentheses, a colon and a backslash, read as text and not as query syntax"
     },
     {
+      "id": "filter-find-words",
+      "promise": "Each word typed in the Template filter's find box leaves fewer templates, those whose names hold every word in any order, and the one left can be chosen"
+    },
+    {
       "id": "filters-with-typed-words",
-      "promise": "A template, a field's value and words typed in the search bar narrow the listing together, and the words keep their own OR"
+      "promise": "A template, a field's value and words typed in the search bar narrow the listing together, the words keep their own OR, and every chip keeps its place"
     },
     {
       "id": "filters-with-refused-words",
@@ -939,6 +943,10 @@
     {
       "id": "filter-link-closed-folder",
       "promise": "An address that names a folder the second person cannot read lists nothing from it and does not show its name"
+    },
+    {
+      "id": "filter-link-unknown-person",
+      "promise": "An address that names a person with nothing the second person can see lists nothing and says the person is unknown, without reading the directory of every user"
     }
   ],
   "workspace-pagination": [
