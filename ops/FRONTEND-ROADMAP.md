@@ -17,7 +17,7 @@ Refer to the concrete change by name in commits.
 
 <a id="answer-search-results"></a>
 
-### 1. Finish Answer Search in Workspace Results, Designer Pickers, and Docs
+### 1. Finish Answer Search in Workspace Results and Designer Pickers
 
 The `/search` API supports answer queries (`[pv]` / `[pv]=`) and already returns each value
 constraint or field's total answer count (`valueCount`) and up to three matching answers
@@ -51,11 +51,6 @@ pickers do not yet expose this cleanly.
     same answer set—should collapse into a single result row.
   - Whether a plain search (without `[pv]` or the **Answer** filter) should also match listed
     answers rather than artifact metadata alone.
-- **Document Workspace's 18 filters in the public manual.** Once the release carrying Workspace's
-  **More filters** menu ships, update `finding-resources.md` in `cedar-mkdocs` to describe all 18
-  filters and explain that setting any of them inside a folder searches that folder and its
-  subfolders. Hold this doc change until the release is out, because `cedar-mkdocs`'s `main`
-  branch publishes on every push.
 
 Verify with browser journeys and accessibility checks—in Workspace and in the CED and CEVCD
 pickers—that rendered `valueCount` and `matchedValues` belong to the hit they appear on and that a
