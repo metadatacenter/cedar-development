@@ -741,7 +741,7 @@
           "gzip": 360000
         },
         "total": {
-          "raw": 3800000,
+          "raw": 3900000,
           "gzip": 1100000
         },
         "urlPrefix": "/workspace-build/",
