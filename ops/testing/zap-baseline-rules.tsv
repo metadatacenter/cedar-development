@@ -33,6 +33,9 @@
 # Keycloak emits no CSP on its non-HTML /.well-known discovery and 404 responses; HTML pages
 # under /realms/*/account and /realms/*/protocol keep CSP strictly enforced.
 10038	OUTOFSCOPE	^https?://auth\.[^/]+/realms/[^/]+/\.well-known(?:/.*)?$
+# Every CEDAR application frames Keycloak's login-status page to learn that a session has ended, so
+# Keycloak sends it without X-Frame-Options. The page shows nothing a click could be aimed at.
+10020	OUTOFSCOPE	^https?://auth\.[^/]+/realms/[^/]+/protocol/openid-connect/login-status-iframe\.html(?:\?.*)?$
 
 # Informational noise -> IGNORE
 10015	IGNORE	Re-examine Cache-control Directives (HTML shells intentionally send no-store)

@@ -266,7 +266,8 @@ def diagnostics(home, output, candidate_state=None):
         if not re.fullmatch(r'(infra|server|frontend)-[a-z0-9-]+',name):
             continue
         status = subprocess.run(['docker','inspect','--format','{{json .State}}',name],capture_output=True,text=True)
-        logs = subprocess.run(['docker','logs','--tail','100',name],capture_output=True,text=True)
+        # A whole smoke run's worth: a failure early in it is otherwise gone by the time this runs.
+        logs = subprocess.run(['docker','logs','--timestamps','--tail','20000',name],capture_output=True,text=True)
         (output/(name+'.txt')).write_text(sanitize(status.stdout+'\n'+logs.stdout+logs.stderr))
 
 

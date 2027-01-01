@@ -148,6 +148,8 @@ function linkField(field) {
 
 function richTextField(field, content) {
   field["@type"] = "https://schema.metadatacenter.org/core/StaticTemplateField";
+  // A static field's context declares these four prefixes and nothing else.
+  field["@context"] = Object.fromEntries(["schema", "pav", "bibo", "oslc"].map(prefix => [prefix, field["@context"][prefix]]));
   field._ui = { inputType: "richtext", _content: content };
   field.title = "Guidance field schema";
   field.description = "Guidance field schema for the XSS probe";

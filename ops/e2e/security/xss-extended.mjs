@@ -582,9 +582,15 @@ const yamlString = value => JSON.stringify(value);
 export const REFERENCE_VERSION = "1.0.0";
 const HP = "http://purl.obolibrary.org/obo/HP_";
 
-const classValue = (indent, iri, label) => [
+const classValue = (indent, iri, label, acronym = "HP") => [
   `${indent}- type: term`, `${indent}  termIri: ${yamlString(iri)}`, `${indent}  termLabel: ${yamlString(label)}`,
-  `${indent}  vocabulary: {acronym: HP, system: bioportal}`];
+  `${indent}  vocabulary: {acronym: ${acronym}, system: bioportal}`];
+
+/**
+ * The class Designer previews. The terminology server lists the terms of a constraint only from a
+ * release it holds, and ISSVA is in the small store a Docker run installs as well as in a full one.
+ */
+const PREVIEWED_CLASS = "http://purl.bioontology.org/ontology/ISSVA/ISSVA_034";
 
 /** The published value constraint the draft references, as YAML. */
 export function referencedConstraintYaml(token) {
@@ -594,7 +600,7 @@ export function referencedConstraintYaml(token) {
     `description: ${yamlString(poisoned(`${token} referenced description`, "cevcd.reference.description"))}`,
     "datatype: iri",
     "values:",
-    ...classValue("  ", `${HP}0025104`, poisoned(`${token} referenced term`, "cevcd.reference.termLabel")),
+    ...classValue("  ", PREVIEWED_CLASS, poisoned(`${token} referenced term`, "cevcd.reference.termLabel"), "ISSVA"),
     "",
   ].join("\n");
 }

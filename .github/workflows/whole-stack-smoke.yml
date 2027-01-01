@@ -231,6 +231,14 @@ jobs:
             node "$CEDAR_HOME/cedar-development/ops/e2e/security/xss-browser.mjs" \
               --output "$RUNNER_TEMP/xss-browser"
 
+      # The extended checks skip Monitoring's pages without an account that may read them.
+      - name: Provision the read-only Monitoring account
+        id: monitor
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            python3 "$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py" monitor-account --candidate-state "$GITHUB_WORKSPACE/build-trains"
+
       - name: Run extended Monitoring, Bridging, CEVCD XSS and Bridge SSRF checks
         if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
@@ -258,7 +266,11 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             env CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" \
             bash -euo pipefail -c '
-              source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh" >/dev/null 2>&1 || true
+              # The profile reads variables a fresh stack leaves unset, which under `-u` ends the
+              # shell before a line of output.
+              set +u
+              source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh" >/dev/null || true
+              set -u
               export PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin"
               python3 - <<'\''PY'\''
           import base64, json, os, subprocess, tempfile, urllib.parse, urllib.request
@@ -354,6 +366,7 @@ jobs:
           name: whole-stack-smoke
           path: |
             ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
+            ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/failures
             ${{ runner.temp }}/bola-replay
             ${{ runner.temp }}/zap-baseline
             ${{ runner.temp }}/adversarial-http

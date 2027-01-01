@@ -87,6 +87,10 @@ class CedarOpenApiFuzzTest(unittest.TestCase):
         self.assertIn("docker inspect", step)
         self.assertIn('CEDAR_ARTIFACT_BASE="http://$artifact_address:9001"', step)
         self.assertIn('"--include-mutations"', step)
+        # The Docker profile reads unset variables, and under -u the first one ends the shell.
+        before, profile = step.split("cedar-profile-docker.sh", 1)
+        self.assertEqual("set +u", before.splitlines()[-2].strip())
+        self.assertEqual("set -u", profile.splitlines()[1].strip())
         # Without the service key the artifact server answers its business routes with 401.
         self.assertIn('"--artifact-service-key-file"', step)
         self.assertIn('".cedar" / "secrets" / "artifact-service.sh"', step)
