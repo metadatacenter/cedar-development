@@ -15,63 +15,38 @@ Refer to the concrete change by name in commits.
 
 ## Features
 
-<a id="workspace-advanced-search"></a>
+<a id="answer-search-results"></a>
 
-### 1. Add Advanced Search UI to Workspace
+### 1. Show What an Answer Search Matched
 
-Workspace's top search bar currently exposes only a free-text input, three listing filters
-(`Type`, `Last modified`, `Version`), and a one-click link (`answerSearch()`) that turns a plain
-search into `[pv]"..."`. The `/search` API already supports `[pv]` / `[pv]=` answer, bare code,
-CURIE, IRI and synonym matching across listed and locally expanded (≤ 1,000-term) constraints,
-cardinality filters (`value_count`, `min_values`, `max_values`), value-constraint `datatype`,
-`publication_status`, `category_id`, `sharing`, `field:value` queries, and template-scoped Boolean
-answers — and returns `valueCount` and up to three `matchedValues` snippets per hit — none of
-which are surfaced interactively in Workspace.
+`/search` returns `valueCount` and up to three `matchedValues` for each value constraint and field.
+Workspace's listing shows neither, so an author who searches for an answer has to open each result
+to see which one fits. The designers' pickers advertise a search by name alone.
 
-- **Search-bar trigger and popover.** Keep the top search bar uncluttered at rest by adding a
-  single sliders button (`tuning` icon) inside the right end of the search pill (`app-header.html`).
-  Clicking it opens an anchored popover matching the existing `Type` and `Last modified` popover
-  styling (`Reset` / `Cancel` / `Search` footer), organized into three task-focused tabs:
-  - **By Answer (`[pv]`):** multi-chip input for answer labels, bare codes (`C80134`), CURIEs
-    (`HP:0000006`) or IRIs; `All (AND)` / `Any (OR)` and `Exact ([pv]=)` toggles; optional exclude
-    answer; **Number of answers** (`Any`, `Exact` → `value_count`, or `Range` →
-    `min_values`/`max_values`); scope toggle (`Value constraints only` vs `Include bound fields`);
-    and optional `datatype`, `category_id` and title filter.
-  - **General & Scope:** words, exact phrase, `publication_status` (`All` / `Published` / `Draft`),
-    `sharing` scope, and resource types.
-  - **By Field / Instance:** field name and optional value or IRI (`field:value`, `field:`,
-    `:value`), with optional template-scoped typed Boolean answer filtering.
-- **Two-way query sync and contextual chips.** Show a live `Query:` preview and a link to the
-  search syntax documentation (`finding-resources.md`) in the popover footer, write the compiled
-  query into the search bar on submit, and parse existing queries back into the form when reopened.
-  Render active advanced parameters (`Answers: 2 ×`, `Category: Clinical ×`, `Datatype: iri ×`,
-  `Status: published ×`) as removable filter chips in the existing filter bar only while set.
-- **Result metadata and `answerSearch()` ergonomics.** Display each hit's `valueCount` (for
-  example `4 values`) and up to three `matchedValues` snippets on list rows and grid cards so
-  authors can distinguish value constraints without opening them. Update `answerSearch()` to emit `[pv]=`
-  for pasted `https?://` IRIs and CURIEs and preserve compatible `resource_types=value-constraint`
-  scoping.
+- **Result rows and cards.** Display each hit's `valueCount` (for example `4 values`) and its
+  `matchedValues` on list rows and grid cards. Agree where they go in both layouts before building.
+- **The answer link above a search.** `answerSearch()` turns a plain search into `[pv]"..."`. Make it
+  write `[pv]=` for a pasted `https?://` IRI or a CURIE, and keep a `resource_types` filter that
+  includes value constraints or fields.
+- **Public manual.** When the release that carries More filters is out, describe the 18 filters and
+  the search of a folder they cause in `finding-resources.md` of `cedar-mkdocs`. Its `main` branch
+  publishes on every push.
 - **Product choices to agree before building.**
-  - Default tab when opening the popover (context-sensitive to `[pv]` or `Type: Value constraint`,
-    or always **General & Scope**).
-  - Whether **Category** lives inside the popover (with an active chip when set) or becomes a
-    permanent fourth pill beside `Type`, `Last modified` and `Version`.
-  - Whether embeddable designer pickers (CED's *Use published value constraint…* and *Import fields
-    and elements*, and CEVCD's *Reference value constraint…*) reuse a compact answer-chip and
-    cardinality subset of this UI or update their name-only placeholders and syntax hints. Their
-    inputs advertise lookup by name alone (`Search value constraints by name`, `Enter a name to find
-    reusable fields.`, `Value constraint name`) and mention neither `[pv]` nor a cardinality filter.
-    Either way the pickers stay visually consistent with the rest of each designer.
+  - Whether the designer pickers (CED's *Use published value constraint…* and *Import fields and
+    elements*, and CEVCD's *Reference value constraint…*) take the Answer and Number of answers
+    filters that Workspace has, or only new placeholders and syntax hints. Their inputs advertise
+    lookup by name alone (`Search value constraints by name`, `Enter a name to find reusable
+    fields.`, `Value constraint name`) and mention neither `[pv]` nor a cardinality filter. Either
+    way the pickers stay visually consistent with the rest of each designer.
   - Whether revisions of one value constraint, or near-duplicate caDSR families sharing
     one answer set, group into a single result row, and whether an ordinary search without `[pv]`
     should ever match answers. Both change what `/search` returns, so the backend carries out
     whichever is decided.
 
-Verify end-to-end browser journeys and accessibility (keyboard operation, focus return, narrow and
-mobile reflow, and WCAG labels/contrast) for multi-answer `[pv]=` queries, exact `value_count`,
-CURIE/IRI lookup, category + datatype filters, removable chips, and rendered `valueCount` /
-`matchedValues` rows, in Workspace and in the CED and CEVCD pickers. Record the grouping decision
-in the backend runbook's [Answer Search](./BACKEND-RUNBOOK.md#answer-search) section.
+Verify with browser journeys and accessibility checks, in Workspace and in the CED and CEVCD
+pickers, that the rendered `valueCount` and `matchedValues` belong to the hit they stand on and that
+a pasted CURIE or IRI finds its constraints. Record the grouping decision in the backend runbook's
+[Answer Search](./BACKEND-RUNBOOK.md#answer-search) section.
 
 <a id="artifact-category-controls"></a>
 
