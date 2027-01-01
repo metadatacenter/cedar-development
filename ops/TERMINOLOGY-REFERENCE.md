@@ -669,7 +669,12 @@ typed.
 **A corpus-wide query needs at least two characters.** A single character matches a large fraction
 of 24 million names, and the cost is in reaching the cap rather than in the cap itself: "a" took
 18.6 seconds where "melanoma" takes 0.16. Naming a source lifts the limit, because that path reads
-one snapshot.
+one snapshot. A letter typed more than once, such as "a a", matches only names that hold that letter
+as a word.
+
+**A search can read the local stores for ten seconds.** After that `POST /search` stops it and answers
+503. The server does not notice a caller leaving, so the limit also ends a search nobody is waiting
+for. The `terminologyStore.searchLimitMillis` property changes it.
 
 ### Counts Come from Facets, Not from the Page
 

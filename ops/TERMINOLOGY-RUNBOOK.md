@@ -2352,7 +2352,7 @@ concurrent writers stopped, keep an intact rollback backup, and keep `telemetry.
 
 ### Runtime Toggles and Rollback
 
-All ranking and telemetry knobs are JVM system properties on `cedar-terminology-server`:
+The ranking, search and telemetry settings are JVM system properties on `cedar-terminology-server`:
 
 | Property | Default | Purpose |
 | --- | --- | --- |
@@ -2361,6 +2361,7 @@ All ranking and telemetry knobs are JVM system properties on `cedar-terminology-
 | `terminologyStore.rankingDefinitionBonus` | `0.12` | Soft additive bonus on Terms folds when a concept carries a non-blank definition. |
 | `terminologyStore.rankingBranchDefinitionBonus` | `0.06` | Soft additive definition bonus on Branches folds. |
 | `terminologyStore.rankingBranchBreadthBonus` | `0.15` | Capped `log10(descendants) / 3` breadth bonus on Branches folds (saturates at 1,000 descendants). |
+| `terminologyStore.searchLimitMillis` | `10000` | Time one `POST /search` can spend reading the local stores before it is stopped with a 503. |
 | `terminologyStore.telemetryEnabled` | `true` | Enables anonymous `POST /search/selections` shadow capture. |
 | `terminologyStore.telemetryPath` | `<catalogDir>/telemetry.sqlite` | Overrides path to the separate WAL-mode telemetry SQLite file. |
 
