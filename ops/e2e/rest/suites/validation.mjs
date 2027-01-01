@@ -555,7 +555,7 @@ async function instanceWrapperParity(auth, folderId) {
     cleanup('template', '/templates/' + enc(created.body['@id']), `Wrapper fields ${label} ${RUN}`);
     const yaml = `type: instance\nname: Wrapper answers ${label} ${RUN}\nisBasedOn: ${created.body['@id']}\n`
       + (fields.some(key => !(attributes && key === 'schema')) ? 'children:\n' + fields.filter(key => !(attributes && key === 'schema')).map(key => `  ${key}:\n    value: answer\n`).join('') : '')
-      + (attributes ? 'Extra:\n  schema:\n    value: answer\n    propertyIri: http://schema.org/\n' : '');
+      + (attributes ? 'attributeGroups:\n  Extra:\n    schema:\n      value: answer\n      propertyIri: http://schema.org/\n' : '');
     const saved = await call(auth, 'POST', `/template-instances?folder_id=${enc(folderId)}`, yaml, {contentType:'application/yaml'});
     if (!checkStatus(saved, 201, `${label}: store a valid instance with ordinary wrapper-named values`)) continue;
     cleanup('instance', '/template-instances/' + enc(saved.body['@id']), `Wrapper answers ${label} ${RUN}`);
