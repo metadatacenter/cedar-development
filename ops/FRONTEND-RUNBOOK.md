@@ -524,17 +524,12 @@ cedarcli check frontend-sizes
 cedarcli check frontend-sizes --surface openview --root /path/to/cedar-openview-src --report /tmp/payload.json
 ```
 
-Limits live in `ops/build/frontend-train.json`. Initial counts follow `<script>`/`<link>` tags and
-static imports in `browser-stats.json`; total inventory includes dynamic imports and copied
-component scripts (assets counted once per URL; missing files, external URLs or exceeded limits
-fail the gate).
-
-| Host | Initial limit, raw / gzip-9 bytes | Total limit, raw / gzip-9 bytes | Angular initial budget (warn / fail) |
-| --- | ---: | ---: | --- |
-| Workspace | 1,200,000 / 360,000 | 6,200,000 / 1,700,000 | — |
-| OpenView | 850,000 / 320,000 | 3,200,000 / 900,000 | 800 / 850 kB |
-| Bridging | 930,000 / 350,000 | 3,300,000 / 950,000 | 900 / 930 kB |
-| Monitoring | 1,400,000 / 450,000 | 1,400,000 / 450,000 | — |
+Each application has a limit on its initial download and on its total download, raw and at gzip
+level 9. They live under `payloadBudget` in `ops/build/frontend-train.json`. Initial counts follow
+`<script>`/`<link>` tags and static imports in `browser-stats.json`; total inventory includes dynamic
+imports and copied component scripts (assets counted once per URL; missing files, external URLs or
+exceeded limits fail the gate). Angular also enforces the `initial` budget in each application's
+`angular.json` when it builds.
 
 Each packaged component enforces raw and gzip ceilings of its own, for its standalone and host-fonts
 bundles. They live in `cedar-embeddable-editor/visual/check-bundle-size.mjs`,
