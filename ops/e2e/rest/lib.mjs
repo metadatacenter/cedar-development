@@ -1,4 +1,5 @@
 import { withAuthentication } from "../auth-activity.mjs";
+import { categoryRequest } from "../category-tree.mjs";
 import { jsonContentType } from "../content-type.js";
 import { liveToken, signIn } from "../keycloak-session.mjs";
 // Shared harness for the REST-level end-to-end suites.
@@ -212,6 +213,11 @@ export function authHeader(auth) {
  * Authorization header outright, which is how the authentication audit sends malformed credentials.
  */
 export async function call(auth, method, path, body, opts = {}) {
+  // Includes search fixtures and DELETEs during cleanup, outside the journey itself.
+  return categoryRequest(method, path, () => sendRequest(auth, method, path, body, opts));
+}
+
+async function sendRequest(auth, method, path, body, opts) {
   const live = auth ? await liveToken(auth) : auth;
   const headers = live ? { Authorization: authHeader(live) } : {};
   const internalArtifact = opts.base === ARTIFACT_SERVER && opts.artifactService !== false;

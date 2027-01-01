@@ -2891,6 +2891,10 @@ npm run smoke:journey -- <journey-keys>                          # rerun with no
   Overruns kill the entire process group and sweep created fixtures plus account-restore entries
   (test API keys and `uiPreferences.workspace`) from the run's ledger. Only one split tier runs per
   machine via `$CEDAR_HOME/.cedar/locks/split-tier.lock` (exit 75 if held; auto-recovers dead PIDs).
+  REST pagination holds `category-tree.lock` in the same directory while it counts and walks every
+  category. Browser and API fixture writes that can move rows, including cleanup, take the same
+  lock for a single request. Other requests remain concurrent. A writer or walk that waits a minute
+  reports the holder. A dead process leaves a recoverable lock.
   First `SIGINT`/`SIGTERM` drains and cleans up cleanly (exit 130, `INTERRUPTED`); second forces
   exit. To sweep leftovers from killed runs (covers both `test1`/`test2` homes, `Focused journey`
   roots, groups and the administrator-owned category tree; stamps are UTC; skips items `<15 min`

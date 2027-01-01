@@ -14,6 +14,7 @@ import {
 import { cedarErrorProblem } from './errors.mjs';
 import { responseContractProblem } from '../response-contract.mjs';
 import { envelopeProblems } from '../paging-envelope.mjs';
+import { walkCategoryPages } from '../../category-tree.mjs';
 
 export const name = 'pagination';
 
@@ -205,33 +206,12 @@ export async function run({ user1, user2, admin, folderId }) {
       if (made.status === 201) { catIds.push(made.body['@id']); cleanup('category', `/categories/${enc(made.body['@id'])}`, label, adm); }
     }
     if (check(catIds.length === N, `${N} categories are created to page over`, `only ${catIds.length} were created`)) {
-      // Read the total from a page, not a large-limit fetch: the shared validator caps limit at the
-      // configured maximum, so an oversized limit is a 400 rather than one big page.
-      const total = (await call(adm, 'GET', '/categories?limit=2&offset=0')).body?.totalCount ?? 0;
-      // Only an assertion about the categories this suite created — the tree also holds whatever else
-      // exists, so the walk is checked for no overlap and for each of the new rows appearing once,
-      // rather than against a fixed total.
-      const seenC = [];
-      let overlapC = false;
-      let pageFailure = null;
-      let totalsStable = true;
-      for (let offset = 0; offset < total + 2; offset += 2) {
-        const page = await call(adm, 'GET', `/categories?limit=2&offset=${offset}`);
-        if (page.status !== 200) { pageFailure = `offset ${offset} returned ${page.status}`; break; }
-        const ids = (page.body?.categories ?? []).map(c => c['@id']);
-        if (ids.some(id => seenC.includes(id))) overlapC = true;
-        seenC.push(...ids);
-        if (page.body?.totalCount !== total) {
-          totalsStable = false;
-          pageFailure ??= `offset ${offset} reported ${page.body?.totalCount} vs ${total}`;
-        }
-      }
-      check(!pageFailure && totalsStable, 'every category page returns and reports the stable total',
-          pageFailure ?? 'the total changed while walking the category listing');
-      const mineOnce = catIds.every(id => seenC.filter(x => x === id).length === 1);
-      check(!overlapC && mineOnce,
+      const { seen, failure } = await walkCategoryPages((limit, offset) =>
+        call(adm, 'GET', `/categories?limit=${limit}&offset=${offset}`));
+      check(!failure, 'every category page returns and reports the stable total', failure);
+      check(!failure && catIds.every(id => seen.has(id)),
           'walking the category listing reassembles every row once, the new ones included',
-          `overlap=${overlapC}, each new category present exactly once=${mineOnce}`);
+          failure ?? 'a new category was missing from the listing');
     }
   }
 

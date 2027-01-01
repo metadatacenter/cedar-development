@@ -1,8 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { setTimeout as delay } from "node:timers/promises";
-import { acquire, describeHolder, holderOf, lockPath, release } from "./split-lock.mjs";
+import { holderOf, lockPath, release, waitForLock } from "./split-lock.mjs";
 import { record } from "./split-steps.mjs";
 
 const held = new AsyncLocalStorage();
@@ -19,13 +18,7 @@ export async function withAuthentication(activity, action, { path = defaultPath,
   if (parent?.active && parent.path === path) return action();
   const holder = { ...holderOf(), activity };
   const began = Date.now();
-  for (;;) {
-    const result = acquire(path, holder);
-    if (result.acquired) break;
-    if (Date.now() - began >= timeoutMs)
-      throw new Error(`Authentication wait timed out for ${activity}: ${describeHolder(result.holder)}`);
-    await delay(Math.min(retryMs, Math.max(1, timeoutMs - (Date.now() - began))));
-  }
+  await waitForLock(path, holder, "Authentication", { timeoutMs, retryMs });
   const scope = { path, active: true };
   let outcome = "fail";
   try {

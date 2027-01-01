@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { actors, artifactBody, call, enc, mutate } from "./rest/lib.mjs";
 import { artifactKinds, givenCategory, rolesOn, taggedWith } from "./category-fixtures.mjs";
+import { withCategoryTree } from "./category-tree.mjs";
 import { journeyFolder } from "./journey-fixtures.mjs";
 import { listed, showInformation, signInSecondUser } from "./workspace-journey-fixtures.mjs";
 import { noteFixture } from "./split-steps.mjs";
@@ -74,8 +75,11 @@ export async function categoryTaggingJourney(args) {
   assert.equal(await page.getByRole("combobox", { name: "User or group", exact: true }).count(), 1,
     "a manager may give people and groups a role");
   await page.getByRole("textbox", { name: "Add a subcategory", exact: true }).fill(childName);
-  const made = await (await answered(page, "POST", "/categories",
-    () => page.locator("form.new-category").getByRole("button", { name: "Add", exact: true }).click(), 201)).json();
+  const made = await withCategoryTree("add subcategory", async () => {
+    const response = await answered(page, "POST", "/categories",
+      () => page.locator("form.new-category").getByRole("button", { name: "Add", exact: true }).click(), 201);
+    return response.json();
+  });
   if (!created.some(item => item.id === made["@id"])) created.push({ collection: "categories", id: made["@id"] });
   assert.equal(made.parentCategoryId, top.id);
   assert.equal((await rolesOn(user, made["@id"])).owner, user.profile["@id"], "whoever adds a category owns it");
@@ -146,7 +150,8 @@ export async function categoryTaggingJourney(args) {
     pass("close-category", "Closing a category keeps it on the artifacts that have it, where Details still lists it, and refuses to detach it for someone without a role");
 
     // A category in use is refused deletion with the reason, and goes once nothing carries it.
-    const deletes = gesture => answered(page, "DELETE", /^\/categories\/[^/]+$/, gesture[0], gesture[1]);
+    const deletes = gesture => withCategoryTree("delete category", () =>
+      answered(page, "DELETE", /^\/categories\/[^/]+$/, gesture[0], gesture[1]));
     const ask = async () => {
       await page.getByRole("button", { name: "Delete category", exact: true }).click();
       await answerYes(page);
