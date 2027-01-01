@@ -661,6 +661,11 @@ Three things differ from a source-scoped search, and a client can tell which it 
   the label. Both need the snapshot. Absent rather than wrong, and narrowing to the source returns
   them.
 
+**A query can hold at most 8,192 characters.** A longer one is refused with a 400, on `POST /search`
+and as the `inputText` of integrated search. The longest names in the store run to about 6,300
+characters. A snapshot matches a query of more than 300 words only against names that hold it as
+typed.
+
 **A corpus-wide query needs at least two characters.** A single character matches a large fraction
 of 24 million names, and the cost is in reaching the cap rather than in the cap itself: "a" took
 18.6 seconds where "melanoma" takes 0.16. Naming a source lifts the limit, because that path reads
