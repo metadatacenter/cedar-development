@@ -387,7 +387,13 @@ retired URLs return to the dashboard.
   - `src/app/more-filters.ts` lists the filters and holds the rules for which of them `/search`
     accepts together. A change to those rules on the server changes that file too. The menu gives the
     reason for a filter it cannot offer.
-  - Verify the live flow in `ops/e2e` with `npm run smoke:journey -- workspace-more-filters`.
+  - Verify the live flow in `ops/e2e` with `npm run smoke:journey -- <journey>`. Four journeys cover
+    the filters: `workspace-more-filters`, `workspace-resource-filters`, `workspace-answer-filters`
+    and `workspace-filter-link`. The `search-filters` REST suite asks the server the same questions
+    without a browser.
+  - The journeys and the suite search the artifacts of `ops/e2e/filter-fixtures.mjs`, which has one on
+    each side of every filter. A new filter needs a fixture it finds and one it leaves out, a case in
+    the suite, a journey scenario and a state in `ops/e2e/ui-review/filter-definitions.mjs`.
 - **Categories:** Details ends with a read-only list of the artifact's categories, each named by its
   path. An artifact without categories shows no such entry. Workspace has no control to attach or
   detach a category. `POST /command/attach-categories` and `/command/detach-categories` do that.

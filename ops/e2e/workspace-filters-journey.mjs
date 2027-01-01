@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { artifactBody, call, enc, poll, USER_SERVER } from "./rest/lib.mjs";
-import { focused, journeyFolder, keepingListingPreferences, listingIdle, listingOf, tabKey } from "./journey-fixtures.mjs";
+import { focused, journeyFolder, keepingListingPreferences, tabKey } from "./journey-fixtures.mjs";
 import { templateWith } from "./metadata-journey-fixtures.mjs";
 import { YAML } from "./value-constraint-fixtures.mjs";
 import { listing } from "./workspace-journey-fixtures.mjs";
+import {
+  apply, chipsRead, choose, clear, contents, ids, listed, menu, more, opened, popover, rowOf, searched,
+} from "./workspace-filter-controls.mjs";
 
 // The filters Workspace's More filters menu adds to a listing. The journey makes a folder holding a
 // template, a coded value constraint and, in a folder of its own, two records of the template whose one
@@ -12,63 +15,6 @@ import { listing } from "./workspace-journey-fixtures.mjs";
 
 /** The Yes/No field of the journey's template. */
 const QUESTION = "Frozen before extraction", PROPERTY = "https://example.org/journey/frozen-before-extraction";
-
-const ids = page => page.locator(".explorer-item").evaluateAll(nodes => nodes.map(node => node.dataset.resourceId).sort());
-const more = page => page.getByRole("button", { name: "More filters", exact: true });
-const menu = page => page.getByRole("dialog", { name: "More filters", exact: true });
-const popover = (page, filter) => page.getByRole("dialog", { name: `Filter by ${filter}`, exact: true });
-const clear = (page, filter) => page.getByRole("button", { name: `Clear ${filter} filter`, exact: true });
-const rowOf = (page, filter) => menu(page).getByRole("button", { name: filter });
-/** What the filter row's chips say, in their order, from Type to More filters. */
-const chips = page => page.locator("cedar-filter-chip").evaluateAll(nodes =>
-  nodes.map(node => node.querySelector("button").innerText.trim()));
-
-async function chipsRead(page, expected, what) {
-  let read;
-  const settled = await poll(async () => {
-    read = await chips(page);
-    return { done: read.join("|") === ["Type", "Last modified", ...expected, "More filters"].join("|") };
-  }, { tries: 51, delayMs: 100 });
-  assert.ok(settled.done, `${what}: the filter row reads ${JSON.stringify(read)}`);
-}
-/** Waits until the menu lists exactly `count` filters, and answers with their names. */
-async function listed(page, count, what) {
-  const names = menu(page).locator("[data-filter] .name");
-  let read;
-  const settled = await poll(async () => ({ done: (read = await names.allInnerTexts()).length === count }), { tries: 51, delayMs: 100 });
-  assert.ok(settled.done, `${what}: the menu lists ${JSON.stringify(read)}`);
-  return read;
-}
-/** Makes a gesture that lists a search, and answers with the parameters the listing sent. */
-async function searched(page, gesture) {
-  const [response] = await Promise.all([
-    page.waitForResponse(answer => {
-      const url = new URL(answer.url());
-      return answer.request().method() === "GET" && url.pathname === "/search" && url.searchParams.has("offset");
-    }),
-    gesture(),
-  ]);
-  assert.equal(response.status(), 200, "The search server takes the filters: " + response.url());
-  await listingIdle(page);
-  return new URL(response.url()).searchParams;
-}
-/** Makes a gesture that lists a folder's own contents. */
-async function contents(page, folder, gesture) {
-  await Promise.all([page.waitForResponse(listingOf(folder)), gesture()]);
-  await listingIdle(page);
-}
-async function opened(page) {
-  await more(page).click();
-  const find = menu(page).getByRole("textbox", { name: "Find a filter", exact: true });
-  await focused(find, "The menu opens with its find box focused");
-  return find;
-}
-async function choose(page, filter) {
-  await (await opened(page)).fill(filter);
-  await menu(page).getByRole("button", { name: filter, exact: true }).click();
-}
-const apply = (page, filter) =>
-  searched(page, () => popover(page, filter).getByRole("button", { name: "Apply", exact: true }).click());
 
 export async function workspaceMoreFiltersJourney(args) {
   await keepingListingPreferences(args.user, () => moreFilters(args));

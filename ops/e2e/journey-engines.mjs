@@ -10,6 +10,7 @@ export const CROSS_BROWSER_JOURNEYS = Object.freeze([
   "metadata-navigation", "designer-navigation", "keyboard-metadata",
   "keyboard-repeated-metadata", "designer-keyboard", "workspace-keyboard-folders",
   "workspace-keyboard-selection", "workspace-type-filter", "workspace-more-filters",
+  "workspace-resource-filters", "workspace-answer-filters",
   "metadata-return-context", "reusable-changed-draft",
 ]);
 

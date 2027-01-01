@@ -5,7 +5,7 @@
 // hyphens. Those digits count as a stamp only after a prefix a suite uses, so that a long number in a
 // name someone chose is never taken for one.
 const STAMP = /\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}/;
-const COMPACT_STAMP = /^(?:BasedOnProbe|Finding|Independent[a-z]*|Modified|Paging|PermissionOutbox|SearchProbe|VersionChain[a-z]*)(\d{14})(?!\d)/i;
+const COMPACT_STAMP = /^(?:BasedOnProbe|FilterProbe|Finding|Independent[a-z]*|Modified|Paging|PermissionOutbox|SearchProbe|VersionChain[a-z]*)(\d{14})(?!\d)/i;
 // The split tier and the focused journeys name a working folder "Focused journey <epoch milliseconds>",
 // with a lane after it (split-lanes.mjs).
 const JOURNEY_STAMP = /^Focused journey (\d{13})(?: |$)/;

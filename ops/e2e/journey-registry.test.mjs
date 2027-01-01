@@ -90,7 +90,8 @@ test("a journey that puts listing preferences back declares that it shares them"
     .map(entry => entry.key);
   assert.deepEqual(undeclared, []);
   assert.deepEqual(CATALOG.filter(entry => entry.shares === LISTING_PREFERENCES).map(entry => entry.key).sort(),
-    ["metadata-return-context", "workspace-keyboard-folders", "workspace-listing-preferences", "workspace-more-filters", "workspace-type-filter"]);
+    ["metadata-return-context", "workspace-answer-filters", "workspace-filter-link", "workspace-keyboard-folders",
+      "workspace-listing-preferences", "workspace-more-filters", "workspace-resource-filters", "workspace-type-filter"]);
 });
 
 // ── opt-in journeys ──────────────────────────────────────────────────────────

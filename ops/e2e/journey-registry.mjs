@@ -47,6 +47,9 @@ import { designerOrderJourney, largeDesignerJourney, designerKeyboardJourney, de
 import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, workspaceTypeFilterJourney,
   workspaceListingPreferencesJourney, workspacePaginationJourney, workspaceSearchReturnJourney,
   workspaceRenamedBreadcrumbJourney } from "./workspace-navigation-journey.mjs";
+import {
+  workspaceAnswerFiltersJourney, workspaceFilterLinkJourney, workspaceResourceFiltersJourney,
+} from "./workspace-filter-listings-journey.mjs";
 import { workspaceMoreFiltersJourney } from "./workspace-filters-journey.mjs";
 
 import { booleanJourney } from "./boolean-journey.mjs";
@@ -152,6 +155,9 @@ export const ORDINARY = [
   { key: "workspace-type-filter", run: workspaceTypeFilterJourney, shares: LISTING_PREFERENCES },
   { key: "workspace-listing-preferences", run: workspaceListingPreferencesJourney, shares: LISTING_PREFERENCES },
   { key: "workspace-more-filters", run: workspaceMoreFiltersJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-resource-filters", run: workspaceResourceFiltersJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-answer-filters", run: workspaceAnswerFiltersJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-filter-link", run: workspaceFilterLinkJourney, shares: LISTING_PREFERENCES, authentication: "signs in as another user" },
   { key: "workspace-pagination", run: workspacePaginationJourney },
   { key: "workspace-search-return", run: workspaceSearchReturnJourney },
   { key: "workspace-renamed-breadcrumb", run: workspaceRenamedBreadcrumbJourney },

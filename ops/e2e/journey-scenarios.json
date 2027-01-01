@@ -851,6 +851,96 @@
       "promise": "A Yes/No answer chosen with no template asks for the template first, then lists the one record answered Yes, and clearing the answer and the template widens the listing back to the folder"
     }
   ],
+  "workspace-resource-filters": [
+    {
+      "id": "filter-owner",
+      "promise": "Owner, set to a person found by name, lists only what that person owns in the folder and every folder inside it, an artifact handed over to them among it"
+    },
+    {
+      "id": "filter-created-by",
+      "promise": "Created by, set to Me, lists what the person made, including what someone else owns now, and leaves out what another person made"
+    },
+    {
+      "id": "filter-created",
+      "promise": "Created, set to the last 7 days, lists everything just made, and a range of dates before anything was made lists nothing and says so"
+    },
+    {
+      "id": "filter-category",
+      "promise": "Category, with two categories found by name and both required, lists the one artifact that carries both"
+    },
+    {
+      "id": "filter-folder",
+      "promise": "Folder, set to a folder found by name, lists what that folder holds rather than the folder on show"
+    },
+    {
+      "id": "filter-version-range",
+      "promise": "Version range lists the artifacts whose version lies between the two written, without the drafts below them, the version above them, or anything that has no version"
+    },
+    {
+      "id": "filter-openview",
+      "promise": "OpenView, set to enabled, lists an artifact opened itself, an open folder, and what that folder holds"
+    },
+    {
+      "id": "filter-search-in",
+      "promise": "Search in looks for the words typed in descriptions alone, then in identifiers too, and once cleared finds the name that holds them as well"
+    },
+    {
+      "id": "filters-beside-type-and-sort",
+      "promise": "The Type filter and the sort keep working beside a new filter: the listing holds the types chosen, in the order chosen, and the menu says Template does not go with Type"
+    }
+  ],
+  "workspace-answer-filters": [
+    {
+      "id": "filter-answers-any",
+      "promise": "Answer, with two whole answers of which either will do, finds the lists that hold one of them, though one is written with a quotation mark and a backslash"
+    },
+    {
+      "id": "filter-answer-count",
+      "promise": "Number of answers, with a least number and no greatest, lists the definitions with more answers, one that admits a whole branch among them, and not the one with a single answer"
+    },
+    {
+      "id": "filter-datatype",
+      "promise": "Datatype, set to Numeric, lists the definition of a decimal number and no text or term definition"
+    },
+    {
+      "id": "filter-source",
+      "promise": "Source, set to two sources, lists the definitions that draw answers from either"
+    },
+    {
+      "id": "filter-rule-kind",
+      "promise": "Rule kind, set to two kinds, lists the definition that admits a whole vocabulary and the one that refers to another definition, and not the ones that list their terms"
+    },
+    {
+      "id": "filter-field-value",
+      "promise": "Field value finds the record whose field holds a text with quotation marks, parentheses, a colon and a backslash, read as text and not as query syntax"
+    },
+    {
+      "id": "filters-with-typed-words",
+      "promise": "A template, a field's value and words typed in the search bar narrow the listing together, and the words keep their own OR"
+    },
+    {
+      "id": "filters-with-refused-words",
+      "promise": "Words the server cannot read are refused with the server's own message while every filter stays set, and corrected words list again under the same filters"
+    }
+  ],
+  "workspace-filter-link": [
+    {
+      "id": "filter-link-opened",
+      "promise": "The address of a filtered listing, opened by a second person who may read the folder, shows the same filters by name and lists the same artifact"
+    },
+    {
+      "id": "filter-link-permissions",
+      "promise": "A filter on what one person made lists all of it to that person, and to a second person who opens the same address only what was shared with them"
+    },
+    {
+      "id": "filter-link-me",
+      "promise": "Me in an address means whoever opens it, so the second person sees what they made themselves"
+    },
+    {
+      "id": "filter-link-closed-folder",
+      "promise": "An address that names a folder the second person cannot read lists nothing from it and does not show its name"
+    }
+  ],
   "workspace-pagination": [
     {
       "id": "second-page-editor-return",
