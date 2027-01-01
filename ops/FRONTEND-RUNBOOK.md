@@ -379,7 +379,15 @@ retired URLs return to the dashboard.
   side panels and Details/Version tabs. Lifecycle actions come from resource reports, not
   listing summaries. Returning from an editor reselects the resource via `?selected=`.
 - **Listing filters:** Type, Last modified and version narrow a folder, a search and the shared
-  views. The profile keeps each choice.
+  views. More filters adds any of 18 more, each as a chip that stays while it is set. The address
+  holds every filter, and the profile keeps each choice except Folder.
+  - Inside a folder, a filter from More filters turns the listing into a search of that folder and
+    everything below it, and a Folder chip says so. Clearing the last of them returns the listing to
+    the folder's own contents.
+  - `src/app/more-filters.ts` lists the filters and holds the rules for which of them `/search`
+    accepts together. A change to those rules on the server changes that file too. The menu gives the
+    reason for a filter it cannot offer.
+  - Verify the live flow in `ops/e2e` with `npm run smoke:journey -- workspace-more-filters`.
 - **Categories:** Details ends with a read-only list of the artifact's categories, each named by its
   path. An artifact without categories shows no such entry. Workspace has no control to attach or
   detach a category. `POST /command/attach-categories` and `/command/detach-categories` do that.

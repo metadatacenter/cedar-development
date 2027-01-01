@@ -1359,7 +1359,10 @@ sort, and every active filter.
     `created_by` (up to 20 UUIDs, `users/<uuid>`, `me`, or full user IRIs; OR within param).
   - Multi-`category_id` (repeatable or comma-separated, up to 20 full IRIs) + `category_match=any|all`.
   - `term_source`, `source_system`, `rule_kind` (value constraints and fields; cannot combine with
-    `id`, `is_based_on`, or `mode`).
+    `id`, `is_based_on`, or `mode`). `GET /search/term-sources?q=&limit=` lists the values
+    `term_source` can take: the distinct `possibleValues.termSources` of the index that the caller
+    can read, those on the most documents first. `q` narrows the list by part of a name, whatever
+    its case, and `totalCount` says how many match. Workspace's Vocabulary filter reads it.
   - `folder_id` (recursive subtree via materialized `ancestorFolderIds`; verifies live
     `READ_RESOURCE` authority on the requested folder before running OpenSearch — missing and
     unreadable folders return identical empty `200` responses without disclosing existence or
