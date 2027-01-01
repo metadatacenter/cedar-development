@@ -540,7 +540,7 @@ test('the residue read keeps its default types and adds value constraints only w
 });
 
 test('the REST inventory always includes value constraints, including the all-tier smoke command', async () => {
-  assert.equal(new Set(valueConstraintChecks).size, 70);
+  assert.equal(new Set(valueConstraintChecks).size, 74);
   for (const tier of ['rest', 'journey', 'all']) for (const maintenance of [false, true]) {
     if (maintenance && tier === 'journey') continue;
     const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
@@ -615,16 +615,17 @@ function fakeValueConstraintStack(fault) {
       wanted.push({ whole: whole === '=', text: text.replaceAll('"', '').toLowerCase() });
       return ' ';
     });
-    const words = plain.replace(/\bAND\b|[()"]/g, ' ').split(/\s+/).filter(Boolean);
+    const words = plain.replace(/\bAND\b|[()"*]/g, ' ').split(/\s+/).filter(Boolean);
     const lists = (item, { whole, text }) => fault !== 'ignores-answers' && item.answers.some(answer => whole ? answer === text
       : text.endsWith('*') ? answer.includes(text.slice(0, -1)) : ` ${answer} `.includes(` ${text} `));
     const types = params.get('resource_types')?.split(',');
-    const status = params.get('publication_status'), sharing = params.get('sharing');
+    const status = params.get('publication_status'), sharing = params.get('sharing'), source = params.get('term_source');
     const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word)
         || fault === 'widens-ordinary-search' && item.answers.some(answer => answer.includes(word.toLowerCase())))
         && wanted.every(answer => lists(item, answer))))
       .filter(item => id || fault === 'ignores-types' || types.includes(item.kind))
       .filter(item => !status || status === 'all' || item.status === status)
+      .filter(item => !source || item.vocabularies.includes(source))
       .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
       .map(item => ({ '@id': item.id, 'schema:name': item.name, resourceType: item.kind, activeUserCanRead: true,
         ...((item.kind === 'value-constraint' || item.kind === 'field') && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
@@ -637,9 +638,16 @@ function fakeValueConstraintStack(fault) {
     }
     return { status: 200, body: { resources, totalCount: resources.length } };
   };
+  const readable = (actor, item) => actor === 'owner' || actor === 'reader' && (fault === 'lists-unreadable-vocabularies' || readerSees(item));
+  const vocabularies = (actor, text) => {
+    const termSources = [...new Set([...items.values()].filter(item => readable(actor, item)).flatMap(item => item.vocabularies))]
+      .filter(name => fault !== 'omits-vocabularies' && name.toLowerCase().includes(text.toLowerCase()));
+    return { status: 200, body: { totalCount: termSources.length, termSources } };
+  };
   const request = async (actor, method, path, body, options = {}) => {
     calls.push({ actor, method, path, options });
     const url = new URL(path, 'https://resource.test');
+    if (url.pathname === '/search/term-sources') return vocabularies(actor, url.searchParams.get('q'));
     if (/^\/search(-deep)?$/.test(url.pathname)) return search(actor, url);
     if (method === 'POST') {
       const collection = url.pathname.slice(1), id = `https://repo.test/${collection}/${++sequence}`;
@@ -648,6 +656,8 @@ function fakeValueConstraintStack(fault) {
       // A bound field holds a copy of the answers its definition lists.
       item.answers = item.ref ? items.get(item.ref.id).answers
         : [...body.matchAll(/term(?:Label|Iri): (.*)$/gm)].map(match => JSON.parse(match[1]).toLowerCase());
+      item.vocabularies = item.ref ? items.get(item.ref.id).vocabularies
+        : [...new Set([...body.matchAll(/acronym: "?([^",]+)/g)].map(match => match[1]))];
       items.set(id, item);
       return { status: 201, body: view(item) };
     }
@@ -701,8 +711,10 @@ test('the value-constraint phase records every planned check against a correct s
   assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields', '/value-constraints', '/template-fields']);
   assert.ok(creates.every(call => call.options.contentType === 'application/yaml' && call.path.includes('folder_id=')));
   // Every search stays inside the run token, also in isolated mode, so no other artifact can match.
-  assert.ok(fake.calls.filter(call => call.path.startsWith('/search') && call.path.includes('q='))
+  assert.ok(fake.calls.filter(call => /^\/search(-deep)?\?/.test(call.path) && call.path.includes('q='))
     .every(call => new URL(call.path, 'https://x').searchParams.get('q').startsWith('SearchCorpusabc123 AND (')));
+  assert.ok(fake.calls.filter(call => call.path.startsWith('/search/term-sources'))
+    .every(call => new URL(call.path, 'https://x').searchParams.get('q') === 'vc-searchcorpusabc123'));
   assert.equal(fake.items.size, 0, 'The phase deletes its fixtures itself');
   assert.deepEqual(await fixtures.cleanup(), []);
 });
@@ -717,6 +729,8 @@ for (const [fault, expected] of [
   ['unrefused-delete', { failed: ['deletion/bound-refused', 'deletion/bound-retained'], rejects: /delete vc-definition/ }],
   ['ignores-answers', { rejects: /listed answers indexed/ }],
   ['widens-ordinary-search', { failed: ['answers/ordinary-search-ignores-answers/search'] }],
+  ['lists-unreadable-vocabularies', { failed: ['vocabularies/private', 'vocabularies/revoked'] }],
+  ['omits-vocabularies', { failed: ['vocabularies/listed', 'vocabularies/shared'] }],
   ['omits-datatype', { failed: ['projection/datatype/search', 'projection/datatype/search-deep'] }],
 ]) test(`the value-constraint phase cannot pass when the stack ${fault}`, async () => {
   const { error, outcome } = await runFakeValueConstraints(fault);

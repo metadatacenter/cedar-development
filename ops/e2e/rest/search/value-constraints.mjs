@@ -9,7 +9,8 @@ import { exactResults, assertNoDisclosure, converge, searchPath, resultMetadata,
 // root. It checks type filtering, exact identities, the datatype a definition's result carries,
 // private, shared and revoked access, refused deletion while bound, and that deleted fixtures leave no
 // stale search result. A second definition lists coded answers, and a second field is bound to it, to check
-// that both are found by an answer, each under its own permissions. Importing this module makes no request and reads no credential.
+// that both are found by an answer, each under its own permissions. One of its answers comes from a vocabulary that
+// only this run cites, to check that the vocabulary list identifies it for whoever can read the definition. Importing this module makes no request and reads no credential.
 
 export const VALUE_CONSTRAINT_KIND = 'value-constraint';
 const YAML = 'application/yaml';
@@ -20,6 +21,8 @@ const ANSWER_MARKER = 'Vcanswer';
 const ANSWERS = Object.freeze([
   { label: 'Former Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C67148' },
   { label: 'Never Smoker', iri: 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C65108' }]);
+/** A vocabulary that only the run with this scope cites, so what the vocabulary list returns for it is exact. */
+export const vocabularyOf = scope => `Vc-${scope}`;
 const endpoints = ['search', 'search-deep'];
 const actors = ['reader', 'observer'];
 const LOCAL_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
@@ -46,6 +49,7 @@ export const answerCases = {
 export const valueConstraintChecks = [
   ...Object.keys(answerCases).flatMap(name => endpoints.map(endpoint => `answers/${name}/${endpoint}`)),
   ...['private', 'shared', 'revoked'].flatMap(state => endpoints.map(endpoint => `answers/access/${state}/${endpoint}`)),
+  ...['listed', 'private', 'shared', 'revoked'].map(state => `vocabularies/${state}`),
   'identity/stored', 'binding/pinned',
   ...endpoints.flatMap(endpoint => [`publication/published/${endpoint}`, `publication/draft-absent/${endpoint}`]),
   ...endpoints.map(endpoint => `projection/datatype/${endpoint}`),
@@ -98,10 +102,12 @@ export function definitionYaml(name, description) {
     `datatype: ${RULES.datatype}`, `minLength: ${RULES.minLength}`, `maxLength: ${RULES.maxLength}`,
     `regex: ${scalar(RULES.regex)}`, ''].join('\n');
 }
-export function codedDefinitionYaml(name, description) {
+export function codedDefinitionYaml(name, description, vocabulary) {
   return ['type: value-constraint', `name: ${scalar(name)}`, `description: ${scalar(description)}`, 'datatype: iri', 'values:',
     ...ANSWERS.flatMap(({ label, iri }) => ['  - type: term', '    vocabulary: {acronym: NCIT, system: bioportal}', `    termIri: ${scalar(iri)}`,
-      `    termLabel: ${scalar(label)}`]), ''].join('\n');
+      `    termLabel: ${scalar(label)}`]),
+    '  - type: term', `    vocabulary: {acronym: ${scalar(vocabulary)}, system: external}`,
+    '    termIri: "https://example.org/value-constraint/passive-smoker"', '    termLabel: "Passive Smoker"', ''].join('\n');
 }
 export function boundFieldYaml(name, description, constraintId, version = VERSION, type = 'text-field') {
   return [`type: ${type}`, `name: ${scalar(name)}`, `description: ${scalar(description)}`,
@@ -127,10 +133,21 @@ async function runAnswerSearches({ fixtures: f, request, record, settle, pair })
   const types = typeCases.combined.types;
   const search = (actor, query, endpoint = 'search') => request(actor, 'GET', searchPath({ query, types }, scope, { endpoint }));
   const { word } = answerCases;
+  const vocabulary = vocabularyOf(scope);
+  const listed = async (actor, expected) => {
+    const response = await request(actor, 'GET', `/search/term-sources?${new URLSearchParams({ q: vocabulary.toLowerCase() })}`);
+    assert.equal(response.status, 200, `Vocabulary list status ${response.status}`);
+    assert.deepEqual(response.body, { totalCount: expected.length, termSources: expected });
+  };
   await settle('listed answers indexed', async () => exactResults(await search('owner', word.query), pair));
+  await record('vocabularies/listed', async () => {
+    await listed('owner', [vocabulary]);
+    exactResults(await request('owner', 'GET', searchPath({ query: '*', types, parameters: { term_source: vocabulary } }, scope)), pair);
+  });
+  await record('vocabularies/private', () => listed('reader', []));
   for (const endpoint of endpoints) {
-    for (const [id, { query, listed }] of Object.entries(answerCases)) await record(`answers/${id}/${endpoint}`, async () =>
-      exactResults(await search('owner', query, endpoint), listed ? pair : []));
+    for (const [id, { query, listed: found }] of Object.entries(answerCases)) await record(`answers/${id}/${endpoint}`, async () =>
+      exactResults(await search('owner', query, endpoint), found ? pair : []));
     await record(`answers/access/private/${endpoint}`, async () => {
       const response = await search('reader', word.query, endpoint);
       exactResults(response, []);
@@ -146,11 +163,14 @@ async function runAnswerSearches({ fixtures: f, request, record, settle, pair })
     exactResults(response, [pair[0]]);
     assertNoDisclosure(response, [pair[1]]);
   });
+  await record('vocabularies/shared', () => listed('reader', [vocabulary]));
   await f.permissions('vc-answers', {});
   for (const endpoint of endpoints) await record(`answers/access/revoked/${endpoint}`, async () => {
     assertNoDisclosure(await search('reader', word.query, endpoint), pair);
     await settle(`listed answers follow a revocation ${endpoint}`, async () => exactResults(await search('reader', word.query, endpoint), []));
   });
+  // The list is read from the index alone, so it follows a revocation once the index does.
+  await record('vocabularies/revoked', () => settle('the vocabulary list follows a revocation', () => listed('reader', [])));
   await f.remove('vc-answers-field');
   await f.remove('vc-answers');
 }
@@ -165,7 +185,7 @@ export async function runValueConstraints({ fixtures: f, request, check, timing 
     definitionBody: definitionYaml(names.definition, scope), fieldBody: id => boundFieldYaml(names.field, scope, id) });
   const answerName = kind => `${scope} ${ANSWER_MARKER} ${kind}`;
   const answerPair = await createBoundPair({ f, request, definition: 'vc-answers', field: 'vc-answers-field', folder,
-    definitionBody: codedDefinitionYaml(answerName('definition'), scope),
+    definitionBody: codedDefinitionYaml(answerName('definition'), scope, vocabularyOf(scope)),
     fieldBody: id => boundFieldYaml(answerName('field'), scope, id, VERSION, 'controlled-term-field') });
 
   const idOf = { definition: definitionId, field: fieldId };
