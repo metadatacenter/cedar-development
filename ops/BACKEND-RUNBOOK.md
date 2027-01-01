@@ -2076,12 +2076,14 @@ npm run test:concordance
     instance metadata keys, and `__proto__`/`constructor`/`prototype` (TS dictionaries use null
     prototypes). Exact key matching permits names like `schema`, `schemaValue`, `schema:custom`
     (fixed prefixes `schema`, `rdfs`, `xsd`, `pav`, `oslc`, `skos` reuse their standard binding).
-    An attribute-value field's key also may not be one of its parent's YAML metadata keys: `type`,
-    `id`, `name`, `description`, `instanceType`, `annotations`, `children`, `createdOn`, `createdBy`,
-    `modifiedOn` and `modifiedBy`, and in a template `isBasedOn` and `derivedFrom`. The validator
-    applies that rule to a template or element. In an instance's YAML the groups sit under
-    `attributeGroups`, beside `children`. Both readers refuse any other key there, and name
-    `attributeGroups` when the refused key holds a mapping.
+    In an instance's YAML an attribute-value group sits under `children`, after the answers and
+    element occurrences. Both readers tell the three apart by their keys alone: `children` or `type`
+    makes a mapping an element occurrence, any other key an answer can have makes it an answer, and a
+    mapping with none of them is a group. An attribute therefore also may not be named `value`, `id`,
+    `label`, `notation`, `prefLabel`, `language`, `datatype`, `instanceType`, `sourceSystem`,
+    `sourceIri`, `sourceVersion`, `type`, `children` or `annotations`. `isReservedAttributeName`
+    answers for an attribute and `isReservedName` for every child, an attribute-value field included.
+    Both readers refuse a mapping beside `children`, and the message says where a group is written.
   - **Unicode IRIs (RFC 3987):** Field readers preserve exact lexical Unicode IRIs (including
     U+00A0) without percent-encoding them; Java's `FieldInstanceArtifact.jsonLdIdIri()` and
     `withIriValue(String)` keep exact lexical spelling while `jsonLdId()` stays a `URI` view.

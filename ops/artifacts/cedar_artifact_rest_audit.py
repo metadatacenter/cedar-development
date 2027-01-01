@@ -122,6 +122,10 @@ RESERVED_ATTRIBUTE_VALUE_NAMES = {
     "pav:derivedFrom", "pav:createdOn", "pav:createdBy", "pav:lastUpdatedOn",
     "oslc:modifiedBy", "rdfs:label", "skos:prefLabel", "skos:altLabel",
     "skos:notation", "_annotations",
+    # In YAML a field's attributes sit where an answer's or an element occurrence's keys do, so no
+    # attribute may take one of those. `ReservedNames.CHILD_INSTANCE_YAML_KEYS` is the same list.
+    "value", "id", "label", "notation", "prefLabel", "language", "datatype", "instanceType",
+    "sourceSystem", "sourceIri", "sourceVersion", "type", "children", "annotations",
 }
 CONTEXT_PREFIXES = {
     "schema", "pav", "oslc", "rdfs", "xsd", "skos", "bibo", "dc", "dcterms", "prov",
