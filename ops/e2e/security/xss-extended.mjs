@@ -746,6 +746,17 @@ export function attributeHit(hit, probes) {
 }
 
 /**
+ * Whether an answer is the bridge server's report of a registry it could not use. A refusal or a
+ * failure carries `upstreamServerError`, and a registry still loading or given up on carries
+ * Retry-After. One that did not answer in time is a 503 with neither, known by its message.
+ */
+export function reportsUnusableRegistry(probe, answer, json) {
+  if (![502, 503, 504].includes(answer.status)) return false;
+  return json?.errorKey === "upstreamServerError" || "retry-after" in answer.headers ||
+    (answer.status === 503 && probe.path.startsWith("/ext-auth/") && json?.message === "Downstream service is unavailable");
+}
+
+/**
  * Why one probe's answer fails, as a list of messages; an empty list is a pass. Any 5xx fails. With
  * `allowUpstream5xx`, a 502, 503 or 504 that is the bridge server's documented report of a registry
  * it could not use passes, since a registry outage is no defect of the route. A redirect to the
@@ -799,7 +810,7 @@ async function sendProbe(probe, { authorization, canaryHost }) {
       location: answer.headers.location ?? null,
       injectedHeader: "x-cedar-probe" in answer.headers,
       errorKey: json?.errorKey ?? null,
-      upstream: [502, 503, 504].includes(answer.status) && (json?.errorKey === "upstreamServerError" || "retry-after" in answer.headers),
+      upstream: reportsUnusableRegistry(probe, answer, json),
       excerpt: answer.text.slice(0, 240),
     });
   } catch (error) {

@@ -27,7 +27,7 @@ import { UsageError, findCedarHome, instrumentedContext, loadPlaywright, probeSu
 import {
   AUTHORITIES, EXPANSION_PATH, GLOBAL_ID_PAYLOAD, GLOBAL_REQUEST_ID_HEADER, LOG_COLUMN_WIDTH, MARKER_ALIASES, PARTS,
   TEXT_VECTORS, attributeHit, authorityAnswers, bridgeStats, bridgingForm, bridgingRefusals, buildPlan,
-  cleanupStack, draftConstraintYaml, extendedSurfaces, hasTerms, jsUri, judgeProbe, logQuery, monitorAccount, monitorSeeds,
+  cleanupStack, draftConstraintYaml, extendedSurfaces, hasTerms, jsUri, judgeProbe, reportsUnusableRegistry, logQuery, monitorAccount, monitorSeeds,
   parseArgs, poisonTerminologyAnswer, poisoned, rawRequest, referencedConstraintYaml, resourcePath, routeBridge,
   routeTerminology, runSsrf, runToken, seedPath, seedTarget, sendSeeds, ssrfProbes, startCanary, syntheticSearchAnswer,
   terminologyStats,
@@ -391,6 +391,19 @@ describe("bridge server probe inventory", () => {
     assert.match(judgeProbe({ ...ok, status: 302, location: "http://127.0.0.1:1/x" })[0], /redirects to the canary/);
     assert.match(judgeProbe({ ...ok, injectedHeader: true })[0], /injected/);
     assert.match(judgeProbe({ canaryHost: "x", error: "socket hang up" })[0], /no answer/);
+  });
+
+  test("a registry outage is recognized in each form the bridge server reports it", () => {
+    const registry = { path: "/ext-auth/doi/search-by-name?q=x" };
+    const answer = (status, headers = {}) => ({ status, headers });
+    const outage = { errorKey: null, message: "Downstream service is unavailable" };
+    assert.equal(reportsUnusableRegistry(registry, answer(502), { errorKey: "upstreamServerError" }), true);
+    assert.equal(reportsUnusableRegistry(registry, answer(503, { "retry-after": "5" }), {}), true);
+    assert.equal(reportsUnusableRegistry(registry, answer(503), outage), true);
+    assert.equal(reportsUnusableRegistry({ path: "/datacite/doi-form" }, answer(503), outage), false, "another route's dependency is CEDAR's own");
+    assert.equal(reportsUnusableRegistry(registry, answer(502), { message: "The registry's answer could not be read" }), false);
+    assert.equal(reportsUnusableRegistry(registry, answer(500), { errorKey: "upstreamServerError" }), false);
+    assert.equal(reportsUnusableRegistry(registry, answer(503), undefined), false);
   });
 });
 
