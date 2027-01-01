@@ -2080,10 +2080,10 @@ npm run test:concordance
     element occurrences. Both readers tell the three apart by their keys alone: `children` or `type`
     makes a mapping an element occurrence, any other key an answer can have makes it an answer, and a
     mapping with none of them is a group. An attribute therefore also may not be named `value`, `id`,
-    `label`, `notation`, `prefLabel`, `language`, `datatype`, `instanceType`, `sourceSystem`,
-    `sourceIri`, `sourceVersion`, `type`, `children` or `annotations`. `isReservedAttributeName`
-    answers for an attribute and `isReservedName` for every child, an attribute-value field included.
-    Both readers refuse a mapping beside `children`, and the message says where a group is written.
+    `label`, `notation`, `prefLabel`, `language`, `datatype`, `instanceType`, `vocabulary`,
+    `type`, `children` or `annotations`. `isReservedAttributeName` answers for an attribute and
+    `isReservedName` for every child, an attribute-value field included. Both readers refuse a
+    mapping beside `children`, and the message says where a group is written.
   - **Unicode IRIs (RFC 3987):** Field readers preserve exact lexical Unicode IRIs (including
     U+00A0) without percent-encoding them; Java's `FieldInstanceArtifact.jsonLdIdIri()` and
     `withIriValue(String)` keep exact lexical spelling while `jsonLdId()` stays a `URI` view.

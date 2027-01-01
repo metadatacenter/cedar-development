@@ -444,7 +444,9 @@ a vocabulary lookup. For a branch or ontology, also move `sourceName` to `vocabu
 Move `sourceSystem`, `sourceIri` and `sourceVersion` to `system`, `iri` and `version`
 under `vocabulary`. Supply `system: bioportal` for an implicit BioPortal source.
 An ontology's service address becomes `vocabulary.serviceUri`.
-Keep instance provenance and JSON API names unchanged. See the
+An instance answer's `vocabulary` holds `system`, `iri` and `version` only. The system in a
+definition is a lowercase token of letters, digits and hyphens that begins with a letter.
+JSON API names stay unchanged. See the
 [YAML mapping](https://metadatacenter.readthedocs.io/en/latest/yaml-mapping/).
 
 ### The Request
