@@ -367,7 +367,9 @@ Nexus cleanup runs daily at 01:00 Pacific time (09:00 UTC in winter, 08:00 UTC i
 - **`npm-cedar`** removes prereleases after 7 days and releases after 30 days. Train completion
   copies the train's design tokens, CEVCD, CED and model tarballs unchanged to
   `npm-cedar-releases` (no cleanup policy, no redeploy) and records them under `retainedPackages`;
-  platform releases refuse a train without that evidence.
+  platform releases refuse a train without that evidence. The whole-stack smoke installs the
+  picker's locked packages, which can be older than the train. Where Nexus has deleted one,
+  `docker_acceptance.py` installs the train's retained build of it instead.
 - **`docker-cedar` and `docker-cedar-internal`** remove `-dev.` tags 7 days after upload. Because
   `cedarcli docker start` verifies every selected image's `RepoDigests` against the completion
   record and starts Compose with pulling disabled, a machine can pull a train's images only within

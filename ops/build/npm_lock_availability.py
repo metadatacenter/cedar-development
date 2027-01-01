@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that every tarball a lockfile fetches from CEDAR's Nexus can still be installed.
 
-Nexus removes a prerelease from the train registry three days after upload and a release thirty
+Nexus removes a prerelease from the train registry seven days after upload and a release thirty
 days after it, so a lockfile committed long enough ago names tarballs that answer 404, and `npm ci`
 stops at the first of them with a bare error. Run before `npm ci`, this names every such tarball
 at once. A tarball the local npm cache holds counts as available, because npm installs a locked

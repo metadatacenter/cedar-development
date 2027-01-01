@@ -85,6 +85,7 @@ class AcceptanceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)/'CEDAR'
             (home/'cedar-embeddable-value-constraint-designer').mkdir(parents=True)
+            (home/'cedar-embeddable-value-constraint-designer'/'package-lock.json').write_text('{}')
             for repository in acceptance.MCP_REPOSITORIES:
                 (home/'mcp'/repository).mkdir(parents=True)
             commands = []
@@ -98,6 +99,69 @@ class AcceptanceTest(unittest.TestCase):
             self.assertTrue(settings.is_absolute())
             self.assertEqual(settings, Path('controller/ops/build/maven-train-settings.xml').resolve())
             self.assertEqual(options['cwd'], home/'mcp'/'cedar-artifact-rest-mcp')
+
+    def install_picker(self, served, retained):
+        """Install a picker that pins two CEDAR packages; return its checkout's files and each npm run."""
+        base = 'https://nexus.bmir.stanford.edu/repository/'
+        tokens, model = '@org.metadatacenter/cedar-design-tokens', '@org.metadatacenter/cedar-model-typescript-library'
+        manifest = {'dependencies': {'cedar-model-typescript-library': f'npm:{model}@1-old', 'tslib': '^2.8.1'},
+                    'devDependencies': {tokens: '1-old'}}
+        lock = {'packages': {
+            '': json.loads(json.dumps(manifest)),
+            f'node_modules/{tokens}': {'version': '1-old', 'resolved': base+'tokens-old.tgz', 'integrity': 'old'},
+            'node_modules/cedar-model-typescript-library': {
+                'name': model, 'version': '1-old', 'resolved': base+'model-old.tgz', 'integrity': 'old'},
+            'node_modules/tslib': {'version': '2.8.1', 'resolved': 'https://registry.npmjs.org/tslib.tgz'}}}
+        kept = [{'name': name, 'version': '1-train', 'tarball': f'{base}{word}-train.tgz', 'integrity': 'train'}
+                for name, word in ((tokens, 'tokens'), (model, 'model')) if name in retained]
+        runs = []
+
+        def run(command, cwd):
+            files = {name: json.loads((cwd/name).read_text()) for name in ('package.json', 'package-lock.json')}
+            runs.append((cwd, files))
+            (cwd/'node_modules'/'typescript').mkdir(parents=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            picker, state = Path(directory)/'picker', Path(directory)/'state'
+            picker.mkdir()
+            (state/'npm/completed').mkdir(parents=True)
+            (state/'npm/completed/v1.json').write_text(json.dumps({'retainedPackages': kept}))
+            for name, content in (('package.json', manifest), ('package-lock.json', lock)):
+                (picker/name).write_text(json.dumps(content))
+            (picker/'.npmrc').write_text('')
+            with patch.object(acceptance.npm_lock_availability, 'published', side_effect=lambda url: url in served), \
+                 patch.object(acceptance.docker_train, 'run', side_effect=run), redirect_stdout(io.StringIO()):
+                acceptance.install_picker_dependencies(picker, state, 'v1')
+            self.assertEqual(manifest, json.loads((picker/'package.json').read_text()))
+            self.assertEqual(lock, json.loads((picker/'package-lock.json').read_text()))
+            self.assertTrue((picker/'node_modules/typescript').is_dir())
+            self.assertEqual({'picker', 'state'}, {path.name for path in Path(directory).iterdir()})
+            [(cwd, files)] = runs
+            return cwd == picker, files
+
+    def test_picker_pins_that_nexus_still_serves_are_installed_as_locked(self):
+        base = 'https://nexus.bmir.stanford.edu/repository/'
+        in_place, files = self.install_picker({base+'tokens-old.tgz', base+'model-old.tgz'}, ())
+        self.assertTrue(in_place)
+        self.assertEqual('1-old', files['package.json']['devDependencies']['@org.metadatacenter/cedar-design-tokens'])
+
+    def test_picker_pins_that_nexus_deleted_are_installed_from_the_train(self):
+        tokens, model = '@org.metadatacenter/cedar-design-tokens', '@org.metadatacenter/cedar-model-typescript-library'
+        in_place, files = self.install_picker(set(), (tokens, model))
+        self.assertFalse(in_place)
+        packages = files['package-lock.json']['packages']
+        for declared in (files['package.json'], packages['']):
+            self.assertEqual({'cedar-model-typescript-library': f'npm:{model}@1-train', 'tslib': '^2.8.1'},
+                             declared['dependencies'])
+            self.assertEqual({tokens: '1-train'}, declared['devDependencies'])
+        for path, word in ((f'node_modules/{tokens}', 'tokens'), ('node_modules/cedar-model-typescript-library', 'model')):
+            self.assertEqual(('1-train', f'https://nexus.bmir.stanford.edu/repository/{word}-train.tgz', 'train'),
+                             tuple(packages[path][key] for key in ('version', 'resolved', 'integrity')))
+        self.assertEqual('2.8.1', packages['node_modules/tslib']['version'])
+
+    def test_a_deleted_picker_pin_the_train_kept_no_build_of_is_named(self):
+        with self.assertRaisesRegex(ValueError, 'tokens-old.tgz, and train v1 kept no build of'):
+            self.install_picker(set(), ())
 
     def test_mcp_build_uses_the_cached_repository_and_fails_a_stalled_download(self):
         commands = []

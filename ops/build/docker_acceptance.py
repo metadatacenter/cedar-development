@@ -6,11 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import docker_train
+import npm_lock_availability
 
 sys.path.insert(0, str(Path(__file__).parent.parent/'e2e/frontend-perf'))
 import full_stack_ci
@@ -54,13 +57,53 @@ def stage_smoke_sources(home, state, version, settings, maven_repository=None):
             raise ValueError('Invalid captured source: '+repository)
         if not (home/repository).exists():
             docker_train.checkout_one(repository, revision, home)
-    docker_train.run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=home/'cedar-embeddable-value-constraint-designer')
+    install_picker_dependencies(home/'cedar-embeddable-value-constraint-designer', state, version)
     for repository in MCP_REPOSITORIES:
         target = home/'mcp'/repository
         if not target.exists():
             docker_train.run(['git', 'clone', '--quiet', '--depth', '1', '--branch', MCP_BRANCH,
                               f'https://github.com/metadatacenter/{repository}.git', str(target)])
     build_mcp_jar(home/'mcp'/'cedar-artifact-rest-mcp', settings, maven_repository)
+
+
+def install_picker_dependencies(picker, state, version):
+    """Install the picker's locked dependencies, with the train's own build of any CEDAR package that is gone.
+
+    Nexus deletes a development package seven days after its upload, and a lockfile can name one older
+    than the train. The train keeps its own builds of those packages in a registry nothing is deleted
+    from, and records them in its npm completion. Their pins are changed in a copy of the two npm
+    files, so the checkout stays at the commit the train captured.
+    """
+    install = ['npm', 'ci', '--no-audit', '--no-fund']
+    lock = json.loads((picker/'package-lock.json').read_text())
+    gone = [entry for entry in npm_lock_availability.nexus_entries(lock)
+            if not npm_lock_availability.published(entry['resolved'])]
+    if not gone:
+        docker_train.run(install, cwd=picker)
+        return
+    completion = json.loads((state/'npm/completed'/f'{version}.json').read_text())
+    retained = {package['name']: package for package in completion.get('retainedPackages') or []}
+    manifest = json.loads((picker/'package.json').read_text())
+    for entry in gone:
+        local = entry['path'].rsplit('node_modules/', 1)[-1]
+        record = lock['packages'][entry['path']]
+        name = record.get('name', local)
+        kept = retained.get(name)
+        if kept is None:
+            raise ValueError(f"Nexus no longer serves {entry['resolved']}, and train {version} kept no build of {name}")
+        print(f"Nexus no longer serves {name}@{entry['version']}; installing the train's own {kept['version']}.", flush=True)
+        record.update(version=kept['version'], resolved=kept['tarball'], integrity=kept['integrity'])
+        for declared in (manifest, lock['packages']['']):
+            for group in ('dependencies', 'devDependencies'):
+                if local in declared.get(group, {}):
+                    declared[group][local] = kept['version'] if local == name else f"npm:{name}@{kept['version']}"
+    with tempfile.TemporaryDirectory(prefix='.picker-dependencies-', dir=picker.parent) as folder:
+        copy = Path(folder)
+        (copy/'package.json').write_text(json.dumps(manifest, indent=2)+'\n')
+        (copy/'package-lock.json').write_text(json.dumps(lock, indent=2)+'\n')
+        shutil.copy(picker/'.npmrc', copy/'.npmrc')
+        docker_train.run(install, cwd=copy)
+        shutil.move(copy/'node_modules', picker/'node_modules')
 
 
 def anonymous_git_environment():
