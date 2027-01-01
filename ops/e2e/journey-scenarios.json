@@ -833,6 +833,24 @@
       "promise": "A type filter and a sort follow a folder link, the user profile keeps them, and the way back from an account page opens the Workspace with them"
     }
   ],
+  "workspace-more-filters": [
+    {
+      "id": "more-filters-menu",
+      "promise": "A folder opened without filters shows nothing new but the More filters chip, whose menu lists ten filters, all eighteen when asked, and finds one by its name"
+    },
+    {
+      "id": "more-filters-folder",
+      "promise": "A status set inside a folder lists drafts from it and every folder inside it under a Folder chip, a reload and Back and Forward restore each listing, and clearing it returns to the folder's own contents"
+    },
+    {
+      "id": "more-filters-constraints",
+      "promise": "A vocabulary found in the index and an answer typed by keyboard alone list the one definition that has both, the profile keeps them, and a filter they exclude is unavailable with its reason"
+    },
+    {
+      "id": "more-filters-yes-no",
+      "promise": "A Yes/No answer chosen with no template asks for the template first, then lists the one record answered Yes, and clearing the answer and the template widens the listing back to the folder"
+    }
+  ],
   "workspace-pagination": [
     {
       "id": "second-page-editor-return",

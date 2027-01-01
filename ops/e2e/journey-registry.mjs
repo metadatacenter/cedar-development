@@ -47,6 +47,7 @@ import { designerOrderJourney, largeDesignerJourney, designerKeyboardJourney, de
 import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, workspaceTypeFilterJourney,
   workspaceListingPreferencesJourney, workspacePaginationJourney, workspaceSearchReturnJourney,
   workspaceRenamedBreadcrumbJourney } from "./workspace-navigation-journey.mjs";
+import { workspaceMoreFiltersJourney } from "./workspace-filters-journey.mjs";
 
 import { booleanJourney } from "./boolean-journey.mjs";
 import { durationJourney } from "./duration-journey.mjs";
@@ -150,6 +151,7 @@ export const ORDINARY = [
   { key: "workspace-keyboard-selection", run: workspaceKeyboardSelectionJourney },
   { key: "workspace-type-filter", run: workspaceTypeFilterJourney, shares: LISTING_PREFERENCES },
   { key: "workspace-listing-preferences", run: workspaceListingPreferencesJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-more-filters", run: workspaceMoreFiltersJourney, shares: LISTING_PREFERENCES },
   { key: "workspace-pagination", run: workspacePaginationJourney },
   { key: "workspace-search-return", run: workspaceSearchReturnJourney },
   { key: "workspace-renamed-breadcrumb", run: workspaceRenamedBreadcrumbJourney },
