@@ -17,36 +17,49 @@ Refer to the concrete change by name in commits.
 
 <a id="answer-search-results"></a>
 
-### 1. Show What an Answer Search Matched
+### 1. Finish Answer Search in Workspace Results, Designer Pickers, and Docs
 
-`/search` returns `valueCount` and up to three `matchedValues` for each value constraint and field.
-Workspace's listing shows neither, so an author who searches for an answer has to open each result
-to see which one fits. The designers' pickers advertise a search by name alone.
+The `/search` API supports answer queries (`[pv]` / `[pv]=`) and already returns each value
+constraint or field's total answer count (`valueCount`) and up to three matching answers
+(`matchedValues`), but Workspace's results, its answer-search shortcut, and the embeddable designer
+pickers do not yet expose this cleanly.
 
-- **Result rows and cards.** Display each hit's `valueCount` (for example `4 values`) and its
-  `matchedValues` on list rows and grid cards. Agree where they go in both layouts before building.
-- **The answer link above a search.** `answerSearch()` turns a plain search into `[pv]"..."`. Make it
-  write `[pv]=` for a pasted `https?://` IRI or a CURIE, and keep a `resource_types` filter that
-  includes value constraints or fields.
-- **Public manual.** When the release that carries More filters is out, describe the 18 filters and
-  the search of a folder they cause in `finding-resources.md` of `cedar-mkdocs`. Its `main` branch
-  publishes on every push.
-- **Product choices to agree before building.**
-  - Whether the designer pickers (CED's *Use published value constraint…* and *Import fields and
-    elements*, and CEVCD's *Reference value constraint…*) take the Answer and Number of answers
-    filters that Workspace has, or only new placeholders and syntax hints. Their inputs advertise
-    lookup by name alone (`Search value constraints by name`, `Enter a name to find reusable
-    fields.`, `Value constraint name`) and mention neither `[pv]` nor a cardinality filter. Either
-    way the pickers stay visually consistent with the rest of each designer.
-  - Whether revisions of one value constraint, or near-duplicate caDSR families sharing
-    one answer set, group into a single result row, and whether an ordinary search without `[pv]`
-    should ever match answers. Both change what `/search` returns, so the backend carries out
-    whichever is decided.
+- **Show answer counts and matched answers on Workspace results.** Workspace's list rows and grid
+  cards currently show neither `valueCount` nor `matchedValues`, so authors searching by answer
+  have to open each value constraint or field to see which one fits. Display each hit's answer
+  count (for example, `4 values`) and up to three matching answer snippets directly on list rows
+  and grid cards. Agree on placement in both layouts before building.
+- **Make Workspace's answer-search shortcut handle IRIs, CURIEs, and type filters.** Above plain
+  search results, Workspace displays a *"Find value constraints and fields that list this as an
+  answer"* link (`answerSearch()`). Today it converts plain text to `[pv]"..."`, does not appear
+  when the user pastes an `http://` / `https://` IRI or a CURIE (because `:` is treated as query
+  syntax), and clears the active `Type` (`resource_types`) filter. Update it to recognize pasted
+  IRIs and CURIEs and emit an exact `[pv]=` query, and preserve `resource_types` whenever the
+  active selection already includes value constraints or fields.
+- **Expose answer search in the CED and CEVCD pickers (design decision needed).** CED's *Use
+  published value constraint…* and *Import fields and elements* pickers, and CEVCD's *Reference
+  value constraint…* picker, still prompt authors to search by name alone (`Search value
+  constraints by name`, `Enter a name to find reusable fields.`, `Value constraint name`) and
+  mention neither `[pv]` nor answer-count filtering. Decide before building whether to add
+  Workspace's **Answer** and **Number of answers** filters to these pickers or only update their
+  placeholders and add `[pv]`/cardinality syntax hints; either way, keep each picker visually
+  consistent with its designer.
+- **Decide backend answer-search behavior (product decisions needed).** Agree on two `/search`
+  changes for the backend to implement, and record the decisions in
+  [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#answer-search-and-unified-opensearch-search):
+  - Whether multiple revisions of one value constraint—or near-duplicate caDSR families sharing the
+    same answer set—should collapse into a single result row.
+  - Whether a plain search (without `[pv]` or the **Answer** filter) should also match listed
+    answers rather than artifact metadata alone.
+- **Document Workspace's 18 filters in the public manual.** Once the release carrying Workspace's
+  **More filters** menu ships, update `finding-resources.md` in `cedar-mkdocs` to describe all 18
+  filters and explain that setting any of them inside a folder searches that folder and its
+  subfolders. Hold this doc change until the release is out, because `cedar-mkdocs`'s `main`
+  branch publishes on every push.
 
-Verify with browser journeys and accessibility checks, in Workspace and in the CED and CEVCD
-pickers, that the rendered `valueCount` and `matchedValues` belong to the hit they stand on and that
-a pasted CURIE or IRI finds its constraints. Record the grouping decision in the backend runbook's
-[Answer Search](./BACKEND-RUNBOOK.md#answer-search) section.
+Verify with browser journeys and accessibility checks—in Workspace and in the CED and CEVCD
+pickers—that rendered `valueCount` and `matchedValues` belong to the hit they appear on and that a
+pasted CURIE or IRI finds its value constraints.
 
 <a id="artifact-category-controls"></a>
 
