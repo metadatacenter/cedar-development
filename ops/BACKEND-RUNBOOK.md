@@ -2072,14 +2072,16 @@ npm run test:concordance
     (`ChildLinePlacementTest`); elements preserve `header` and `footer`. Both libraries
     refuse `maxItems < minItems` and attribute-value `minItems > 0`, and omit legacy `maxItems: 0`.
     Completion fills repeated children to their declared lower bound.
-  - **Reserved names & YAML envelope keys:** `ReservedNames` forbids `@`-prefixed names, CEDAR
+  - **Reserved names & attribute-value groups:** `ReservedNames` forbids `@`-prefixed names, CEDAR
     instance metadata keys, and `__proto__`/`constructor`/`prototype` (TS dictionaries use null
     prototypes). Exact key matching permits names like `schema`, `schemaValue`, `schema:custom`
     (fixed prefixes `schema`, `rdfs`, `xsd`, `pav`, `oslc`, `skos` reuse their standard binding).
-    Attribute-value group keys additionally reserve their container's YAML envelope keys (elements
-    reserve `type`, `id`, `children`, `name`, `description`, `createdOn`, `createdBy`, `modifiedOn`,
-    `modifiedBy`; templates reserve the template envelope including `annotations`, `isBasedOn`,
-    `derivedFrom`, `instanceType`).
+    An attribute-value field's key also may not be one of its parent's YAML metadata keys: `type`,
+    `id`, `name`, `description`, `instanceType`, `annotations`, `children`, `createdOn`, `createdBy`,
+    `modifiedOn` and `modifiedBy`, and in a template `isBasedOn` and `derivedFrom`. The validator
+    applies that rule to a template or element. In an instance's YAML the groups sit under
+    `attributeGroups`, beside `children`. Both readers refuse any other key there, and name
+    `attributeGroups` when the refused key holds a mapping.
   - **Unicode IRIs (RFC 3987):** Field readers preserve exact lexical Unicode IRIs (including
     U+00A0) without percent-encoding them; Java's `FieldInstanceArtifact.jsonLdIdIri()` and
     `withIriValue(String)` keep exact lexical spelling while `jsonLdId()` stays a `URI` view.
