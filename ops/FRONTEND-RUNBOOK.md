@@ -536,10 +536,11 @@ fail the gate).
 | Bridging | 930,000 / 350,000 | 3,300,000 / 950,000 | 900 / 930 kB |
 | Monitoring | 1,400,000 / 450,000 | 1,400,000 / 450,000 | — |
 
-Packaged component ceilings are enforced separately: CEE standalone 2,400,000 raw / 660,000 gzip
-bytes (Angular initial 2.3 / 2.4 MB) and host-fonts 2,280,000 / 560,000; CED standalone 1,550,000 /
-443,000 bytes (host app initial 1,535,000 bytes). Never raise limits to accommodate unexplained
-growth.
+Each packaged component enforces raw and gzip ceilings of its own, for its standalone and host-fonts
+bundles. They live in `cedar-embeddable-editor/visual/check-bundle-size.mjs`,
+`cedar-embeddable-designer/scripts/check-bundle-size.mjs` and
+`cedar-embeddable-value-constraint-designer/scripts/check-bundle-size.mjs`. Never raise limits to
+accommodate unexplained growth.
 
 **Key packaging rules that keep bundles within budget:**
 

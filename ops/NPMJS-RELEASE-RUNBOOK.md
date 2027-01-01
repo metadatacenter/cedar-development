@@ -319,7 +319,7 @@ change between `@org.metadatacenter/cedar-model-typescript-library` and
 - one dated changelog entry naming the public model version.
 
 Every remaining byte (including compiled CSS and licenses) must match identically—except browser
-bundles may differ only in short minified lexical-binding names chosen by esbuild. The CLI's pinned
+bundles may differ only in short lexical-binding names chosen by the minifier. The CLI's pinned
 Acorn and ESLint scope analyzer (`cedar-cli/scripts/javascript/compare-scoped-bundles.cjs`, called
 from `cedar-cli/org/metadatacenter/release_support/packages.py`; parser deps install automatically
 under `cedar-cli/scripts/javascript/node_modules`) requires every reference to resolve to the same
