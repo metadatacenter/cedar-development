@@ -159,6 +159,11 @@ IRI_VALUES: dict[str, dict[str, Any]] = {
     "class-and-label-text": {"@type": PROBE_CLASS, "rdfs:label": "Probe"},
     "value-null": {"@value": None},
     "id-empty": {"@id": ""},
+    "id-null": {"@id": None},
+    "id-null-with-label": {"@id": None, "rdfs:label": "Probe"},
+    "label-number": {"@id": PROBE_CLASS, "rdfs:label": 5},
+    "notation-number": {"@id": PROBE_CLASS, "skos:notation": 5},
+    "preferred-label-number": {"@id": PROBE_CLASS, "skos:prefLabel": 5},
     "undeclared-key": {"rdfs:label": None, "probe": "Probe"},
 }
 # The schema a template gives `_annotations`, as the libraries write it and production templates hold it.
@@ -246,6 +251,7 @@ def probes(case: str, template: dict) -> list[tuple[str, list[dict[str, Any]], l
         label_required = [put("/properties" + field + "/required", ["@value", "rdfs:label"])]
         return [("date-unfilled-untyped", [put(field, {"@value": None})], []),
                 ("date-filled-untyped", [put(field, {"@value": "2023-08-31"})], []),
+                ("literal-label-number", [put(field, {**date, "rdfs:label": 5})], []),
                 ("label-null-required", [put(field, {**date, "rdfs:label": None})], label_required),
                 ("label-absent-required", [put(field, date)], label_required)]
     if case == "cee-suite/032":
