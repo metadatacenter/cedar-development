@@ -287,7 +287,8 @@ function buildDataCiteTemplateBody(templateName) {
 /** Prepares a minimal valid DataCite metadata instance referencing the temporary DataCite template. */
 function buildDataCiteMetadata({ dataCiteTemplateId, titleText, prefix }) {
   const doc = readFixture("datacite-required-only.json");
-  const year = new Date().getUTCFullYear();
+  // The server takes the publication year from its own clock in its local time zone, which this process shares.
+  const year = new Date().getFullYear();
   doc["schema:name"] = titleText;
   doc["schema:description"] = "Temporary DataCite metadata instance for stand-in DOI E2E journey";
   doc["schema:isBasedOn"] = dataCiteTemplateId;
