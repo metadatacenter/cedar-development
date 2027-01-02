@@ -84,6 +84,10 @@ and configures server frontends, and verifies the three build records served by 
 rechecks health, current binaries and served records, leaving nginx and Keycloak running. Complete
 [browser acceptance](#restart-and-verify) after the automated checks pass.
 
+The worker takes the list of repositories from the fetched release, before any checkout moves. A
+repository that the release dropped stays on the host as it is. The run stops if the release adds a
+repository that the host does not have, and names it. Clone it on `main` and deploy again.
+
 ### Production approval
 
 1. Verify the successful staging run, release and browser acceptance. Staging writes the run ID,
@@ -91,8 +95,8 @@ rechecks health, current binaries and served records, leaving nginx and Keycloak
    (readable by local users). Starting another automated staging run clears this record. After any
    manual staging change, repeat the automated rehearsal before promotion.
 2. Verify SSH, sudo and server prerequisites with `cedarcli deploy production --check` before your
-   first production deployment or after any host change. Both hosts need matching repository
-   inventories, including optional companion checkouts.
+   first production deployment or after any host change. Both hosts need the same optional companion
+   checkouts, because the commit map covers each companion that is present.
 3. Run `cedarcli deploy production`. The client reads the staging success record through your
    personal staging SSH login without sudo. Confirm the intended release by typing
    `deploy production X.Y.Z` with the displayed version, then authenticate to sudo on production.
