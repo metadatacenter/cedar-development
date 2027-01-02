@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -39,25 +39,56 @@ function ephemeralLoopbackPort() {
 }
 
 /**
- * Loads the native CEDAR environment needed to boot an isolated cedar-bridge-server instance.
+ * Reports whether the active stack runs cedar-bridge-server inside Docker rather than natively.
  *
- * Under `cedarcli test e2e` the profile is already in `process.env`. When a developer runs
- * `focused-journey-smoke.mjs datacite-doi` from an unsourced shell, sources the native develop
- * profile in a subshell strictly in memory (never printing or writing secrets).
+ * Full Docker deployments (including verify-docker-train and whole-stack-smoke) run the verified
+ * `server-bridge` container without a locally built Maven target directory. Hybrid deployments
+ * run the microservices natively while keeping infrastructure in Docker.
  */
-function loadNativeEnvironment() {
+export function isDockerBridgeMode(env = process.env, cedarHome = CEDAR_HOME) {
+  if (env.CEDAR_DOCKER_MODE) return env.CEDAR_DOCKER_MODE !== "hybrid";
+  if (!cedarHome) return false;
+  const deploymentPath = resolve(cedarHome, ".cedar", "docker-deployment.json");
+  if (existsSync(deploymentPath)) {
+    try {
+      return JSON.parse(readFileSync(deploymentPath, "utf8"))?.mode !== "hybrid";
+    } catch {
+      return true;
+    }
+  }
+  const modePath = resolve(cedarHome, ".cedar", "mode.json");
+  if (!existsSync(modePath)) return false;
+  try {
+    return JSON.parse(readFileSync(modePath, "utf8"))?.mode === "docker";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads the CEDAR environment needed to boot an isolated cedar-bridge-server instance.
+ *
+ * Under `cedarcli test e2e` the active native or Docker profile is already in `process.env`. When
+ * a developer runs `focused-journey-smoke.mjs datacite-doi` from an unsourced shell, sources the
+ * matching profile in a subshell strictly in memory (never printing or writing secrets).
+ */
+function loadBridgeEnvironment() {
   const required = [
+    "CEDAR_HOST",
     "CEDAR_NEO4J_HOST",
     "CEDAR_NEO4J_USER_NAME",
     "CEDAR_NEO4J_USER_PASSWORD",
-    "CEDAR_KEYCLOAK_REALM",
     "CEDAR_REDIS_PERSISTENT_HOST",
+    "CEDAR_RESOURCE_SERVER_HOST",
+    "CEDAR_ADMIN_USER_API_KEY",
   ];
+  const dockerBridge = isDockerBridgeMode(process.env, CEDAR_HOME);
   if (required.every(key => process.env[key])) {
-    return { ...process.env };
+    return { env: bridgeRuntimeEnvironment(process.env, { dockerBridge }), dockerBridge };
   }
-  const profile = join(CEDAR_HOME, "cedar-development", "bin", "templates", "cedar-profile-native.sh");
-  assert.ok(existsSync(profile), `Native profile not found at ${profile}`);
+  const profileName = dockerBridge ? "cedar-profile-docker.sh" : "cedar-profile-native.sh";
+  const profile = join(CEDAR_HOME, "cedar-development", "bin", "templates", profileName);
+  assert.ok(existsSync(profile), `CEDAR profile not found at ${profile}`);
   const raw = execFileSync(
     "bash",
     [
@@ -77,17 +108,36 @@ function loadNativeEnvironment() {
     const key = entry.slice(0, eq);
     if (!(key in loaded)) loaded[key] = entry.slice(eq + 1);
   }
-  return loaded;
+  return { env: bridgeRuntimeEnvironment(loaded, { dockerBridge }), dockerBridge };
+}
+
+/**
+ * Normalizes service hostnames for an isolated host-side bridge JVM.
+ *
+ * `cedar-profile-docker.sh` exports container-bridge IPs (192.168.17.x), while Docker Compose
+ * publishes Neo4j, Redis, Resource, User, and Keycloak onto host loopback (`127.0.0.1`). Targeting
+ * loopback works both inside the Linux `--network host` acceptance harness and on macOS Docker.
+ */
+export function bridgeRuntimeEnvironment(env, { dockerBridge }) {
+  if (!dockerBridge) return { ...env };
+  return {
+    ...env,
+    CEDAR_NEO4J_HOST: "127.0.0.1",
+    CEDAR_REDIS_PERSISTENT_HOST: "127.0.0.1",
+    CEDAR_RESOURCE_SERVER_HOST: "127.0.0.1",
+    CEDAR_USER_SERVER_HOST: "127.0.0.1",
+    CEDAR_KEYCLOAK_HOST: "127.0.0.1",
+  };
 }
 
 /** Locates the built shaded cedar-bridge-server jar without modifying any shared runtime files. */
-function findBridgeJar(env) {
-  const targetDir = join(CEDAR_HOME, "cedar-bridge-server", "cedar-bridge-server-application", "target");
+function findBridgeJar(env, cedarHome = CEDAR_HOME) {
+  const targetDir = join(cedarHome, "cedar-bridge-server", "cedar-bridge-server-application", "target");
   if (env.CEDAR_VERSION) {
     const exact = join(targetDir, `cedar-bridge-server-application-${env.CEDAR_VERSION}.jar`);
     if (existsSync(exact)) return exact;
   }
-  for (const dir of [targetDir, join(CEDAR_HOME, "log", "run", "jars")]) {
+  for (const dir of [targetDir, join(cedarHome, "log", "run", "jars")]) {
     if (!existsSync(dir)) continue;
     const match = readdirSync(dir)
       .filter(file => /^cedar-bridge-server-application-.*\.jar$/.test(file) && !file.startsWith("original-"))
@@ -96,6 +146,94 @@ function findBridgeJar(env) {
     if (match) return join(dir, match);
   }
   throw new Error(`No built cedar-bridge-server-application jar found under ${targetDir}`);
+}
+
+/**
+ * Stages the shaded cedar-bridge-server jar into the isolated scratch directory.
+ *
+ * Against a Docker stack, extracts `/cedar/app/cedar-server.jar` directly from the running verified
+ * `server-bridge` container so clean-room train verification tests the exact published image bytes
+ * without needing a Maven build on disk. Against a native stack, copies the locally built jar.
+ */
+export function stageBridgeJar(env, stagedJar, { dockerBridge, cedarHome = CEDAR_HOME, exec = execFileSync }) {
+  if (dockerBridge) {
+    const container = env.CEDAR_BRIDGE_CONTAINER || "server-bridge";
+    exec("docker", ["cp", `${container}:/cedar/app/cedar-server.jar`, stagedJar], {
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+    });
+    if (!existsSync(stagedJar) || statSync(stagedJar).size === 0) {
+      throw new Error(`Copied empty or missing bridge jar from container ${container}:/cedar/app/cedar-server.jar`);
+    }
+    return stagedJar;
+  }
+  const builtJar = findBridgeJar(env, cedarHome);
+  copyFileSync(builtJar, stagedJar);
+  return stagedJar;
+}
+
+/**
+ * Builds an isolated JVM truststore trusting the deployment's CEDAR CA when TLS verification is on.
+ *
+ * Docker profiles enforce `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS=false`, and `server-bridge` trusts the
+ * self-signed `.orgx` Keycloak leaf via `/cedar/ca/ca.crt` imported into its truststore. The host-side
+ * isolated bridge JVM mirrors that exact truststore setup without relaxing TLS verification.
+ */
+export function stageTrustStoreJvmFlags(env, scratch, { dockerBridge, cedarHome = CEDAR_HOME, exec = execFileSync }) {
+  if (!dockerBridge || env.CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS === "true") {
+    return [];
+  }
+  const container = env.CEDAR_BRIDGE_CONTAINER || "server-bridge";
+  const trustStorePath = join(scratch, "cacerts");
+  const baseCacerts = env.JAVA_HOME ? join(env.JAVA_HOME, "lib", "security", "cacerts") : null;
+  if (baseCacerts && existsSync(baseCacerts)) {
+    const caPath = join(scratch, "ca.crt");
+    let copiedCa = false;
+    try {
+      exec("docker", ["cp", `${container}:/cedar/ca/ca.crt`, caPath], {
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 30_000,
+      });
+      copiedCa = existsSync(caPath) && statSync(caPath).size > 0;
+    } catch {}
+    if (!copiedCa) {
+      const localCa = join(env.CEDAR_CA_HOME || join(cedarHome, "CEDAR_CA"), "ca.crt");
+      assert.ok(existsSync(localCa), `CEDAR CA certificate not found in ${container}:/cedar/ca/ca.crt or ${localCa}`);
+      copyFileSync(localCa, caPath);
+    }
+    copyFileSync(baseCacerts, trustStorePath);
+    chmodSync(trustStorePath, 0o600);
+    const keytool = join(env.JAVA_HOME, "bin", "keytool");
+    try {
+      exec(keytool, ["-delete", "-alias", "cedar", "-keystore", trustStorePath, "-storepass", "changeit"], {
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 30_000,
+      });
+    } catch {}
+    exec(
+      keytool,
+      [
+        "-importcert", "-noprompt", "-trustcacerts",
+        "-file", caPath,
+        "-alias", "cedar",
+        "-keystore", trustStorePath,
+        "-storepass", "changeit",
+      ],
+      { stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 },
+    );
+  } else {
+    exec("docker", ["cp", `${container}:/cedar/truststore/cacerts`, trustStorePath], {
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+    });
+    if (!existsSync(trustStorePath) || statSync(trustStorePath).size === 0) {
+      throw new Error(`Copied empty or missing truststore from container ${container}:/cedar/truststore/cacerts`);
+    }
+  }
+  return [
+    `-Djavax.net.ssl.trustStore=${trustStorePath}`,
+    "-Djavax.net.ssl.trustStorePassword=changeit",
+  ];
 }
 
 /** Queries Neo4j over its loopback HTTP transactional endpoint using the native environment. */
@@ -121,18 +259,24 @@ async function neo4jQuery(env, statement, parameters = {}) {
 }
 
 /** Launches a temporary isolated cedar-bridge-server pointed strictly at the local stand-in DataCite API. */
-async function startIsolatedBridge({ env, standIn, dataCiteTemplateId, repositoryId, password, prefix }) {
+async function startIsolatedBridge({ env, dockerBridge, standIn, dataCiteTemplateId, repositoryId, password, prefix }) {
   assert.match(
     standIn.endpoint,
     /^http:\/\/127\.0\.0\.1:\d+\/dois$/,
     `Refusing to launch bridge against non-loopback DataCite endpoint: ${standIn.endpoint}`,
   );
-  const builtJar = findBridgeJar(env);
   const scratch = mkdtempSync(join(tmpdir(), "cedar-datacite-bridge-"));
   const stagedJar = join(scratch, "cedar-bridge-server.jar");
   const configPath = join(scratch, "config.yml");
   const logPath = join(scratch, "bridge.log");
-  copyFileSync(builtJar, stagedJar);
+  let trustStoreFlags;
+  try {
+    stageBridgeJar(env, stagedJar, { dockerBridge });
+    trustStoreFlags = stageTrustStoreJvmFlags(env, scratch, { dockerBridge });
+  } catch (error) {
+    rmSync(scratch, { recursive: true, force: true });
+    throw error;
+  }
 
   const httpPort = await ephemeralLoopbackPort();
   let adminPort = await ephemeralLoopbackPort();
@@ -181,7 +325,11 @@ async function startIsolatedBridge({ env, standIn, dataCiteTemplateId, repositor
   delete childEnv.CEDAR_ARTIFACT_SERVICE_PREVIOUS_API_KEY;
 
   const java = childEnv.JAVA_HOME ? join(childEnv.JAVA_HOME, "bin", "java") : "java";
-  const jvmFlags = (childEnv.CEDAR_JVM_MITIGATIONS ?? "").split(/\s+/).filter(Boolean);
+  const jvmFlags = [
+    ...(childEnv.CEDAR_JVM_MITIGATIONS ?? "").split(/\s+/).filter(Boolean),
+    ...trustStoreFlags,
+    ...(dockerBridge ? ["-Xms64m", "-Xmx512m"] : []),
+  ];
   const child = spawn(java, [...jvmFlags, "-jar", stagedJar, "server", configPath], {
     env: childEnv,
     stdio: ["ignore", "pipe", "pipe"],
@@ -236,7 +384,7 @@ async function startIsolatedBridge({ env, standIn, dataCiteTemplateId, repositor
     }
   };
 
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + 90_000;
   let healthy = false;
   while (Date.now() < deadline) {
     if (exited) break;
@@ -313,7 +461,7 @@ export function buildDataCiteMetadata({ dataCiteTemplateId, titleText, prefix })
 export async function dataciteDoiJourney(args) {
   const { user, name, created, pass } = args;
   const { user2 } = await actors();
-  const nativeEnv = loadNativeEnvironment();
+  const { env: nativeEnv, dockerBridge } = loadBridgeEnvironment();
   const folderId = await journeyFolder(args, "datacite-doi");
   const testPassword = randomBytes(16).toString("hex");
   const registeredSourceIds = [];
@@ -361,6 +509,7 @@ export async function dataciteDoiJourney(args) {
   try {
     bridge = await startIsolatedBridge({
       env: nativeEnv,
+      dockerBridge,
       standIn,
       dataCiteTemplateId,
       repositoryId: DATACITE_REPOSITORY_ID,
