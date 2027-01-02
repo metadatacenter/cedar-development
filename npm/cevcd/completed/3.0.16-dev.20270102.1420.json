@@ -1,0 +1,22 @@
+{
+  "completedAt": "2027-01-02T14:24:31.880589+00:00",
+  "expected": {
+    "name": "@org.metadatacenter/cedar-embeddable-value-constraint-designer",
+    "repository": "cedar-embeddable-value-constraint-designer",
+    "revision": "bb4df271417bbf213aa9b090da8d340644e662e9",
+    "version": "1.0.6-dev.20270102.gbb4df271417b.t1420"
+  },
+  "package": {
+    "integrity": "sha512-ZDCCNxVUWLqbN3UdKvbsekIMCMDC6RBap9Df+yMXCRx/FVwfjmYzIlW5rxabUJ04Bo7U4TnSEzBRcCLHcv8TSQ==",
+    "name": "@org.metadatacenter/cedar-embeddable-value-constraint-designer",
+    "repository": "cedar-embeddable-value-constraint-designer",
+    "revision": "bb4df271417bbf213aa9b090da8d340644e662e9",
+    "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-embeddable-value-constraint-designer/-/cedar-embeddable-value-constraint-designer-1.0.6-dev.20270102.gbb4df271417b.t1420.tgz",
+    "tarballSha256": "7aabba237fa64391a9c137a79fe7a7e9d29e89228ce8972f35e0b3688179b3e5",
+    "version": "1.0.6-dev.20270102.gbb4df271417b.t1420"
+  },
+  "schemaVersion": 1,
+  "sourceManifestSha256": "695b3c8213d4d2b7c352a7b44931c3d96ff1e10fc0c138b2b8d68e9fda6da022",
+  "stage": "cevcd",
+  "version": "3.0.16-dev.20270102.1420"
+}
