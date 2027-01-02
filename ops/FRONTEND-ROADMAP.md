@@ -420,17 +420,7 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 12. Confirm Saves on Production After Compression
-
-Production's eight browser sites compress since 2027-01-01, as
-[Compression on the Browser Sites](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites) describes.
-No save has been tested there since. Sign in to the legacy editor, Workspace and the Template
-Designer on production, and open and save an artifact in each. A save shows that the services still
-accept the ETag a browser sends back.
-
-The item is complete when those saves succeed.
-
-### 13. Take the Held Frontend Dependency Upgrades
+### 12. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
