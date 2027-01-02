@@ -11,6 +11,7 @@ covers conversational authoring, terminology lookup, form rendering and persiste
 | Task | Start here |
 | --- | --- |
 | Choose a server and its credentials | [Server inventory](#the-four-servers) |
+| Follow the rules all four share | [Shared conventions](#shared-conventions) |
 | Build and register a server | [Build](#build), [configuration](#configure), [client restart](#restart-after-rebuilds-or-configuration-changes) |
 | Verify a change | [Tests](#test) |
 | Update the rendered form or session styling | [CEE bundle](#upgrading-the-cee-bundle), [design tokens](#advancing-the-session-pages-design-tokens) |
@@ -22,42 +23,94 @@ See the [runbook index and command conventions](../README.md#find-a-runbook) for
 
 | Repository | Language | What it does | Credentials |
 |---|---|---|---|
-| `bioportal-term-mcp` | Python 3.14, `uv` | Resolves BioPortal ontologies, classes and value sets to canonical IRI tuples, by identifier or free-text search | `BIOPORTAL_API_KEY` |
+| `bioportal-term-mcp` | Python 3.14, `uv` | Resolves BioPortal ontologies and classes to canonical IRI tuples, by identifier or free-text search | `BIOPORTAL_API_KEY` |
 | `cedar-artifact-mcp` | Java 21, Maven | Builds, edits, validates and renders templates, elements, fields and instances in memory | none |
 | `cedar-cee-mcp` | Java 21, Maven | Renders a template or instance as a form in the browser, and collects what a person fills in | none |
-| `cedar-artifact-rest-mcp` | Java 21, Maven | Creates, fetches, updates, deletes and validates artifacts on a live CEDAR server | `CEDAR_API_KEY`, `CEDAR_BASE_URL` |
+| `cedar-artifact-rest-mcp` | Java 21, Maven | Creates, fetches, updates, publishes, deletes and validates artifacts on a live CEDAR server | `CEDAR_API_KEY`, `CEDAR_BASE_URL` |
+
+## Shared Conventions
+
+The four repositories follow the same rules. A repository's own README describes its tools, and its
+DESIGN.md holds the principles that apply to it alone.
+
+- **Jar names.** A Java server's build writes three jars to `target/`. `<server>-<version>.jar` holds
+  only the server's classes. `<server>-<version>-all.jar` is executable and holds every dependency.
+  `<server>.jar` is a copy of the executable one. Client configurations use the last name, which does
+  not change with the version.
+- **Descriptions are documentation.** The calling model sees a tool's name, its description and the
+  description of each parameter, and nothing else from the repository. State the accepted values, the
+  units, the effect on stored data and the tool to call next. A wrong description is followed, so
+  change it in the same commit as the behavior. Descriptions ship with the server, and a client reads
+  the new ones only after a rebuild and a restart.
+- **Secrets come from the environment.** A key is set in the `env` block of the client's
+  configuration. It never appears in source, in a tool argument, in a log or in a result, error text
+  included.
+- **Standard output belongs to the protocol.** The servers exchange JSON-RPC with the client over
+  standard input and output. Any other text on standard output breaks the session. Logs and
+  diagnostics go to standard error.
+- **Errors are content.** A tool that fails returns a result marked as an error, with a message the
+  model can act on. A protocol error is reserved for a malformed request.
+- **Comments describe the code.** They do not mention a pull request, a session or the change that
+  introduced them.
+- **Tests need no key and no running server.** Each suite uses fakes, recorded answers or a listener
+  on the loopback interface.
 
 ## Build
 
-The MCP repositories are outside `cedarcli build java`; build them directly. Run the Maven
-commands with Java 21, as described in the [native environment setup](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first).
-`cedarcli git status`, `fetch`, `pull`, `branch` and `remote` include each of the four that is
-cloned under `$CEDAR_HOME/mcp`, so a pull of the estate also brings them current. `cedarcli git
-checkout` leaves them alone, because they track `main`. A pull does not rebuild them, so build any
-server it moved.
+`cedarcli build java` builds the three Java servers after the platform's libraries, servers and
+clients. `cedarcli build all` does the same before its frontends. Each server runs
+`./mvnw clean install` with its tests, or without them under `--skip-tests`. A server that is not
+cloned under `$CEDAR_HOME/mcp` is named in the output and left out. The narrower commands, such as
+`cedarcli build libraries`, do not build the servers.
+
+Build one server directly after changing it. Use Java 21, as described in the
+[native environment setup](BACKEND-RUNBOOK.md#environment-select-the-native-mode-first). The Python
+server has no build step. `uv sync` installs its dependencies.
 
 ```bash
-cd $CEDAR_HOME/mcp/cedar-artifact-mcp && mvn package     # and the other two Maven servers
+cd $CEDAR_HOME/mcp/cedar-artifact-mcp && ./mvnw package     # and the other two Java servers
 cd $CEDAR_HOME/mcp/bioportal-term-mcp && uv sync
 ```
 
-`mvn package` writes a shaded, executable jar and then a
-version-less copy beside it — `target/<artifactId>.jar` — so a client's configuration can name a
-fixed path that survives a version bump.
+A new jar has no effect on a client until the client
+[restarts the server](#restart-after-rebuilds-or-configuration-changes). The jar is also absent while
+its server builds, because the build starts with `clean`. A client that starts a server in that
+interval reports a missing jar. Start it again when the build ends.
 
-`cedar-artifact-mcp` and `cedar-cee-mcp` pin released `cedar-artifact-library` versions in their
-respective POMs and resolve them from anonymous-read BMIR Nexus; no sibling checkout is needed.
-`cedarcli check versions` fails when either pins a `cedar-artifact-library` older than the newest
-`release-<version>` tag in `cedar-parent`, and names each server and its pin.
+`cedarcli git status`, `fetch`, `pull`, `branch` and `remote` include each of the four that is
+cloned under `$CEDAR_HOME/mcp`. `cedarcli git checkout` leaves them alone, because their default
+branches differ: `cedar-cee-mcp` uses `develop` and the other three use `main`. A pull does not
+rebuild a server it moved.
+
+### Library Versions
+
+`cedar-artifact-mcp` and `cedar-cee-mcp` use the shared `cedar.version` for `cedar-artifact-library`.
 `cedar-artifact-rest-mcp` does not use the library and resolves from Maven Central alone.
 
-Tool descriptions ship inside the jar. Rebuild and restart the client after changing them so the
-model receives descriptions matching the running implementation.
+`cedarcli build java` installs the platform libraries and supplies the checked-out
+`cedar-parent` version to both Java consumers. `cedarcli build java-clients` verifies them
+and the adapters against that same version. A standalone clone resolves releases and
+development snapshots from BMIR Nexus. CI refreshes the published snapshots with Maven
+`--update-snapshots`. Publish the library before pushing client code that uses a new API.
+
+`cedarcli check versions` checks the declared versions against `cedar-parent` and checks
+that both servers use at least the latest tagged platform release.
+
+### Releases
+
+The MCP servers are independent releases. No build train captures them, and a platform release does
+not version, tag or publish them. Each has its own version and its own GitHub Actions workflow, and
+its users build it from a clone. The local build includes them for a different reason. A client reads
+tool descriptions out of the jar, so an old jar describes tools that have since changed, and a change
+to the artifact library can break a server that nobody rebuilt.
+
+When the platform advances, follow the [shared client update](RELEASE-RUNBOOK.md)
+to refresh the standalone POMs and verify the clients.
 
 ## Configure
 
-Servers are launched by the MCP client over stdio; there is nothing to start by hand. Register them
-once in the client's configuration (`~/.claude.json` for Claude Code), naming the stable jar path:
+The MCP client starts each server and talks to it over stdio, so there is nothing to start by hand.
+Register them once in the client's configuration (`~/.claude.json` for Claude Code), naming the stable jar path:
 
 ```json
 {
@@ -77,6 +130,9 @@ once in the client's configuration (`~/.claude.json` for Claude Code), naming th
   }
 }
 ```
+
+Use absolute paths, including the one to `java` or `uv`. A client started from the desktop does not
+inherit the shell's `PATH`, and a server receives only the variables its `env` block names.
 
 `CEDAR_BASE_URL` decides which CEDAR the writing server writes to, and defaults to **production**.
 Point it at `https://resource.metadatacenter.orgx` for the local stack.
@@ -119,13 +175,14 @@ and repeat the check.
 ```bash
 mvn test              # unit tests: in-process, no browser, no network, no CEDAR server
 mvn verify            # + the end-to-end IT: spawns the shaded jar and speaks real JSON-RPC over stdio
-mvn -Pnullaway clean compile   # the three Java servers: compile-time null-safety
+mvn clean verify -Pnullaway   # the three Java servers: the same, with compile-time null-safety
 uv run pytest         # bioportal-term-mcp, against recorded BioPortal answers
 ```
 
 The Java servers do not inherit `cedar-parent`, so each carries its own copy of the parent's
-`nullaway` profile. The profile checks the packages its `nullaway.annotated.packages` property
-lists, and CI runs it before `mvn verify`. A value that may be null and reaches code that requires
+`nullaway` profile. The profile checks the production sources in the packages its
+`nullaway.annotated.packages` property lists. Test sources pass null on purpose and are excluded. CI
+runs the profile before `mvn verify`. A value that may be null and reaches code that requires
 one fails the compile. Declare it with JSpecify's `@Nullable` where null can genuinely occur, and
 otherwise guard it.
 
@@ -133,8 +190,8 @@ No suite needs a key or a server. `bioportal-term-mcp` replays answers recorded 
 which `tests/record_bioportal_answers.py` records again when BioPortal's shapes are in question.
 `cedar-artifact-rest-mcp` meets a real server in the whole-stack smoke instead: the REST tier's
 `mcp` suite starts the packaged jar over stdio on the local stack. It checks validation and artifact
-creation, reading, updates and deletion. Run `mvn package` in `mcp/cedar-artifact-rest-mcp` first
-if the jar is missing or older than its sources.
+creation, reading, updates and deletion. It refuses a jar older than its sources. `cedarcli build
+java` produces a current one, as does `./mvnw package` in `mcp/cedar-artifact-rest-mcp`.
 
 For a focused check, run `npm run smoke:rest -- mcp` from `cedar-development/ops/e2e` with
 the local profile loaded. Both test users need distinct enabled API keys. Separate MCP sessions
@@ -205,7 +262,7 @@ declare the tokens held at the commit the version names, and when the page reads
 version lacks. It also fails when the pin lags the token checkout and the package's `scss/` or
 `css/` sources changed after the commit the version names, since the vendored stylesheets may then
 differ from current ones. Advance the pin then, or when the page needs a newer token. To advance it, take the version the `dev`
-dist-tag names, replace the vendored files from that tarball, and rewrite the manifest. The same
+dist-tag names, replace the files the manifest lists from that tarball, and rewrite the manifest. The same
 check fails when the page links the vendored stylesheets without `focus.css`, which draws the
 shared focus ring.
 
@@ -214,8 +271,8 @@ cd $CEDAR_HOME/mcp/cedar-cee-mcp/src/main/resources/web/vendor/cedar-design-toke
 version=$(curl -s https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter%2fcedar-design-tokens \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["dist-tags"]["dev"])')
 curl -sf "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-design-tokens/-/cedar-design-tokens-$version.tgz" \
-  | tar -xzf - --strip-components=2 package/dist/custom-properties.css package/dist/focus.css \
-      package/dist/secondary-action.css
+  | tar -xzf - --strip-components=2 $(python3 -c \
+      'import json; print(*("package/dist/" + name for name in json.load(open("manifest.json"))["files"]))')
 python3 - "$version" <<'PY'
 import hashlib, json, pathlib, sys
 manifest = json.loads(pathlib.Path('manifest.json').read_text())
@@ -255,8 +312,9 @@ add an independent annotations pin. The SDK's Jackson 3 also accepts this line b
 
 ## What the Servers Write
 
-`cedar-artifact-rest-mcp` is the only server that persists CEDAR artifacts. Its `delete_*` operations
-are irreversible. Tool descriptions require human confirmation, but the server does not enforce it.
+`cedar-artifact-rest-mcp` is the only server that persists CEDAR artifacts. Its `delete_*` and
+`publish_*` operations are irreversible, and `set_*_open` changes who can read an artifact without
+signing in. Tool descriptions require human confirmation, but the server does not enforce it.
 
 Identity belongs to CEDAR. Every identifier a stored artifact carries — its own, its children's, and
 the property IRIs in its `@context` — is minted by the server on create, so nothing here invents one.

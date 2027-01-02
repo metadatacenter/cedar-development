@@ -373,7 +373,7 @@ def main():
         p.add_argument("--goldens", default="goldens", help="Goldens directory.")
         p.add_argument("--server", required=True, help="Terminology server base URL.")
         p.add_argument("--ontology", nargs="*", help="Restrict to these acronyms.")
-        p.add_argument("--kinds", nargs="*", help="Restrict to these kinds (ontology/branch/class/valueSet).")
+        p.add_argument("--kinds", nargs="*", help="Restrict to these kinds (ontology/branch/class).")
         p.add_argument("--input-text", default="", help='inputText to send (default "" = enumerate).')
         p.add_argument("--probe-size", type=int, default=MAX_LIMIT,
                        help=f"limit of the first request; covers most branches in one request. "

@@ -20,7 +20,7 @@ HTTP_CONNECTOR = re.compile(r'^(?P<indent>\s*)-\s*type:\s*http\s*$', re.MULTILIN
 REQUIRED_NGINX_DIRECTIVES = (
     (re.compile(r'^\s*proxy_set_header\s+Forwarded\s+"";\s*$', re.MULTILINE), 'proxy_set_header Forwarded "";'),
     (re.compile(r'^\s*proxy_set_header\s+X-Forwarded-Host\s+\$host;\s*$', re.MULTILINE), 'proxy_set_header X-Forwarded-Host $host;'),
-    (re.compile(r'^\s*proxy_set_header\s+X-Forwarded-Port\s+\$server_port;\s*$', re.MULTILINE), 'proxy_set_header X-Forwarded-Port $server_port;'),
+    (re.compile(r'^\s*proxy_set_header\s+X-Forwarded-Port\s+\$(?:server_port|cedar_forwarded_port);\s*$', re.MULTILINE), 'proxy_set_header X-Forwarded-Port $server_port;'),
     (re.compile(r'^\s*proxy_set_header\s+X-Forwarded-Server\s+\$host;\s*$', re.MULTILINE), 'proxy_set_header X-Forwarded-Server $host;'),
     (re.compile(r'^\s*proxy_set_header\s+X-Forwarded-Proto\s+\$scheme;\s*$', re.MULTILINE), 'proxy_set_header X-Forwarded-Proto $scheme;'),
 )

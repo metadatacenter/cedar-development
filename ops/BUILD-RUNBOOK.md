@@ -189,7 +189,7 @@ and CEVCD promotion proofs early. Ordinary development trains need none of these
 `--dry-run` to dispatch after the checks pass.
 
 The release target must match the train base, and `--next-version` must advance. As `release plan`
-does, the check activates Java 21 and Node 24 on `PATH` when the shell offers other versions
+does, the check activates Java 21 and Node 26.15.1 on `PATH` when the shell offers other versions
 (printing a `Toolchain:` line for each substitution), and validates release credentials, target
 refs, registry occupancy, toolchain and source contracts before dispatch.
 
@@ -367,7 +367,9 @@ Nexus cleanup runs daily at 01:00 Pacific time (09:00 UTC in winter, 08:00 UTC i
 - **`npm-cedar`** removes prereleases after 7 days and releases after 30 days. Train completion
   copies the train's design tokens, CEVCD, CED and model tarballs unchanged to
   `npm-cedar-releases` (no cleanup policy, no redeploy) and records them under `retainedPackages`;
-  platform releases refuse a train without that evidence.
+  platform releases refuse a train without that evidence. The whole-stack smoke installs the
+  picker's locked packages, which can be older than the train. Where Nexus has deleted one,
+  `docker_acceptance.py` installs the train's retained build of it instead.
 - **`docker-cedar` and `docker-cedar-internal`** remove `-dev.` tags 7 days after upload. Because
   `cedarcli docker start` verifies every selected image's `RepoDigests` against the completion
   record and starts Compose with pulling disabled, a machine can pull a train's images only within
@@ -400,7 +402,13 @@ workflow, reports recorded publication completions and prints the recovery decis
 cedarcli publish train-status <TRAIN_ID>
 ```
 
-- **No source record:** publication could not have started; create a new train ID.
+The image count tracks logical images. Each image completes when both its amd64 and arm64 jobs pass.
+
+- **Dispatch pending.** If neither the workflow nor the source record is visible, run
+  `cedarcli publish train-status <TRAIN_ID> --watch`. It allows up to 90 seconds for GitHub to
+  list the workflow. If it times out, recheck the same ID and the Actions run before dispatching again.
+- **Confirmed failure before source capture.** When the workflow has failed or been cancelled
+  and no source record exists, publication could not have started. Create a new train ID.
 - **Source record with incomplete publication:** resumable when source and train configuration stay
   unchanged. If the fix changes either, commit it and create a new train instead—a train ID always
   means one fixed commit set.
@@ -526,7 +534,7 @@ gh api \
   --jq '.package.version'
 ```
 
-Pin that version in both dependency surfaces and regenerate both locks with Node 24.24.0:
+Pin that version in both dependency surfaces and regenerate both locks with Node 26.15.1:
 
 ```bash
 cd $CEDAR_HOME/cedar-embeddable-editor

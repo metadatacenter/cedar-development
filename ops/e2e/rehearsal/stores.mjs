@@ -126,6 +126,12 @@ export async function storeFindings() {
   return compareStores({ graph, stored: storedArtifacts(), indexed, folders });
 }
 
+/** The home folder recorded for each user. Read before signing anyone in, since a sign-in sets it again. */
+export async function storedHomes(ids) {
+  const rows = await cypher('MATCH (u:User) WHERE u._id IN $ids RETURN u._id AS id, u.homeFolderId AS homeFolderId', { ids });
+  return Object.fromEntries(ids.map(id => [id, rows.find(row => row.id === id)?.homeFolderId ?? null]));
+}
+
 /** Recovery records still held, by label, with the reason for each parked one. */
 export async function pendingJobs() {
   return cypher('MATCH (j) WHERE any(label IN labels(j) WHERE label IN $labels) '

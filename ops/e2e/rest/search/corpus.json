@@ -1,10 +1,16 @@
 {
-  "revision": 2,
+  "revision": 3,
   "fields": [
     {"alias":"title-field","name":"title","type":"text"},
     {"alias":"publisher-field","name":"publisher","preferred":"publishing institution","type":"text"},
     {"alias":"contact-field","name":"Contact Email","type":"text"},
-    {"alias":"topic-field","name":"topic","type":"term"},
+    {"alias":"topic-field","name":"topic","type":"term","terms":[
+      {"uri":"http://edamontology.org/topic_2269","label":"statistics"},
+      {"uri":"https://example.org/terms/statistics-other","label":"statistics"},
+      {"uri":"https://example.org/terms/unlabelled","label":"Unlabelled"},
+      {"uri":"https://example.org/terms/lifecycle-old","label":"Oldlifeterm"},
+      {"uri":"https://example.org/terms/lifecycle-new","label":"Newlifeterm"}
+    ]},
     {"alias":"url-field","name":"url","type":"link"},
     {"alias":"notes-field","name":"Notes","type":"text"},
     {"alias":"tags-field","name":"Tags","type":"text"},

@@ -67,3 +67,35 @@ for (const [engine, type] of Object.entries({chromium, firefox, webkit}))
       assert.equal(session.actions.length,automaticPanel?1:2,'do not close the automatically opened panel');
     }
   });
+
+for (const [engine, type] of Object.entries({chromium, firefox, webkit}))
+  test(`${engine}: a control pushed out of the window is scrolled to again, and a covered one still fails`, async t => {
+    const browser = await type.launch(launchOptions(engine));
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport:{width:375,height:667}});
+    const show = async () => {
+      await page.setContent(`<!doctype html><body style="margin:0"><div id="late"></div>
+        <div style="height:600px"></div><button style="display:block;height:24px" onclick="this.dataset.pressed='yes'">Preview</button>
+        <div style="height:600px"></div>`);
+      await page.evaluate(() => scrollTo(0, 0));
+    };
+    const button = page.locator('button');
+    // What loads late arrives just after the scroll, which did nothing since the button was in view.
+    let scrolls, late;
+    const followed = {scrollIntoViewIfNeeded: async () => {await button.scrollIntoViewIfNeeded(); if (++scrolls === 1) await page.evaluate(late);},
+      evaluate: (...read) => button.evaluate(...read)};
+    const press = options => {scrolls = 0; return pointer({page, actions: [], flush: async () => {}}, followed, options);};
+    await show();
+    late = () => {document.querySelector('#late').style.height = '100px';};
+    await press();
+    assert.equal(await button.getAttribute('data-pressed'), 'yes');
+    assert.equal(scrolls, 2);
+    await show();
+    late = () => {document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0">Cover</div>');};
+    await assert.rejects(press(), /Displayed control is obstructed: Preview/);
+    assert.equal(scrolls, 1, 'a covered control is reported from where it stood');
+    await show();
+    await page.evaluate(() => {document.querySelector('#late').style.height = '100px';});
+    await assert.rejects(press({scroll: false}), /Displayed control is outside the window: Preview/);
+    assert.equal(scrolls, 0);
+  });

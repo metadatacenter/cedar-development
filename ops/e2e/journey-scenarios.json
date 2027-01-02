@@ -833,6 +833,122 @@
       "promise": "A type filter and a sort follow a folder link, the user profile keeps them, and the way back from an account page opens the Workspace with them"
     }
   ],
+  "workspace-more-filters": [
+    {
+      "id": "more-filters-menu",
+      "promise": "A folder opened without filters shows nothing new but the More filters chip, whose menu lists ten filters, all eighteen when asked, and finds one by its name"
+    },
+    {
+      "id": "more-filters-folder",
+      "promise": "A status set inside a folder lists drafts from it and every folder inside it under a Folder chip, a reload and Back and Forward restore each listing, and clearing it returns to the folder's own contents"
+    },
+    {
+      "id": "more-filters-constraints",
+      "promise": "A vocabulary found in the index and an answer typed by keyboard alone list the one definition that has both, the profile keeps them, and a filter they exclude is unavailable with its reason"
+    },
+    {
+      "id": "more-filters-yes-no",
+      "promise": "A Yes/No answer chosen with no template asks for the template first, then lists the one record answered Yes, and clearing the answer and the template widens the listing back to the folder"
+    }
+  ],
+  "workspace-resource-filters": [
+    {
+      "id": "filter-owner",
+      "promise": "Owner, set to a person found by name, lists only what that person owns in the folder and every folder inside it, an artifact handed over to them among it"
+    },
+    {
+      "id": "filter-created-by",
+      "promise": "Created by, set to Me, lists what the person made, including what someone else owns now, and leaves out what another person made"
+    },
+    {
+      "id": "filter-created",
+      "promise": "Created, set to the last 7 days, lists everything just made, and a range of dates before anything was made lists nothing and says so"
+    },
+    {
+      "id": "filter-category",
+      "promise": "Category, with two categories found by name and both required, lists the one artifact that carries both"
+    },
+    {
+      "id": "filter-folder",
+      "promise": "Folder, set to a folder found by name, lists what that folder holds rather than the folder on show"
+    },
+    {
+      "id": "filter-version-range",
+      "promise": "Version range lists the artifacts whose version lies between the two written, without the drafts below them, the version above them, or anything that has no version"
+    },
+    {
+      "id": "filter-openview",
+      "promise": "OpenView, set to enabled, lists an artifact opened itself, an open folder, and what that folder holds"
+    },
+    {
+      "id": "filter-search-in",
+      "promise": "Search in looks for the words typed in descriptions alone, then in identifiers too, and once cleared finds the name that holds them as well"
+    },
+    {
+      "id": "filters-beside-type-and-sort",
+      "promise": "The Type filter and the sort keep working beside a new filter: the listing holds the types chosen, in the order chosen, and the menu says Template does not go with Type"
+    }
+  ],
+  "workspace-answer-filters": [
+    {
+      "id": "filter-answers-any",
+      "promise": "Answer, with two whole answers of which either will do, finds the lists that hold one of them, though one is written with a quotation mark and a backslash"
+    },
+    {
+      "id": "filter-answer-count",
+      "promise": "Number of answers, with a least number and no greatest, lists the definitions with more answers, one that admits a whole branch among them, and not the one with a single answer"
+    },
+    {
+      "id": "filter-datatype",
+      "promise": "Datatype, set to Numeric, lists the definition of a decimal number and no text or term definition"
+    },
+    {
+      "id": "filter-source",
+      "promise": "Source, set to two sources, lists the definitions that draw answers from either"
+    },
+    {
+      "id": "filter-rule-kind",
+      "promise": "Rule kind, set to two kinds, lists the definition that admits a whole vocabulary and the one that refers to another definition, and not the ones that list their terms"
+    },
+    {
+      "id": "filter-field-value",
+      "promise": "Field value finds the record whose field holds a text with quotation marks, parentheses, a colon and a backslash, read as text and not as query syntax"
+    },
+    {
+      "id": "filter-find-words",
+      "promise": "Each word typed in the Template filter's find box leaves fewer templates, those whose names hold every word in any order, and the one left can be chosen"
+    },
+    {
+      "id": "filters-with-typed-words",
+      "promise": "A template, a field's value and words typed in the search bar narrow the listing together, the words keep their own OR, and every chip keeps its place"
+    },
+    {
+      "id": "filters-with-refused-words",
+      "promise": "Words the server cannot read are refused with the server's own message while every filter stays set, and corrected words list again under the same filters"
+    }
+  ],
+  "workspace-filter-link": [
+    {
+      "id": "filter-link-opened",
+      "promise": "The address of a filtered listing, opened by a second person who may read the folder, shows the same filters by name and lists the same artifact"
+    },
+    {
+      "id": "filter-link-permissions",
+      "promise": "A filter on what one person made lists all of it to that person, and to a second person who opens the same address only what was shared with them"
+    },
+    {
+      "id": "filter-link-me",
+      "promise": "Me in an address means whoever opens it, so the second person sees what they made themselves"
+    },
+    {
+      "id": "filter-link-closed-folder",
+      "promise": "An address that names a folder the second person cannot read lists nothing from it and does not show its name"
+    },
+    {
+      "id": "filter-link-unknown-person",
+      "promise": "An owner filter link for a missing user shows “Owner: Name unavailable” and no results without enumerating the user directory"
+    }
+  ],
   "workspace-pagination": [
     {
       "id": "second-page-editor-return",
@@ -950,7 +1066,11 @@
     },
     {
       "id": "newer-release-unreadable",
-      "promise": "A newer release the author cannot read is never offered or attached, and the parent stays unchanged and unwritten"
+      "promise": "A newer release the author cannot read is never named, offered or attached, and the parent stays unchanged and unwritten"
+    },
+    {
+      "id": "readable-release-below-unreadable",
+      "promise": "A readable release between the author's and an unreadable newest one is offered and attached, and the newest one is never disclosed"
     },
     {
       "id": "origin-unreadable",
@@ -989,6 +1109,14 @@
       "promise": "field: a parent edited while Save as reusable draft is unsent keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
     },
     {
+      "id": "field-child-edited-lost-reply",
+      "promise": "field: a child edited after its reusable draft was unconfirmed is stored with the edit under the identity first sent, attaches once, and saves and reopens"
+    },
+    {
+      "id": "field-child-edited-unsent",
+      "promise": "field: a child edited after its reusable draft was unsent is stored with the edit under the identity first sent, attaches once, and saves and reopens"
+    },
+    {
       "id": "element-parent-edited-pending",
       "promise": "element: a parent edited while Save as reusable draft is pending keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
     },
@@ -999,6 +1127,14 @@
     {
       "id": "element-parent-edited-unsent",
       "promise": "element: a parent edited while Save as reusable draft is unsent keeps its edit, attaches one stored artifact on repetition, and saves and reopens"
+    },
+    {
+      "id": "element-child-edited-lost-reply",
+      "promise": "element: a child edited after its reusable draft was unconfirmed is stored with the edit under the identity first sent, attaches once, and saves and reopens"
+    },
+    {
+      "id": "element-child-edited-unsent",
+      "promise": "element: a child edited after its reusable draft was unsent is stored with the edit under the identity first sent, attaches once, and saves and reopens"
     }
   ],
   "value-constraint": [
@@ -1127,6 +1263,38 @@
     {
       "id": "workspace-kinds",
       "promise": "Details lists the category attached to a template, element, field, metadata and value constraint and drops it once detached, changing none of them, and a folder lists none"
+    }
+  ],
+  "renumber-draft": [
+    {
+      "id": "dialog-validation",
+      "promise": "Renumber Draft is offered on the head draft, absent on the published predecessor, and rejects versions at or below the predecessor before sending a request"
+    },
+    {
+      "id": "renumber-up-three-stores",
+      "promise": "Renumbering a head draft upward updates Workspace and agrees across document, graph and search stores"
+    },
+    {
+      "id": "renumber-down-three-stores",
+      "promise": "Renumbering a head draft downward above its published predecessor updates Workspace and agrees across document, graph and search stores"
+    },
+    {
+      "id": "live-server-refusals",
+      "promise": "The live resource server refuses published artifacts, versions not above predecessor, missing or stale If-Match, and non-owners without mutating any store"
+    }
+  ],
+  "datacite-doi": [
+    {
+      "id": "draft-doi-creation",
+      "promise": "Creating a draft DOI records it on the local stand-in DataCite API, persists the DRAFT registration record in Neo4j, and lets an authorized reader fetch its metadata"
+    },
+    {
+      "id": "metadata-auth-gate",
+      "promise": "GET /datacite/doi-metadata refuses a signed-in user without read access (403 noReadAccessToArtifact) and an unowned DOI (404 resourceNotFound) with zero requests to DataCite"
+    },
+    {
+      "id": "findable-doi-minting",
+      "promise": "Publishing a DOI mints a findable DOI on the local stand-in DataCite API, attaches it to the artifact document and graph metadata, and advances the bridge registration record to ATTACHED"
     }
   ]
 }

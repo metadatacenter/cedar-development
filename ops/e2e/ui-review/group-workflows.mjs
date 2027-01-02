@@ -67,15 +67,21 @@ export async function collectGroupWorkflows(session,record){
     } finally {session.expectedNetworkFailures.clear();}
    },'Real membership refusal after administrator access is revoked while the confirmation is open. The group roster is unchanged.');
    await r('member-view',async()=>{
-    session.expectedNetworkFailures.add('Non-administrator roster read is intentionally refused');
+    // Check the server refusal directly. Workspace checks self-membership before requesting a roster.
+    assert.equal((await session.groups.call('GET',path+'/users')).status,403);
+    const reads=new Set();
+    const track=request=>{if(request.method()==='GET')reads.add(new URL(request.url()).pathname);};
+    page.on('request',track);
     try {
-    const refused=page.waitForResponse(res=>new URL(res.url()).pathname===path+'/users'&&res.request().method()==='GET');
-    await selectFixture();assert.equal((await refused).status(),403);
-    const message=page.getByText('You are a member of this group, but not a Group Administrator.',{exact:true});
-    await message.waitFor();await message.scrollIntoViewIfNeeded();
-    assert.equal(await page.getByRole('button',{name:'Save',exact:true}).count(),0);
-    assert.equal(await page.locator('.groups-member-count').count(),0);
-    }finally{session.expectedNetworkFailures.clear();}
+     await selectFixture();
+     const message=page.getByText('You are a member of this group, but not a Group Administrator.',{exact:true});
+     await message.waitFor();await message.scrollIntoViewIfNeeded();
+     await page.locator('.groups-administrators').getByRole('listitem',{name:person,exact:true}).waitFor();
+     assert.ok(reads.has(path+'/membership/me'));
+     assert.ok(!reads.has(path+'/users'),'A non-administrator must not request the private roster');
+     assert.equal(await page.getByRole('button',{name:'Save',exact:true}).count(),0);
+     assert.equal(await page.locator('.groups-member-count').count(),0);
+    }finally{page.off('request',track);}
    },'A real non-administrator member sees membership context without administrator controls or the private roster.');
   } finally {
    if(originalRoster){

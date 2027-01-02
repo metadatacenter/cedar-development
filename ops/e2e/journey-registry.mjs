@@ -33,6 +33,7 @@ import { duplicationJourney } from "./duplication-journey.mjs";
 import { copyOpenViewJourney } from "./copy-openview-journey.mjs";
 import { templateEvolutionJourney } from "./template-evolution-journey.mjs";
 import { publicationJourney } from "./publication-journey.mjs";
+import { renumberDraftJourney } from "./renumber-draft-journey.mjs";
 import { selectionDeleteJourney, partialSelectionDeleteJourney } from "./selection-delete-journey.mjs";
 import { largeMetadataJourney, mixedMetadataJourney, keyboardMetadataJourney, keyboardRepeatedMetadataJourney,
   metadataNavigationJourney, metadataRecordSwitchJourney, designerReturnContextJourney, metadataReturnContextJourney } from "./ordinary-editing-journey.mjs";
@@ -46,12 +47,17 @@ import { designerOrderJourney, largeDesignerJourney, designerKeyboardJourney, de
 import { workspaceKeyboardFoldersJourney, workspaceKeyboardSelectionJourney, workspaceTypeFilterJourney,
   workspaceListingPreferencesJourney, workspacePaginationJourney, workspaceSearchReturnJourney,
   workspaceRenamedBreadcrumbJourney } from "./workspace-navigation-journey.mjs";
+import {
+  workspaceAnswerFiltersJourney, workspaceFilterLinkJourney, workspaceResourceFiltersJourney,
+} from "./workspace-filter-listings-journey.mjs";
+import { workspaceMoreFiltersJourney } from "./workspace-filters-journey.mjs";
 
 import { booleanJourney } from "./boolean-journey.mjs";
 import { durationJourney } from "./duration-journey.mjs";
 import { codedValueConstraintJourney } from "./coded-value-constraint-journey.mjs";
 import { valueConstraintJourney } from "./value-constraint-journey.mjs";
 import { categoryKindsJourney, categoryTaggingJourney } from "./category-journey.mjs";
+import { dataciteDoiJourney } from "./datacite-doi-journey.mjs";
 import { OPT_IN_VARIABLE as VALUE_CONSTRAINT_VARIABLE } from "./value-constraint-fixtures.mjs";
 
 // JOURNEYS lists every self-contained journey under the key the runners know it by. Each journey
@@ -121,6 +127,7 @@ export const ORDINARY = [
   { key: "copy-openview", run: copyOpenViewJourney },
   { key: "template-evolution", run: templateEvolutionJourney },
   { key: "publication", run: publicationJourney },
+  { key: "renumber-draft", run: renumberDraftJourney },
   { key: "selection-delete", run: selectionDeleteJourney },
   { key: "partial-selection-delete", run: partialSelectionDeleteJourney },
   { key: "large-metadata", run: largeMetadataJourney },
@@ -147,6 +154,10 @@ export const ORDINARY = [
   { key: "workspace-keyboard-selection", run: workspaceKeyboardSelectionJourney },
   { key: "workspace-type-filter", run: workspaceTypeFilterJourney, shares: LISTING_PREFERENCES },
   { key: "workspace-listing-preferences", run: workspaceListingPreferencesJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-more-filters", run: workspaceMoreFiltersJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-resource-filters", run: workspaceResourceFiltersJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-answer-filters", run: workspaceAnswerFiltersJourney, shares: LISTING_PREFERENCES },
+  { key: "workspace-filter-link", run: workspaceFilterLinkJourney, shares: LISTING_PREFERENCES, authentication: "signs in as another user" },
   { key: "workspace-pagination", run: workspacePaginationJourney },
   { key: "workspace-search-return", run: workspaceSearchReturnJourney },
   { key: "workspace-renamed-breadcrumb", run: workspaceRenamedBreadcrumbJourney },
@@ -154,6 +165,7 @@ export const ORDINARY = [
   { key: "coded-value-constraint", run: codedValueConstraintJourney },
   { key: "category-tagging", run: categoryTaggingJourney, authentication: "signs in as another user" },
   { key: "category-kinds", run: categoryKindsJourney },
+  { key: "datacite-doi", run: dataciteDoiJourney },
 ].map(entry => Object.freeze({ authentication: null, ...entry }));
 
 // OPT_IN lists the journeys that need a stack configured beyond the ordinary one. Each runs only when

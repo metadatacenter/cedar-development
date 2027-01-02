@@ -13,56 +13,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 ## Features
 
-- **1. Let an author renumber a draft.** A draft's version is the number its publication will
-  carry. The Workspace asks for it when the draft is created, starting at the next patch and
-  accepting anything higher, and asks again at publication, where it accepts anything no lower.
-  Between the two, nothing can change it. An ordinary update refuses any change to `pav:version`,
-  `bibo:status` or `pav:previousVersion`, which lifecycle commands maintain, and a verbatim write
-  that changes any of the three is refused with `VERBATIM_WRITE_REFUSED` unless it only re-spells
-  the same value. An author who decides partway through a draft that the change is a major one can
-  wait for publication, or delete the draft and lose its edits. The manual procedure an
-  administrator used until October needs that verbatim write, so it no longer works either, as
-  [Renumbering a Draft by Hand](BACKEND-RUNBOOK.md#renumbering-a-draft-by-hand) records.
-
-  Add a lifecycle command that renumbers the head draft of a series. Under the version lock it
-  refuses anything but a draft with no successor, and requires the new version to exceed the
-  published predecessor's, as creating the draft did. It writes the document's `pav:version`
-  conditionally on the stored body's ETag, keeping a pre-image, then sets the graph node's
-  `pav_version`, restores the document if the graph update fails, and queues the version
-  projection so that search follows. Offer it on a draft in the Workspace, with the version
-  validation its draft and publish dialogs already apply, and as a tool in the artifact REST MCP.
-
-  Once the renumbering command is available, replace the runbook's account of the retired
-  procedure with instructions for using the command.
-
-  Done when an author can renumber a draft from the Workspace, the document, graph and search
-  agree afterwards, and the command refuses a published artifact, a draft with a successor and a
-  version not above its predecessor's.
-
-- **2. Decide who may read DOI metadata with the repository's DataCite credential, and add an e2e
-  journey that creates a DOI and a draft DOI.** **Production consequence:** a narrower gate refuses
-  some callers that read today. No data migration. A findable DOI is permanent, so the journey must
-  never reach production DataCite.
-
-  The DataCite metadata route, `GET /datacite/doi-metadata/{id}` (`DataCiteResource.getDOIMetadata`), asks DataCite what it holds for a
-  DOI, and the request carries the deployment's DataCite basic credentials, so DataCite answers for
-  the repository's drafts as well as for public DOIs. The route's only check is `LoggedIn`: any
-  signed-in user can have CEDAR spend that credential on any DOI.
-
-  Decide whether `LoggedIn` is the right gate for a route that spends repository credentials, or
-  whether a caller must hold a right over the artifact the DOI was minted for, or the route should
-  answer public DOIs without the credential. Done when the route enforces the chosen gate, with a
-  test of a caller it refuses.
-
-  No smoke tier creates a DOI or a draft DOI, so the gated tiers never exercise the bridge server's
-  DataCite minting path. The native profile ships placeholder DataCite credentials
-  (`bin/templates/set-env-external.sh`), so a journey can run only against a DataCite test account
-  or against a stand-in for the DataCite API that the bridge server is pointed at. Neither exists.
-  Choose between them, then add the journey to the gated tiers. Done when `cedarcli test e2e` creates
-  a draft DOI and a findable DOI for an artifact and checks what the artifact and the bridge record
-  afterwards.
-
-- **3. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
+- **1. Add lightweight, flat artifact tags orthogonal to system Categories.** Keep Categories as a
   system-provided, hierarchical classification capability (for imported taxonomies such as NCI
   caDSR and official CEDAR classifications that only administrators manage) and introduce **Tags**
   as a separate, flat user-tagging feature. Do not force user tagging into the hierarchical category
@@ -101,7 +52,7 @@ the embeddable editor is in [FRONTEND-ROADMAP.md](./FRONTEND-ROADMAP.md#cee), an
 
 <a id="shared-artifact-provenance"></a>
 
-- **4. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
+- **2. Define a common RDF-based provenance model for all CEDAR artifacts.** Use one JSON-LD
   context and a shared set of rules for templates, elements, fields, value constraints and
   metadata instances. Preserve the PAV and OSLC record of who created or updated each revision.
   Record scientific authorship, editing, curation, review, endorsement and publication separately.
@@ -146,25 +97,25 @@ for this extension before accepting either document in CEDAR.
 
 ```yaml
 type: value-constraint
-name: Epithelial cell types
-description: Cell Ontology branch used for epithelial cell typing.
-id: https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003
+name: "Epithelial cell types"
+description: "Cell Ontology branch used for epithelial cell typing."
+id: "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003"
 status: published
 version: 1.0.0
 modelVersion: 1.7.0
 datatype: iri
 values:
   - type: branch
-    sourceAcronym: CL
-    sourceName: Cell Ontology
-    sourceSystem: bioportal
-    termBaseIri: http://purl.obolibrary.org/obo/CL_0000066
-    termBaseLabel: epithelial cell
-    termMaxDepth: 0
-    version:
-      id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-      effectiveDate: "2026-07-01"
-      declaredVersion: "2026-07-01"
+    termBaseIri: "http://purl.obolibrary.org/obo/CL_0000066"
+    termBaseLabel: "epithelial cell"
+    vocabulary:
+      acronym: "CL"
+      system: "bioportal"
+      name: "Cell Ontology"
+      version:
+        id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        effectiveDate: "2026-07-01"
+        declaredVersion: "2026-07-01"
 
 provenance:
   authors:
@@ -287,62 +238,25 @@ provenance:
   compaction but gives the graph no ordering. Specify predicates for approval, review,
   endorsement and purpose, including how to associate a role with a particular revision.
 
-- **5. Survey what CompTox offers for PFAS, and make value sets from its PFAS categories.** CEDAR
-  uses CompTox in two places. The bridge server loads one structure list, `PFASSTRUCTV5`, for the PFAS
-  field. The terminology server serves
-  [the `EPA-PFAS` value sets](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets), which hold the
-  chemicals of two drinking-water methods and the union of both. Neither uses the PFAS categories that
-  EPA registers in CompTox. The list
-  [`EPAPFASCAT`](https://comptox.epa.gov/dashboard/chemical-lists/EPAPFASCAT) defines each category by
-  chemical structure and gives it a DTXSID of its own. Without these categories, an author cannot limit
-  a field to one family of PFAS or ask which category a chemical belongs to.
-
-  Start with a survey of CompTox that answers these questions:
-
-  - Which categories exist, how many chemicals each one holds, and how far they overlap. EPA describes
-    the list as under continuous curation, so record the date of each answer.
-  - Whether the CTX API returns the chemicals of a category, or only the Dashboard does.
-  - Which other PFAS lists are worth offering, and whether the bridge server should move to a newer
-    structure list. The Dashboard also names `PFASSTRUCTV6`.
-
-  Then decide what the value sets hold. One value set of the categories lets a user record the category
-  itself. One value set for each category lets an author limit a field to the chemicals in it. The two
-  can coexist. A category with thousands of chemicals may suit the bridge server's lookup better than a
-  value set.
-
-  Build on the `EPA-PFAS` ingest, which keeps each chemical's CompTox page as its IRI, archives EPA's
-  responses and gives a changed list a new version. Done when the survey and the decision are recorded
-  and, for the categories chosen, an author can select the value set in the term picker and a user can
-  save an instance with an answer from it.
-
-- **6. Surface answer search in designer pickers and Workspace, and decide on revision grouping.**
-  Help authors find value constraints and fields by possible answer (`[pv]`, `[pv]=`) and
-  answer count (`value_count`, `min_values`, `max_values`).
-
-  - **Embeddable designer search pickers (CED and CEVCD).** Search inputs in
-    `cedar-embeddable-designer` and `cedar-embeddable-value-constraint-designer` currently advertise
-    name-only lookup (`Search value constraints by name`, `Enter a name to find reusable fields.`,
-    `Value constraint name`) and do not mention `[pv]` syntax or provide an optional answer-search toggle
-    or cardinality filter. Update the placeholders and helper hints, and agree on any explicit answer-search
-    picker affordance (keeping the visual design cohesive).
-  - **Workspace search bar and `answerSearch()` ergonomics.** `cedar-workspace` only builds `[pv]` queries
-    from its `answerSearch()` helper for selected labels/strings, drops incompatible filters rather than
-    preserving `resource_types=value-constraint`, and provides no search-bar syntax help link. Update
-    `answerSearch()` to emit `[pv]=` for pasted `https?://` IRIs and CURIEs, preserve compatible
-    `resource_types=value-constraint` scoping, and add a concise syntax help link/popover in the search bar
-    (plus render returned `valueCount` and `matchedValues` metadata on results so authors can tell lists
-    apart without opening them).
-  - **Near-duplicate and revision grouping.** Decide whether revisions of one value constraint (or near-duplicate
-    caDSR/FHIR families sharing the same answer set) should group into one result row, and whether ordinary
-    non-`[pv]` searches should ever match answers.
-
-  Done when the CED/CEVCD pickers, Workspace `answerSearch()` and search help are shipped
-  and verified, and the grouping decision is recorded.
+- **3. Complete live CTX fetch, terminology ingest, and value-constraint verification for the
+  settled CompTox vocabularies.** Using the `comptox/` adapter in
+  [`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters) (policies and
+  vocabulary list in
+  [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#comptox-pfas-registry-and-vocabulary-adapter)), run live
+  CTX fetch and archiving against EPA CTX API v1.2.0 with `CEDAR_COMP_TOX_API_KEY` on the target
+  host, ingest the resulting [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files)
+  files (`IngestJob --source neutral-file --source-system epa`) into the terminology server's SQLite
+  catalog and search index, and verify for each of the ten chosen vocabularies (`EPA-PFAS`,
+  `EPAPFASCAT`, `PFASTRIV2`, `PFOAPFOSCERCLAV1`, `PFASDEV5`, `CPDAT-PUC`, `CPDAT-LPT`,
+  `MMDB-MEDIA`, `CPDAT-FUNC-USE`, `TOXCAST-ASSAYS`) that an author can bind its versioned value
+  constraint to a field and a user can save an instance with an answer from it. Revisit
+  per-category `EPAPFASCAT` Markush child lists once `USEPA/ccte-api-chemical#10` and `#104`
+  resolve.
 
 ## Security
 
-- **7. Protect `main` in every repository, and give the release an identity of its own.** `main` is
-  unprotected in all forty-three repositories, so a commit can land there without ever reaching a
+- **4. Protect `main` in every repository, and give the release an identity of its own.** `main` is
+  unprotected in every repository of the build train, so a commit can land there without ever reaching a
   train, which captures `develop`. The next release then replaces it: the work leaves the branch
   that held it and nothing says so afterwards. A hotfix and the unit test guarding it came within
   one reading of an advisory line of going that way. The release gate refuses such a source now, and
@@ -350,12 +264,12 @@ provenance:
 
   **The goal is that no ordinary push lands on `main`.** A protection rule written around whoever
   runs the release protects nothing against the case that prompted this. `cedarcli release start`
-  pushes to `main` in thirty-nine repositories as that person, so granting them the bypass reopens
+  pushes to `main` as that person in every train repository that takes a platform release, so granting them the bypass reopens
   the hole the rule closes. The release therefore needs credentials of its own.
 
   **Give the release a GitHub App, and let only the app bypass the rule.** Register an app owned by
   the `metadatacenter` organization with read and write access to repository contents, and install
-  it on the forty-three repositories. Its private key stays with the release operator, outside every
+  it on the train's repositories. Its private key stays with the release operator, outside every
   repository. The release writes refs with plain `git push` in two places, `_push` and the deletion
   of superseded branches (`release_support/integration.py`), and both would authenticate through a
   credential helper that mints an installation token. A token lasts an hour and a release runs
@@ -363,7 +277,7 @@ provenance:
   change. Only the pusher does.
 
   Apply two rulesets to `main` in each repository. Organization rulesets need the Team plan, and the
-  organization is on Free. Free does support rulesets on public repositories, which all forty-three
+  organization is on Free. Free does support rulesets on public repositories, which all of them
   are, so a script applies them one repository at a time through the repository rulesets API. The
   first ruleset restricts updates, creation and deletion of `main`, and lists the app as its only
   bypass actor, so a push by anyone else is refused, an administrator's included. The second blocks
@@ -378,14 +292,13 @@ provenance:
   merge. Give each repository whose npm release works that way a ruleset that requires a pull
   request with no approvals instead, until the route can merge as the app.
 
-  **Fix the release preflight before any ruleset lands.** The preflight checks that each remote
-  accepts every ref the release writes by running `git push --dry-run`
-  (`release_support/preflight.py`). A dry run never sends the ref updates, so GitHub never evaluates
-  its rules against them. The check proves write access and nothing more, although its remedy names
-  branch protection. A repository whose ruleset lacks the app would therefore pass the preflight and
-  refuse the real push after the builds have run. Make the preflight ask GitHub instead.
-  `GET /repos/{owner}/{repo}/rules/branches/main` returns the rules in force on the branch, and
-  reading each ruleset shows whether the app is among its bypass actors.
+  **Tell the release preflight which app to look for.** The preflight reads
+  [GitHub's rules for `main`](RELEASE-RUNBOOK.md#githubs-rules-for-main) and refuses a repository whose
+  rules would refuse the release's push. With no app registered, it asks whether the operator's account
+  bypasses each ruleset. When the app exists, record its ID as `RELEASE_APP_ID` in `cedar-cli`'s
+  `github_rules.py`, so the preflight looks for the app instead. GitHub lists a ruleset's bypass actors
+  only for an account that can edit the ruleset, so the operator's `gh` account needs that access in every
+  repository. Without it the preflight cannot tell, and refuses the release.
 
   **The rule stops an accidental push, not a deliberate one.** The app's key sits where the release
   runs, so an operator who means to push to `main` still can. What the rule prevents is the accident
@@ -398,20 +311,19 @@ provenance:
   API. GitHub's merge produces a commit other than the one the release prepared, so the ledger's
   `expectedCommit` check would have to verify `main` by the tree it records beside that commit
   (`release_support/integration.py`). If the release may merge its own pull requests, the route buys
-  an audit trail rather than a review. If an approval is required, a person approves forty-three pull
+  an audit trail rather than a review. If an approval is required, a person approves dozens of pull
   requests mid-release, since GitHub refuses self-approval. A pull request can also be closed or
   merged out of order by someone else, which weakens the guarantee that a resumed run reproduces the
   refs it recorded.
 
   Prove the rulesets on one repository first. Confirm that an operator's push to `main` is refused,
-  that the app's push succeeds, and that the new preflight reports a ruleset without the app, then
-  apply them to the rest by script. Extend `cedarcli check main` to report any repository missing
-  either ruleset. Until every repository carries them, run `cedarcli check main` on a schedule, so
-  divergence is found the next morning rather than mid-release. Done when every repository refuses
-  an ordinary push to `main`, a release lands `main` as the app, and the preflight refuses a
-  repository whose rules would refuse the release.
+  that the app's push succeeds, and that the preflight refuses a ruleset without the app, then
+  apply them to the rest by script. `cedarcli check main` reports each train repository that
+  lacks either ruleset. Until every repository carries them, run it on a schedule, so divergence is
+  found the next morning rather than mid-release. Done when every repository refuses an ordinary push
+  to `main`, and a release lands `main` as the app.
 
-- **8. Review realm policies and key provenance.**
+- **5. Review realm policies and key provenance.**
   Audit production redirect URIs, direct grants, brute-force protection, registration, external
   identity providers, admin exposure and token, code and action-link lifetimes. Agree on limits
   with client owners and validate them first on staging using the
@@ -424,7 +336,7 @@ provenance:
   verify the public signing certificate and TLS, and exercise the user summary, callback and
   both editors after clearing caches. Apply the same checks to restored realms.
 
-- **9. Enforce the edge limits on production, and choose which application limits to enforce.**
+- **6. Enforce the edge limits on production, and choose which application limits to enforce.**
   **Production consequence:** until then an anonymous caller can spend CEDAR's BioPortal, ORCID, PubMed and
   RRID credentials as fast as it can send requests, and a signed-in user's requests are counted but never
   refused.
@@ -470,73 +382,47 @@ provenance:
   Done when production refuses a burst from one address, every environment's modes and rates are
   recorded in the runbook, and a request over each enforced limit has been refused there.
 
-- **10. Send security headers from the browser applications on staging and production.**
+- **7. Send security headers from the browser applications on staging and production.**
   **Production consequence:** a rule that is too strict can stop a page from loading, signing in or appearing
   inside another site, so each application is tested on staging first.
 
   The native development sites send six headers from `inc/security-headers-frontend.conf`, and the local
-  smoke run passes with them. On staging and production only the services send security headers.
+  smoke run passes with them. The staging files in `os-mirror/staging-ubuntu` send the same six from
+  `snippets/cedar-security-headers-frontend.conf`, which `ops/tests/test_nginx_staging.py` checks at every
+  location. Neither host has these files yet, so there only the services send security headers.
 
-  - List the pages that other sites show in a frame, starting with OpenView. `X-Frame-Options` and
-    `frame-ancestors 'self'` would block them, so those pages need a list of allowed sites.
-  - Add the headers to the browser sites in `os-mirror/staging-ubuntu`, and extend
-    `ops/tests/test_nginx_staging.py` to check them. nginx drops them in any location that sets a header of its
-    own, so include them again there.
-  - On staging, sign in, open and save an artifact and download a file in each application, and confirm that the
-    browser reports nothing blocked. Then repeat on production.
+  No CEDAR application, component or document shows a page of another CEDAR site in a frame. The only CEDAR
+  page they frame is `silent-check-sso.html` on the application's own site, which `'self'` allows. The
+  repositories cannot show whether an outside site frames an OpenView page.
+
+  - Before production, look in its access logs for outside sites that refer visitors to OpenView, and check
+    whether any of them shows the page in a frame. Such a site has to be named in `frame-ancestors`, and
+    `X-Frame-Options` dropped for OpenView, because that header cannot name a site.
+  - Install the files on staging. In each application, sign in, open and save an artifact and download a file,
+    and confirm that the browser reports nothing blocked. Then repeat on production.
 
   Done when every browser application on both hosts sends the headers and those checks pass there.
 
-- **11. Put the MySQL connections on TLS, and make the timezone a setting rather than a constant.**
-  **Production consequence:** server certificates and client trust have to exist before rollout, and
-  messaging, monitor and worker restart into the change. No schema migration.
-
-  Both shipped connection blocks hardcode the same three properties: `useSSL: "false"`,
-  `allowPublicKeyRetrieval: "true"` and `serverTimezone: "America/Los_Angeles"`
-  (`cedar-main.yml:95` for messaging, `:121` for the log store). The first two together permit
-  public-key substitution on an unencrypted authentication channel, which is the part to fix.
-
-  The timezone is a different matter. The comment beside it says that the aggregator is
-  self-consistent under the connection timezone, and that forcing UTC would make the connection
-  misread the years of existing rows in `log_request`, `log_cypher` and their `_pre284`
-  predecessors. Hibernate 6 writes each `Instant` as UTC wall-clock time whatever the connection
-  timezone is, and the logging library's native SQL now reads and binds `DATETIME` values as text
-  through `LogSqlTime`, so no zone is applied and the aggregator and explorer agree with what was
-  written. The comment's first claim is therefore stale and should go with this change.
-
-  The second claim still holds for rows stored before the upgrade in Los Angeles time, so the tables
-  can hold both forms, and no single setting reads all of them correctly. Converting those rows is
-  its own piece of work with its own evidence, starting with where the UTC rows begin, so this item
-  only moves the value out of the constant and into the profile.
-
-  Make all three profile-controlled, ship TLS on and public-key retrieval off everywhere but a
-  developer machine, and record the developer exception where the profile is documented. Done when
-  no deployment reads the hardcoded values, a non-development stack refuses an untrusted server
-  certificate, and the timezone is set by the profile that owns the data it was chosen for.
-
-- **12. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
+- **8. Decide the CORS contract per deployment instead of defaulting to `*`.** **Production
   consequence:** a browser application fails cross-origin unless its exact origins are configured
   first, so every environment needs its list before the default changes.
 
   `resolveCorsAllowedOrigins` falls back to `DEFAULT_CORS_ALLOWED_ORIGINS`, which is `"*"`, whenever
-  `CEDAR_CORS_ALLOWED_ORIGINS` is unset or blank
-  (`CedarMicroserviceApplication.java:59`, `:363`). Credentials are then allowed unless an entry
-  equals exactly `*` (`:393`), so a pattern Jetty's `CrossOriginHandler` accepts —
-  `https://*.example.org` — receives credentialed access while the bare wildcard does not.
+  `CEDAR_CORS_ALLOWED_ORIGINS` is unset or blank (`CedarMicroserviceApplication.java`). The fallback lets a
+  page on any site read an answer. Like every list with
+  [a wildcard in an entry](BACKEND-RUNBOOK.md#cors-allowed-origins-cedar_cors_allowed_origins), it never
+  allows credentials.
 
-  **The decision is which origins each deployment serves, and whether a wildcard pattern may ever
-  carry credentials.** It has one complication worth settling with it. The embeddable editor is
-  hosted by third parties and calls `POST /bioportal/integrated-search` from origins CEDAR does not
-  know, which is one reason item 9 keeps that route anonymous. A deny-by-default list closes it
-  unless the policy names it.
+  **The decision is which origins each deployment serves.** It has one complication worth settling with
+  it. The embeddable editor is hosted by third parties and calls `POST /bioportal/integrated-search`
+  from origins CEDAR does not know, which is one reason item 6 keeps that route anonymous. A
+  deny-by-default list closes it unless the policy names it.
 
-  Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile,
-  refuse credentials for any origin expression containing a wildcard rather than only for the bare
-  one, and state what the third-party-embedded routes get. Done when no deployment relies on the
-  fallback, each environment's origins are recorded where it is documented, and tests cover blank,
-  exact, multiple and wildcard configurations.
+  Default to no CORS headers rather than to `*`, require the allow-list in each deployment profile, and
+  state what the third-party-embedded routes get. Done when no deployment relies on the fallback and
+  each environment's origins are recorded where it is documented.
 
-- **13. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
+- **9. Take stored API keys out of cleartext, and retire the keys minted before random minting.**
   **Production consequence:** this is a production credential migration. It rewrites stored Neo4j
   data and invalidates keys people and integrations hold, so it needs a rotation plan,
   rollback and operator communication. A backup taken before it still contains usable keys and has
@@ -564,9 +450,11 @@ provenance:
 
 ## Maintenance
 
-- **14. Requests for the sysadmin: MySQL backups, the Java 21 selection and the OpenSearch heap.** The
-  first restores the nightly backups on production and staging. The other two put in Puppet the
-  settings CEDAR 3.0.12 needs on its hosts. None of the three interrupts a running service.
+- **10. Requests for the sysadmin: MySQL backups, JDK 25, the OpenSearch heap and the server
+  upgrades.** The first restores the nightly backups on production and staging. The second and third
+  put in Puppet the settings CEDAR's releases need on its hosts. The last brings every server on the
+  hosts to its target version, including the OpenSearch and Neo4j versions that let CEDAR run on
+  Java 25. Only the upgrades interrupt a running service.
 
   **Nightly MySQL backups.** **Production consequence:** a one-line settings change with no restart.
   Until it is made, a lost MySQL database can only be restored from an occasional manual dump. That
@@ -589,24 +477,26 @@ provenance:
   - Confirm that the MySQL and MongoDB backups are copied off the host.
   - Check the backups of the log store on `cedr-prd-db-01`. This job excludes `cedar_log`.
 
-  **Java 21 selection.** **Production consequence:** after a reboot, CEDAR cannot be started from an
-  ordinary `cedar` login, because that login selects Java 17. The setting takes effect at the next
-  login.
+  **JDK 25.** **Production consequence:** the selection takes effect at the next login. Until it is
+  made, a `cedar` login selects Java 17, so after a reboot CEDAR cannot be started from an ordinary
+  login until an operator selects the JDK the running release needs.
 
-  CEDAR 3.0.12 needs JDK 21, and `/home/cedar/.bash_profile` sets `JAVA_HOME` to
-  JDK 17 on both native hosts. The running services use JDK 21 only because the deployment scripts
-  selected it. The native controller refuses JDK 17 before it stops anything, so an attempted restart
-  leaves the services up. After a reboot nothing starts CEDAR automatically, and a manual start is refused
-  until the operator selects JDK 21.
+  `/home/cedar/.bash_profile` sets `JAVA_HOME` to JDK 17 on both native hosts, and `/usr/bin/java`,
+  which `cedarat` uses, is 17 as well. The running services use a newer JDK only because the
+  deployment scripts select it. The native controller refuses a JDK other than the one the release
+  requires before it stops anything, so an attempted restart leaves the services up. After a reboot
+  nothing starts CEDAR automatically.
 
-  An edit on the host does not last. On 2026-12-24 the line was changed to JDK 21 on staging. Within ten
-  minutes, on Puppet's half-hourly schedule, the file was back to its earlier content. Puppet's own record
-  has not been read. The JDK 21 package was still installed on production after two later Puppet runs.
-  `/usr/bin/java` remains 17 on both hosts, and `cedarat` uses it.
+  An edit on the host does not last. On 2026-12-24 the `JAVA_HOME` line was changed on staging.
+  Within ten minutes, on Puppet's half-hourly schedule, the file was back to its earlier content.
+  Puppet's own record has not been read.
 
-  - Set `JAVA_HOME` to `/usr/lib/jvm/java-21-openjdk-amd64` in Puppet's copy of the profile, for both hosts.
-  - Put that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
-  - Declare the `openjdk-21-jdk-headless` package in Puppet, so a rebuilt host has it.
+  - Declare the `openjdk-25-jdk-headless` package in Puppet for both hosts, so a rebuilt host has it.
+    Ubuntu 24.04 ships it in `noble-updates`.
+  - Set `JAVA_HOME` to `/usr/lib/jvm/java-25-openjdk-amd64` in Puppet's copy of the profile, and put
+    that JDK's `bin` directory first on the `cedar` account's `PATH`, so `cedarat` uses it as well.
+    Make this change with the deployment of the first CEDAR release built for Java 25, because
+    earlier releases refuse it.
   - Decide whether CEDAR should start by itself after a reboot.
 
   Until Puppet has the change, `/home/cedar/.profile.local` can carry the two settings. The profile loads
@@ -627,42 +517,42 @@ provenance:
   - Record the required size with the other host prerequisites in
     [PROD-DEPLOY-RUNBOOK.md](PROD-DEPLOY-RUNBOOK.md).
 
-  Done when both hosts write a MySQL dump every night, one has been restored successfully, a missed
-  night raises an alert, and copies exist on another host. The two settings are done when, after a
-  Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and
-  finds JDK 21 with `java -version`, and `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports
-  2 GB on production after an OpenSearch restart.
+  **Server upgrades.** **Production consequence:** each upgrade restarts a store, and an older engine
+  cannot be relied on to open the files afterwards. Each one needs a backup, a rehearsal on a copy of
+  production data and a maintenance window.
 
-- **15. Upgrade the persistence and infrastructure servers.** **Production consequence:** each
-  upgrade restarts a store, and an older engine cannot be relied on to open the files afterwards.
-  Each one needs a backup, a rehearsal on a copy of production data and a maintenance window.
+  This item owns the upgrades of the servers on the native hosts, matching the shared server pins in
+  `toolchain.json` and `cedar-docker-build/bin/cedar-images-base.sh`.
 
-  This item owns the upgrades of the servers on the native hosts. The
-  [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock, and governs where
-  the two disagree on order.
+  Staging and production ran the same versions on 2026-12-24, and both have since moved Keycloak to
+  26.8.4. Each target is the newest patch of the chosen release line at the end of December 2026,
+  except MariaDB's, which names only the line.
 
-  Staging and production ran the same versions on 2026-12-24. Each target is the newest patch of the
-  chosen release line on that date, except MariaDB's, which names only the line.
+  | Server            | Installed | Target    | Hosts                  |
+  |-------------------|-----------|-----------|------------------------|
+  | Redis             | 7.0.15    | 7.2.17    | Staging and production |
+  | MySQL             | 8.0.46    | 8.4.13    | Staging and production |
+  | MariaDB log store | 10.6      | 11.4      | `cedr-prd-db-01`       |
+  | OpenSearch        | 2.19.9    | 3.10.1    | Staging and production |
+  | Neo4j             | 5.26.35   | 2026.11.0 | Staging and production |
 
-  | Server            | Installed | Target  | Hosts                  |
-  |-------------------|-----------|---------|------------------------|
-  | Keycloak          | 26.8.2    | 26.8.4  | Staging and production |
-  | Redis             | 7.0.15    | 7.2.17  | Staging and production |
-  | MySQL             | 8.0.46    | 8.4.13  | Staging and production |
-  | MariaDB log store | 10.6      | 11.4    | `cedr-prd-db-01`       |
+  The Docker images and the development installations are pinned to the Redis and MySQL targets. MongoDB 8.0.40 needs no work on the hosts.
 
-  The Docker images and the development installations are pinned to the Keycloak, Redis and MySQL
-  targets. OpenSearch 2.19.9, Neo4j 5.26.35 and MongoDB 8.0.40 need no work on the hosts.
+  The first three upgrades are due now, and Java 25 waits on the last two. OpenSearch 2.19 and
+  Neo4j 5.26 do not run on Java 25, while OpenSearch supports it from 3.4 and Neo4j
+  from 2025.10. Keycloak supports Java 25 from 26.6, so the 26.8.4 both hosts run needs nothing further. Redis, MySQL,
+  MariaDB and MongoDB do not run on Java.
+
+  From 3.0.15 the native controller refuses to start an infrastructure server whose version differs
+  from `toolchain.json`. `cedarcli native start infra` and `cedarcli native start all` therefore refuse
+  on both hosts until Redis and MySQL are upgraded. After a reboot, start Keycloak with
+  `cedarcli native start keycloak`, which checks only Keycloak's version.
 
   **Upgrade the hosts, lowest risk first.** Rehearse each upgrade on a copy of production data
   and gate it on the end-to-end smoke. Ubuntu 24.04 ships only MySQL 8.0 and Redis 7.0, so both
   upgrades come from the vendors' APT repositories, which publish the target versions for that
   release.
 
-  - **Keycloak.** 26.8.3 and 26.8.4 fix several vulnerabilities in authentication and authorization,
-    so this upgrade is worth taking first. It migrates the realm database in place, so back that up
-    first. A deployment installs the listener on any Keycloak 26, so CEDAR can be deployed before or
-    after it.
   - **Redis.** Move to 7.2.17 or later. Early 7.2 releases lack security fixes that Ubuntu has already
     applied to the installed 7.0.15, among them the one for CVE-2025-49844, which allows remote code
     execution through a Lua script. Redis 7.2 is supported until December 2029.
@@ -676,8 +566,22 @@ provenance:
     whether its package still receives security fixes, because the 2026-12-24 check did not cover this
     host. It holds the log schemas of both deployments, so staging cannot be upgraded ahead of
     production.
+  - **OpenSearch.** This is a major version, so CEDAR's side moves with it. The OpenSearch client
+    goes from 2.19.9 to 3.10.1 and the Lucene pin from 9 to 10, which item 14 holds behind this one,
+    so the upgrade ships with the CEDAR release built for it. CEDAR's index can be rebuilt from the
+    stores, so install 3.10.1 beside 2.19.9 with the same heap setting, rebuild the index, and
+    remove 2.19.9 once the release is accepted. OpenSearch 3 bundles its own JDK, so the host's
+    selection does not affect it.
+  - **Neo4j.** 5.26 upgrades in place to any 2025 or 2026 release, and nothing downgrades it, so a
+    dump taken before the upgrade is the only way back. Changing the store format is optional and
+    can follow later. Neo4j runs on the host's JDK 25. The driver moves from
+    5.28.16 to 6.5.0 and the test harness from 5.26.35 to 2026.11.0, which item 14 also holds behind
+    this one, so this upgrade also ships with a CEDAR release. Run every Cypher query CEDAR issues
+    against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
 
   **nginx stays on Ubuntu's package.** It holds no data, and Ubuntu applies security fixes to 1.24.0.
+  HTTP/2 for the three production browser hosts, item 16, waits for the later version that the hosts'
+  next Ubuntu release brings.
 
   **MongoDB limits which Linux kernel a host can move to.** Both hosts run Ubuntu 24.04 with kernel
   6.8, which is unaffected. Linux 6.19 changed how restartable sequences behave, which breaks the
@@ -691,11 +595,16 @@ provenance:
   test on kernel 7.0.12 covered MongoDB 8.0.16. Verify the current embedded binary on the
   target kernel before changing the runners.
 
-  Done when staging, production and the log host run the target versions, each upgrade was rehearsed
-  on a copy of production data and passed the end-to-end smoke, and no image pin is older than the
-  version the hosts run.
+  Done when both hosts write a MySQL dump every night, one has been restored successfully, a missed
+  night raises an alert, and copies exist on another host. The JDK and heap settings are done when,
+  after a Puppet run, a new `cedar` login on each host passes `cedarcli check toolchain` and finds
+  JDK 25 with `java -version`, and
+  `curl -s 'http://localhost:9200/_cat/nodes?h=heap.max'` reports 2 GB on production after an
+  OpenSearch restart. The upgrades are done when staging, production and the log host run the
+  target versions, each upgrade was rehearsed on a copy of production data and passed the
+  end-to-end smoke, and no image pin is older than the version the hosts run.
 
-- **16. Make database schema evolution an explicit, privileged release operation.** On a server,
+- **11. Make database schema evolution an explicit, privileged release operation.** On a server,
   messaging, monitor and worker validate their relational schemas at startup and change nothing, so
   schema changes reach production only as SQL run by hand. The production runbook says to run a
   release's migration set, and three such sets now exist, each run by hand:
@@ -792,7 +701,7 @@ provenance:
   DDL, no application startup can request it, each owned schema has an auditable migration history,
   and both CI and the release controller enforce the migration contract.
 
-- **17. Let the application-log consumer keep up, and give incomplete requests a way out.** The
+- **12. Let the application-log consumer keep up, and give incomplete requests a way out.** The
   application log queue stops at a ceiling and counts what it sheds, as the
   [log queue runbook](LOG-QUEUE-RUNBOOK.md#4c--shed-messages) describes, so a busy period no longer
   grows Redis without limit. It loses log messages instead. On the native stack the worker drains
@@ -851,31 +760,7 @@ provenance:
   production index changes have also passed the separately staged migration and rollback procedure
   above; a green Java build is not evidence that a live-table DDL change is safe.
 
-- **18. Ship INFO as the default log level, and bound what a log file can grow to.** **Production
-  consequence:** diagnostic detail drops after rollout, so choose the size limits against production
-  capacity before deploying. Nothing migrates.
-
-  Eleven shipped `config.yml` files set `org.metadatacenter: DEBUG`, and the artifact server sets
-  `org.metadatacenter.config: DEBUG` beside it. Every console appender takes `threshold: ALL`, and
-  every file appender archives by day with no size limit: `maxFileSize` and `totalSizeCap` appear in
-  no configuration in the estate. A busy day therefore writes one file that nothing bounds, and
-  request-path DEBUG buys I/O that nobody reads. Archive depth already disagrees, measured
-  2026-09-10: eight services keep `archivedFileCount: 30`, and messaging, monitor and worker keep 5
-  on their application log and 30 on their second appender.
-
-  Nothing connects these files to the Redis queue of item 17. `AppLogger` hands every message to
-  `AppLoggerQueueService.enqueueEvent`, which pushes it to Redis without consulting a log level, so
-  shipping INFO takes nothing off that queue and a ceiling on the queue takes nothing off these
-  files. What bounds each differs as well: a queue is bounded by what its consumer can keep up with,
-  a file by what the disk can hold.
-
-  Ship INFO with an environment-controlled override for a service under investigation, put
-  `maxFileSize` and `totalSizeCap` on every file appender, and use one retention policy across
-  services rather than one per configuration file. Done when no shipped configuration sets DEBUG for
-  a whole package, every file appender carries both limits, and the retention policy is recorded
-  where the deployment is documented.
-
-- **19. Choose the response timeouts from the durations the request log now carries, and give a
+- **13. Choose the response timeouts from the durations the request log now carries, and give a
   user-facing call a deadline.** Outbound calls are bounded by what the call is: an interactive
   class for a hop to the next CEDAR service, a batch class for a job nobody waits on, and an
   external class for a registry CEDAR does not operate, each with its own three timeouts and pool,
@@ -909,12 +794,10 @@ provenance:
   makes two proxied calls in series, and three when compensation runs, so the client's worst case is
   the sum of whatever each hop is allowed. Only a budget stamped on `CedarRequestContext` and
   decremented across the hops can say that the second call gets what is left of fifteen seconds.
-  Worth doing when a response-time guarantee is promised, not before. The terminology server shows
-  the case a per-hop value cannot bound. In the same week it took 20 s or more on 9 requests, nearly
-  all `POST /bioportal/integrated-search`, and the slowest took 49 s before ending in a 503. A
-  BioPortal call has a 30-second response timeout of its own, `terminology.bioPortal.socketTimeout`,
-  and `IntegratedSearchWindow` reads every source and every page in series. One search can therefore
-  wait for that timeout more than once.
+  Worth doing when a response-time guarantee is promised, not before. Integrated terminology search
+  and retrieval have
+  [a limit of their own](BACKEND-RUNBOOK.md#the-integrated-search-and-retrieval-limit) over the BioPortal
+  calls each makes in series.
 
   **That deadline is also what a lease-timeout retry is waiting for.** A GET repeats once on a
   connect failure or a connection closed before any response, and a PUT or DELETE carrying
@@ -936,7 +819,7 @@ provenance:
   10-hour requests also show that nothing bounds a request arriving from outside, which a deadline
   would.
 
-- **20. Take the remaining dependency upgrades when what holds them moves.** The versions that could
+- **14. Take the remaining dependency upgrades when what holds them moves.** The versions that could
   move on their own have moved, or arrive through Renovate once they pass its fourteen-day release
   age. The rest follow something else, or have no final release to move to.
 
@@ -956,7 +839,7 @@ provenance:
   (`CVE-2026-1337`) to 5.26.31, so 5.26.35 already contains it; moving to 2026.x would only clear
   GitHub/OSV's inaccurate `<2026.01` affected range.
   Client libraries are free to move in general, but a driver crossing a major has to be proven
-  against the pinned server it talks to, so these are sequenced behind item 15 rather than taken on
+  against the pinned server it talks to, so these are sequenced behind item 10 rather than taken on
   their own. RESTEasy 6.2.21 to 7.0.7.Final targets Jakarta EE 11 (`jakarta.ws.rs-api` 4.0.0) as
   well as needing a compatibility check against the Keycloak admin client, so it is also held by
   Dropwizard 5.
@@ -970,11 +853,6 @@ provenance:
   Jersey client `dropwizard-client` builds fails with a `NoSuchMethodError`. The messaging server's
   suites showed it on 2026-12-16 and bytecode inspection confirmed it on `5.7` final. The pair moves
   when a Metrics release is built against 5.7.
-
-  Maven 3.9.16 to 3.10.3 is a sweep rather than a version. Each of the 27 repositories with a Maven
-  wrapper, three of them under `mcp/`, carries its own wrapper at 3.9.16 (while `toolchain.json`
-  pins 3.9.14 and `cedar-images-base.sh` pins 3.9.11), so the move is one change across all of them,
-  gated on the full build and a train dry run and made just after a release.
 
   Dropwizard holds the Jakarta EE 11 generation. Hibernate 6.6.59 to 7.4.18.Final, Jersey
   3.1.12 to 4.0.3 and RESTEasy 6.2.21.Final to 7.0.7.Final have finals, as do the Jakarta
@@ -991,15 +869,6 @@ provenance:
   OWLAPI 5.5.1.
   Each moves to the version its owner's POM names when that owner moves. Raising one on its own
   would pin a version its owner does not expect, and the Renovate config offers none of them.
-
-  Netty, 4.1.142 to 4.2.22, is held for a different reason. The Neo4j driver 5.28.16 is built
-  against Netty 4.2.22 (its 4.2-only `IoUring`/`MultiThreadIoEventLoopGroup` calls are guarded by
-  `Class.forName`, so running it on 4.1.142 has no broken linkage), and the 4.1 pin exists for
-  neo4j-harness 5.26.35, which declares 4.1.141 and runs its embedded Bolt server on it. A test
-  dependency therefore sets the Netty every production server runs the driver on. Constant-pool
-  inspection on 2026-12-21 showed `neo4j-bolt` 5.26.32 has zero missing classes or methods against
-  Netty 4.2.22, so ending the hold needs the harness proved at runtime (including Linux epoll and
-  macOS kqueue native transports) on 4.2, or replaced as the parent POM's harness note anticipates.
 
   **Versions whose newest release is not a final.** These have no final to move to: SLF4J
   2.1.0-alpha1, Log4j 3.0.0-beta3, Angus Activation 2.1.0-M1, and the Jakarta activation, JSON and
@@ -1024,394 +893,7 @@ provenance:
   Done when each upgrade above has either landed or been recorded as refused with its reason, and
   the estate no longer carries a dependency held back only because nobody looked at it.
 
-- **21. Resolve the remaining production artifact defects, review semantic migrations, and decide
-  what happens to existing instances when a draft template changes.**
-  Classify the remaining invalid instances by their actual schema declarations, then repair only
-  transformations whose meaning is established. A missing `@id` in a controlled-term field is a
-  missing entered term, not an element identity to mint. Multiple populated occurrences cannot be
-  reduced to one without a decision. Empty representations and populated data need separate rules,
-  each with a narrow invariant and validation of the complete candidate.
-
-  Refresh the broader retained 561-instance/211-template inventory against current stored templates
-  before reporting a current total. Distinguish instance defects from noncanonical declarations against
-  Java's model. Reconcile any TypeScript disagreement with Java and preserve entered information
-  when a stored representation must migrate; check every dependent instance before changing a
-  template declaration.
-
-  These counts cover the flagged subset, not the corpus. An instance clean on both axes at the last
-  full walk is not in them, and neither is anything created since.
-
-  **Decide what happens to the 467 documents no workspace entry reaches.** Comparing every graph
-  artifact with Mongo on 2026-12-09 found 467 current documents with no graph node: 69 templates,
-  306 elements, 84 fields and 8 instances, none with a revision history. No user can open them, and search never lists them. They
-  span 2016 to June 2026, with 286 elements and fields from 2022, and 15 changed since 2024, so
-  whatever leaves them may still happen. Find which write path leaves a document without its node
-  before deciding whether to attach them to their owners' workspaces or remove them. Both lists and
-  the read-only queries that produced them are under
-  `$CEDAR_HOME/.cedar/audits/2026-12-09-graph-mongo-reconciliation/`.
-
-  **Preserve dependent instances when normalizing twelve draft templates.** Reading these templates
-  is supported; canonical rewriting can still strengthen their constraints. Nine leave a
-  container's `@context` open to further IRIs without an attribute-value child, which
-  `settle-context-openness` closes. Three leave children out of `required`, which
-  `complete-child-required` lists as both writers do. A template is closed only when no instance
-  becomes invalid or gains an error, and in each of the twelve some instance would. In the nine,
-  every blocking instance holds entered values under names the template no longer declares, and 60
-  of them are among the 93 instances a re-save of their template would invalidate. Each owner decides whether to declare those fields,
-  which `declare-instance-field` can do from a reviewed plan, or to move or drop the values. In the
-  three, the blocking instances are already invalid for other reasons and lack the children the
-  closure would require. Production refuses to store an invalid instance, so they cannot be
-  completed until their owners fix the other errors. Do not delete values or mappings, invent
-  declarations or infer renames to make a template closable. All twelve are drafts. Each blocking
-  instance and the errors closing would add are under
-  `$CEDAR_HOME/.cedar/repairs/2026-10-26-close-templates/`.
-
-  | Template | Shape | Instances | Would turn invalid | Already invalid, would gain errors |
-  | --- | --- | ---: | ---: | ---: |
-  | Nigeria HMIS Out-Patient Register (`f41c7e34…`) | open `@context` | 39 | 39 | 0 |
-  | email message template (`72c8818b…`) | open `@context` | 12 | 8 | 4 |
-  | message template (`707d3573…`) | open `@context` | 112 | 5 | 0 |
-  | test2 (`f2050007…`) | open `@context` | 36 | 3 | 0 |
-  | Template dementia care (`60977e4d…`) | open `@context` | 4 | 1 | 1 |
-  | RNASeq (`0c1d3813…`) | open `@context` | 1 | 1 | 0 |
-  | HLINK Metada (Social/Behavioral Sciences) (`14e11f2b…`) | open `@context` | 2 | 1 | 0 |
-  | ROSS_TEST_TEMPLATE (`537589f6…`) | open `@context` | 3 | 1 | 0 |
-  | Electrophysiology Metadata (`7258beb9…`) | open `@context` | 1 | 1 | 0 |
-  | Expression (`ef0c9760…`) | children missing from `required` | 16 | 0 | 14 |
-  | Cell (`4531fee7…`) | children missing from `required` | 893 | 0 | 4 |
-  | SWATH-DIA Experimental Specifications (`f9b77a2e…`) | children missing from `required` | 7 | 0 | 3 |
-
-  Require property IRIs for ordinary child fields and elements in both Java and TypeScript JSON
-  and YAML readers. First complete [MCP property-IRI authoring](./MCP-ROADMAP.md#property-iri-authoring)
-  so exchange artifacts have their mappings before another tool reads them, and recheck production
-  coverage before enabling enforcement. Keep static fields and attribute-value groups exempt;
-  actual dynamic attributes carry their IRIs in instance contexts. Prove authoring, cross-library
-  round trips and repository creation together.
-
-  Classify source-to-output normalizations and losses before asserting preservation. Pairwise
-  converter agreement is insufficient: compare each result with its stored source as well. Preserve
-  every array's order, check generated JSON key order separately from JSON content, and require
-  byte-identical YAML. Turn each further proven library defect into a regression fixture. Keep this
-  audit GET-only and distinguish key-visible search coverage from authoritative store/index parity.
-  The retained corpus, per-artifact evidence and full issue list are under
-  `$CEDAR_HOME/.cedar/audits/2026-09-25-schema-matrix-rerun/`; the
-  [backend runbook](./BACKEND-RUNBOOK.md#comparing-both-schema-libraries-over-the-full-stored-corpus)
-  describes how to resume and recheck it after a library change.
-
-  **Resolve the remaining production instance sources and pipeline findings.** The retained
-  findings and checked repairs leave 27 affected instances under the latest libraries.
-  Consistent reader rejection of an invalid source still requires a source repair.
-
-  | Remaining issue | Instances |
-  | --- | ---: |
-  | Stored multiple-datatype literals; narrow repairs blocked by other template errors | 3 |
-  | Stored mixed `@id`/`@value` fields | 5 |
-  | Malformed/empty stored URI is the first Java rejection | 10 |
-  | Malformed annotation objects | 7 |
-  | Numeric JSON literals | 2 |
-
-  Verify Unicode field-IRI support in remaining browser/editor consumers. Resolve the production
-  terminology HTTP 403 access restriction before claiming live lookup compatibility. Preserve
-  Unicode term identifiers verbatim; percent-encoded spellings and different vocabulary versions
-  are not interchangeable. Library and production migration evidence is under
-  `$CEDAR_HOME/.cedar/repairs/2026-09-26-unicode-iri-library/` and
-  `$CEDAR_HOME/.cedar/repairs/2026-09-27-repeatable-source-hyperlink/`.
-
-  Reconcile the remaining library behavior without silently discarding data.
-  Thirteen instances have narrow source corrections prepared but still fail validation for other
-  reasons; resolve those blockers before writing. Preserve conflicting populated values and ambiguous
-  URI spellings until the intended replacement is established. The GeoExposure CASTNET link fields
-  can lose their exact duplicate `@value`, but unrelated template errors block the complete write.
-  Plans, validation errors, backups and readbacks are under
-  `$CEDAR_HOME/.cedar/repairs/2026-09-25-instance-values/REPORT.md`.
-  All seven remaining malformed-annotation instances retain other validation defects. Recheck
-  their narrow proposals after those blockers are resolved. Retained proposals and conversion
-  evidence are in `$CEDAR_HOME/.cedar/repairs/2026-09-26-annotation-instance-cleanup/`.
-
-  Obtain the actual codebook and measurement-scale URLs for CA-CORD
-  `1835f14f-1894-4f41-ae0f-df2507b2ae02`. Both fields remain empty despite the template's
-  `requiredValue: true` authoring constraints. This is a missing-content follow-up, separate from
-  the remaining pipeline failures; do not invent URLs to satisfy the authoring requirement.
-
-  Investigate already-invalid sources without a pipeline
-  discrepancy separately from library disagreements. Revalidate against actual templates before
-  any source repair. Retained replay evidence is under
-  `$CEDAR_HOME/.cedar/audits/2026-09-25-instance-strict-shapes-replay/`; the
-  [instance pipeline runbook](./BACKEND-RUNBOOK.md#full-production-instance-matrix) describes coverage.
-
-  **Prioritize the largest remaining groups.** These retained measurements need a fresh check
-  before planning more repairs; they are not a current census. Repeated names identify distinct
-  templates; ID prefixes distinguish them.
-
-  | Template | Invalid instances |
-  | --- | ---: |
-  | Migrant-Interviews (`ad459f36…`) | 34 |
-  | LINCS DSGC Dataset Submission (`70b010f2…`) | 26 |
-  | Adverse Events V2 | 25 |
-  | VODAN-COVID-Migrants-Tunisia (`1988902f…`) | 22 |
-  | causal pathway | 21 |
-  | PGHD_BP_template | 15 |
-  | Expression | 14 |
-  | LINCS DSGC Dataset Submission (`f4034b6f…`) | 11 |
-  | GeoExposure_Data_1.5.1_Template (`ce1436c0…`) | 11 |
-  | MyFirstTemplate | 10 |
-  | Updated week X | 8 |
-  | UPDATED HEAL Study Core Metadata (`a91e12b0…`) | 8 |
-  | MiAIRR V1.1.0 | 7 |
-  | Human Cognitive Neuroscience Data | 7 |
-  | Citation | 7 |
-  | COVID Project Content | 6 |
-  | COVID-19_Project-Admin_V4 (`337cb6f3…`) | 6 |
-  | File Metadata | 6 |
-
-  Another 190 templates carry 1–4 invalid instances each, 286 between them: 131 have one, 34 have
-  two, 13 have three, and 12 have four. These groups include *Cell*, with four remaining instances:
-  resolve ontology assertions in the text-only `Reporter_type`/`Mod_type` fields and the undeclared,
-  malformed `Publication_title` structure without discarding populated data.
-
-  **Resolve MiAIRR V1.1.0's legacy representations.** Seven of its instances are invalid. Review old BioSample field names and property mappings,
-  ontology-valued `Sex` against its text declaration, release dates containing `NA`, and unexplained
-  numeric strings or URI-shaped values in text fields. Matching property IRIs support several
-  renames; `Cell Processing Protocol` → `Processing Protocol` and `Related Subjects` →
-  `Relation to Other Subjects` also change the predicate and need a semantic decision. Do not infer
-  meanings for numbered values or treat `NA` as empty without an applicable owner decision.
-
-  **Reconcile previous semantic changes with the saved bodies and recorded decisions.** Review
-  removed fields against the assertions still present, not merely equal literal values; the property
-  IRI matters. Review historical context alignment as a semantic migration. Use the existing
-  preimages to recover a proven lost value into its established destination, preserving subsequent
-  edits. Where the template no longer declares a destination, obtain a schema decision rather than
-  inventing a field, moving the value to an unrelated equal-valued field, or replacing the entire
-  artifact with an old body. The `SCAA_posneg` values removed from the *Updated week X* template
-  need this decision. Recorded mappings to null must remain distinguishable from heuristic renames.
-
-  **Regenerate the decision sheet under the conservative rules.** Similar spelling and shared values
-  can suggest a pairing but cannot settle it. `ops/repairs/rename_sheet.py` must present unconfirmed
-  proposals for review, and a many-to-one mapping must resolve competing populated values explicitly.
-  Keep named exceptions for cases where the historical template or an owner's meaning cannot be
-  recovered. The rules and current measured scope are in the backend runbook's production repair
-  section; old residual counts and inferred mappings are not a fresh inventory.
-
-  **Rerun the full inventory before claiming a corpus-wide result.** Targeted revalidation measures
-  the reviewed IDs only. Include creations and edits since the last complete walk. Record validator, script and template
-  inputs so a verdict is reproducible.
-
-  **The schema artifacts that remain cannot be repaired, only decided.** The last full
-  template and element audit, 2026-09-12, left 8 templates and 1 element invalid. They are
-  structurally broken rather than drifted: a child inside `properties` is missing `@type`, `title`,
-  `_ui`, `_valueConstraints`, `schema:schemaVersion` and its provenance members outright, which no
-  field-preserving repair can synthesize without inventing content. A separate seven templates are
-  refused by the server with `doiCanNotBeAltered`, and they carry what is left of the title,
-  model-version and object-shape findings. Decide what each group gets: a repair path that does not
-  go through the ordinary update, an owner's edit, or a recorded exception. The enforcement below
-  waits on that answer, because those artifacts are why three classes cannot reach zero by repair.
-
-  **Find templates that demand instance shapes the editors cannot produce.** Decide whether the
-  element meta-schema should restrict the remaining entries of `required` after its first two tuple
-  entries, so an element occurrence cannot demand root-instance provenance or `schema:isBasedOn`.
-
-  Two further demands of this kind are measured only where they turned up, and each wants a
-  corpus-wide count before a rule. A static field can carry a `required` naming `_content`, which no
-  static field declares; `canonicalise-field-required` clears it, but production has never been
-  counted for it, because the condition that names targets looks for a value or an address rather
-  than for whatever a static field was given. Separately, a literal field can carry a vocabulary
-  constraint: the constraint calls for a term while the field declares `@value`, so the two halves
-  of the field disagree about what an instance may hold. Production has not been counted for the
-  fields of this shape that require nothing. Settling one means choosing which half is wrong, and
-  rewriting `properties` invalidates any instance already holding the other shape, so neither is a
-  repair a lookup answers. `apply-canonical-term-fields` writes a field as the controlled-term field
-  the libraries read it as, where no instance holds a literal.
-
-  **Require every literal field's value.** `literal-field-meta-schema.json` lets a literal field omit
-  `required`, so an instance of the field may leave its value out. It requires the field's
-  `properties` to declare `@value` or `@id`, so a literal field that declares only `@id` gives an
-  instance no slot for a literal value. Both libraries write `["@value"]`, adding `@type` for a
-  numeric or temporal field, and restore the list when they read a field without it.
-  The walk of 2026-09-29 found 77,006 literal fields without the list, and the
-  `complete-literal-required` repair writes it wherever a field is unambiguously literal. Tighten the
-  meta-schema to demand both the list and the `@value` slot of every literal field once three things
-  hold:
-
-  - Each remaining field has a decision. Two templates cannot take the list without invalidating
-    instances that omit a value: in one, 72 of 893 instances leave `@value` out, and in the other, 3
-    of 7 omit `@type` in a numeric field. Two csv2caDSR fields, HR Pos and race_id, declare both
-    `@value` and `@id` in nine export templates, and their instances hold both. HR Pos lists only a
-    "Negative" term, so 528 of its 888 values are literal codes, and 8 of race_id's values are codes
-    with no term.
-  - The validator sends a controlled-term field to the IRI meta-schema. `CedarValidator.isIRIField`
-    chooses by `_ui.inputType` alone, and a controlled-term field is a `textfield`, so today it is
-    checked against the literal meta-schema. That meta-schema therefore admits `@id` beside `@value`,
-    and it cannot demand `@value` without refusing every canonical controlled-term field. Three
-    changes settle it. `isIRIField` adopts the rule `cedar-artifact-library` reads fields by: a
-    `textfield` carrying an ontology, value-set, class or branch constraint, or declaring `@id` and
-    not `@value`, is a controlled-term field. `iri-field-meta-schema.json` accepts `textfield`, since
-    its input-type enum names only `link` and the `ext-*` types. And before the changed validator
-    ships, a validation audit run with it finds the stored controlled-term fields the IRI meta-schema
-    refuses: HR Pos and race_id among them, and any legacy shape the literal meta-schema has let
-    through. The literal meta-schema can then drop `@id` from the slots it admits.
-  - The writers that still omit the list produce it. A generator of openMINDS-derived templates and
-    elements wrote 67 affected artifacts in 2025 and 2026, and the RADx CSV2CEDAR generator was still
-    in use in 2025. Neither lives in the estate, so their maintainers have to change them.
-
-  The tightening is done when `cedar-model-validation-library` refuses, as a standalone field, as a
-  field in an element and as a field in a template, both a literal field without the `required` list
-  and a literal field that declares `@id` in place of `@value`, with a test of each of the six cases
-  that fails against today's meta-schemas. The library's suite holds none of them now: the three tests
-  of a field without its `@value` slot pass because the fixture they alter declares no `@id`, and the
-  three of a field without its `required` list were deleted while the list stays optional. A
-  controlled-term field must still pass at each of the three positions, under the IRI meta-schema.
-
-  **Make the model version explicit.** Decide what an artifact carrying no `schema:schemaVersion`
-  gets, should one appear. The deployed population has never forced the question and the readers
-  now refuse a stale version and an absent one alike, so the case arises only for an artifact
-  written outside them. A version cannot be stamped on faith, because `schema:schemaVersion` asserts that the
-  artifact conforms to the model it names, so writing the current version into an artifact that
-  does not conform replaces a detectable defect with an undetectable one. Write it only where the
-  artifact already satisfies the current model, and report the remainder for a scoped repair.
-
-  **Make terminology sources explicit.** A controlled-term constraint may name the system serving its
-  vocabulary, and both model libraries read an absent `sourceSystem` as BioPortal —
-  [the value-constraint shape](TERMINOLOGY-REFERENCE.md#6-the-value-constraint-shape) defines the field
-  and that default. The default is correct for production today, because every deployed constraint
-  resolves through BioPortal. It stops being correct as soon as the versioned terminology store
-  serves a second system: a constraint authored before the field existed and one that deliberately
-  names BioPortal are then indistinguishable, while routing has to honour the rule that a
-  non-BioPortal source is never proxied to BioPortal. Writing the default explicitly while it still
-  holds turns silence into evidence, so afterwards a constraint carrying no `sourceSystem` marks an
-  artifact the sweep never reached. Measured 2026-09-12 across templates and elements, 4,039
-  artifacts carry 28,046 such constraints; the 2026-09-08 corpus audit, standalone fields included,
-  counted 72,393 over 46,937 artifacts.
-
-  The same entries hold two more noncanonical values, measured across the seven GDMT templates on
-  2026-09-24 and unmeasured beyond them: 43 of 57 constraint entries record `source` as a
-  `bioportal.bioontology.org` browse URL rather than the display string, and 50 give `name` the
-  acronym again instead of the term's label. Both are this item's business rather than a repair of
-  their own, and a rule for either wants the corpus-wide count first.
-
-  The serving system cannot be derived from the term IRI, which is the tempting shortcut and a wrong
-  one. The 51 HuBMAP assay templates carry 504 branch constraints whose targets sit under
-  `https://purl.humanatlas.io/vocab/hravs#`, and every one of them resolves through BioPortal, which
-  serves that vocabulary as HuBMAP Research Attributes Value Set under the acronym HRAVS. The
-  acronym, paired with a system, is what addresses a source. So the rule writes `BioPortal` where the
-  constraint's acronym resolves in BioPortal, and reports the remainder for review instead of
-  guessing.
-
-  Add it to `cedar_artifact_patch.py` as its own rule, under that tool's existing discipline: report
-  by default, write only under `--apply`, no change when rerun, refuse any constraint whose system it
-  cannot establish. It needs no library change, since both model libraries already read the field and
-  write it whenever a constraint carries one, so a patched artifact round-trips through the strict
-  readers unchanged. Keep the scope to this one field. The canonical ontology identity (`iri`,
-  `sourceIri` in YAML), absent from 3,973 artifacts over 27,485 constraints, already has a
-  catalog-backed rule of its own (rule 31, `detect_constraint_iri`), tracked under
-  [ontology identity](TERMINOLOGY-ROADMAP.md#ontology-iri-repairs). The free-text `source` display string is separately
-  noncanonical — 497 of those 504 HuBMAP branch constraints record `"undefined (HRAVS)"` where
-  BioPortal has the real name — and wants a rule of its own rather than a ride on this one.
-  Background work with no deadline of its own. Its value lands at the terminology cutover, which
-  means it has to be finished before a second source system is served, not before anything else.
-
-  **Resolve the remaining CCP and HEAL instance properties.** Five instances of *CCP Digital
-  Object* (`62c8b5f2…`) and eight of *UPDATED HEAL Study Core Metadata* (`a91e12b0…`) remain
-  invalid in the flagged subset. Review populated undeclared fields, cardinality and conflicting
-  context predicates individually. A dynamic attribute member remains meaningful when a group
-  names it, even if its value is null; deleting it is not a substitute for reconciling the group
-  declaration with the canonical model. Revalidate after each repair because an earlier failure
-  can hide another defect.
-
-
-  **Decide what seven pasted constraints were meant to constrain.** Seven templates constrain a
-  `mimeType` field to the whole of the GDMT vocabulary, because someone pasted a BioPortal browse
-  URL into the entry. The address is repaired and confirmed against BioPortal, but the URL's
-  `conceptid` names one class in that ontology, `https://w3id.org/gdmt/MIMEType`, so the author may
-  have meant a single class rather than every term GDMT serves. Changing an `ontologies` entry into
-  a `classes` entry narrows what an instance may say, which is a decision about the template's
-  meaning and not one a lookup answers. Ask the owner, or record that constraining to the whole
-  ontology is intended.
-
-  **Decide what happens to existing instances when a draft template changes.** An instance
-  names its template by identifier rather than by version, and is validated against whatever that
-  template says now. A template's schema lists every child in its top-level `required` and sets
-  `additionalProperties` to false, so most edits to a draft invalidate the instances already stored
-  against it. Adding a field leaves every instance without a property it now requires. Removing or
-  renaming one leaves every instance carrying a key the template rejects. Published templates are
-  frozen, and Update Bubbling refuses a published target, so only drafts are affected. Nothing
-  decides today what should happen to those instances, and nothing tells the author.
-
-  A save with no edit can have the same effect on a template stored in an older shape, because the
-  library writes it as the current model renders it. Every numeric and temporal value must then
-  state `@type`, every child is required, a container left open without an attribute-value child is
-  closed, and `@context` admits only terms for declared children. Instances on 12 production
-  templates still depend on the older shape, 93 in all. 91 hold entered values under names their
-  template does not declare, which its legacy open schema admits and the written template rejects.
-  None of the names resembles a renamed field, so each owner decides whether to declare the fields,
-  which `declare-instance-field` can do from a reviewed plan. The other 2 keep a context term
-  because a value in them spells the term's name. Saving any of the 12 templates, even unchanged,
-  invalidates these instances, and without an impact check in authoring nothing tells the author.
-
-  **Choose a policy for each kind of edit.** Three answers are available, and different edits may
-  deserve different ones:
-  - **Warn only.** The author sees which instances the edit invalidates and saves anyway.
-  - **Migrate dependents.** An added field is mechanical to supply: an empty entry, `{"@value":
-    null}` for a literal or `{}` for an IRI, and the child's `@context` mapping. The server or a
-    repair job can write it on save. A removal or rename is not mechanical, because the instance
-    holds data under the old key; `ops/repairs/rename_sheet.py` drafts mappings for an owner to
-    confirm, and without one only a warning is honest.
-  - **Complete on read.** Accept that stored instances lag their template, and have every reader
-    and editor complete an instance against its current template. The server already completes a
-    YAML instance against its template before a write.
-
-  **Build the impact check into authoring.** Every policy needs to know which instances an edit
-  affects. `ops/artifacts/cedar_template_impact.py` makes that comparison GET-only, under the exact body a
-  save would store, including save-time normalization. Choose warning versus blocking, and define
-  what to do for unreadable dependencies, a template changed during the check, large populations and
-  instances the caller cannot see. A permission-scoped result cannot certify the whole dependent
-  population; an incomplete check must not mean “no impact.” Surface the affected instance
-  identifiers and validation errors without treating already-invalid instances as damage done by
-  this edit.
-
-  **Keep the save-time changes that remain, and say why.** Ordinary saves supply identifiers that
-  authoring clients ask for, discard unfinished editor state and maintain derived metadata. Removing
-  any of them needs a replacement contract for clients rather than treatment as a legacy repair.
-  The changes that remain are these:
-
-  | Remaining behavior | Why it remains |
-  | --- | --- |
-  | Mint missing element-instance IDs and property IRIs | Clients rely on the repository to assign stable identities when an occurrence ID is absent/null or a property mapping is absent; existing identifiers remain unchanged. |
-  | Remove blank unnamed attribute rows | These rows represent unfinished editor input and cannot name a stored property. |
-  | Prune unused repository-generated attribute context mappings | Deleting an attribute can leave its generated mapping behind; template-declared mappings and author-supplied vocabulary IRIs must remain. |
-  | Derive schema `title` and `description` from the artifact name | Renames must keep generated schema metadata consistent while preserving generator attribution. |
-  | Add ordinary child mappings to `@context.required` | The save path follows the canonical renderer's declaration. It invalidates instances on its own only where a legacy template never declared a child it already requires. |
-
-  Verbatim writes bypass these changes and remain strictly validated.
-
-  **Possible approach: update eligible artifacts through the canonical Java model.** For artifacts
-  whose meaning can be preserved, consider reading them with `cedar-artifact-library` and writing
-  its canonical rendering back to the store. This could normalize contexts, complete empty fields
-  and align stored representations with the Java/TypeScript libraries. Treat it as an optional
-  update strategy within this repair work, not a commitment to rewrite the entire corpus or a
-  prerequisite for narrow repairs such as supplying missing context mappings.
-
-  Evaluate the approach with a dry run against fresh sources. Compare each rendering with its
-  source, classify every difference and fix any library loss before selecting artifacts for a
-  rewrite. Cross-library agreement does not prove preservation. Use RDF-graph equivalence where
-  applicable, together with explicit checks of schema constraints, field and array order, labels,
-  language tags, identifiers, provenance and other content that RDF equality alone may not protect.
-  Validate each complete candidate against its actual template or meta-schema and check dependent
-  instances before changing a schema. Artifacts requiring an owner's semantic decision stay out
-  of the automatic rewrite population.
-
-  If the evidence supports canonical updates, approve the permitted difference categories and
-  proceed in bounded batches through `repairs/cedar_artifact_repair.py`, using conditional verbatim
-  writes, saved preimages and exact readbacks. Refresh the scope and operational cost first: a full
-  corpus rewrite would involve roughly 300,000 writes, each with a new revision and indexing work.
-  Record exceptions explicitly and retain targeted transforms wherever their narrower invariant
-  provides a clearer preservation guarantee.
-
-  Done when every enumerable artifact is valid or recorded as a named exception, the rename sheet is
-  answered or explicitly abandoned for its tail, no constraint lacks a `sourceSystem` the sweep could
-  have written, each kind of draft-template edit has a stated policy for the instances it affects,
-  and an author sees that effect before the save lands.
-
-- **22. Withdraw the first-generation terminology routes and the value recommendation field when the
+- **15. Withdraw the first-generation terminology routes and the value recommendation field when the
   legacy Template Editor retires.** **Production consequence:** none while both stay. Withdrawing the
   routes breaks any caller still on them, so it waits for the editor's retirement and for the
   anonymous search caller to be known. Removing the field from the meta-schema invalidates every
@@ -1430,41 +912,52 @@ provenance:
   Identify the other caller before withdrawal: production answered at least 3,700 anonymous
   `GET /bioportal/search` calls between July and November 2026, while the editor always sends a
   credential. Use the request log to establish which embedding host depends on that route.
-  Item 9 keeps it anonymous for embedding hosts, so any successor must answer those callers on
+  Item 6 keeps it anonymous for embedding hosts, so any successor must answer those callers on
   the same terms.
 
-  `valueRecommendationEnabled` is a boolean in a field's `_ui`, written `valueRecommendation` in
-  YAML. It requested suggestions from the value recommender server, which no longer exists, so it has
-  no effect and no editor offers it. The meta-schema, both model libraries, the designer and the
-  artifact MCP still accept or carry it. The production snapshot of 2026-11-16 holds it in 1,184
-  artifacts: 370 templates, 399 elements and 415 fields, of which 84 are published. The legacy
-  Template Editor keeps the property on a field that already has it and can save it back, so the
-  repair waits for that editor to retire.
+  `valueRecommendationEnabled` (written `valueRecommendation` in YAML) and controlled-term
+  `actions` have been retired: production artifacts were stripped via verbatim repair, and both
+  properties were removed from the meta-schemas, downloadable meta-schema snapshots in
+  `cedar-mkdocs`, Java and TypeScript model libraries, `cedar-terminology-server`,
+  `cedar-artifact-server`, `CED`/`CEE`/`CEVCD`, `cedar-artifact-mcp`, and the shared corpus.
 
-  Retire the field in three steps.
+  Done when the anonymous caller is known and migrated and the first-generation search and property
+  routes are gone with the editor.
 
-  - Stop both libraries writing it, while their readers still accept and discard it.
-  - Count the stored artifacts again and strip the property from them with a verbatim repair.
-  - Remove it from the meta-schema, both libraries, the designer, the artifact MCP, the artifact
-    server's `TemplateValidationShape` and the shared corpus. The meta-schema's `_ui` definitions
-    refuse an unlisted property, so an artifact imported afterwards with the field is refused. This
-    step changes the CEDAR meta-schema, which re-judges every stored artifact, and needs explicit
-    approval before it starts.
+- **16. Give the three production browser hosts HTTP/2 once nginx can turn it on for one site.**
+  **Production consequence:** none while this waits. `cedar`, `workspace` and `designer` keep answering
+  over HTTP/1.1, on which a browser fetches an application's files over six connections at most.
 
-  Done when the anonymous caller is known and migrated, the first-generation search and property
-  routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
-  recommendation field.
+  Those three names reach production's nginx through a load balancer that leaves TLS to nginx. Cloudflare
+  fronts the other browser applications and already gives browsers HTTP/2. Both hosts run Ubuntu 24.04's
+  nginx 1.24.0, which is built with the HTTP/2 module.
 
-- **23. Give the accounts without a home folder theirs.** **Production consequence:** a person who
-  registered with the same first and last name as an earlier one has an account without a home folder.
-  Releases from 3.0.10 to 3.0.12 are affected.
+  **nginx 1.24 can turn HTTP/2 on only for a whole port.** Its one switch is the `http2` parameter of
+  `listen`, and every site on a port takes the setting once one of them carries it. The `http2` directive,
+  which applies to one site, arrived in nginx 1.25.1. On 2027-01-01 a copy of production's files ran
+  under nginx 1.31.10 both ways. With the parameter on the three sites, every name on port 443 negotiated
+  HTTP/2, the services and Keycloak included. With `http2 on;` in the three sites, those names negotiated
+  HTTP/2 and every other name HTTP/1.1. Compression, a strong ETag on a service's answer and a save with
+  `If-Match` and a 50 KB body all worked over HTTP/2.
 
-  A second home folder of one name is now created with a number, as in "Jane Smith (2)". An account
-  that has none receives it at its next sign-in, once a release with that change is deployed. After the
-  deployment, count the accounts that own no home folder, and decide whether to create theirs with the
-  admin tool or to leave it to the next sign-in.
+  The port-wide setting stays off. It changes the protocol of every service at once, and it changes what
+  an over-long request gets. Over HTTP/1.1 nginx refuses an address or a header longer than 8,192 bytes
+  with a 414 or a 400. Over HTTP/2 nginx applies that limit to the header's compressed size, so a header of
+  9,300 letters passed. A longer one closed the connection with no answer and no line in the error log.
+  The per-site directive does the same on the sites that carry it.
 
-  The [upgrade rehearsal](TESTING-RUNBOOK.md#upgrade) seeds no two accounts of one name, because the
-  release it starts from cannot create the second. Add such a pair once the previous release can.
+  - Wait for nginx 1.25.1 or later on both hosts. Item 10 keeps nginx on Ubuntu's package, so the version
+    comes with the hosts' next Ubuntu release.
+  - Add `http2 on;` to `frontend-main`, `frontend-workspace` and `frontend-designer` in
+    `os-mirror/staging-ubuntu`, and have `ops/tests/test_nginx_staging.py` hold that those sites negotiate
+    HTTP/2 and that no service does. nginx 1.24 has no such directive, so the staging files cannot carry it
+    before the hosts move.
+  - Decide whether a dropped connection is an acceptable answer to an over-long request on those three
+    sites.
+  - Install on staging in the way [compression was installed](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites).
+    Sign in, open and save an artifact in each of the three applications, then repeat on production.
 
-  Done when no production account lacks a home folder and the upgrade rehearsal seeds such a pair.
+  Done when `curl -s --http2 -o /dev/null -w '%{http_version}' https://cedar.metadatacenter.org/` prints
+  `2` for each of the three names on both hosts, a service's name still prints `1.1`, and a save works
+  in each application.
+

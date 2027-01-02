@@ -9,8 +9,9 @@ export const ENGINES = Object.freeze(["chromium", "firefox", "webkit"]);
 export const CROSS_BROWSER_JOURNEYS = Object.freeze([
   "metadata-navigation", "designer-navigation", "keyboard-metadata",
   "keyboard-repeated-metadata", "designer-keyboard", "workspace-keyboard-folders",
-  "workspace-keyboard-selection", "workspace-type-filter", "metadata-return-context",
-  "reusable-changed-draft",
+  "workspace-keyboard-selection", "workspace-type-filter", "workspace-more-filters",
+  "workspace-resource-filters", "workspace-answer-filters",
+  "metadata-return-context", "reusable-changed-draft",
 ]);
 
 export function execution(name, defaultEngine = "chromium") {

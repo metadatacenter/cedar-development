@@ -65,7 +65,7 @@ export async function runRest({ fixtures, request, report, scope, check, workers
     const params = new URLSearchParams({ limit: '1' });
     if (row.test === 'malformed-query') params.set('q', '"Rad');
     if (row.test === 'template-query-conflict') {
-      params.set('q', scope || 'Statistics');
+      params.set('resource_types', 'template');
       params.set('is_based_on', fixtures.id('catalog-template'));
     }
     if (row.test.startsWith('identifier-')) {
@@ -104,8 +104,14 @@ export async function runRest({ fixtures, request, report, scope, check, workers
           for (const endpoint of ['search', 'search-deep']) for (const actor of ['reader', 'observer'])
             assertNoDisclosure(await request(actor, 'GET', searchPath(testFor('value'), scope, { endpoint })), [id]);
         }
-        await converge(async () => exactResults(await request('reader', 'GET', searchPath(testFor('name'), scope)), grant ? [id] : []),
-          { describe: `${config.source}/${config.role}/${state} projection` });
+        // A reader's access is checked live, so a refusal does not show that the index has caught up. The
+        // owner keeps access, and only the index tells whether the artifact is still shared with everybody.
+        const everybody = config.source.includes('everybody');
+        await converge(async () => {
+          exactResults(await request('reader', 'GET', searchPath(testFor('name'), scope)), grant ? [id] : []);
+          if (everybody) exactResults(await request('owner', 'GET', searchPath({ ...testFor('name'),
+            parameters: { sharing: 'shared-with-everybody' } }, scope)), grant ? [id] : []);
+        }, { describe: `${config.source}/${config.role}/${state} projection` });
       }
       const read = await request('reader', 'GET', fixtures.path(alias));
       assert.equal(read.status, state === 'granted' ? 200 : 403, 'Graph read and declared permission state differ');

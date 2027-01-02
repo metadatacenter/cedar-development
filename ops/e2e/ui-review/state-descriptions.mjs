@@ -1,3 +1,4 @@
+import {FILTER_STATES} from './filter-definitions.mjs';
 import {recoveryDescription} from './recovery-definitions.mjs';
 // Descriptions explain the collector's intended setup, never whether the product rendered it
 // correctly. Reviewers must compare that setup with the image, accessibility and action evidence.
@@ -33,6 +34,7 @@ const designer = {
   nested: ['Nested element in the template', 'An element with child content is present; inspect its relationship to the root template.'],
 };
 const added = {
+  ...FILTER_STATES,
   'vc-empty': 'A new standalone value constraint before a name or rules have been entered.',
   'vc-draft': 'An unsaved text constraint with minimum and maximum lengths.',
   'vc-invalid': 'The maximum length is smaller than the minimum. Check the error beside the fields.',

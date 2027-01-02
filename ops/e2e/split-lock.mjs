@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 /**
  * $CEDAR_HOME when it is set, else the directory that holds this checkout of cedar-development, found
@@ -120,6 +121,19 @@ export function acquire(path, holder, { isRunning = running } = {}) {
     try {
       unlinkSync(mine);
     } catch {}
+  }
+}
+
+/** Unlike a second split run, short critical sections can wait for a live holder. */
+export async function waitForLock(path, holder, purpose, { timeoutMs = 60000, retryMs = 100 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const result = acquire(path, holder);
+    if (result.acquired) return;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0)
+      throw new Error(`${purpose} wait timed out for ${holder.activity}: ${describeHolder(result.holder)}`);
+    await delay(Math.min(retryMs, remaining));
   }
 }
 

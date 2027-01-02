@@ -152,24 +152,20 @@ export async function durationCases({ user1, user2, folderId }) {
   const original = await legacy.publish();
   const old = [];
   for (const [precision, zone] of [["minute", true], ["second", false]]) {
-    const settings = `granularity: ${precision}\ninputTimeZone: ${zone}\n${clock}`;
-    for (const ref of [false, true]) {
-      const item = await temporal((ref ? binding(legacy.id) : time) + "\n" + settings);
-      const json = await item.change(body => ({ ...body, "schema:description": "Edited legacy clock" }));
-      assert.equal(json["schema:schemaVersion"], ref ? "1.7.0" : "1.6.0");
-      assert.equal(json._ui.temporalGranularity, precision);
-      assert.equal(json._ui.timezoneEnabled, zone);
-      assert.equal(json._valueConstraints.temporalGranularity, undefined);
-      assert.equal(json._valueConstraints.timezoneEnabled, undefined);
-      const yaml = await item.yaml();
-      assert.equal(scalar(yaml, "inputTimeZone"), String(zone));
-      assert.equal(scalar(yaml, "granularity"), precision);
-      assert.equal(scalar(yaml, "timezoneEnabled"), undefined);
-      if (ref) {
-        assert.deepEqual(json._valueConstraintRef, pin(legacy.id));
-        old.push(item);
-      }
-    }
+    const settings = `granularity: ${precision}\ntimezoneEnabled: ${zone}\n${clock}`;
+    const item = await temporal(binding(legacy.id) + "\n" + settings);
+    const json = await item.change(body => ({ ...body, "schema:description": "Edited legacy clock" }));
+    assert.equal(json["schema:schemaVersion"], "1.7.0");
+    assert.equal(json._ui.temporalGranularity, precision);
+    assert.equal(json._ui.timezoneEnabled, zone);
+    assert.equal(json._valueConstraints.temporalGranularity, undefined);
+    assert.equal(json._valueConstraints.timezoneEnabled, undefined);
+    const yaml = await item.yaml();
+    assert.equal(scalar(yaml, "timezoneEnabled"), String(zone));
+    assert.equal(scalar(yaml, "granularity"), precision);
+    assert.equal(scalar(yaml, "inputTimeZone"), undefined);
+    assert.deepEqual(json._valueConstraintRef, pin(legacy.id));
+    old.push(item);
   }
   const untouched = await old[1].json();
   const rebound = await old[0].change(body => {
@@ -213,10 +209,6 @@ export async function durationCases({ user1, user2, folderId }) {
       }
     }
   }
-  const aliases = await temporal(time + "\ngranularity: minute\ntimezoneEnabled: false\ninputTimeZone: false\n" + clock);
-  const canonical = await aliases.yaml();
-  assert.equal(scalar(canonical, "timezoneEnabled"), "false");
-  assert.equal(scalar(canonical, "inputTimeZone"), undefined);
   const twelve = await temporal(binding(shared.id) + "\ninputTimeFormat: 12h");
   const disabled = await temporal(time + "\ngranularity: minute\ntimezoneEnabled: false\n" + clock);
   const clocks = { Twelve: await twelve.json(), TwentyFour: rebound, Local: await disabled.json() };
@@ -237,7 +229,7 @@ export async function durationCases({ user1, user2, folderId }) {
   for (const rules of ["datatype: xsd:date\ngranularity: hour", "datatype: xsd:date\ngranularity: day\ntimezoneEnabled: false",
     time + "\nfinestGranularity: minute", time + "\ngranularity: day\ntimezoneEnabled: true"])
     await create("value-constraints", wire("value-constraint", name(), rules), invalid);
-  for (const rules of [time + "\ngranularity: minute\ntimezoneEnabled: true\ninputTimeZone: false",
+  for (const rules of [time + "\ngranularity: minute\ntimezoneEnabled: true\ninputTimeZone: true",
     binding(shared.id) + "\ngranularity: second", binding(shared.id) + "\ntimezoneEnabled: false"])
     await create("template-fields", wire("temporal-field", name(), rules + "\n" + clock), invalid);
   check(true, "temporal: incompatible precision, aliases and local overrides are refused");

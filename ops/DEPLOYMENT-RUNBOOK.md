@@ -248,8 +248,9 @@ makes the command refuse the copy. The automated deploy records the mismatch and
 listener. Neither copying the listener nor restarting microservices activates a new listener in a
 running Keycloak process. Schedule a Keycloak restart for activation and verify the loaded version.
 
-Both native servers use Keycloak 26.8.2. Preserve the host's explicit `db-url-database` in
-`keycloak.conf` during rebuilds and configuration updates. Check it against the
+Both native servers use Keycloak 26.8.4, the only version the native controller starts from 3.0.15.
+Preserve the host's explicit `db-url-database` in `keycloak.conf` during rebuilds and configuration
+updates. Check it against the
 [active schema](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before any restart.
 Keep provider changes separate from application deployment. A successful release receipt
 does not verify the current realm keys.
@@ -357,6 +358,51 @@ Test the repository's copy after a change. Set `CEDAR_NGINX_STAGING_CONFIG` to a
 
 ```bash
 python3 -m unittest discover -s ops/tests -p test_nginx_staging.py
+```
+
+### Compression on the Browser Sites
+
+Each browser application's site includes `snippets/cedar-compression.conf` in its server block. nginx then
+compresses HTML, scripts, stylesheets, JSON and SVG with gzip for a browser that accepts it. On both hosts on
+2027-01-01, the Template Designer's editors file arrived as 772,743 bytes instead of 3,509,870, and Workspace's
+main script as 229,203 instead of 811,567. Cloudflare, in front of production's OpenView, Monitoring, Bridging,
+Content and Shared sites, compresses their answers itself.
+
+No service's site may include the snippet. nginx weakens the ETag of an answer it compresses, so `"1"` arrives
+as `W/"1"`, and a save is accepted only when it sends the strong ETag back as `If-Match`. nginx compresses an
+answer marked `Cache-Control: no-transform` all the same. `ops/tests/test_nginx_staging.py` fails when a file
+other than a browser site turns compression on, and when a service's answer arrives compressed.
+
+To install it on a host, copy the snippet to `/etc/nginx/snippets` and add one `include` line to the server
+block of each browser site. The change is to nginx alone, so it needs no release and can go in at any time. A
+host's `cedar-development` checkout holds the snippet only from the first release that carries it, so before
+then copy the file from a workstation. Keep a copy of each site outside `sites-enabled`, because nginx may load
+every file in that folder. A site that carries Puppet's marker has to be changed in Puppet, or the next agent
+run reverts it. The `perl` command adds the line after each certificate include and leaves a file that already
+has it unchanged. A host can hold browser sites the repository's copy lacks, as staging does with four, and the
+commands leave those alone. Staging and production have had the change since 2027-01-01. Their earlier site
+files are in `/root/nginx-before-compression-20270101-180032` and `/root/nginx-before-compression-20270101-182744`.
+
+```bash
+sudo install -m 644 cedar-compression.conf /etc/nginx/snippets/   # from the folder that holds the snippet
+cd /etc/nginx/sites-enabled
+sites=$(echo frontend-{bridging,content,designer,main,monitoring,openview,shared,workspace}.inc.conf)
+grep -il puppet $sites                       # must print nothing
+sudo mkdir -p /root/nginx-before-compression
+sudo cp -p $sites /root/nginx-before-compression/
+sudo perl -0pi -e 's/^([ \t]*include[ \t]+)conf\.d\/letsencrypt_ssl;\n/$&$1snippets\/cedar-compression.conf;\n/mg unless /cedar-compression/' $sites
+grep -c cedar-compression $sites             # 1 for each site
+```
+
+Then [test and reload nginx](#when-to-reload-nginx). The host has it when the first command prints
+`Content-Encoding: gzip` and the second prints a strong ETag and no `Content-Encoding`. The second asks the
+resource service's site for a file large enough to compress.
+
+```bash
+curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' \
+  https://designer.staging.metadatacenter.org/components/cedar-editors.js | grep -iE '^(content-encoding|vary)'
+curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' \
+  https://resource.staging.metadatacenter.org/api/swagger-ui-bundle.js | grep -iE '^(content-encoding|etag)'
 ```
 
 ## Personal SSH key setup on macOS

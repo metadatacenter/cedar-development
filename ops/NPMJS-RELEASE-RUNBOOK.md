@@ -68,8 +68,8 @@ token changes) and plan again. Build trains enforce token-first ordering automat
 
 ## Prerequisites
 
-The route needs Node 24.24.0 and Java 21 (for model parity checks); `cedarcli` resolves both onto
-`PATH` automatically (provisioning Node 24.24.0 from nodejs.org when absent).
+The route needs Node 26.15.1 and Java 21 (for model parity checks); `cedarcli` resolves both onto
+`PATH` automatically (provisioning Node 26.15.1 from nodejs.org when absent).
 
 `npm whoami --registry=https://registry.npmjs.org/` must answer `metadatacenter`. Use a granular
 access token from `metadatacenter` with read/write permission on all packages and 2FA bypass,
@@ -319,7 +319,7 @@ change between `@org.metadatacenter/cedar-model-typescript-library` and
 - one dated changelog entry naming the public model version.
 
 Every remaining byte (including compiled CSS and licenses) must match identically—except browser
-bundles may differ only in short minified lexical-binding names chosen by esbuild. The CLI's pinned
+bundles may differ only in short lexical-binding names chosen by the minifier. The CLI's pinned
 Acorn and ESLint scope analyzer (`cedar-cli/scripts/javascript/compare-scoped-bundles.cjs`, called
 from `cedar-cli/org/metadatacenter/release_support/packages.py`; parser deps install automatically
 under `cedar-cli/scripts/javascript/node_modules`) requires every reference to resolve to the same

@@ -140,6 +140,13 @@ class ArtifactPatchArgumentSafetyTest(unittest.TestCase):
         ])
         self.assertIn("--backup-dir requires --mongo and --apply", error)
 
+    def test_apply_item_35_requires_existing_catalog(self):
+        error = self.parse_error([
+            "--tree", "/tmp/artifacts", "--items", "35", "--apply",
+            "--catalog", "/path/that/does/not/exist/catalog.sqlite",
+        ])
+        self.assertIn("applying rule 35 requires an existing --catalog sqlite file", error)
+
 
 class ArtifactPatchMongoSafetyTest(unittest.TestCase):
     def run_mongo(self, collection, backup):

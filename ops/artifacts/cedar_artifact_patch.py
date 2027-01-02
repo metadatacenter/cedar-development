@@ -86,6 +86,9 @@ CONSTRAINT_KINDS = {
 # with the acronym in parentheses, as in "Human Disease Ontology (DOID)".
 PARENTHESIZED_ACRONYM = re.compile(r"\(([A-Za-z][A-Za-z0-9_.-]{1,63})\)\s*$")
 BARE_ACRONYM = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{1,63}$")
+BIOPORTAL_ONTOLOGY_URL = re.compile(
+    r"https?://(?:data|bioportal)[.]bioontology[.]org/ontologies/([A-Za-z0-9_.-]+)(?:[/?#].*)?$"
+)
 
 
 def acronym_from_source(source: Optional[str]) -> Optional[str]:
@@ -100,6 +103,23 @@ def acronym_from_source(source: Optional[str]) -> Optional[str]:
         return parenthesized.group(1)
     return source.strip() if BARE_ACRONYM.fullmatch(source.strip()) else None
 
+
+def explicit_acronym_from_source(source: Optional[str]) -> Optional[str]:
+    """An acronym explicitly encoded in `source` (parenthesized or BioPortal ontology URL).
+
+    Unlike `acronym_from_source`, a bare single-word display name such as "Gazetteer" is not treated
+    as a competing acronym when the entry already states `acronym` or `sourceAcronym`.
+    """
+    if not isinstance(source, str):
+        return None
+    url = BIOPORTAL_ONTOLOGY_URL.fullmatch(source.strip())
+    if url:
+        return url.group(1)
+    parenthesized = PARENTHESIZED_ACRONYM.search(source)
+    if parenthesized:
+        return parenthesized.group(1)
+    return None
+
 ITEMS = {
     25: "temporal-type",
     26: "derived-from",
@@ -111,6 +131,7 @@ ITEMS = {
     32: "inherently-multiple-shape",
     33: "static-field-required",
     34: "description-key",
+    35: "constraint-source-system",
 }
 
 STATIC_TEMPLATE_FIELD = "https://schema.metadatacenter.org/core/StaticTemplateField"
@@ -408,6 +429,72 @@ def detect_constraint_iri(node: dict, source: str, path: str,
                 yield Finding(31, source, where, f"no matching reviewed iri for {authority}:{acronym}")
 
 
+def detect_constraint_source_system(node: dict, source: str, path: str,
+                                    catalog: "Catalog") -> Iterator[Finding]:
+    """35. Make BioPortal terminology sourceSystem explicit before a second system is served.
+
+    Writes `sourceSystem: "bioportal"` only when the constraint's acronym resolves unambiguously to
+    `bioportal` in the catalog. Never derives the serving system from a term IRI, never rewrites a
+    local choice or a pinned `_valueConstraintRef` snapshot, and reports anything it cannot prove.
+    """
+    constraints = node.get("_valueConstraints")
+    if not isinstance(constraints, dict):
+        return
+    for key in ("ontologies", "classes", "branches"):
+        entries = constraints.get(key)
+        if not isinstance(entries, list):
+            continue
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                continue
+            if (entry.get("source") == "LOCAL" or entry.get("type") == "Value"
+                    or entry.get("termType") == "value"):
+                continue
+            where = f"{path}/_valueConstraints/{key}[{index}]"
+            if "sourceSystem" in entry:
+                current = entry["sourceSystem"]
+                if isinstance(current, str) and current and current == current.strip():
+                    continue
+                yield Finding(35, source, where, "invalid sourceSystem value")
+                continue
+            if "_valueConstraintRef" in node:
+                yield Finding(35, source, where,
+                              "no explicit sourceSystem, pinned snapshot left unchanged")
+                continue
+
+            explicit_keys = [k for k in ("sourceAcronym", "acronym") if k in entry]
+            if any(not isinstance(entry[k], str) or not entry[k] or entry[k].strip() != entry[k]
+                   for k in explicit_keys):
+                yield Finding(35, source, where, "invalid source acronym")
+                continue
+            if explicit_keys:
+                candidates = {entry[k] for k in explicit_keys}
+                explicit_source = explicit_acronym_from_source(entry.get("source"))
+                if explicit_source:
+                    candidates.add(explicit_source)
+                if len(candidates) != 1:
+                    yield Finding(35, source, where, "conflicting source acronym")
+                    continue
+                acronym = next(iter(candidates))
+            else:
+                legacy = (explicit_acronym_from_source(entry.get("source"))
+                          or acronym_from_source(entry.get("source")))
+                if not legacy:
+                    yield Finding(35, source, where, "missing source acronym")
+                    continue
+                acronym = legacy
+
+            system = (catalog.source_system_for(acronym)
+                      if hasattr(catalog, "source_system_for") else None)
+            if system == "bioportal":
+                yield Finding(35, source, where,
+                              f"no explicit sourceSystem, writing {system} for {acronym}",
+                              lambda e=entry, v=system: e.__setitem__("sourceSystem", v))
+            else:
+                yield Finding(35, source, where,
+                              f"cannot establish sourceSystem for acronym {acronym}")
+
+
 def detect_orphan_context_terms(instance: dict, source: str, path: str,
                                 declared: Optional[set[str]]) -> Iterator[Finding]:
     """30. The server assigns a property IRI to every attribute an instance names and leaves an
@@ -562,39 +649,50 @@ class Catalog:
     def __init__(self, path: str = CATALOG, review: Optional[str] = None,
                  local: Optional[str] = None):
         self.available = False
+        self.sources_available = False
         self.unresolved: set[str] = set()
+        self.unresolved_systems: set[str] = set()
         self._iris: dict[tuple[str, str, Optional[str]], str] = {}
-        if not Path(path).is_file() or not review:
+        self._source_systems: dict[str, set[str]] = collections.defaultdict(set)
+        if not Path(path).is_file():
             return
-        decisions = json.loads(Path(review).read_text(encoding="utf-8"))
-        approved = {}
-        for decision in decisions:
-            claim = decision["claim"]
-            source = claim["key"]
-            key = (source["sourceSystem"], source["acronym"], claim["version"], claim["fileHash"])
-            if key in approved:
-                raise ValueError("Repeated release in ontology IRI review")
-            iri = decision.get("iri")
-            reason = decision.get("reason")
-            eligible = (reason in ("declaration", "approvedBinding", "registry")
-                        and not claim.get("declarationIssue") and decision.get("peers") == []
-                        and public_ontology_iri(iri) and public_ontology_iri(claim.get("declaration"))
-                        and (reason == "registry" or iri == claim["declaration"]))
-            approved[key] = iri if eligible else None
-
-        allowed = None
-        if local is not None:
-            allowed = set()
-            for raw in local.split(","):
-                token = raw.strip()
-                if not token:
-                    continue
-                authority, name = token.split(":", 1) if ":" in token else ("bioportal", token)
-                allowed.add((authority.lower(), name))
 
         db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
         try:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "ontology_source" in tables:
+                for sysname, name in db.execute("SELECT source_system, acronym FROM ontology_source"):
+                    if isinstance(sysname, str) and sysname and isinstance(name, str) and name:
+                        self._source_systems[name].add(sysname.lower())
+                self.sources_available = True
+            if not review:
+                return
+            decisions = json.loads(Path(review).read_text(encoding="utf-8"))
+            approved = {}
+            for decision in decisions:
+                claim = decision["claim"]
+                source = claim["key"]
+                key = (source["sourceSystem"], source["acronym"], claim["version"], claim["fileHash"])
+                if key in approved:
+                    raise ValueError("Repeated release in ontology IRI review")
+                iri = decision.get("iri")
+                reason = decision.get("reason")
+                eligible = (reason in ("declaration", "approvedBinding", "registry")
+                            and not claim.get("declarationIssue") and decision.get("peers") == []
+                            and public_ontology_iri(iri) and public_ontology_iri(claim.get("declaration"))
+                            and (reason == "registry" or iri == claim["declaration"]))
+                approved[key] = iri if eligible else None
+
+            allowed = None
+            if local is not None:
+                allowed = set()
+                for raw in local.split(","):
+                    token = raw.strip()
+                    if not token:
+                        continue
+                    authority, name = token.split(":", 1) if ":" in token else ("bioportal", token)
+                    allowed.add((authority.lower(), name))
+
             if not {"snapshot", "version_tag", "snapshot_identity", "ontology_source"} <= tables:
                 return
             owners = collections.defaultdict(set)
@@ -632,10 +730,26 @@ class Catalog:
             self.unresolved.add(f"{system}:{acronym}")
         return found
 
+    def source_system_for(self, acronym: str) -> Optional[str]:
+        """Return 'bioportal' only when the catalog proves the acronym resolves solely in BioPortal."""
+        systems = self._source_systems.get(acronym)
+        if systems == {"bioportal"}:
+            return "bioportal"
+        self.unresolved_systems.add(acronym)
+        return None
+
     def describe(self) -> str:
-        if not self.available:
-            return "No matching release catalog and ownership review. Rule 31 is report-only."
-        return f"Verified {len(self._iris)} source and release bindings"
+        parts = []
+        if self.available:
+            parts.append(f"Verified {len(self._iris)} source and release bindings")
+        else:
+            parts.append("No matching release catalog and ownership review. Rule 31 is report-only.")
+        if self.sources_available:
+            bioportal_only = sum(1 for systems in self._source_systems.values() if systems == {"bioportal"})
+            parts.append(f"Loaded {bioportal_only} BioPortal source acronyms for rule 35")
+        else:
+            parts.append("No terminology catalog loaded. Rule 35 is report-only.")
+        return " ".join(parts)
 
 
 def inspect_document(document: JsonNode, source: str, items: set[int], catalog: Catalog,
@@ -669,6 +783,8 @@ def inspect_document(document: JsonNode, source: str, items: set[int], catalog: 
                     node, source, path or "/", (temporal_values or {}).get(name))
             if 31 in items:
                 yield from detect_constraint_iri(node, source, path or "/", catalog)
+            if 35 in items:
+                yield from detect_constraint_source_system(node, source, path or "/", catalog)
             for key, value in node.items():
                 if "_valueConstraintRef" in node and key in ("_valueConstraintRef", "_valueConstraints"):
                     # General metadata repairs cannot rewrite a binding or its frozen snapshot.
@@ -1005,6 +1121,8 @@ def parse_arguments(argv: Optional[list[str]] = None) -> tuple[argparse.Argument
         parser.error(f"unknown items {sorted(unknown)}; known items are {sorted(ITEMS)}")
     if arguments.apply and 31 in items and (not arguments.source_review or not arguments.local_ontologies):
         parser.error("applying rule 31 requires --source-review and --local-ontologies from the target service")
+    if arguments.apply and 35 in items and not Path(arguments.catalog).is_file():
+        parser.error("applying rule 35 requires an existing --catalog sqlite file")
     return parser, arguments, items
 
 
@@ -1035,6 +1153,9 @@ def main() -> None:
     if catalog.unresolved:
         print(f"acronyms the catalog cannot derive an IRI for: "
               f"{', '.join(sorted(catalog.unresolved))}")
+    if catalog.unresolved_systems:
+        print(f"acronyms the catalog cannot establish a sourceSystem for: "
+              f"{', '.join(sorted(catalog.unresolved_systems))}")
     if report.conflicts:
         raise SystemExit(2)
 

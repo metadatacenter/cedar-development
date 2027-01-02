@@ -68,13 +68,6 @@
         "ci.yml:build": {}
       }
     },
-    "cedar-cadsr-tools": {
-      "jobs": {
-        "ci.yml:test": {
-          "profile": "maven"
-        }
-      }
-    },
     "cedar-cli": {
       "jobs": {
         "ci.yml:test": {
@@ -454,7 +447,6 @@
       }
     },
     "mcp/cedar-cee-mcp": {
-      "branch": "main",
       "jobs": {
         "dependency-graph.yml:submit": { "profile": "maven-dependency-graph" },
         "ci.yml:test": {},

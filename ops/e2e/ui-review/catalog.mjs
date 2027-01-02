@@ -2,6 +2,7 @@ import {recoveryConditions} from './recovery-definitions.mjs';
 import {createHash} from 'node:crypto';
 import {richScenarios} from './rich-definitions.mjs';
 import {describeScenario} from './state-descriptions.mjs';
+import {FILTER_STATES} from './filter-definitions.mjs';
 
 // States collected at the widest and narrowest layouts only.
 export const PAIRED_WIDTHS = [1440, 375];
@@ -102,6 +103,7 @@ const WORKSPACE_PAIRED = [
   ...['selected','description-saved','member-search','member-added','administrator-confirmation','administrator-added','remove-confirmation','member-removed','delete-confirmation'].map(state=>['group-'+state,'group-administration']),
   ...['categories-page','category-selected','category-everyone','category-delete-refused','category-subcategory','category-read-only',
     'category-details'].map(state=>[state,'categories']),
+  ...Object.keys(FILTER_STATES).map(state=>[state,'filters']),
   ['ownership-confirmation','sharing'],
   ...['publication-version','published','published-version','draft-version','draft-created','draft-version-chain'].map(state=>[state,'publication']),
   ...['publication-refused','publication-recovered','draft-creation-refused','draft-creation-recovered'].map(state=>[state,'publication']),
@@ -137,6 +139,7 @@ const workspaceOnce = [
   {id:'type-instance-checked-375',scenario:'type-instance-checked',category:'pointer',width:375},
   {id:'both-panels-768',scenario:'both-panels',category:'composition',width:768},
   {id:'paging-overlap-768',scenario:'paging-overlap',category:'pointer',width:768},
+  {id:'filtered-many-768',scenario:'filtered-many',category:'filters',width:768},
 ];
 const openview = [
   ['template','artifact'], ['template-end','artifact'], ['instance','artifact'], ['instance-repeated','artifact'],

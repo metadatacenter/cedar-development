@@ -39,10 +39,10 @@ to find out why a value is not what you expected. `cedarcli cheat` opens the com
 ## Building
 
 `cedarcli build java` is the authoritative build. It walks the reactor in dependency order — parent, then
-libraries, then servers — and runs every repository's unit and embedded integration tests, so a green run
-means the estate compiles and those suites pass. `cedarcli build parent`, `build libraries`, `build
-frontends` and `build all` address the same reactor in smaller pieces, and `cedarcli build this` builds the
-repository you are standing in. The
+libraries, servers, clients, and the Java MCP servers cloned here — and runs every repository's unit and
+embedded integration tests, so a green run means the estate compiles and those suites pass. `cedarcli build
+parent`, `build libraries`, `build frontends` and `build all` address the same reactor in smaller pieces, and
+`cedarcli build this` builds the repository you are standing in. The
 [building](https://metadatacenter.readthedocs.io/en/latest/developer-guide/cedarcli/building/) page covers
 the options.
 
@@ -77,6 +77,9 @@ CEDAR artifacts from Nexus rather than from a checkout, so an unpublished snapsh
 not change.
 
 ## Making a Change
+
+Use the existing checkout under `$CEDAR_HOME`. Do not create linked Git worktrees. For
+concurrent work that needs isolation, follow the [machine isolation procedure](ops/REMOTE-AGENTS-RUNBOOK.md#machine-isolation).
 
 Several repositories may be under edit at once. Check `git status` before staging, stage the specific files
 your change touches, and never `git add -A` across a repository you did not read. `cedarcli git status`

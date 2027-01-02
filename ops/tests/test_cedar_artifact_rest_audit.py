@@ -1172,6 +1172,15 @@ class DecisionClassTest(unittest.TestCase):
             "decision-property-undeclared", "decision-version-leading-zero", "decision-version-zero",
         ]), self.rules(audit.audit_schema_decisions(ref, template, "", "template")))
 
+    def test_annotations_are_declared_but_other_unknown_properties_still_report(self):
+        for kind in ("template", "element", "field", "static"):
+            with self.subTest(kind=kind):
+                ref = audit.ArtifactRef(kind, "https://repo.example/artifact")
+                node = {"_annotations": {"note": {"@value": "history"}}, "_other": {}}
+                findings = list(audit.audit_schema_decisions(ref, node, "", kind))
+                self.assertEqual([("decision-property-undeclared", "/_other")],
+                                 [(item.rule, item.path) for item in findings])
+
     def test_a_clean_schema_reports_none(self):
         ref = audit.ArtifactRef("template", "https://repo.example/templates/t")
         template = {"@id": "https://repo.example/templates/t", "@type": self.TEMPLATE, "pav:version": "1.0.0",

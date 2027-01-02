@@ -25,13 +25,13 @@ async function request(label, url, options = {}) {
   }
 }
 
-async function expectRedirectAllowed(origin) {
+async function expectRedirectAllowed(origin, callback = 'silent-check-sso.html') {
   // The realm requires PKCE of the web client, so the request carries a challenge as the
   // applications' adapters send it. Without one, Keycloak answers with an error redirect.
   const verifier = randomBytes(32).toString('base64url');
   const params = new URLSearchParams({
     client_id: clientId,
-    redirect_uri: `${origin}/silent-check-sso.html`,
+    redirect_uri: `${origin}/${callback}`,
     response_type: 'code',
     scope: 'openid',
     state: 'cedar-split-preflight',
@@ -51,7 +51,7 @@ async function expectRedirectAllowed(origin) {
     fail(`${origin}: Keycloak refused the sign-in request: ${refusal} `
       + `${new URL(location).searchParams.get('error_description') ?? ''}`);
   }
-  console.log(`  ok  callback ${origin}/*`);
+  console.log(`  ok  callback ${origin}/${callback}`);
 }
 
 async function expectCors(origin) {
@@ -80,6 +80,10 @@ if (origins.length === 0) fail('no split frontend origins configured');
 console.log(`Keycloak split-client preflight (${clientId})`);
 for (const origin of origins) {
   await expectRedirectAllowed(origin);
+  const {hostname, port} = new URL(origin);
+  if (hostname.startsWith('workspace.') || port === '4201') {
+    await expectRedirectAllowed(origin, 'silent-sso-return.html');
+  }
   await expectCors(origin);
 }
 console.log('PASS: split frontend callbacks and exact Web Origins are authorized');

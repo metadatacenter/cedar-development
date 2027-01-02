@@ -5,6 +5,10 @@ run-name: Whole-stack smoke ${{ inputs.version || 'of the current Docker train' 
 # The train workflow runs the same smoke before it completes a train. This run repeats it on a
 # cadence against the newest completed train, so a failure that depends on time, an external
 # service or the runner image shows up between trains. It records nothing in the train state.
+#
+# Once the stack is up, every check runs whatever the ones before it found, so one run reports every
+# failure. The checks come from the cedar-development commit the train captured. They assert what the
+# train's servers accept, and the controller's branch can be older or newer than that.
 on:
   schedule:
     - cron: '41 4 * * *'
@@ -45,6 +49,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: controller
+
+      # The access-control replay starts the REST MCP server on the runner, whose own Java is 17.
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
 
       - name: Check out the build-train state branch
         run: git clone --quiet --depth 1 --branch build-trains "https://github.com/${GITHUB_REPOSITORY}.git" build-trains
@@ -100,10 +111,24 @@ jobs:
       - name: Give the fresh stack its versioned terminology fixture
         run: python3 "$CEDAR_HOME/cedar-development/ops/terminology/terminology_fixture.py" install --store "$CEDAR_HOME/cedar-term"
 
+      # On some runners nginx finds port 443 already taken. What holds it is not known, so the
+      # listeners are printed, and the start is repeated once for that refusal and no other.
       - name: Start the completed train from empty volumes
+        id: stack
+        shell: bash
         run: |
-          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
+          listeners() { sudo ss -H -lntp '( sport = :80 or sport = :443 )'; }
+          start() {
+            python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+              bash "$CEDAR_HOME/cedar-cli/cli.sh" docker start all --train "$TRAIN_VERSION" --verified-state "$GITHUB_WORKSPACE/build-trains" --pull always --timeout 600
+          }
+          listeners
+          if start 2>&1 | tee "$RUNNER_TEMP/stack-start.log"; then exit 0; fi
+          tr '\n' ' ' < "$RUNNER_TEMP/stack-start.log" | grep -Eq 'address +already +in +use' || exit 1
+          echo '::warning::A port the stack publishes was already taken, so the start is repeated once.'
+          listeners
+          sleep 30
+          start
 
       # The REST MCP jar is built from main, outside the train. Its third-party downloads are
       # cached by that head, so most builds download nothing from Maven Central.
@@ -125,7 +150,7 @@ jobs:
       - name: Check out the sources the smoke tiers read beside the stack
         run: |
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            python3 "$GITHUB_WORKSPACE/controller/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$GITHUB_WORKSPACE/controller/ops/build/maven-train-settings.xml" --maven-repository "$RUNNER_TEMP/mcp-maven-repository"
+            python3 "$CEDAR_HOME/cedar-development/ops/build/docker_acceptance.py" smoke-sources --state "$GITHUB_WORKSPACE/build-trains" --settings "$CEDAR_HOME/cedar-development/ops/build/maven-train-settings.xml" --maven-repository "$RUNNER_TEMP/mcp-maven-repository"
 
       - name: Keep the MCP build's Maven downloads
         if: steps.mcp-maven-cache.outputs.cache-hit != 'true'
@@ -142,21 +167,23 @@ jobs:
       # Run cross-tenant BOLA/IDOR, VIEWER escalation, group revocation, and MCP replay against
       # the clean post-smoke stack before stateful mutation fuzzing writes arbitrary test records.
       - name: Run cross-tenant BOLA/IDOR and anonymous replay checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
           artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
           if [ -z "$artifact_address" ]; then
             echo "::error::The artifact server container has no network address for BOLA replay"
             exit 1
           fi
-          CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 controller/ops/testing/cedar_bola_replay.py \
+          CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 "$CEDAR_HOME/cedar-development/ops/testing/cedar_bola_replay.py" \
             --cedar-home "$CEDAR_HOME" \
             --insecure-tls \
             --check-mcp \
             --output "$RUNNER_TEMP/bola-replay"
 
       - name: Run OWASP ZAP baseline and NGINX security-header checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
-          CEDAR_AUTH_PASSWORD=test1 python3 controller/ops/testing/cedar_zap_baseline.py \
+          CEDAR_AUTH_PASSWORD=test1 python3 "$CEDAR_HOME/cedar-development/ops/testing/cedar_zap_baseline.py" \
             --cedar-home "$CEDAR_HOME" \
             --docker-network host \
             --add-host-ip 127.0.0.1 \
@@ -166,6 +193,7 @@ jobs:
             --output "$RUNNER_TEMP/zap-baseline"
 
       - name: Run adversarial HTTP checks (SSRF, YAML/JSON DoS, URL smuggling, JWT/API-key matrix)
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
           artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
           canary_host=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' server-resource | awk '{print $1}')
@@ -174,7 +202,7 @@ jobs:
             canary_host="127.0.0.1"
             canary_bind="127.0.0.1"
           fi
-          CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 controller/ops/testing/cedar_adversarial_http.py \
+          CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" python3 "$CEDAR_HOME/cedar-development/ops/testing/cedar_adversarial_http.py" \
             --cedar-home "$CEDAR_HOME" \
             --insecure-tls \
             --canary-bind "$canary_bind" \
@@ -182,32 +210,44 @@ jobs:
             --output "$RUNNER_TEMP/adversarial-http"
 
       - name: Run concurrent ETag optimistic-locking and publish-race stress checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
-          python3 controller/ops/testing/cedar_etag_race.py \
+          python3 "$CEDAR_HOME/cedar-development/ops/testing/cedar_etag_race.py" \
             --insecure-tls \
             --concurrency 8 \
             --output "$RUNNER_TEMP/etag-race"
 
       - name: Run multi-resource folder-cycle, delete, and move concurrency race checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
-          python3 controller/ops/testing/cedar_multi_race.py \
+          python3 "$CEDAR_HOME/cedar-development/ops/testing/cedar_multi_race.py" \
             --insecure-tls \
             --output "$RUNNER_TEMP/multi-race"
 
       - name: Run Playwright real-browser stored and DOM XSS checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            node "$GITHUB_WORKSPACE/controller/ops/e2e/security/xss-browser.mjs" \
+            node "$CEDAR_HOME/cedar-development/ops/e2e/security/xss-browser.mjs" \
               --output "$RUNNER_TEMP/xss-browser"
 
+      # The extended checks skip Monitoring's pages without an account that may read them.
+      - name: Provision the read-only Monitoring account
+        id: monitor
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        run: |
+          python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
+            python3 "$CEDAR_HOME/cedar-development/ops/e2e/frontend-perf/full_stack_ci.py" monitor-account --candidate-state "$GITHUB_WORKSPACE/build-trains"
+
       - name: Run extended Monitoring, Bridging, CEVCD XSS and Bridge SSRF checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
           canary_host=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' server-bridge | awk '{print $1}')
           if [ -z "$canary_host" ]; then
             canary_host="127.0.0.1"
           fi
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
-            node "$GITHUB_WORKSPACE/controller/ops/e2e/security/xss-extended.mjs" \
+            node "$CEDAR_HOME/cedar-development/ops/e2e/security/xss-extended.mjs" \
               --cedar-home "$CEDAR_HOME" \
               --canary-host "$canary_host" \
               --allow-upstream-5xx \
@@ -216,6 +256,7 @@ jobs:
       # The stack publishes no host port for the artifact server's REST API, which only other
       # services call, so the fuzzer reaches it at its container address on the stack's network.
       - name: Run stateful mutation OpenAPI fuzzing against non-BioPortal services
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         run: |
           artifact_address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' server-artifact | awk '{print $1}')
           if [ -z "$artifact_address" ]; then
@@ -225,7 +266,11 @@ jobs:
           python3 controller/ops/build/acceptance_harness.py run --cedar-home "$CEDAR_HOME" -- \
             env CEDAR_ARTIFACT_BASE="http://$artifact_address:9001" \
             bash -euo pipefail -c '
-              source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh" >/dev/null 2>&1 || true
+              # The profile reads variables a fresh stack leaves unset, which under `-u` ends the
+              # shell before a line of output.
+              set +u
+              source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh" >/dev/null || true
+              set -u
               export PATH="/opt/cedar-harness/schemathesis-venv/bin:/usr/local/bin:/usr/bin:/bin"
               python3 - <<'\''PY'\''
           import base64, json, os, subprocess, tempfile, urllib.parse, urllib.request
@@ -258,7 +303,7 @@ jobs:
 
           user_key = next(k["key"] for k in prof.get("apiKeys", []) if k.get("enabled"))
           admin_key = os.environ.get("CEDAR_ADMIN_USER_API_KEY", "").strip()
-          script = str(Path(os.environ["GITHUB_WORKSPACE"]) / "controller" / "ops" / "testing" / "cedar_openapi_fuzz.py")
+          script = str(Path(os.environ["CEDAR_HOME"]) / "cedar-development" / "ops" / "testing" / "cedar_openapi_fuzz.py")
           artifact_key = str(Path(os.environ["CEDAR_HOME"]) / ".cedar" / "secrets" / "artifact-service.sh")
           out_root = Path(os.environ["RUNNER_TEMP"]) / "openapi-fuzz"
           conformance_root = Path(os.environ["RUNNER_TEMP"]) / "openapi-conformance"
@@ -321,6 +366,7 @@ jobs:
           name: whole-stack-smoke
           path: |
             ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/reports/smoke-gate
+            ${{ env.CEDAR_HOME }}/cedar-development/ops/e2e/failures
             ${{ runner.temp }}/bola-replay
             ${{ runner.temp }}/zap-baseline
             ${{ runner.temp }}/adversarial-http

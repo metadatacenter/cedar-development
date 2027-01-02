@@ -101,21 +101,81 @@ export async function run({ user1, folderId }) {
         `order was ${JSON.stringify(names).slice(0, 200)}`);
   }
 
-  // is_based_on — find instances built on a given template, also graph-backed. Create one instance on
-  // the first template, then search for it.
-  // Keep this graph-lookup fixture out of the three-template paging corpus: its asynchronous
-  // indexing must not change the total halfway through the following search-deep checks.
+  // is_based_on — find instances built on a given template (OpenSearch-backed, so poll until indexed).
+  // Keep this fixture out of the three-template paging corpus: its asynchronous indexing must not
+  // change the total halfway through the following search-deep checks.
   const instLabel = `BasedOnProbe${RUN.replace(/[^0-9]/g, '')} instance`;
   const inst = await call(auth, 'POST', `/template-instances?folder_id=${enc(folderId)}`,
       artifactBody('instance', instLabel, { 'schema:isBasedOn': ids[0] }));
   if (checkStatus(inst, 201, 'an instance on the first template is created')) {
     cleanup('instance', `/template-instances/${enc(inst.body['@id'])}`, instLabel);
-    const based = await call(auth, 'GET', `/search?is_based_on=${enc(ids[0])}&limit=20`);
+    let based = null;
+    for (let attempt = 1; attempt <= 12; attempt++) {
+      based = await call(auth, 'GET', `/search?is_based_on=${enc(ids[0])}&limit=20`);
+      const got = (based.body?.resources ?? []).map(r => r['@id']);
+      if (based.status === 200 && got.includes(inst.body['@id'])) break;
+      await new Promise(r => setTimeout(r, 1500));
+    }
     if (checkStatus(based, 200, 'a search by is_based_on returns')) {
       const got = (based.body?.resources ?? []).map(r => r['@id']);
       check(got.includes(inst.body['@id']), 'it finds the instance built on that template',
           `got ${got.length} row(s), not including the instance`);
     }
+
+    // Composable is_based_on + q and strict publication_status excluding instances.
+    const composed = await call(auth, 'GET',
+        `/search?is_based_on=${enc(ids[0])}&q=${enc(instLabel)}&folder_id=${enc(folderId)}&limit=20`);
+    if (checkStatus(composed, 200, 'is_based_on composes with q and folder_id')) {
+      const got = (composed.body?.resources ?? []).map(r => r['@id']);
+      check(got.includes(inst.body['@id']), 'composed is_based_on finds the matching instance',
+          `got ${got.length} row(s)`);
+    }
+    const strictDraft = await call(auth, 'GET',
+        `/search?q=${enc(instLabel)}&publication_status=bibo:draft&limit=20`);
+    if (checkStatus(strictDraft, 200, 'publication_status=bibo:draft returns')) {
+      const got = (strictDraft.body?.resources ?? []).map(r => r['@id']);
+      check(!got.includes(inst.body['@id']), 'publication_status=bibo:draft excludes unversioned instances',
+          `unexpectedly returned ${inst.body['@id']}`);
+    }
+  }
+
+  suite('search: V1 search filter parameters');
+
+  // Targeted q_fields, Option A min_version/max_version, sort=version, owned_by/created_by,
+  // sharing=owned-by-me, created_after, folder_id, is_open, and 400 validation refusals.
+  const qf = await call(auth, 'GET', `/search?q=${enc(tag)}&q_fields=name&limit=20`);
+  if (checkStatus(qf, 200, 'q_fields=name returns')) {
+    check((qf.body?.totalCount ?? 0) >= 3, 'q_fields=name matches the three tagged templates',
+        `totalCount was ${qf.body?.totalCount}`);
+  }
+  const verBound = await call(auth, 'GET',
+      `/search?q=${enc(tag)}&version=all&min_version=0&max_version=0&sort=version&limit=20`);
+  if (checkStatus(verBound, 200, 'Option A min_version/max_version with sort=version returns')) {
+    check((verBound.body?.totalCount ?? 0) >= 3, 'min_version=0&max_version=0 matches 0.0.1 drafts',
+        `totalCount was ${verBound.body?.totalCount}`);
+  }
+  const ownedMe = await call(auth, 'GET',
+      `/search?q=${enc(tag)}&sharing=owned-by-me&owned_by=me&created_by=me&folder_id=${enc(folderId)}&is_open=false&limit=20`);
+  if (checkStatus(ownedMe, 200, 'sharing=owned-by-me, owned_by, created_by, folder_id and is_open return')) {
+    check((ownedMe.body?.totalCount ?? 0) >= 3, 'combined V1 ownership/folder/openness filters find the three templates',
+        `totalCount was ${ownedMe.body?.totalCount}`);
+  }
+  const createdWin = await call(auth, 'GET',
+      `/search?q=${enc(tag)}&created_after=2020-01-01T00:00:00Z&created_before=2099-01-01T00:00:00Z&limit=20`);
+  if (checkStatus(createdWin, 200, 'created_after and created_before return')) {
+    check((createdWin.body?.totalCount ?? 0) >= 3, 'created date window includes the three templates',
+        `totalCount was ${createdWin.body?.totalCount}`);
+  }
+  for (const [label, qs] of [
+    ['unknown q_fields', 'q_fields=bogus'],
+    ['reversed version bounds', 'min_version=2&max_version=1'],
+    ['non-boolean is_open', 'is_open=yes'],
+    ['unknown rule_kind', 'rule_kind=bogus'],
+    ['unknown category_match', 'category_match=xor'],
+  ]) {
+    const res = await call(auth, 'GET', `/search?${qs}`);
+    check(res.status === 400, `search refuses ${label} with 400`,
+        `expected 400, got ${res.status}: ${(res.text ?? '').slice(0, 120)}`);
   }
 
   suite('search-deep: the deep variant answers and pages like search');

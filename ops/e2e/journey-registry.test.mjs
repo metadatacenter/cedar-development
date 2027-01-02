@@ -90,7 +90,8 @@ test("a journey that puts listing preferences back declares that it shares them"
     .map(entry => entry.key);
   assert.deepEqual(undeclared, []);
   assert.deepEqual(CATALOG.filter(entry => entry.shares === LISTING_PREFERENCES).map(entry => entry.key).sort(),
-    ["metadata-return-context", "workspace-keyboard-folders", "workspace-listing-preferences", "workspace-type-filter"]);
+    ["metadata-return-context", "workspace-answer-filters", "workspace-filter-link", "workspace-keyboard-folders",
+      "workspace-listing-preferences", "workspace-more-filters", "workspace-resource-filters", "workspace-type-filter"]);
 });
 
 // ── opt-in journeys ──────────────────────────────────────────────────────────
@@ -146,7 +147,7 @@ test("the registry and the engines follow this process's switch", async () => {
   }
 });
 
-for (const key of ["value-constraint", "coded-value-constraint", ...OPT_IN.map(entry => entry.key)]) {
+for (const key of ["value-constraint", "coded-value-constraint", "datacite-doi", ...OPT_IN.map(entry => entry.key)]) {
   test(key + " passes its inventoried scenarios in order, each once", async () => {
     const { inventory } = await import("./journey-contract.mjs");
     const source = readFileSync(join(here, key + "-journey.mjs"), "utf8");

@@ -44,17 +44,15 @@ export const TERMS = Object.freeze({
 
 const branchYaml = (t, indent) => [
   `${indent}- type: branch`,
-  `${indent}  sourceAcronym: ${ISSVA_ACRONYM}`,
-  `${indent}  sourceName: ${ISSVA_ACRONYM}`,
+  `${indent}  vocabulary: {acronym: ${ISSVA_ACRONYM}, system: bioportal, name: ${ISSVA_ACRONYM}}`,
   `${indent}  termBaseIri: ${t.iri}`,
   `${indent}  termBaseLabel: ${t.label}`,
   `${indent}  termMaxDepth: 0`,
 ];
 const classYaml = (t, indent) => [
-  `${indent}- type: class`,
-  `${indent}  sourceAcronym: ${ISSVA_ACRONYM}`,
+  `${indent}- type: term`,
+  `${indent}  vocabulary: {acronym: ${ISSVA_ACRONYM}, system: bioportal}`,
   `${indent}  termIri: ${t.iri}`,
-  `${indent}  termType: class`,
   `${indent}  termLabel: ${t.label}`,
 ];
 const referenceYaml = (id, indent) => [`${indent}- type: reference`, `${indent}  id: ${id}`, `${indent}  version: ${VERSION}`];
@@ -251,8 +249,8 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
       ok(rules.exclude?.length === 2, "the field's snapshot carries the exclusions");
 
       // The metadata editor sends a controlled-term field's rules to the terminology server verbatim.
-      const valueConstraints = { ontologies: rules.ontologies ?? [], valueSets: rules.valueSets ?? [],
-        classes: rules.classes ?? [], branches: rules.branches ?? [], actions: rules.actions ?? [],
+      const valueConstraints = { ontologies: rules.ontologies ?? [],
+        classes: rules.classes ?? [], branches: rules.branches ?? [],
         values: rules.values, exclude: rules.exclude };
       const search = async inputText => {
         const reply = expect(`search the bound field for "${inputText}"`, await call(auth, "POST", "/bioportal/integrated-search",

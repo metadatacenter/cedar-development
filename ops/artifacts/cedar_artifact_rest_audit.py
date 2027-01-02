@@ -122,6 +122,10 @@ RESERVED_ATTRIBUTE_VALUE_NAMES = {
     "pav:derivedFrom", "pav:createdOn", "pav:createdBy", "pav:lastUpdatedOn",
     "oslc:modifiedBy", "rdfs:label", "skos:prefLabel", "skos:altLabel",
     "skos:notation", "_annotations",
+    # In YAML a field's attributes sit where an answer's or an element occurrence's keys do, so no
+    # attribute may take one of those. `ReservedNames.CHILD_INSTANCE_YAML_KEYS` is the same list.
+    "value", "id", "label", "notation", "prefLabel", "language", "datatype", "instanceType",
+    "vocabulary", "type", "children", "annotations",
 }
 CONTEXT_PREFIXES = {
     "schema", "pav", "oslc", "rdfs", "xsd", "skos", "bibo", "dc", "dcterms", "prov",
@@ -906,17 +910,17 @@ DECISION_IRI_INPUT_TYPES = {"link", "ext-ror", "ext-orcid", "ext-pfas", "ext-pub
 # The properties each kind's meta-schema declares at its top level. A key outside them is valid,
 # because none of the meta-schemas closes its top level, and is what decision 5 is about.
 DECISION_DECLARED = {
-    "template": {"$schema", "@context", "@id", "@nest", "@type", "_ui", "additionalProperties", "bibo:status",
+    "template": {"$schema", "@context", "@id", "@nest", "@type", "_annotations", "_ui", "additionalProperties", "bibo:status",
                  "description", "oslc:modifiedBy", "pav:createdBy", "pav:createdOn", "pav:derivedFrom",
                  "pav:lastUpdatedOn", "pav:previousVersion", "pav:version", "properties", "required",
                  "schema:description", "schema:identifier", "schema:name", "schema:schemaVersion", "title",
                  "type"},
-    "field": {"$schema", "@context", "@id", "@nest", "@type", "_ui", "_valueConstraints", "_valueConstraintRef", "additionalProperties",
+    "field": {"$schema", "@context", "@id", "@nest", "@type", "_annotations", "_ui", "_valueConstraints", "_valueConstraintRef", "additionalProperties",
               "bibo:status", "description", "oslc:modifiedBy", "pav:createdBy", "pav:createdOn",
               "pav:lastUpdatedOn", "pav:version", "properties", "required", "schema:description",
               "schema:identifier", "schema:name", "schema:schemaVersion", "skos:altLabel", "skos:prefLabel",
               "title", "type"},
-    "static": {"$schema", "@context", "@id", "@type", "_ui", "additionalProperties", "description",
+    "static": {"$schema", "@context", "@id", "@type", "_annotations", "_ui", "additionalProperties", "description",
                "oslc:modifiedBy", "pav:createdBy", "pav:createdOn", "pav:lastUpdatedOn", "pav:version",
                "properties", "schema:description", "schema:name", "schema:schemaVersion", "title", "type"},
 }

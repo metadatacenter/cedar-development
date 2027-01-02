@@ -92,8 +92,10 @@ cedarcli check unattended --npm
 ```
 
 This refuses a red head, uncommitted or unpushed changes, a checkout off `develop`, stale/red
-cross-repository contracts, missing GitHub or Nexus credentials, and (with `--npm`) a missing npmjs
-sign-in. Running CI and an outdated smoke record are reported without failing (the scheduled run
+cross-repository contracts, a train configuration the train would refuse, such as a stale npm lock
+baseline, missing GitHub or Nexus credentials, and (with `--npm`) a missing npmjs sign-in. The train
+configuration is read from the checkouts, so run `cedarcli git pull` first. Running CI and an
+outdated smoke record are reported without failing (the scheduled run
 waits for CI and runs smoke); a checkout behind its remote and untracked files pass because the run
 pulls before starting.
 
@@ -148,11 +150,11 @@ release pushes remain ordered). Neither a release nor a train requires
 
 The plan settles four groups of checks:
 
-- **Machine and toolchain.** Java 21 and Node 24.24.0 are active, `git`, `mvn` and `npm` are on
+- **Machine and toolchain.** Java 21 and Node 26.15.1 are active, `git`, `mvn` and `npm` are on
   `PATH`, Git author name/email and the CEDAR profile are set, and free disk covers the
   manifest-derived estimate for clean checkouts, release/next builds, caches and logs plus
   headroom. When the shell offers another Java or Node, the CLI resolves `/usr/libexec/java_home -v
-  17` and Homebrew `node@24` (or provisions SHA-256-verified Node 24.24.0 under
+  21` and Homebrew `node` (or provisions SHA-256-verified Node 26.15.1 under
   `$CEDAR_HOME/.cedar/toolchains`), puts them first on `PATH`, and prints a `Toolchain:` line
   (failing with the required export if unavailable). No leftover `~/.embedmongo` `mongod` may be
   running (`cedarcli test status` inventories them and `cedarcli test cleanup` stops only embedded
@@ -191,13 +193,46 @@ The plan settles four groups of checks:
   be authenticated for both `npm-cedar` and `npm-cedar-releases`, `<VER>` must be absent from Maven
   and both npm registries, and dry-run pushes must succeed for `main`, `develop`,
   `release/pre-<VER>`, `release-<VER>` and `release/post-<NEXT>` (for the model library, only
-  `develop` and `release/post-<NEXT>`).
+  `develop` and `release/post-<NEXT>`). GitHub evaluates no rule against a dry run, so a separate
+  check reads [GitHub's rules for `main`](#githubs-rules-for-main).
 - **Stampability and `main` divergence.** Every Maven-regenerated version file is declared, every
   `license.txt` has a recognizable copyright line, the model library's `tools/conformance/pom.xml`
   matches the train capture at the source version, and remote `main` holds nothing `develop` lacks
   (branch-specific version stamps excluded). Run `cedarcli check main` before the train; port
   hotfixes to `develop` or, for intentional removals, pass `--accept-main-only <repository>`
   (retained in the ledger for resume).
+
+### GitHub's Rules for `main`
+
+`plan`, `start`, `resume` and a train dispatched for a release read the rules GitHub applies to
+`main` in each repository whose `main` the release has still to push. A release pushes an unsigned
+merge commit directly, so it cannot satisfy a rule that restricts updates or requires a pull request,
+a status check, a deployment, a signature or linear history. The gate refuses such a repository
+unless the identity that pushes bypasses the rule. A bypass limited to pull requests does not
+count.
+
+A release pushes with the operator's credentials, so the check asks GitHub whether the account signed
+in to `gh` bypasses each ruleset. That answer counts only when Git pushes as the same account, which
+`gh auth setup-git` arranges for an HTTPS remote. Once a release pushes as a GitHub App, record its ID
+as `RELEASE_APP_ID` in `cedar-cli`'s `github_rules.py`. The check then looks for that app among each
+ruleset's bypass actors. GitHub returns those actors only to an account that can edit the ruleset.
+
+The gate reports that an answer "could not be determined" when GitHub hides it, when the request fails
+or meets a rate limit, when Git may push as another account, and when a rule's effect depends on the
+commit's content. It refuses the release in each case. `gh api rate_limit` shows the remaining
+requests, and a signed-out `gh` has 60 an hour, which one run can use up.
+
+The gate reads classic branch protection as well as rulesets. GitHub tells any account whether `main` has
+it, and returns the settings only to an account with administrative access to the repository. Without that
+access the answer "could not be determined", and the release stops. The settings do not bind an
+administrator unless the protection includes administrators. The restriction on who can push and the pull
+request requirement can also exempt named users, teams and apps. GitHub's answer does not say whether the
+protection requires a deployment, so check that setting on the repository's branch settings page.
+
+`cedarcli check main` also reports the repositories without the rulesets that should protect `main`.
+One restricts creation, updates and deletion to the release app. Repositories released through
+`cedarcli release npm` need one that requires a pull request with no approvals instead. The other
+blocks force pushes and has no bypass actors. This report does not affect the command's exit code.
 
 ## Running the Release
 
@@ -484,6 +519,16 @@ the `tools/conformance/pom.xml` update on `develop` described in [Source Freeze]
   Nexus). Publication is still not deployment: native staging/production builds check out approved
   commits and run `cedarcli build split-frontends --server-payload` (no Docker required), while
   containerized deployments follow [DOCKER-RUNBOOK.md](DOCKER-RUNBOOK.md).
+
+- **Standalone Java clients.** The adapters and [MCP servers](MCP-RUNBOOK.md#releases)
+  release independently. After `cedar-parent` advances on `develop` and the new library
+  snapshots are published, run `cedarcli check java-clients` in a workspace with
+  `cedar-adapters`, `mcp/cedar-artifact-mcp` and `mcp/cedar-cee-mcp` cloned. The check
+  reports only installed clients. Run `cedarcli check java-clients --apply` to update
+  the three standalone `cedar.version` defaults together. Review each diff, run
+  `cedarcli check versions` and `cedarcli build java-clients`, then commit and push
+  the verified POM changes to each client's usual development branch. Keep the clients'
+  own project versions and tags unchanged.
 
 ## Branch Layout for Publication
 

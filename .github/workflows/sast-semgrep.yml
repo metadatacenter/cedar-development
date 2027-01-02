@@ -58,7 +58,6 @@ jobs:
             cedar-user-server \
             cedar-group-server \
             cedar-messaging-server \
-            cedar-cadsr-tools \
             cedar-embeddable-editor \
             cedar-embeddable-designer \
             cedar-embeddable-value-constraint-designer \

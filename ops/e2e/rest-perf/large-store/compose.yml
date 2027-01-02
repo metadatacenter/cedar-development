@@ -1,8 +1,7 @@
 # The production-sized store the REST performance profiles can run against.
 #
 # Mongo, Neo4j and OpenSearch hold a loaded production snapshot in volumes of their own, so the
-# workstation's native data is never touched. MongoDB and Neo4j retain older versions for these
-# volumes. See testDifferences in cedar-cli's toolchain.json before comparing native timings.
+# workstation's native data is never touched. Engine versions match the toolchain lock.
 # large_store.py drives the project: it loads on side ports while the native stores keep serving,
 # then publishes the same containers on the native ports while the native stores are stopped.
 # Every port binds 127.0.0.1 only.
@@ -11,7 +10,7 @@ name: cedar-large-store
 
 services:
   mongo:
-    image: mongo:5.0.31
+    image: mongo:8.0.40
     container_name: large-store-mongo
     # The native store runs without authentication, and so does this one.
     command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "2"]
@@ -20,13 +19,13 @@ services:
     volumes:
       - mongo:/data/db
     healthcheck:
-      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
       retries: 60
 
   neo4j:
-    image: neo4j:5.26.0-community
+    image: neo4j:5.26.35-community
     container_name: large-store-neo4j
     environment:
       NEO4J_AUTH: "${CEDAR_NEO4J_USER_NAME:?}/${CEDAR_NEO4J_USER_PASSWORD:?}"

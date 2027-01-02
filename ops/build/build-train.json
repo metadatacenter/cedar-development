@@ -8,7 +8,6 @@
     "cedar-artifact-server",
     "cedar-bridge-server",
     "cedar-bridging",
-    "cedar-cadsr-tools",
     "cedar-cli",
     "cedar-clients",
     "cedar-component-demo",
@@ -68,7 +67,6 @@
     "cedar-openview-server",
     "cedar-monitor-server",
     "cedar-bridge-server",
-    "cedar-cadsr-tools",
     "cedar-clients"
   ],
   "phases": [

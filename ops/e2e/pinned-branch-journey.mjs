@@ -46,7 +46,7 @@ const branch = version => ({ acronym: ACRONYM, uri: BRANCH.iri, maxDepth: 0, ...
 async function offered(inputText, version) {
   const reply = await call(null, "POST", "/bioportal/integrated-search", {
     inputText,
-    valueConstraints: { ontologies: [], valueSets: [], classes: [], branches: [branch(version)], actions: [] },
+    valueConstraints: { ontologies: [], valueSets: [], classes: [], branches: [branch(version)] },
     limit: 50,
     offset: 0,
   }, { base: TERMINOLOGY });

@@ -2,6 +2,7 @@ import {collectResourceBoundaries} from './resource-boundaries.mjs';
 import {collectKeyConfirmations} from './account-workflows.mjs';
 import {collectGroupWorkflows} from './group-workflows.mjs';
 import {collectCategoryWorkflows} from './category-workflows.mjs';
+import {collectFilterWorkflows} from './filter-workflows.mjs';
 import {collectPublicationWorkflows,collectPublicationFailures} from './publication-workflows.mjs';
 import assert from 'node:assert/strict';
 import {captureJourney} from './journeys.mjs';
@@ -253,6 +254,8 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
       await tap(page.locator('cedar-description-editor').getByRole('button',{name:'Save',exact:true}));
       await toast.waitFor();
     },'The saved description, and the toast that confirms it.');
+    // The notification overlaps the row menu at phone width.
+    await toast.waitFor({state:'hidden'});
     await panel('information',false);
     await r('selection-delete-dialog',async()=>{
       await selectWorkspaceRow(session,page.locator(`[data-resource-id="${own.template}"]`));
@@ -357,6 +360,7 @@ export async function collectWorkspace(session,record,{publicationJourney}={}) {
   }
   await collectGroupWorkflows(session,record);
   await collectCategoryWorkflows(session,record);
+  await collectFilterWorkflows(session,record);
   await collectKeyConfirmations(session,record);
   await collectResourceBoundaries(session,record);
   await collectPublicationWorkflows(session,record);

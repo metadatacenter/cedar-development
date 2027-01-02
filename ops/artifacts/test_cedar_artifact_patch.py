@@ -3,7 +3,9 @@
 import copy
 import importlib.util
 import pathlib
+import sqlite3
 import sys
+import tempfile
 import unittest
 
 
@@ -110,6 +112,108 @@ class InherentlyMultipleShapeTest(unittest.TestCase):
         self.assertEqual(4, bounded["maxItems"])
         self.assertNotIn("minItems", bounded["items"])
         self.assertNotIn("maxItems", bounded["items"])
+
+
+class ConstraintSourceSystemTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = pathlib.Path(tmp.name) / "catalog.sqlite"
+        db = sqlite3.connect(self.path)
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE ontology_source(source_system, acronym, iri);
+            INSERT INTO ontology_source VALUES ('bioportal', 'HRAVS', 'https://purl.humanatlas.io/vocab/hravs');
+            INSERT INTO ontology_source VALUES ('bioportal', 'GAZ', 'http://purl.obolibrary.org/obo/gaz.owl');
+            INSERT INTO ontology_source VALUES ('bioportal', 'DOID', 'http://purl.obolibrary.org/obo/doid.owl');
+            INSERT INTO ontology_source VALUES ('bioportal', 'FDC-GDMT', 'http://vocab.fairdatacollective.org/gdmt');
+            INSERT INTO ontology_source VALUES ('bioportal', 'SHARED', 'https://example.org/shared');
+            INSERT INTO ontology_source VALUES ('other', 'SHARED', 'https://example.org/shared');
+            INSERT INTO ontology_source VALUES ('bioportal-current', 'CURONLY', 'https://example.org/cur');
+        """)
+        db.commit()
+        self.catalog = PATCHER.Catalog(str(self.path))
+
+    def test_backfills_bioportal_for_ontologies_branches_and_classes_and_is_idempotent(self):
+        doc = {
+            "_valueConstraints": {
+                "ontologies": [
+                    {"acronym": "DOID", "name": "Human Disease Ontology"},
+                    {"acronym": "DOID", "sourceSystem": "bioportal"},
+                ],
+                "branches": [
+                    {
+                        "acronym": "HRAVS",
+                        "source": "undefined (HRAVS)",
+                        "uri": "https://purl.humanatlas.io/vocab/hravs#HRAVS_0000001",
+                    },
+                    {
+                        "acronym": "GAZ",
+                        "source": "Gazetteer",
+                        "uri": "http://purl.obolibrary.org/obo/GAZ_00000448",
+                    },
+                    {
+                        "acronym": "FDC-GDMT",
+                        "source": "https://bioportal.bioontology.org/ontologies/FDC-GDMT",
+                        "uri": "http://vocab.fairdatacollective.org/gdmt/IdentifierType",
+                    },
+                ],
+                "classes": [
+                    {"source": "Human Disease Ontology (DOID)", "uri": "http://purl.obolibrary.org/obo/DOID_4"},
+                    {"source": "DOID", "uri": "http://purl.obolibrary.org/obo/DOID_7"},
+                    {"source": "https://data.bioontology.org/ontologies/DOID", "uri": "http://purl.obolibrary.org/obo/DOID_9"},
+                    {"source": "LOCAL", "type": "Value", "uri": "https://example.org/local/1"},
+                    {"source": "DOID", "sourceSystem": "agroportal", "uri": "http://example.org/term/1"},
+                ],
+            }
+        }
+        findings = list(PATCHER.inspect_document(doc, "fixture.json", {35}, self.catalog))
+        self.assertEqual(7, len(findings))
+        self.assertTrue(all(f.fixable for f in findings))
+        for f in findings:
+            f.repair()
+
+        self.assertEqual("bioportal", doc["_valueConstraints"]["ontologies"][0]["sourceSystem"])
+        self.assertEqual("bioportal", doc["_valueConstraints"]["branches"][0]["sourceSystem"])
+        self.assertEqual("bioportal", doc["_valueConstraints"]["branches"][1]["sourceSystem"])
+        self.assertEqual("bioportal", doc["_valueConstraints"]["branches"][2]["sourceSystem"])
+        self.assertEqual("bioportal", doc["_valueConstraints"]["classes"][0]["sourceSystem"])
+        self.assertEqual("bioportal", doc["_valueConstraints"]["classes"][1]["sourceSystem"])
+        self.assertEqual("bioportal", doc["_valueConstraints"]["classes"][2]["sourceSystem"])
+        self.assertNotIn("sourceSystem", doc["_valueConstraints"]["classes"][3])
+        self.assertEqual("agroportal", doc["_valueConstraints"]["classes"][4]["sourceSystem"])
+        # Idempotent on rerun
+        self.assertEqual([], list(PATCHER.inspect_document(doc, "fixture.json", {35}, self.catalog)))
+
+    def test_refuses_unknown_ambiguous_conflicting_pinned_or_iri_only_entries(self):
+        cases = [
+            {"branches": [{"acronym": "SNOMEDCT", "uri": "http://purl.bioontology.org/ontology/SNOMEDCT/1"}]},
+            {"branches": [{"acronym": "SHARED", "uri": "https://example.org/shared/1"}]},
+            {"branches": [{"acronym": "CURONLY", "uri": "https://example.org/cur/1"}]},
+            {"branches": [{"acronym": "HRAVS", "source": "Human Disease Ontology (DOID)"}]},
+            {"branches": [{"acronym": "HRAVS", "sourceAcronym": "DOID"}]},
+            {"classes": [{"source": "Unknown Ontology", "uri": "http://purl.obolibrary.org/obo/DOID_4"}]},
+            {"classes": [{"source": "DOID", "sourceSystem": " "}]},
+        ]
+        for vc in cases:
+            findings = list(PATCHER.inspect_document({"_valueConstraints": vc}, "fixture.json", {35}, self.catalog))
+            self.assertEqual(1, len(findings), vc)
+            self.assertFalse(findings[0].fixable, vc)
+
+        pinned = {
+            "_valueConstraintRef": {"id": "urn:vc", "version": "1.0.0"},
+            "_valueConstraints": {"branches": [{"acronym": "HRAVS"}]},
+        }
+        findings = list(PATCHER.inspect_document(pinned, "fixture.json", {35}, self.catalog))
+        self.assertEqual(1, len(findings))
+        self.assertFalse(findings[0].fixable)
+
+        absent_catalog = PATCHER.Catalog("/path/that/does/not/exist")
+        findings = list(PATCHER.inspect_document(
+            {"_valueConstraints": {"branches": [{"acronym": "HRAVS"}]}}, "fixture.json", {35}, absent_catalog
+        ))
+        self.assertEqual(1, len(findings))
+        self.assertFalse(findings[0].fixable)
 
 
 if __name__ == "__main__":

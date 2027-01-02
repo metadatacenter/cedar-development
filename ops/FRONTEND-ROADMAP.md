@@ -15,55 +15,46 @@ Refer to the concrete change by name in commits.
 
 ## Features
 
-<a id="workspace-advanced-search"></a>
+<a id="answer-search-results"></a>
 
-### 1. Add Advanced Search UI to Workspace
+### 1. Finish Answer Search in Workspace Results and Designer Pickers
 
-Workspace's top search bar currently exposes only a free-text input, three listing filters
-(`Type`, `Last modified`, `Version`), and a one-click link (`answerSearch()`) that turns a plain
-search into `[pv]"..."`. The `/search` API already supports `[pv]` / `[pv]=` answer, bare code,
-CURIE, IRI and synonym matching across listed and locally expanded (≤ 1,000-term) constraints,
-cardinality filters (`value_count`, `min_values`, `max_values`), value-constraint `datatype`,
-`publication_status`, `category_id`, `sharing`, `field:value` queries, and template-scoped Boolean
-answers — and returns `valueCount` and up to three `matchedValues` snippets per hit — none of
-which are surfaced interactively in Workspace.
+The `/search` API supports answer queries (`[pv]` / `[pv]=`) and already returns each value
+constraint or field's total answer count (`valueCount`) and up to three matching answers
+(`matchedValues`), but Workspace's results, its answer-search shortcut, and the embeddable designer
+pickers do not yet expose this cleanly.
 
-- **Search-bar trigger and popover.** Keep the top search bar uncluttered at rest by adding a
-  single sliders button (`tuning` icon) inside the right end of the search pill (`app-header.html`).
-  Clicking it opens an anchored popover matching the existing `Type` and `Last modified` popover
-  styling (`Reset` / `Cancel` / `Search` footer), organized into three task-focused tabs:
-  - **By Answer (`[pv]`):** multi-chip input for answer labels, bare codes (`C80134`), CURIEs
-    (`HP:0000006`) or IRIs; `All (AND)` / `Any (OR)` and `Exact ([pv]=)` toggles; optional exclude
-    answer; **Number of answers** (`Any`, `Exact` → `value_count`, or `Range` →
-    `min_values`/`max_values`); scope toggle (`Value constraints only` vs `Include bound fields`);
-    and optional `datatype`, `category_id` and title filter.
-  - **General & Scope:** words, exact phrase, `publication_status` (`All` / `Published` / `Draft`),
-    `sharing` scope, and resource types.
-  - **By Field / Instance:** field name and optional value or IRI (`field:value`, `field:`,
-    `:value`), with optional template-scoped typed Boolean answer filtering.
-- **Two-way query sync and contextual chips.** Show a live `Query:` preview and a link to the
-  search syntax documentation (`finding-resources.md`) in the popover footer, write the compiled
-  query into the search bar on submit, and parse existing queries back into the form when reopened.
-  Render active advanced parameters (`Answers: 2 ×`, `Category: FHIR ×`, `Datatype: iri ×`,
-  `Status: published ×`) as removable filter chips in the existing filter bar only while set.
-- **Result metadata and `answerSearch()` ergonomics.** Display each hit's `valueCount` (for
-  example `4 values`) and up to three `matchedValues` snippets on list rows and grid cards so
-  authors can distinguish value sets without opening them. Update `answerSearch()` to emit `[pv]=`
-  for pasted `https?://` IRIs and CURIEs and preserve compatible `resource_types=value-constraint`
-  scoping.
-- **Product choices to agree before building.**
-  - Default tab when opening the popover (context-sensitive to `[pv]` or `Type: Value constraint`,
-    or always **General & Scope**).
-  - Whether **Category** lives inside the popover (with an active chip when set) or becomes a
-    permanent fourth pill beside `Type`, `Last modified` and `Version`.
-  - Whether embeddable designer pickers (CED's *Use published value constraint…* and *Import fields
-    and elements*, and CEVCD's *Reference value constraint…*) reuse a compact answer-chip and
-    cardinality subset of this UI or update their name-only placeholders and syntax hints.
+- **Show answer counts and matched answers on Workspace results.** Workspace's list rows and grid
+  cards currently show neither `valueCount` nor `matchedValues`, so authors searching by answer
+  have to open each value constraint or field to see which one fits. Display each hit's answer
+  count (for example, `4 values`) and up to three matching answer snippets directly on list rows
+  and grid cards. Agree on placement in both layouts before building.
+- **Make Workspace's answer-search shortcut handle IRIs, CURIEs, and type filters.** Above plain
+  search results, Workspace displays a *"Find value constraints and fields that list this as an
+  answer"* link (`answerSearch()`). Today it converts plain text to `[pv]"..."`, does not appear
+  when the user pastes an `http://` / `https://` IRI or a CURIE (because `:` is treated as query
+  syntax), and clears the active `Type` (`resource_types`) filter. Update it to recognize pasted
+  IRIs and CURIEs and emit an exact `[pv]=` query, and preserve `resource_types` whenever the
+  active selection already includes value constraints or fields.
+- **Expose answer search in the CED and CEVCD pickers (design decision needed).** CED's *Use
+  published value constraint…* and *Import fields and elements* pickers, and CEVCD's *Reference
+  value constraint…* picker, still prompt authors to search by name alone (`Search value
+  constraints by name`, `Enter a name to find reusable fields.`, `Value constraint name`) and
+  mention neither `[pv]` nor answer-count filtering. Decide before building whether to add
+  Workspace's **Answer** and **Number of answers** filters to these pickers or only update their
+  placeholders and add `[pv]`/cardinality syntax hints; either way, keep each picker visually
+  consistent with its designer.
+- **Decide backend answer-search behavior (product decisions needed).** Agree on two `/search`
+  changes for the backend to implement, and record the decisions in
+  [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#answer-search-and-unified-opensearch-search):
+  - Whether multiple revisions of one value constraint—or near-duplicate caDSR families sharing the
+    same answer set—should collapse into a single result row.
+  - Whether a plain search (without `[pv]` or the **Answer** filter) should also match listed
+    answers rather than artifact metadata alone.
 
-Verify end-to-end browser journeys and accessibility (keyboard operation, focus return, narrow and
-mobile reflow, and WCAG labels/contrast) for multi-answer `[pv]=` queries, exact `value_count`,
-CURIE/IRI lookup, category + datatype filters, removable chips, and rendered `valueCount` /
-`matchedValues` rows.
+Verify with browser journeys and accessibility checks—in Workspace and in the CED and CEVCD
+pickers—that rendered `valueCount` and `matchedValues` belong to the hit they appear on and that a
+pasted CURIE or IRI finds its value constraints.
 
 <a id="artifact-category-controls"></a>
 
@@ -128,10 +119,9 @@ sees neither control, and a refused change leaves the list matching the server.
 - **Continuing reusable drafts and recovery across tabs.** Make continuing work on a
   saved reusable draft possible without silently turning the embedded copy into a mutable
   link. Define retrieval of confirmed but unattached results after the original tab closes,
-  and deliberate cleanup of reusable artifacts whose parent edits were discarded. Once a
-  reusable creation is unconfirmed, editing the child refuses every further Save as reusable
-  draft, although the message asks the author to retry. A retry should settle the identity
-  first sent.
+  and deliberate cleanup of reusable artifacts whose parent edits were discarded. Agree what
+  Save as reusable draft does for a child edited after an unconfirmed Publish as reusable. It
+  refuses today, because the release may already be published.
 - **Source revisions and descendant identity.** Record which revision of a mutable draft
   was copied, with a retrievable baseline if future comparison requires it. Resolve the
   identity scope of editable inline descendants before changing detachment: retaining
@@ -139,11 +129,8 @@ sees neither control, and a refused change leaves the list matching the server.
   published descendant references and parent property IRIs. Do not rewrite stored
   published artifacts or infer provenance for legacy copies.
 - **Version families and candidate choice.** Resolve a stable version family across
-  releases and deletion so duplicate uses at different versions can be recognized. The
-  resource server's version history lists every release to anyone who can read the version
-  asked about, so the Version tab names a newer release the author cannot read and offers no
-  readable release between the two. List only readable releases, and offer the latest of
-  them. Agree what Upgrade does with a release deleted after its assessment. Today it attaches
+  releases and deletion so duplicate uses at different versions can be recognized. Agree what
+  Upgrade does with a release deleted after its assessment. Today it attaches
   the assessed content, and Save stores a link to the deleted artifact. Agree the
   interaction for selecting an older or latest compatible release, and for reviewing
   meaningful changes and local divergence, before adding controls.
@@ -153,9 +140,7 @@ sees neither control, and a refused change leaves the list matching the server.
   Retire bubbling's REST mutation and preview endpoints once the replacement workflow and its
   existing-data path are usable.
 - **Further journey gates.** Add a journey for cross-tab outcome retrieval once retrieval of
-  confirmed but unattached results is defined. Once version histories list only readable
-  releases, extend `version-source-access` to a readable release between the author's and an
-  unreadable newest one, which the tab should then offer. Verify untouched screens separately
+  confirmed but unattached results is defined. Verify untouched screens separately
   from failure paths and keep exceptional controls absent without their triggering condition.
 
 <a id="doi-minting-recovery"></a>
@@ -211,18 +196,10 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 ### 7. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
 
-**Current state (not in the UI).** Tab-reload draft retention (`sessionStorage` drafts, the
-component `captureDraft()` / `restoreDraft()` APIs, and the **Restore changes** / **Discard
-changes** and **Restore draft** / **Discard recovery draft** banners) has been removed from
-Template, Element, Field, and Value Constraint Designer and from the Workspace Metadata Editor.
-The reload-recovery banners and restore/discard prompts proved confusing during ordinary editing
-and reloading.
-
-In-session recovery controls remain in place while the page stays open: **Check whether it saved**
-/ **Check save status**, **Recheck access**, **Sign in again**, **Reload designer** / **Reload
-metadata**, and unsaved-change leave/discard confirmations.
-
-**Direction going forward.**
+Designer and the Workspace Metadata Editor keep in-session recovery controls while a tab stays open
+(see [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md#metadata-editor-host-contract) and
+[Split Designer Host](FRONTEND-RUNBOOK.md#ced-in-the-split-designer-host)); cross-reload draft
+retention is intentionally absent.
 
 - **Cross-reload work preservation:** Do not reintroduce tab-reload draft-recovery banners or
   `sessionStorage` restore/discard prompts without a simpler, user-tested design that cannot
@@ -255,8 +232,9 @@ defect should lead to a generation or validation fix and a regression test.
 
 ### 8. Calibrate Browser Performance Gates
 
-**Review date — January 6, 2027, after the daily UTC measurements.** This is the earliest
-date for 14 comparable Designer controls on Node 24.24.0. Count distinct successful dates
+**Review date — January 12, 2027, after the daily UTC measurements.** Node 26.15.1 starts a
+new cohort with the measurement of December 30, so January 12 is the earliest date for 14
+comparable Designer controls. Count distinct successful dates
 in the [readiness review](https://github.com/metadatacenter/cedar-development/actions/workflows/frontend-performance-review.yml).
 
 - Review blocking time and layout shift for Designer and its equivalent component page.
@@ -288,18 +266,16 @@ and does not exempt that page. Keep justified N/A ratings distinct from missing 
   tokens for covered current-user fields. Preserve the existing default for generic metadata and
   fields about other people; verify repeated/nested instances and browser autofill before enabling
   it. Verify the fix in CEE and its three affected hosts; these ratings share one underlying defect.
-- Complete the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom)
-  across all eight frontends and supported browsers: intermediate levels through 200%, text-only
-  zoom where supported, and 400% page zoom for reflow. Check ordinary editing, long values, nested
-  content, menus and errors. Reduced viewports and one checked screen do not settle whole workflows.
+- Finish the [native zoom protocol](FRONTEND-RUNBOOK.md#browser-coverage-and-native-zoom) in
+  Safari itself, by hand: page zoom through 200% and 400%, and its text-only zoom, across all eight
+  frontends. Check the integrated applications on a deployed server, since the recorded runs use
+  fixtures.
 - Verify each host's real sign-in, password-manager/paste use, session expiry and in-session
   save/access recovery. Identity-provider fixtures and functional smoke do not settle accessible
-  authentication or timing; record the real journey and its accessibility outcome. Resolve the
-  deployed Keycloak findings retained in `ui-review/automatic/20261210T201017Z-721f59ff` under
-  the local reports root: two link-contrast groups at 3.87:1, a missing document language, a
-  500px page in a 375px viewport, and a video link extending beyond that viewport. Establish
-  whether source or deployment drift causes each finding, preserve the agreed design, and verify
-  the real sign-in/recovery states.
+  authentication or timing; record the real journey and its accessibility outcome. The
+  [local sign-in check](FRONTEND-RUNBOOK.md#sign-in-page-accessibility) covers the sign-in,
+  recovery, registration and error pages. Repeat it on staging and production, whose deployed
+  theme it does not reach, and complete recovery through the mailed link.
 - Review actual template-authored media, including caption accuracy, transcripts or alternatives,
   audio description, live captions and player keyboard operation. Record the video, language,
   alternatives and deployed player outcome; stubbed iframe checks cannot settle the five media
@@ -319,36 +295,7 @@ projects, preserving measured thresholds and the guard against new unreviewed ex
 rating Partial or Unverified wherever evidence is incomplete; green automated checks alone do not
 justify a complete conformance claim. Remove finished sub-parts from this item as they close.
 
-### 10. Agree the Remaining Presentation Choices
-
-The independent reviews left these product choices open. They are not permission to add controls,
-hide information or rearrange the interface. Any approved change needs rendered review, relevant
-regression checks and current-source acceptance.
-
-**Workspace.**
-
-- Develop and agree a more legible tablet arrangement for very long ancestor paths with both panels
-  explicitly open. The center column is about 238 pixels and requires extra scrolling. Preserve
-  full ancestor names and explicit panel control; do not automatically hide information or panels.
-
-The sealed review evidence and this proposal are linked from the frontend runbook.
-
-**Designer.**
-
-- Agree whether expandable term rows need a visible disclosure cue and whether release-count labels
-  should explicitly name releases instead of saying “of 2”.
-- Decide whether ontology names should remain visible while their release histories scroll, through
-  a retained or repeated heading. Preserve the current scrolling behavior until agreed.
-- Agree whether missing Image and YouTube notices should include each complete authored field name.
-
-The frontend runbook links the complete calibrated Designer review and focused follow-up evidence.
-
-**OpenView.**
-
-- The frontend runbook records no agreed layout behavior for OpenView. Agree it from the answers
-  given to the findings of its coordinated reviews, and record it there.
-
-### 11. Extend Meaningful State Coverage and Reviewer Calibration
+### 10. Extend Meaningful State Coverage and Reviewer Calibration
 
 - Extend publication/version failure coverage beyond owner-only refusal. Establish whether
   an import-preview failure is reachable before treating it as a missing capture.
@@ -370,28 +317,36 @@ The frontend runbook links the complete calibrated Designer review and focused f
 
 ## Maintenance
 
-### 12. Finish Frontend Cache Delivery
+### 11. Finish Frontend Cache Delivery
 
 A deployment should make a new code revision visible without a hand-set token, and no browser
-should reuse a file that an earlier build served. Neither holds on staging or production yet.
+should reuse a file that an earlier build served. Neither holds on production yet.
 
-Staging and production serve OpenView, Monitoring and Bridging with no `Cache-Control` header. A
-browser then judges from a file's age how long its copy stays fresh, and can reuse an un-hashed
-file for weeks without asking the server. OpenView's folder page showed raw translation keys for
-this reason, because browsers held the June 2024 `en.json`. Production's Workspace and Designer
-already answer their entry pages, deep links and `/config/` with `no-store`, but their other
-stable-name files are uneven. The Designer's scripts and every origin's `favicon.ico` carry no
-header.
+A file served with no `Cache-Control` header can be reused for weeks, because the browser judges
+from the file's age how long its copy stays fresh. OpenView's folder page once showed raw
+translation keys for this reason, because browsers held the June 2024 `en.json`.
+
+On 2026-12-30 staging served the policy on every frontend origin. Entry pages, deep links and
+`/config/` answered `no-store`, other stable-name files `no-cache`, hashed bundles `immutable`, and
+a missing bundle a 404 with no `Cache-Control`. Production's Workspace and Designer answered the
+same way. Production's OpenView, Monitoring and Bridging answered their entry pages, deep links and
+`/config/` with `no-store` and their hashed bundles with `immutable`. Cloudflare, in front of those
+three, delivered their other stable-name files, such as `favicon.ico` and the OpenView logo, and
+the 404 for a missing bundle with `max-age=14400`, so a browser can reuse them for four hours
+without asking.
 
 The canonical policy is in the `os-mirror` vhosts, with
-`staging-centos/etc/nginx/sites-enabled/frontend-openview.inc.conf` as the model. Until 2026-10-07
-every mirrored copy failed `nginx -t`, so it could not have been installed. The staging mirror has
-no vhost for Workspace or the Designer yet; add both.
+`staging-ubuntu/etc/nginx/sites-enabled/frontend-openview.inc.conf` as the model; each cache
+location in `os-mirror/staging-ubuntu` also includes `snippets/cedar-security-headers-frontend.conf`,
+and `ops/tests/test_nginx_staging.py` holds the staging mirror to both the cache policy and those
+headers. Because neither live host runs the frontend security-header files yet (see the
+[backend roadmap](BACKEND-ROADMAP.md)), keep any existing `add_header` directives repeated in each
+cache location when editing live vhosts.
 
 `CEDAR_VERSION_MODIFIER` exists to tell apart two builds of one source commit, and no cached file
 needs it. Every file whose bytes depend on the deployment is written under `app/config/` and served
 from `/config/` with `no-store`, and Workspace's cache keys already contain the source commit.
-Production still sets one. Release 2.9.29 carries `-2026-10-03-1`, the modifier chosen for 2.9.23.
+Production still sets one, which tends to stay stale across subsequent releases.
 Once every stable-name file revalidates, remove it from Workspace's build tooling, the Designer's
 host script, the native build-info writer, the three Docker build entrypoints, the microservices
 Compose file, the config library's environment descriptor and `CedarBuildInfo`, Monitoring's deploy
@@ -401,8 +356,8 @@ modifier. Workspace's Settings page loses its "Version modifier" row with it, as
 variable can leave the deployment only after that editor is retired. Operators read a build's source
 commit from `/config/build-info.json` and from Monitoring's deploy matrix.
 
-Apply the policy on staging (`cedr-stg-app-07`) first, then on production (`cedr-prd-app-05`), to
-each frontend vhost, as root:
+On production (`cedr-prd-app-07`), compare each frontend vhost with its `staging-ubuntu`
+counterpart and apply the policy where they differ, as root:
 
 1. Find the vhost with `grep -l -E "openview|monitoring|bridging|workspace|designer|cedar" /etc/nginx/sites-enabled/*`.
    If `grep -il puppet <vhost>` finds Puppet's marker, make the change in Puppet, or the next agent
@@ -422,7 +377,7 @@ each frontend vhost, as root:
    }
    # esbuild names a hashed file name-XXXXXXXX.js, the hash being eight upper-case base32 characters.
    location ~ "-[A-Z2-7]{8}\.(js|css)$" {
-       add_header Cache-Control "public, max-age=31536000, immutable" always;
+       add_header Cache-Control "public, max-age=31536000, immutable";
        try_files $uri =404;
    }
    ```
@@ -430,22 +385,24 @@ each frontend vhost, as root:
    Then add `add_header Cache-Control "no-cache" always;` as the first line of the existing
    `location / {` block, and keep the rest of it. The quotes around the regular expression are
    required. `=404` keeps a request for a deleted bundle from receiving `index.html`, which the
-   browser would otherwise cache for a year under the bundle's name. The hashed-bundle location
-   matches only files a build names `name-XXXXXXXX.js`, so it changes nothing on an origin that
-   has none.
+   browser would otherwise cache for a year under the bundle's name. The hashed-bundle header
+   omits `always`, as the `os-mirror` vhosts do, because nginx then adds it only to a successful
+   answer. With `always`, the 404 for a deleted bundle would also be cached for a year, and the
+   browser would not fetch the bundle again if a later deployment restored it. The hashed-bundle
+   location matches only files a build names `name-XXXXXXXX.js`, so it changes nothing on an origin
+   that has none.
 5. Run `nginx -t`, and reload with `systemctl reload nginx` only if it passes.
 6. Check the headers. On every origin, the entry page and a deep link must answer `no-store`,
    stable-name files `no-cache`, and hashed bundles `immutable`. For OpenView:
 
    ```bash
-   H=https://openview.staging.metadatacenter.org; for p in /index.html /folders/x /assets/img/logo/cedar-open-view-logo.png /node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js "/$(curl -s $H/index.html | grep -o 'main-[A-Z0-9]*\.js')"; do echo "$p: $(curl -sI "$H$p" | grep -i '^cache-control')"; done
+   H=https://openview.metadatacenter.org; for p in /index.html /folders/x /assets/img/logo/cedar-open-view-logo.png /node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js "/$(curl -s $H/index.html | grep -o 'main-[A-Z0-9]*\.js')"; do echo "$p: $(curl -sI "$H$p" | grep -i '^cache-control')"; done
    ```
 
-Production OpenView, Monitoring and Bridging sit behind Cloudflare, which adds `max-age=14400` to
-JavaScript and caches static files at its edge. After the reload, purge
-`openview.metadatacenter.org`, `monitoring.metadatacenter.org` and `bridging.metadatacenter.org`
-there. If the CEE bundle that OpenView and Bridging serve still carries `max-age=14400`, set
-Cloudflare's Browser Cache TTL to "Respect Existing Headers".
+Production OpenView, Monitoring and Bridging sit behind Cloudflare, which caches static files at
+its edge. After the reload, purge `openview.metadatacenter.org`, `monitoring.metadatacenter.org`
+and `bridging.metadatacenter.org` there. If a stable-name file still arrives with
+`max-age=14400`, set Cloudflare's Browser Cache TTL to "Respect Existing Headers".
 
 Run the cache-delivery smoke, `npm run smoke:frontend-cache` in `ops/e2e`, on staging and then
 production after rebuilding every frontend from recorded commits. Name the host in `CEDAR_HOST`, the
@@ -456,24 +413,24 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 13. Take the Held Frontend Dependency Upgrades
+### 12. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
-release, one is held by a design decision, one failed its trial and the Keycloak realm
-compatibility shims wait on retiring the legacy Template Editor.
-The upstream figures were measured on 2026-12-23.
+release, one is held by a design decision, and the
+Keycloak realm compatibility shims wait on retiring the legacy Template Editor.
+The upstream figures were measured on 2026-12-29.
 
 **Waiting on upstream.**
 
 - **TypeScript 7.** TypeScript 7.0 ships without the JavaScript compiler API, and Angular's
   compiler, ts-jest and typescript-eslint are all built on that API. None accepted TypeScript 7 on
-  2026-12-23.
+  2026-12-29.
   - Angular's compiler 22.3.4, `@angular/build` 22.3.2 and ng-packagr 22.3.0 accept only
-    `>=6.0 <6.1`. Every Angular project builds with them.
-  - ts-jest 29.4.15, the newest release, accepts only `>=4.3 <7`. The model library, which has no
+    `>=6.0 <6.1`, and so do the 22.4.0 pre-releases. Every Angular project builds with them.
+  - ts-jest 29.4.16, the newest release, accepts only `>=4.3 <7`. The model library, which has no
     Angular, runs its tests through it.
-  - typescript-eslint 8.77.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CEVCD, Workspace, the Angular
+  - typescript-eslint 8.79.0 accepts only `>=4.8.4 <6.1.0`. CEE, CED, CEVCD, Workspace, the Angular
     demo and the model library lint with it.
 
   TypeScript 7.1 restores a compiler API, and 7.1.2 is the current stable release
@@ -485,13 +442,13 @@ The upstream figures were measured on 2026-12-23.
   has announced one. The library's webpack build uses ts-loader 9. Version 10 accepts only
   TypeScript 7.1.2 or later, so it moves with TypeScript. Measure the three ranges again before
   acting on any of these dates.
-- **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, and Vite 8.4.6 accepts only
-  `^1.70.0`. The design tokens and OpenView declare Sass themselves and stay on 1.x, so that the
-  tokens are tested with the major version that compiles them. Under Sass 2.3.0 every stylesheet
+- **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, its 22.4.0 pre-releases pin
+  1.109.0, and upstream Vite 8.4.6 accepts only `^1.70.0`. The design tokens and OpenView declare Sass
+  themselves and stay on 1.x, so that the tokens are tested with the major version that compiles
+  them. Under Sass 2.3.0 every stylesheet
   in the tokens' `css`, `scss` and `surfaces` directories compiled to the same CSS as under
   1.109.0, apart from the spaces around a slash. The applications' own stylesheets were not all
   tried. Move when Angular's build tool accepts Sass 2.
-- **`@types/node` 26.** The types follow the supported runtime's major, and the projects target Node 24.
 - **ESLint 10 and Babel 8 in the Ember demo.** The two move together. The demo's lint
   configuration parses JavaScript with `@babel/eslint-parser`, whose 7.x releases accept nothing
   newer than ESLint 9 and whose 8.x releases require `@babel/core` 8. The newest releases of
@@ -514,19 +471,6 @@ The upstream figures were measured on 2026-12-23.
   with 1.69.0, since the release notes cannot be relied on to list a redrawn icon. Move the pin
   when a release brings an icon CEDAR needs or the redrawn question mark is accepted, and review
   every changed baseline as a design change.
-
-**Held after a trial.**
-
-- **`@axe-core/playwright` 4.14** in the browser and visual suites of every application, which pin
-  4.13.0 exactly. Under 4.14.1, axe no longer measures the colour contrast of text inside the
-  shadow roots of the term picker and CEE. It reports the text's background as covered by another
-  element and leaves the check undecided, and the suites fail on an undecided result. The term
-  picker fails twelve Chromium scans at 375 and 1280 px, and CEE fails its open calendar in
-  Firefox. Under 4.13.0 the same elements measure and pass. Find out whether 4.14 detects a real
-  overlap or misreads shadow-root layering before the pin moves, rather than recording the
-  undecided checks as exceptions. Monitoring's exception for its user menu no longer reproduces
-  under 4.14.1, so it leaves with the move, and any new finding goes in the
-  [Accessibility](#accessibility) item.
 
 **Retire the legacy Keycloak realm compatibility shims.**
 

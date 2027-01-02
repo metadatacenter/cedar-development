@@ -87,12 +87,16 @@ class CedarOpenApiFuzzTest(unittest.TestCase):
         self.assertIn("docker inspect", step)
         self.assertIn('CEDAR_ARTIFACT_BASE="http://$artifact_address:9001"', step)
         self.assertIn('"--include-mutations"', step)
+        # The Docker profile reads unset variables, and under -u the first one ends the shell.
+        before, profile = step.split("cedar-profile-docker.sh", 1)
+        self.assertEqual("set +u", before.splitlines()[-2].strip())
+        self.assertEqual("set -u", profile.splitlines()[1].strip())
         # Without the service key the artifact server answers its business routes with 401.
         self.assertIn('"--artifact-service-key-file"', step)
         self.assertIn('".cedar" / "secrets" / "artifact-service.sh"', step)
         # Nightly smoke also runs BOLA/IDOR replay and OWASP ZAP baseline on the disposable stack.
-        self.assertIn("controller/ops/testing/cedar_bola_replay.py", workflow)
-        self.assertIn("controller/ops/testing/cedar_zap_baseline.py", workflow)
+        self.assertIn('"$CEDAR_HOME/cedar-development/ops/testing/cedar_bola_replay.py"', workflow)
+        self.assertIn('"$CEDAR_HOME/cedar-development/ops/testing/cedar_zap_baseline.py"', workflow)
         self.assertIn('"--exclude-bioportal"', step)
         self.assertIn("CEDAR_ADMIN_USER_API_KEY", step)
         with patch.dict("os.environ", {"CEDAR_ARTIFACT_BASE": "http://172.19.0.2:9001/"}):

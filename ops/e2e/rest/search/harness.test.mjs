@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { observerIdentity } from './observer.mjs';
-import { withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, requirePrivateStack, maintenanceChecks } from './maintenance.mjs';
+import { controlNativeWorker, withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, requirePrivateStack, maintenanceChecks } from './maintenance.mjs';
 import { corpus, definitions, materialize, byAlias } from './corpus.mjs';
 import { queries, expectedAliases, hiddenFromReader, journeyScenarios } from './queries.mjs';
 import { contentMatrix, accessMatrix, pagingMatrix, protocolMatrix, plan, validateInventory } from './matrix.mjs';
@@ -20,6 +20,30 @@ import { valueConstraintChecks, requireLocalStack, localStackAddresses,
 
 const response = (ids, totalCount = ids.length) => ({ status: 200,
   body: { resources: ids.map(id => ({ '@id': id, 'schema:name': id })), totalCount } });
+
+test('native maintenance forwards the same lock to stop and start, including after a failed stop', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'search-control-'));
+  const fd = openSync(join(home, 'lock'), 'w+');
+  try {
+    mkdirSync(join(home, 'cedar-cli'));
+    writeFileSync(join(home, 'cedar-cli/cli.sh'), [
+      'set -eu',
+      'if [ -n "${CEDAR_SEARCH_LOCK_FD:-}" ]; then',
+      '  test "$CEDAR_SEARCH_LOCK_FD" = 3 && echo "$2" >&3 || exit 2',
+      'fi',
+      'echo "$* ${CEDAR_SEARCH_LOCK_FD:-standalone}" >> "$CEDAR_HOME/calls"',
+      'if [ "$2" = stop ]; then exit 7; fi',
+    ].join('\n'));
+    const env = { CEDAR_HOME: home, CEDAR_SEARCH_LOCK_FD: String(fd) };
+    await assert.rejects(withStoppedWorker(operation => controlNativeWorker(operation, env),
+      () => assert.fail('Stop failed')), /stop the native worker \(7\)/);
+    await controlNativeWorker('start', { CEDAR_HOME: home });
+    assert.equal(readFileSync(join(home, 'lock'), 'utf8'), 'stop\nstart\n');
+    assert.deepEqual(readFileSync(join(home, 'calls'), 'utf8').trim().split('\n'), [
+      'native stop microservice worker 3', 'native start microservice worker 3', 'native start microservice worker standalone',
+    ]);
+  } finally { closeSync(fd); rmSync(home, { recursive: true, force: true }); }
+});
 
 test('maintenance restores the worker after a failed assertion or partial stop', async () => {
   for (const failure of ['stop', 'action']) {
@@ -217,11 +241,11 @@ test('parallel matrices finish every read before the next permission mutation or
       const cfg = configOf(path.slice('/artifacts/'.length));
       return { status: grantedByConfig.get(cfg) ? 200 : 403 };
     }
-    const q = new URL(path, 'http://localhost').searchParams.get('q') ?? '';
-    const match = /SearchAccess(\d+)/.exec(q);
+    const params = new URL(path, 'http://localhost').searchParams;
+    const match = /SearchAccess(\d+)/.exec(params.get('q') ?? '');
     if (!match) return response([]);
     const cfg = Number(match[1]);
-    return response(actor === 'owner' || grantedByConfig.get(cfg) ? [`SearchAccess${cfg}`] : []);
+    return response((actor === 'owner' && !params.has('sharing')) || grantedByConfig.get(cfg) ? [`SearchAccess${cfg}`] : []);
   };
   // Test scheduling independently of the result oracle, whose corruption cases are covered below.
   const check = async id => {
@@ -295,6 +319,11 @@ test('full artifact graph is deterministic and preserves distinct names, values,
   assert.equal(names.properties.publisherCode['skos:prefLabel'], 'Publishing organisation');
   assert.equal(names._ui.propertyLabels.publisherCode, 'Public facing label');
   const ny = first.get('ny-stats');
+  const topics = first.get('catalog-template').properties.topic._valueConstraints.classes;
+  assert.ok(topics.length && topics.every(term => term.type === 'Value'));
+  for (const body of first.values()) {
+    if (body.topic?.['@id']) assert.ok(topics.some(term => term.uri === body.topic['@id']));
+  }
   assert.equal(ny['schema:isBasedOn'], first.get('catalog-template')['@id']);
   assert.equal(ny.topic['@id'], first.get('term-other-label').topic['@id']);
   assert.notEqual(ny.topic['@id'], first.get('term-other-uri').topic['@id']);
@@ -535,7 +564,7 @@ test('the residue read keeps its default types and adds value constraints only w
 });
 
 test('the REST inventory always includes value constraints, including the all-tier smoke command', async () => {
-  assert.equal(new Set(valueConstraintChecks).size, 70);
+  assert.equal(new Set(valueConstraintChecks).size, 74);
   for (const tier of ['rest', 'journey', 'all']) for (const maintenance of [false, true]) {
     if (maintenance && tier === 'journey') continue;
     const expected = [...(tier !== 'journey' ? restCheckIds : []), ...(maintenance ? maintenanceChecks : []),
@@ -610,19 +639,20 @@ function fakeValueConstraintStack(fault) {
       wanted.push({ whole: whole === '=', text: text.replaceAll('"', '').toLowerCase() });
       return ' ';
     });
-    const words = plain.replace(/\bAND\b|[()"]/g, ' ').split(/\s+/).filter(Boolean);
+    const words = plain.replace(/\bAND\b|[()"*]/g, ' ').split(/\s+/).filter(Boolean);
     const lists = (item, { whole, text }) => fault !== 'ignores-answers' && item.answers.some(answer => whole ? answer === text
       : text.endsWith('*') ? answer.includes(text.slice(0, -1)) : ` ${answer} `.includes(` ${text} `));
     const types = params.get('resource_types')?.split(',');
-    const status = params.get('publication_status'), sharing = params.get('sharing');
+    const status = params.get('publication_status'), sharing = params.get('sharing'), source = params.get('term_source');
     const resources = [...items.values(), ...stale].filter(item => (id ? item.id === id : words.every(word => item.name.includes(word)
         || fault === 'widens-ordinary-search' && item.answers.some(answer => answer.includes(word.toLowerCase())))
         && wanted.every(answer => lists(item, answer))))
       .filter(item => id || fault === 'ignores-types' || types.includes(item.kind))
       .filter(item => !status || status === 'all' || item.status === status)
+      .filter(item => !source || item.vocabularies.includes(source))
       .filter(item => actor === 'owner' ? sharing !== 'shared-with-me' : actor === 'reader' && readerSees(item))
       .map(item => ({ '@id': item.id, 'schema:name': item.name, resourceType: item.kind, activeUserCanRead: true,
-        ...(item.kind === 'value-constraint' && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
+        ...((item.kind === 'value-constraint' || item.kind === 'field') && fault !== 'omits-datatype' ? { datatype: 'xsd:string' } : {}),
         currentUserPermissions: actor === 'owner'
           ? { role: 'owner', owner: true, capabilities: ['readResource', 'updateResource', 'manageGrants'] }
           : { role: 'viewer', owner: false, capabilities: ['readResource'] } }));
@@ -632,9 +662,16 @@ function fakeValueConstraintStack(fault) {
     }
     return { status: 200, body: { resources, totalCount: resources.length } };
   };
+  const readable = (actor, item) => actor === 'owner' || actor === 'reader' && (fault === 'lists-unreadable-vocabularies' || readerSees(item));
+  const vocabularies = (actor, text) => {
+    const termSources = [...new Set([...items.values()].filter(item => readable(actor, item)).flatMap(item => item.vocabularies))]
+      .filter(name => fault !== 'omits-vocabularies' && name.toLowerCase().includes(text.toLowerCase()));
+    return { status: 200, body: { totalCount: termSources.length, termSources } };
+  };
   const request = async (actor, method, path, body, options = {}) => {
     calls.push({ actor, method, path, options });
     const url = new URL(path, 'https://resource.test');
+    if (url.pathname === '/search/term-sources') return vocabularies(actor, url.searchParams.get('q'));
     if (/^\/search(-deep)?$/.test(url.pathname)) return search(actor, url);
     if (method === 'POST') {
       const collection = url.pathname.slice(1), id = `https://repo.test/${collection}/${++sequence}`;
@@ -643,6 +680,8 @@ function fakeValueConstraintStack(fault) {
       // A bound field holds a copy of the answers its definition lists.
       item.answers = item.ref ? items.get(item.ref.id).answers
         : [...body.matchAll(/term(?:Label|Iri): (.*)$/gm)].map(match => JSON.parse(match[1]).toLowerCase());
+      item.vocabularies = item.ref ? items.get(item.ref.id).vocabularies
+        : [...new Set([...body.matchAll(/acronym: "?([^",]+)/g)].map(match => match[1]))];
       items.set(id, item);
       return { status: 201, body: view(item) };
     }
@@ -696,8 +735,10 @@ test('the value-constraint phase records every planned check against a correct s
   assert.deepEqual(creates.map(call => call.path.split('?')[0]), ['/value-constraints', '/template-fields', '/value-constraints', '/template-fields']);
   assert.ok(creates.every(call => call.options.contentType === 'application/yaml' && call.path.includes('folder_id=')));
   // Every search stays inside the run token, also in isolated mode, so no other artifact can match.
-  assert.ok(fake.calls.filter(call => call.path.startsWith('/search') && call.path.includes('q='))
+  assert.ok(fake.calls.filter(call => /^\/search(-deep)?\?/.test(call.path) && call.path.includes('q='))
     .every(call => new URL(call.path, 'https://x').searchParams.get('q').startsWith('SearchCorpusabc123 AND (')));
+  assert.ok(fake.calls.filter(call => call.path.startsWith('/search/term-sources'))
+    .every(call => new URL(call.path, 'https://x').searchParams.get('q') === 'vc-searchcorpusabc123'));
   assert.equal(fake.items.size, 0, 'The phase deletes its fixtures itself');
   assert.deepEqual(await fixtures.cleanup(), []);
 });
@@ -712,6 +753,8 @@ for (const [fault, expected] of [
   ['unrefused-delete', { failed: ['deletion/bound-refused', 'deletion/bound-retained'], rejects: /delete vc-definition/ }],
   ['ignores-answers', { rejects: /listed answers indexed/ }],
   ['widens-ordinary-search', { failed: ['answers/ordinary-search-ignores-answers/search'] }],
+  ['lists-unreadable-vocabularies', { failed: ['vocabularies/private', 'vocabularies/revoked'] }],
+  ['omits-vocabularies', { failed: ['vocabularies/listed', 'vocabularies/shared'] }],
   ['omits-datatype', { failed: ['projection/datatype/search', 'projection/datatype/search-deep'] }],
 ]) test(`the value-constraint phase cannot pass when the stack ${fault}`, async () => {
   const { error, outcome } = await runFakeValueConstraints(fault);

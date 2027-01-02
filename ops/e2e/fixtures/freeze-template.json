@@ -3407,23 +3407,26 @@
             "uri": "https://data.bioontology.org/ontologies/ISSVA"
           }
         ],
-        "valueSets": [
+        "valueSets": [],
+        "classes": [],
+        "branches": [
           {
             "uri": "https://cdxapps.epa.gov/oms-substance-registry-services/substance-list-details/477",
-            "name": "PFAS — EPA Method 533",
-            "vsCollection": "EPA-PFAS",
+            "name": "EPA Method 533",
+            "source": "EPA PFAS",
+            "acronym": "EPA-PFAS",
             "sourceSystem": "epa",
-            "numTerms": 25
+            "maxDepth": 1,
+            "operator": "descendant-of"
           },
           {
-            "uri": "https://cedar.metadatacenter.org/value-sets/ZZVS/root",
-            "name": "Unserved value set",
-            "vsCollection": "ZZVS",
-            "numTerms": 0
+            "uri": "https://example.org/unserved/root",
+            "name": "Unserved branch",
+            "source": "Unavailable vocabulary",
+            "acronym": "ZZVS",
+            "maxDepth": 1
           }
         ],
-        "classes": [],
-        "branches": [],
         "multipleChoice": false
       },
       "properties": {
@@ -3677,7 +3680,7 @@
       "minItems": 0,
       "items": {
         "$schema": "http://json-schema.org/draft-04/schema#",
-        "@id": "tmp-1680730278523-26677",
+        "@id": "https://repo.metadatacenter.org/template-fields/16807302-7852-4326-8677-000000000001",
         "@type": "https://schema.metadatacenter.org/core/TemplateField",
         "@context": {
           "xsd": "http://www.w3.org/2001/XMLSchema#",
@@ -3729,7 +3732,7 @@
     },
     "My Page Break": {
       "$schema": "http://json-schema.org/draft-04/schema#",
-      "@id": "tmp-1680730298918-47074",
+      "@id": "https://repo.metadatacenter.org/template-fields/16807302-9891-4847-8074-000000000002",
       "@type": "https://schema.metadatacenter.org/core/StaticTemplateField",
       "@context": {
         "schema": "http://schema.org/",
@@ -3755,7 +3758,7 @@
     },
     "My Section Break": {
       "$schema": "http://json-schema.org/draft-04/schema#",
-      "@id": "tmp-1680730310146-58302",
+      "@id": "https://repo.metadatacenter.org/template-fields/16807303-1014-4658-8302-000000000003",
       "@type": "https://schema.metadatacenter.org/core/StaticTemplateField",
       "@context": {
         "schema": "http://schema.org/",

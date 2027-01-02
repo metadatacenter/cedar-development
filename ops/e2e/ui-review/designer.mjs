@@ -454,7 +454,8 @@ export async function collectDesigner(session, record, options={}) {
     await setPreview(true);
     await record('overview-selection-header-reached', async () => {
       await click(page.locator('.overview-panel').getByRole('button', {name: 'Text sample', exact: true}));
-      await click(page.locator('.overview-panel').getByRole('button', {name: 'Controlled Terms sample', exact: true}));
+      // The field still has no source of terms, which its Overview row counts as its one error.
+      await click(page.locator('.overview-panel').getByRole('button', {name: 'Controlled Terms sample 1 error', exact: true}));
       const name = terms.getByRole('textbox', {name: 'Enter field name', exact: true});
       await waitForPage(page, node => {
         const r = node.getBoundingClientRect(), pane = node.closest('.designer-scroll').getBoundingClientRect();

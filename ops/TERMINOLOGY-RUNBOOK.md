@@ -25,7 +25,7 @@ Sibling runbooks:
 | Inspect the catalog, snapshot identity, and ingest history | [The Store](#the-store), [Snapshot identity and ingest history](#snapshot-identity-and-ingest-history) |
 | Understand release pins, `codeMapping` replay, backfills, and cutover | [Release Pins, Code Mappings and Backfills](#release-pins-code-mappings-and-backfills), [Pre-Release Content-Form Cutover](#pre-release-content-form-cutover) |
 | Backfill or query versioned ontology properties | [Versioned Properties in Ontology Snapshots](#versioned-properties-in-ontology-snapshots) |
-| Ingest sources, EPA PFAS sets, or bulk harvests | [Ingesting](#ingesting), [Targeted EPA PFAS value sets](#targeted-epa-pfas-value-sets), [Bulk ingest drivers](#bulk-ingest-drivers) |
+| Ingest sources, neutral vocabulary files, EPA PFAS sets, or bulk harvests | [Ingesting](#ingesting), [Neutral vocabulary files](#neutral-vocabulary-files), [Targeted EPA PFAS branches](#targeted-epa-pfas-branches), [Bulk ingest drivers](#bulk-ingest-drivers) |
 | Build or rebuild the cross-snapshot search index | [Building and Rebuilding the Search Index](#building-and-rebuilding-the-search-index), [Index rebuild performance](#index-rebuild-performance) |
 | Clean up orphans or recover from an interrupted write | [Publication, interruption and cleanup](#publication-interruption-and-cleanup) |
 | Schedule server checks, stage candidates, and approve releases | [Server-managed release checks](#server-managed-release-checks) |
@@ -36,7 +36,7 @@ Sibling runbooks:
 | Refresh ontology ranking signals, tune toggles, or inspect shadow telemetry | [Ontology Ranking Signals and Shadow Telemetry](#ontology-ranking-signals-and-shadow-telemetry), [Safe Signal Refresh and Prior Materialization](#safe-signal-refresh-and-prior-materialization) |
 | Benchmark lookups, inspect companion label indexes, run differential tests, or diagnose slow queries | [What a Lookup Costs](#what-a-lookup-costs), [Companion Label Indexes](#companion-label-indexes), [Terminology Differential Testing Corpus](#terminology-differential-testing-corpus), [When a Lookup Is Slow](#when-a-lookup-is-slow) |
 | Run, build, test, and publish CEVCD and the term picker | [Value Constraint Designer and Term Picker (CEVCD)](#value-constraint-designer-and-term-picker-cevcd), [Building and Testing the Picker](#building-and-testing-the-picker), [Releasing the Picker](#releasing-the-picker) |
-| Build or verify the offline FHIR ValueSet corpus and coverage study | [Research and analytics](#research-and-analytics), [FHIR ValueSet corpus](#fhir-valueset-corpus), [FHIR coverage experiment](#fhir-coverage-experiment) |
+| Check public resource references | [Research and analytics](#research-and-analytics), [Checking public resource references](#checking-public-resource-references) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
 
@@ -151,8 +151,8 @@ onto staging and production. CEDAR `3.0.11` includes OWLAPI 5.5.1 and RDF4J 5.0.
 A server upgrade alone leaves previously selected releases in their stored form.
 
 **A pin resolves exactly.** A stored `version.id` names one release of one source. Search,
-retrieval, hierarchy, descriptions, properties, membership, expansion, code verification, and
-code-system translation either serve that release or report it as not held. None falls back to a
+retrieval, hierarchy, descriptions, properties, membership, expansion, and code verification
+either serve that release or report it as not held. None falls back to a
 tag, a date, a declared version, or `latest` that reads the same. A bare string typed into a lookup
 can still name a tag, a date, or a declared version. A declared version seen only on an ingest event
 resolves to the snapshot that event registered.
@@ -204,8 +204,7 @@ those tags would redirect floating requests to the historical releases.
 
 **A refresh of identical content keeps the served snapshot.** When a candidate's identity equals the
 served release, activation keeps the retained file and builds the index from it. A clean index
-rebuild then reproduces the activated index. The FHIR package ingester likewise never replaces a
-held file.
+rebuild then reproduces the activated index.
 
 **Observation bindings on development builds.** Rebuild older staged candidates that
 lack an explicit `ingest_event_mapping` row. Even an observation without codes needs the
@@ -225,7 +224,7 @@ revision, even if they import NCIT. On an isolated copy, scope a trial to
 `--backfill-notations-from-raw bioportal:NCIT`. Record all refusals. A failed run can have
 completed other releases. Repeat to confirm that completed releases stay unchanged.
 Recompute identities with `--verify --deep`, rebuild affected index slices, and test
-current, content ID and declared-version requests in both FHIR directions. Replay saved
+code checks by current release, content ID and declared version. Replay saved
 `codeMapping` IDs and objects. A declared version bound to a prior map keeps that binding.
 
 When choosing a ZIP document, the development importer excludes a paired AppleDouble v2
@@ -233,8 +232,8 @@ metadata file under `__MACOSX/` only after checking its header and entry bounds.
 `masterFileName` for an archive containing multiple real ontology documents. An unarchived
 import still blocks offline replay.
 
-**New snapshots are identified in the length-prefixed form.** Every ingest, refresh, FHIR
-extraction, and property enrichment names `CEDAR-content-v2` in `meta['content_hash_format']` before
+**New snapshots are identified in the length-prefixed form.** Every ingest, refresh,
+and property enrichment names `CEDAR-content-v2` in `meta['content_hash_format']` before
 computing the identity. A snapshot without that key keeps its original (v1) identity, which still
 verifies. The [pre-release cutover](#pre-release-content-form-cutover) gives every held release a v2
 identity as well.
@@ -398,14 +397,12 @@ following experiment in a separate directory on independent copies.
    ```
 
 5. In a disposable test catalog, serve the new file for that exact content
-   ID and call `POST /code-systems/resolve`. In `cedarToFhir` send the
-   source system, acronym, `versionId` and `includeCodeMappings: true`
-   without a term. Inspect `availableCodeMappings`, the row count, `current`
-   and the origin `root-assertions-v1`. Record the returned mapping and its ID.
-   For reverse conversion send the same source, `versionId`, `termIri` and
-   `codeMapping` as either the ID or complete object. For an exact code lookup
-   send `system`, `version`, `code` and `codeMapping` in `fhirToCedar`.
-   Verify the term, notation and returned mapping in both directions.
+   ID and call `POST /bioportal/validate-term` with `system`, `version`, `code`
+   and `valueConstraints`. Record the default `resolution.codeMapping`. Derive
+   the separate mapping with `CodeMapping.of`, using the notation digest the
+   command reported and `true` for `notationsCaptured`. Take the remaining
+   fields from the default mapping. Repeat the request with `codeMapping` as
+   the ID and then as the complete object. Verify the term and returned mapping.
    Ordinary text search uses the default index. It does not search an
    alternate code map. Compare default requests before and after, then test
    a wrong release, missing map, ambiguous code and unheld source.
@@ -653,10 +650,9 @@ tested services on staging, confirm binary versions, and validate the migrated c
 4. On each target, verify catalog and index compatibility with the installed binaries.
    Run `--verify --deep` on an isolated consistent copy. Compare the selected manifest,
    source systems, index health and existing pinned `version_id` lookups. Verify AgroPortal,
-   EcoPortal and EPA under their own source keys. Check that the local allowlist covers
-   the FHIR CodeSystems being served.
+   EcoPortal and EPA under their own source keys.
 5. Test exact notation lookup for `E11.9`, `LA10-4` and `CHEBI:102166` in the intended
-   releases. Check `/search/hierarchy`, `GET /code-systems` and `POST /code-systems/resolve`.
+   releases. Check `/search/hierarchy`.
    Require a missing 64-character ID to remain unavailable. Compare with the
    [target store](#moving-the-store-to-another-host) before changing any production selection.
 
@@ -762,7 +758,7 @@ corpus property index, or an unconfigured local store returns 503; an unreadable
 
 ## Ingesting
 
-`IngestJob` ingests one ontology from BioPortal, an OBO PURL, a URL, or a specialized adapter;
+`IngestJob` ingests one vocabulary from BioPortal, an OBO PURL, a URL, or a neutral vocabulary file;
 `SearchIndexJob` rebuilds the cross-snapshot search index from the catalog. Both need a runtime
 classpath generated by Maven and kept beside the store rather than in `/tmp` (which is swept). The
 Maven-derived classpath includes OWLAPI's HTTP and JAXB dependencies; hand-assembled classpaths fail
@@ -792,7 +788,9 @@ Common `IngestJob` flags:
 
 - `--submission <id>` — ingest one named BioPortal submission without moving `latest`.
 - `--all` — ingest every release a source offers.
-- `--source obofoundry|url|epa-pfas` — draw from a source other than BioPortal.
+- `--source obofoundry|url` — draw from a source other than BioPortal.
+- `--source neutral-file <path>` — read a [neutral vocabulary file](#neutral-vocabulary-files)
+  from disk.
 - `--presentation <file.json>` — supply a `SourcePresentation` JSON profile for public resource
   links (see [Resource descriptions and public links](#resource-descriptions-and-public-links)).
 
@@ -837,38 +835,69 @@ disposable: pinned constraints can still reference them. Never delete snapshot r
 because `latest` moved; use the catalog-aware cleanup under
 [Publication, interruption and cleanup](#publication-interruption-and-cleanup).
 
-### Targeted EPA PFAS value sets
+### Neutral vocabulary files
 
-`EPA-PFAS` is a native EPA collection with `sourceSystem: "epa"` and canonical collection IRI
-`https://metadatacenter.org/terminology/value-sets/epa-pfas`. It appears in the picker's **Value
-sets** results. Choose either method list for an ordinary controlled-term field, or select both lists
-on the same field to accept their union. Each selected list retains its own EPA SRS link in the
-specification. Publishing the template freezes the sets to the current snapshot; the populated
-instance keeps the chemical's CompTox IRI and label. The broader bridge-backed PFAS field remains
-available.
+Some vocabularies come from services or standards that need code of their own to read. That code
+lives outside CEDAR core, in
+[`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters). An adapter
+runs apart from the CEDAR services, reads its external source and writes one file in the
+`CEDAR-VOCAB-JSON` v1 format. `IngestJob` reads that file without knowing which adapter produced it:
+
+```bash
+java -cp "$CP" org.metadatacenter.terms.ingest.IngestJob \
+    "$CEDAR_HOME/cedar-term/catalog.sqlite" \
+    "$CEDAR_HOME/cedar-term/snapshots" <ACRONYM> --source neutral-file <path>
+```
+
+The format is the contract for vocabulary ingestion. Credentials,
+provider requests and source-specific checks stay in the adapter. The ingest produces an ordinary
+snapshot, so catalog selection, version pins, search and serving work as they do for any other
+source. Rebuild the vocabulary's search index and restart the terminology server afterwards.
+
+FHIR ValueSet exchange separately opens a read-only catalog with the terminology core
+and store libraries. The adapter supplies the FHIR canonical URIs and aliases, checks
+the selected release and exports the publisher's version and code. Use
+`cedarcli build java-clients --repo cedar-adapters` to test against the current platform
+version. For a replay, keep the input packages, catalog, snapshot files and published
+reference map fixed. Compare eligibility, diagnostics, exported rules and code mappings.
+
+### Targeted EPA PFAS branches
+
+`EPA-PFAS` is a vocabulary in the `epa` system, which YAML states as `vocabulary.system: epa`. Choose a method in the **Branches**
+tab. To accept only the chemicals directly under that method, use `operator: descendant-of`
+and `termMaxDepth: 1` in YAML. Each selected method retains its EPA SRS link. The instance
+records the chemical's CompTox IRI and label.
 
 The collection contains EPA Method 533, EPA Method 537.1, and their union. Membership comes from the
 [EPA SRS method lists](https://cdxapps.epa.gov/oms-substance-registry-services/) (list IDs 477 and
 475; a changed or renamed list requires review), not PFASSTRUCT, the broader CompTox drinking-water
 list (which adds ammonium salts), or UCMR5 (which includes lithium).
 
-With the ingest classpath built and the native profile sourced, run:
+The EPA import code, formerly `EpaPfasSource` and `EpaPfasExtractor` in
+`cedar-terminology-server-ingest`, moved to
+[`cedar-adapters/comptox`](https://github.com/metadatacenter/cedar-adapters/tree/main/comptox).
+Use that adapter to write the collection as a [neutral vocabulary file](#neutral-vocabulary-files).
+With the ingest classpath built and the native profile sourced, ingest the file:
 
 ```bash
 java -cp "$CP" org.metadatacenter.terms.ingest.IngestJob \
     "$CEDAR_HOME/cedar-term/catalog.sqlite" \
-    "$CEDAR_HOME/cedar-term/snapshots" EPA-PFAS --source epa-pfas
+    "$CEDAR_HOME/cedar-term/snapshots" EPA-PFAS --source neutral-file <path>
 java -Xmx10g -cp "$CP" org.metadatacenter.terms.ingest.SearchIndexJob \
     "$CEDAR_HOME/cedar-term/catalog.sqlite" \
     "$CEDAR_HOME/cedar-term/search-index.sqlite" --acronyms EPA-PFAS --force
 cedarcli native restart microservice terminology
 ```
 
-The adapter reads `CEDAR_COMP_TOX_API_KEY` from the profile and sends it only to CompTox; SRS
+The terminology server serves the collection as `epa:EPA-PFAS` from its local snapshots. After an
+ingest, confirm that the new version is filed under `epa`.
+
+The adapter reads `CEDAR_COMP_TOX_API_KEY` and sends it only to CompTox; SRS
 requests are unauthenticated. It verifies list identity and count, resolves each current CAS number
 to exactly one CompTox DTXSID, checks populated SRS cross-references, and fetches chemical details
 and synonyms in batches. Missing synonym records are tolerated; incomplete membership, missing
-details, ambiguous identities, and conflicting cross-references fail the import before publication.
+details, ambiguous identities, and conflicting cross-references stop the adapter before it writes
+a file.
 
 Every chemical keeps its canonical CompTox page as its IRI (for example
 [PFOA](https://comptox.epa.gov/dashboard/chemical/details/DTXSID8031865)), which CEE links to in
@@ -886,14 +915,14 @@ the CompTox health details independently of process health. Expect `ready` and
 no publication date through this mechanism. Bridge refreshes do not activate new
 EPA-PFAS snapshots in the terminology catalog.
 
-EPA's APIs serve current data rather than retrievable immutable releases. Each import archives the
-exact key-free API response bodies and retrieval time under the usual raw content hash. The
+EPA's APIs serve current data rather than retrievable immutable releases. Each ingest archives
+the neutral vocabulary file it read under the usual raw content hash. The
 normalized snapshot hash includes membership, labels, and all searchable names (opting into
 all-names hashing without affecting BioPortal snapshot identities); timestamps and response ordering
 do not affect it. An unchanged re-import preserves the version ID, while changed names or membership
 produce a new version and keep old pins resolvable. Refresh is manual. EPA supplies neither a
-declared release nor `released_at` (its synthetic submission selector `1` is an adapter detail, not
-an EPA release number); `ingest_event` records each completed retrieval independently of the pin.
+declared release nor `released_at`. `ingest_event` records each completed ingest independently of
+the pin.
 Both local allowlists must include `EPA-PFAS` and `epa:EPA-PFAS` on any host serving these sets; the
 shared native profile includes them. A catalog that predates source ownership files the collection
 under BioPortal. The snapshot records that it is EPA's, so a constraint naming `epa` still reaches
@@ -1056,7 +1085,7 @@ jobs before upgrading. Schema initialization drops legacy per-name full-text tri
 batched postings; never run an older index writer against a migrated index.
 
 Run the focused publication correctness suite from `$CEDAR_HOME/cedar-terminology-server` with Java
-17 and the native profile loaded (offline; uses temporary stores):
+21 and the native profile loaded (offline; uses temporary stores):
 
 ```bash
 ./mvnw -o -pl cedar-terminology-server-ingest -am test \
@@ -1120,8 +1149,8 @@ Provider-check behavior:
   bandwidth). Staging always verifies downloaded bytes before acceptance.
 - **OBO / reviewed URLs:** `refresh-sources.properties` in the core module records reviewed URLs and
   acronym aliases; OBO defaults to the lowercase acronym PURL.
-- **EPA-PFAS:** requires the specialized ingest worker and CompTox API key to compare normalized
-  content.
+- **EPA-PFAS:** refreshed by hand. Write a new file with the
+  [CompTox adapter](#targeted-epa-pfas-branches), ingest it and compare the version ID.
 - Sources without a usable adapter report `Unsupported`. A changed file can be older than the local
   snapshot; always review dates and provenance before approving.
 
@@ -1340,7 +1369,7 @@ artifacts or mutate deployments):
 
 - **Runtime compatibility smoke (`cedar_picker_compatibility.py`)** — verifies exact IRI/CURIE and
   synonym ranking, definitions, stable pagination, historical pins, missing-vs-empty branches,
-  unpinned BioPortal retrieval, and legacy NCBITAXON fallback. An omitted branch operator defaults
+  unpinned BioPortal retrieval and the deployed NCBITAXON namespace. Add `--obo-taxonomy` after the [taxonomy cutover](#organism-vocabulary-cutover). An omitted branch operator defaults
   to `is-a` (including the root, so a leaf returns itself); use `descendant-of` to test an empty
   leaf page and distinguish it from HTTP 404 on a missing root:
 
@@ -1364,7 +1393,7 @@ artifacts or mutate deployments):
   ```
 
 - **Production constraint target gate (`cedar_constraint_gate.py`)** — resolves every distinct
-  class, branch, ontology and value-set target from a production usage matrix on both deployments. One-sided server or network errors are
+  class, branch and ontology target from a production usage matrix on both deployments. One-sided server or network errors are
   classified as `unavailable` for review. Refuses an existing output file so prior evidence is never
   overwritten:
 
@@ -1374,13 +1403,88 @@ artifacts or mutate deployments):
     --output "$REPORT/constraint-gate.jsonl"
   ```
 
+### Organism vocabulary cutover
+
+Use a separate private directory and inventory for each deployment. Freeze writes and scheduled
+refreshes during an actual cutover. Confirm permissions, backups of the artifacts, graph and
+indexes, and the release IDs in the catalog and search index. Keep the corresponding service
+build and profile for rollback. Verify the NCBITAXON snapshot has OBO identifiers, including
+`http://purl.obolibrary.org/obo/NCBITaxon_1`. Also check NCIT, STY and companion sources
+such as MHCRO. A file on disk alone gives no assurance the API serves the release.
+
+From the workspace root, make a private JSON policy. Supply full 64-character release digests.
+Review every semantic-type branch by parent IRI and path of property names, omitting array indices.
+Use `cellular` only where the field asks for cell origin or species. Use `organism-types` for
+the semantic categories. A missing decision stops planning. A single STY term stays a single term.
+
+```json
+{
+  "releases": {"NCBITAXON": "<taxonomy hash>", "NCIT": "<thesaurus hash>", "STY": "<semantic types hash>"},
+  "decisions": [{"parent": "<template IRI>", "path": ["sample", "species"], "choice": "cellular"}]
+}
+```
+
+```bash
+python3 cedar-development/ops/repairs/migrate_organism_terms.py \
+  --snapshot "$ARCHIVE" --policy "$PRIVATE/policy.json" --work "$PRIVATE/run" --audit-archives
+```
+
+This command works offline. It creates a new directory, plans by parent and field path, rehearses
+guarded replacements and restores the copies in reverse order. Every body must match its before
+and after digest. Inspect `plan.json` and run the [snapshot reader audit](TESTING-RUNBOOK.md) with
+`--fail-on-disagreement` on both `original.tar.zst` and `candidate.tar.zst`. Both contain the
+affected parents, their instances and unchanged controls. Compare validation results as well as
+reader agreement. Keep all plans, membership inputs and document copies outside version control.
+
+- Replace NCIT-ORG with NCIT Organism (C14250). Replace NCBITAXON-GNA with jawed vertebrates
+  (7776), keeping Mammalia (40674) and Primates (9443) where more specific. Use inclusive
+  branches with unlimited depth. Verify the wider future scopes with the owners.
+- Replace the former Viroids root (12884) with 185751, 185752 and 265963. Keep independent
+  companion operands. These replacements and the semantic corrections carry reviewed release pins.
+- Preserve numeric TaxIDs when moving the main vocabulary to OBO. Check explicit classes,
+  branches, actions, defaults and repeated answers. Leave ordinary links, descriptions, type
+  restrictions, unrelated lists and answer labels alone. The JSON Schema format stays unchanged.
+- In the native host's private settings, set `CEDAR_TERMINOLOGY_OBO_TAXONOMY=true` before
+  the generic profile runs. This enables search, browse and local identifier enforcement
+  together. Restart with `cedarcli native restart microservice terminology`. A missing local
+  release must stop the switch. Verify the exact pins through the versions API and run
+  `cedar_picker_compatibility.py --obo-taxonomy` with the destination URL and key file.
+- Replay each `membership.json` item against the destination's `POST /bioportal/validate-term`
+  with `termIri` from `iri` and `valueConstraints` from `rule`. Count by `count`. Investigate
+  failures separately from unavailable sources. Probe mixed fields without records too, including
+  searches for a member of each companion vocabulary and a nonmember.
+
+On a populated destination, run the following read-only preflight against the exact resource
+origin that supplied the snapshot. Keep the API key in a private file. Use `--ca-file` with
+the local CA when needed.
+
+```bash
+python3 cedar-development/ops/repairs/apply_organism_terms.py \
+  --work "$PRIVATE/run" --server "$RESOURCE_ORIGIN" --api-key-file "$KEY_FILE"
+```
+
+The preflight rederives the conversion, compares every in-scope body, requires strong ETags
+and validates candidates. On an authorized cutover, add `--apply` to write with
+`verbatim=true` and `If-Match`. The tool records preimages and checks each stored body and
+graph modification metadata. Read `forward/records.jsonl` before resuming an interrupted run.
+Already converted records are skipped. Reconcile any third state before continuing. This is
+a sequence of individual writes, so keep the destination closed to other writers throughout.
+Coordinate the route change and reindexing. Recheck grants, both editors, search, defaults and
+repeated answers before reopening.
+
+For rollback, use `--restore` to preflight and `--restore --apply` to write. A matching
+preimage from the forward operation and an unchanged converted body are required. Restore
+instances before schemas. Restore the matching indexes and profile, remove the switch,
+restart and retest with the old probes.
+
+<a id="sources-kept-on-bioportal"></a>
+
 **Sources kept on BioPortal.** The shared profile [`bin/util/set-env-generic.sh`](../bin/util/set-env-generic.sh)
-keeps three groups outside the local allowlists:
+keeps the following sources remote by default.
 
 - **UMLS-licensed sources:** `SNOMEDCT`, `MEDDRA`, `RCD`, `ICPC2P` (cannot be held or pinned locally).
-- **`NCBITAXON`:** excluded until BioPortal legacy IRIs (`http://purl.bioontology.org/ontology/NCBITAXON/…`)
-  and OBO IRIs (`http://purl.obolibrary.org/obo/NCBITaxon_…`) are served compatibly across lookup,
-  branch expansion, tree browsing, and membership.
+- **`NCBITAXON`** moves to the OBO snapshot when the deployment completes the
+  [organism vocabulary cutover](#organism-vocabulary-cutover).
 - **Six import/root-dependent BioPortal sources:** `CCONT`, `CHEAR`, `COGAT`, `DINTO`, `HHEARP`,
   and `NDDO` (deferred pending import-only target and COGAT base-URI resolution).
 
@@ -1428,7 +1532,7 @@ never serve a capture catalog directly.
 An `approvedBinding` decision reserves an exact source declaration for one key within its
 authority. Verify the publisher distribution and the exact case of the key, including `FBbi`.
 A competing key remains unavailable even when the owner is absent. A missing or changed
-declaration still needs review. This decision confers no FHIR alias or code prefix.
+declaration still needs review. This decision confers no code-system alias or code prefix.
 
 The development reader tolerates an unused relative Turtle prefix and rejects statements that
 depend on its diagnostic base. Repeated XML namespace entities have a bounded allowance only
@@ -1635,6 +1739,11 @@ The ontology allowlists and fallback mode are declared once for every environmen
 - `CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES` — independent allowlist for local tree browsing (roots
   and class trees). Blank falls back to `CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES`; search-only sources
   browse through BioPortal, and browse-only entries are supported.
+- `CEDAR_TERMINOLOGY_ADDITIONAL_LOCAL_SOURCES` — optional comma-separated keys from the
+  installation's `set-env-internal.sh` appended to both lists. Use qualified keys such as
+  `example:ABC` or `example:*` for an entire authority. Check the catalog, releases and search
+  index on the destination before enabling them. Remove the setting and restart terminology
+  to return to the shared lists.
 - `CEDAR_TERMINOLOGY_LOCAL_ONLY` — `false` permits BioPortal fallback when a routed local operation
   is unsupported; `true` makes unsupported routed operations fail instead (used by equivalence
   harnesses).
@@ -1654,8 +1763,9 @@ BioPortal and local version-aware endpoints are unavailable. Without a search in
 and scoped lookups still work, while corpus-wide `POST /search` and `GET /search/hierarchy` cannot
 use the cross-snapshot index. Sources outside the applicable allowlist still route remotely (even
 with `localOnly=true`, so a fallback-enabled suite does not prove local coverage). UMLS-licensed
-sources (`SNOMEDCT`, `MEDDRA`, `RCD`, `ICPC2P`), `NCBITAXON`, and the six BioPortal-deferred
+sources (`SNOMEDCT`, `MEDDRA`, `RCD`, `ICPC2P`) and the six BioPortal-deferred
 ontologies (`CCONT`, `CHEAR`, `COGAT`, `DINTO`, `HHEARP`, `NDDO`) remain remote.
+NCBITAXON follows the per-deployment cutover switch.
 
 Corpus-wide `POST /search` also enforces `localOntologies`: an indexed source must be allowed and
 its indexed content hash must resolve to a readable snapshot file. Excluded sources contribute no
@@ -1758,7 +1868,8 @@ rsync -a --partial-dir=.rsync-partial --files-from=serving-snapshots.txt . <host
 rsync -a --partial-dir=.rsync-partial catalog.sqlite search-index.sqlite serving-manifest.sha256 <host>:<store>/
 ```
 
-Verify every file on the destination before enabling the store. With the same revision of the\nchecker available on that host, run without `--source` to require exact names.
+Verify every file on the destination before enabling the store. With the same revision of the
+checker available on that host, run without `--source` to require exact names.
 
 ```bash
 cd <store>
@@ -1850,16 +1961,11 @@ snapshot/index search (including pinned releases) without altering URI/CURIE que
 backslashes, or stored labels. `GET /bioportal/search` accepts the scopes `classes` and `all`. Both
 search ontology classes, and any other scope answers 400.
 
-**Value sets.** The terminology server answers a value set only from its own store. The EPA lists
-are the ones it holds. A constraint naming a value set it does not serve is refused with 422 by
-integrated search and retrieval, and membership checks report it as unavailable. BioPortal is never
-asked for one.
-
 ### Exact identifier membership verification
 
 `POST /bioportal/validate-term` accepts `{ "termIri": "…", "valueConstraints": { … } }` using the
 field's complete `_valueConstraints`, including source identity, release pins,
-ontology/class/branch/value-set constraints, and actions. Never submit a label query or a reduced
+ontology/class/branch constraints, and actions. Never submit a label query or a reduced
 list of acronyms. HTTP 200 returns `status` (`passed`, `failed`, `notChecked`, or `unavailable`),
 `code`, `message`, and the unchanged `iri`; malformed requests return 400.
 
@@ -1889,7 +1995,7 @@ moved value cannot escape its pin. Unpinned fallback keeps `latest` behavior.
 ### Integrated Retrieval Windows
 
 `POST /bioportal/integrated-retrieve` pages the ordered concatenation of explicit classes,
-ontologies, branches, and value sets. `offset` is relative to the complete concatenation, so an
+ontologies and branches. `offset` is relative to the complete concatenation, so an
 upstream page may start before the requested window; retrieval retains that page's internal offset
 and fills only the remaining requested capacity. `totalCount` covers all sources, and overlapping
 terms across sources remain repeated without cross-source deduplication. The HTTP offset adapter
@@ -1901,7 +2007,7 @@ retaining upstream descendant order before counting or paging. The branch root s
 and parent lookups encode the full IRI so fragment-bearing identifiers work in membership
 verification as well.
 
-Explicit `version` pins on retrieval sources (ontologies, branches, value sets, and enumerated
+Explicit `version` pins on retrieval sources (ontologies, branches, and enumerated
 classes) resolve only that local snapshot; a missing release, unavailable local backend, or backend
 unable to honor pins returns HTTP 422 `pinnedVersionUnavailable` and never substitutes `latest`.
 Pinned explicit classes absent from their release are omitted. On the development build,
@@ -1950,9 +2056,9 @@ duplicates.
 
 ### Resource descriptions and public links
 
-All four CEDAR controlled-term constraint kinds (ontology, branch, class, and value set) accept the
+All three controlled-term constraint kinds (ontology, branch and term) accept the
 optional `links` object in core JSON and YAML (instances still record only the selected identifier
-and label; multiple selected sets keep separate constraints and separate links):
+and label; multiple selections keep separate constraints and separate links):
 
 ```yaml
 links:
@@ -1967,9 +2073,9 @@ credentials, and carries no provider-specific members. A failed icon image falls
 link icon. (The EPA adapter currently supplies `landingPage` without `icon`.)
 
 Version identity stays in the top-level constraint `version` object; a public landing page may show
-a publisher's current record even when CEDAR pins an older snapshot. Canonical `sourceIri`, service
-`sourceUri` (JSON `uri` for an ontology), and term identifiers keep their existing meanings and
-spelling — never substitute a landing page for any of them.
+a publisher's current record even when CEDAR pins an older snapshot. Never substitute a landing page
+for the vocabulary's own IRI (`iri` in JSON, `vocabulary.iri` in YAML), for an ontology's service
+address (`uri` in JSON, `vocabulary.serviceUri` in YAML) or for a term's identifier.
 
 The canonical schema is `cedar-model-validation-library/schema/valueConstraintsLinksFieldContent.json`,
 referenced by all four constraint items. Both the Java artifact/validation libraries and the
@@ -1981,8 +2087,8 @@ and Java integrated-search DTOs use `ConstraintLinks`.
 
 - **`POST /resources/description`** — resolves one identity reference without expanding constraints
   or altering selections. Takes a reduced reference (`type`: `class`, `branch`, `ontology`,
-  `valueSet`, or `property`; `sourceAcronym`; optional `sourceSystem` and canonical `sourceIri`;
-  `termIri` for class/property or `termBaseIri` for branch/valueSet; optional `version` with `id`,
+  or `property`; `sourceAcronym`; optional `sourceSystem` and canonical `sourceIri`;
+  `termIri` for class/property or `termBaseIri` for branch; optional `version` with `id`,
   optional `effectiveDate`/`declaredVersion`, or `"latest"`). Returns `constraint` and optional
   `links` (omitted when absent, never `{}`). Missing sources, resources, or exact pins return 404
   (never falling back to `latest`); invalid references return 400. Unpinned legacy BioPortal
@@ -2012,9 +2118,9 @@ expires validated descriptions after 15 minutes even without a source signal (bo
 presentation edits on older pins). Against legacy servers without revision validators, floating
 descriptions expire after one minute and pins after five minutes. Multiple selected sets keep
 separate links while integrated search computes and deduplicates their union. Description resolution
-establishes neither field membership nor scientific suitability. Consolidating the reduced API
-reference projection and cross-surface invalidation remain tracked in
-[TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
+establishes neither field membership nor scientific suitability. Verifying public resource links in
+deployed hosts (background tabs, account changes, retries, conditional-request measurement and
+shared-poll isolation) remains tracked in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 **Regenerating client link types.** The endpoint schema is
 `cedar-terminology-server-core/src/main/resources/contracts/terminology-links.schema.json`.
@@ -2026,8 +2132,8 @@ python3 cedar-terminology-server/tools/generate-terminology-types.py \
   cedar-embeddable-value-constraint-designer/src/app/search/generated/terminology-links.ts
 ```
 
-**Ingest presentation profiles (`resource_presentation_v1`).** Adapters supply `SourcePresentation`
-during ingestion (BioPortal and EPA adapters provide built-in profiles; other sources can implement
+**Ingest presentation profiles (`resource_presentation_v1`).** Sources supply `SourcePresentation`
+during ingestion (BioPortal provides a built-in profile; other sources can implement
 the hook or pass `--presentation <file.json>` to `IngestJob`). Profiles are stored in snapshot
 metadata under `resource_presentation_v1` and excluded from the semantic content hash so correcting
 a URL never mints a vocabulary release:
@@ -2093,11 +2199,6 @@ apply). Always diagnose a missing ontology against this `types: ["ontology"]` re
 the main term page. Broad prefixes still scan many matching names and depend strongly on filesystem
 cache state; separate cold and warm timings on an idle stack before tuning.
 
-Value-set discovery uses `VersionAwareSearchService.valueSetHits` and snapshot `searchByLabel`
-rather than the cross-snapshot FTS index. Multi-word snapshot queries match when each word occurs as
-a substring of the same name; `_` is currently escaped literally in `LIKE` rather than treated as a
-word separator in `SnapshotStore.WORD_SEPARATORS`.
-
 ### Multilingual Labels and Synonyms (`lang=`)
 
 For locally served ontologies, the store captures every language variant of every name and every
@@ -2122,7 +2223,7 @@ Quick check (integrated search accepts anonymous callers and expects the flat JS
 ```bash
 curl -s -X POST 'http://localhost:9004/bioportal/integrated-search?lang=fr' \
   -H 'Content-Type: application/json' \
-  -d '{"valueConstraints":{"ontologies":[{"acronym":"ONTOPARON"}],"branches":[],"valueSets":[],"classes":[]},"inputText":"occupational","limit":3}' \
+  -d '{"valueConstraints":{"ontologies":[{"acronym":"ONTOPARON"}],"branches":[],"classes":[]},"inputText":"occupational","limit":3}' \
   | python3 -c 'import sys,json;[print(c["prefLabel"]) for c in json.load(sys.stdin)["collection"]]'
 ```
 
@@ -2252,7 +2353,7 @@ concurrent writers stopped, keep an intact rollback backup, and keep `telemetry.
 
 ### Runtime Toggles and Rollback
 
-All ranking and telemetry knobs are JVM system properties on `cedar-terminology-server`:
+The ranking, search and telemetry settings are JVM system properties on `cedar-terminology-server`:
 
 | Property | Default | Purpose |
 | --- | --- | --- |
@@ -2261,6 +2362,7 @@ All ranking and telemetry knobs are JVM system properties on `cedar-terminology-
 | `terminologyStore.rankingDefinitionBonus` | `0.12` | Soft additive bonus on Terms folds when a concept carries a non-blank definition. |
 | `terminologyStore.rankingBranchDefinitionBonus` | `0.06` | Soft additive definition bonus on Branches folds. |
 | `terminologyStore.rankingBranchBreadthBonus` | `0.15` | Capped `log10(descendants) / 3` breadth bonus on Branches folds (saturates at 1,000 descendants). |
+| `terminologyStore.searchLimitMillis` | `10000` | Time one `POST /search` can spend reading the local stores before it is stopped with a 503. |
 | `terminologyStore.telemetryEnabled` | `true` | Enables anonymous `POST /search/selections` shadow capture. |
 | `terminologyStore.telemetryPath` | `<catalogDir>/telemetry.sqlite` | Overrides path to the separate WAL-mode telemetry SQLite file. |
 
@@ -2393,11 +2495,10 @@ Because `/search` is permission-scoped, the walk inventories only what the key c
 complete instance-wide census, aggregate `_valueConstraints` directly in MongoDB.
 
 Passing `--emit-constraints PATH` also writes every controlled-term field's `_valueConstraints` as
-JSONL — trimmed to the shape `POST /bioportal/integrated-search` accepts (all four lists
-`ontologies`, `branches`, `classes`, `valueSets` present, empty when absent) — with provenance.
+JSONL — trimmed to the shape `POST /bioportal/integrated-search` accepts (all three lists
+`ontologies`, `branches`, `classes` present, empty when absent) — with provenance.
 `ops/terminology/cedar_usage_matrix.py` reduces that raw harvest to the **atomic-target usage
-matrix**: one row per distinct `(kind, acronym, target)` lookup (`ontology`, `branch`, `class`, or
-`valueSet`), with no sampling. Each row records `seenIn` fields, `nArtifacts` artifacts, branch
+matrix**: one row per distinct `(kind, acronym, target)` lookup (`ontology`, `branch` or `class`), with no sampling. Each row records `seenIn` fields, `nArtifacts` artifacts, branch
 `maxDepth`s, example provenance, and a minimal runnable single-target `valueConstraints` block.
 Display-name sources ending in a parenthesized acronym (e.g. `BioAssay Ontology (BAO)`) normalize to
 the acronym so ontologies do not split across rows:
@@ -2497,7 +2598,7 @@ parameter binding. Open optimization work lives in [TERMINOLOGY-ROADMAP.md](TERM
 Component bundle registering both `<cedar-embeddable-value-constraint-designer>` and
 `<cedar-embeddable-term-picker>`. Development lands on `develop`; GitHub's default branch is `main`,
 which receives `develop` only via release PRs (so Dependabot alerts on `main` stay open until the
-next release). Node is pinned by `.nvmrc` (`24.24.0`).
+next release). Node is pinned by `.nvmrc` (`26.15.1`).
 
 For component-internal APIs, host callbacks (`searchValueConstraints`, `loadValueConstraint`,
 `openValueConstraint`), coordinated host builds (`integration.mjs`), and portable Vitest/Stryker
@@ -2507,7 +2608,7 @@ commands, see [CEVCD's README](../../cedar-embeddable-value-constraint-designer/
 **Controlled terms in Designer and Editor:**
 
 - In CED, choose **Constraints → Edit** on a controlled field to open the picker. **Selected terms**
-  lists the draft constraints; search below to add classes, branches, ontologies, or value sets.
+  lists the draft constraints; search below to add classes, branches or ontologies.
   **Done** emits `constraintsSelected` back to CED (which checks the existing default and asks
   before clearing one that would be lost); **Cancel** leaves the field unchanged.
 - In CEE, search within a field's constraints without cross-field suggestion promotion. Remove
@@ -2516,9 +2617,9 @@ commands, see [CEVCD's README](../../cedar-embeddable-value-constraint-designer/
   branch depth and keep the four observations separate (search result, exact membership verdict,
   recorded answer, and scientific suitability; see [TERMINOLOGY-LESSONS.md](TERMINOLOGY-LESSONS.md)).
 
-**Term picker runtime contract.** `<cedar-embeddable-term-picker>` supports five selectable types
-(`class`, `branch`, `ontology`, `valueSet`, `property`) via the `termTypes` JS property (omitted
-enables all five; CED enables the original four so property selections are never serialized as class
+**Term picker runtime contract.** `<cedar-embeddable-term-picker>` supports four selectable types
+(`class`, `branch`, `ontology`, `property`) via the `termTypes` JS property (omitted
+enables all four. CED enables the three constraint types so property selections are never serialized as class
 constraints). Optional positive integer `maximumTerms` caps the combined selection table. The
 `language` property/attribute selects `en` (default) or `hu` at runtime per element (unknown values
 fall back to `en`). Property selections use the local `/properties` API and carry
@@ -2659,90 +2760,6 @@ browser type check. Keep the endpoint’s URI restrictions and explicit aliases 
 comparing the shapes. Run the editor’s resource reference round trips for JSON and YAML,
 including pins, then the coordinator suite for retry, tab visibility and account changes.
 Measure request and response bytes independently when evaluating conditional requests.
-
-### Inventory of legacy value sets
-
-Run `python3 ops/terminology/cedar_legacy_value_sets.py /path/to/SNAPSHOT.tar.zst` from
-`cedar-development` on a trusted local snapshot. Keep the aggregate JSON with the private
-audit. The inventory reads available templates, elements and fields, including inline
-constraints, cached rules and other references to the legacy collections. Independently
-check standalone definitions and saved answers. Exit 0 means the scan found no gaps,
-1 indicates incomplete coverage and 2 means the archive could not be read. A successful
-scan can still find dependencies. Compare the actual members and revisions whenever
-counts disagree and before treating equal counts as equal choices.
-
-For caDSR reconciliation, append `--plan /private/plan.json --review /private/NEW.json`.
-Keep the review file private. It contains individual field locations and must be a new
-file. Compare conflicting counts with the matching public ID and version. Check the
-domain IRI, members and defaults even if one stored count matches. Review retired CDEs
-separately from unsupported domains. An unreadable child schema leaves coverage
-incomplete even when the parent was read. Resolve those locations before removal.
-
-### FHIR ValueSet corpus
-
-For the terminology store, ingest the five pinned packages into a fresh candidate in order:
-`hl7.fhir.r4.core@4.0.1`, `hl7.fhir.r5.core@5.0.0`, `hl7.fhir.us.core@7.0.0`,
-`hl7.fhir.uv.genomics-reporting@3.0.0`, `hl7.fhir.uv.ips@2.0.0`. Verify package digests with
-`FhirPinnedCorpusVerificationTest`. This set yields 1,299 nonempty canonical sources and 1,351
-distinct snapshots. R4 and R5 `message-events` and R4 `v3-policyHolderRole` declare complete
-content without publishing any concepts; the `3.0.10` ingester can register two empty snapshots from
-those entries. Use the corrected ingester and run `--verify --deep` before activation. Replaying
-into a populated catalog alone cannot remove a previously registered empty snapshot; inventory any
-references before reconciling historical entries.
-
-Use [the shared contract](https://github.com/metadatacenter/cedar-test-artifacts/tree/develop/contracts/fhir)
-and [fhir_corpus.py](terminology/fhir_corpus.py) with Python 3 and `curl` from `$CEDAR_HOME`:
-
-```bash
-python3 cedar-development/ops/terminology/fhir_corpus.py fixtures
-python3 cedar-development/ops/terminology/fhir_corpus.py build
-python3 cedar-development/ops/terminology/fhir_corpus.py verify
-```
-
-`fixtures` checks synthetic definitions offline (also run by release-tooling CI). Only `build`
-downloads missing packages; use `build --offline` to reconstruct a snapshot from cached archives.
-`verify` reads pinned archives locally, recreates expected bytes, and verifies every file, selected
-case, and inventory count. All commands accept `--contract DIR` and `--cache DIR` for isolated runs.
-
-The default cache is `$CEDAR_HOME/.cedar/corpora/fhir`, storing archives under
-`packages/<sha256>.tgz` and manifest builds under `snapshots/`. Read `indexes/value-sets.jsonl`
-relative to the printed snapshot directory (each row gives canonical and business version, package
-key, original resource SHA-256, relative `path` under `value-sets/`, and optional `expansion_path`
-pointing to publisher-supplied expansions under `expansions/`); package metadata lives in
-`indexes/packages.json`. The tool never calls a terminology service.
-
-On a digest mismatch, retain the suspect archive for diagnosis and retry in an isolated cache.
-Review the upstream release before changing a pin, update selected cases and expected counts
-together, and rerun all three commands against a clean cache plus offline verification. Keep
-licensed and authenticated collections such as VSAC separate from the public download.
-
-### FHIR coverage experiment
-
-After verifying the corpus, use the built Java 21 artifact library with dependencies, validator
-classes, terminology application JAR, and TypeScript CommonJS distribution from `$CEDAR_HOME` with
-Python 3.10+ and Node, writing each run to a fresh output directory:
-
-```bash
-out=$(mktemp -d "$CEDAR_HOME/.cedar/reports/fhir-coverage.XXXXXX")
-for release in 4 5; do
-  curl --fail --location --output "$out/r$release-expansions.tgz" \
-    "https://hl7.org/fhir/R$release/hl7.fhir.r$release.expansions.tgz" || exit 1
-done
-python3 cedar-development/ops/terminology/fhir_coverage.py "$out" &&
-python3 cedar-development/ops/terminology/fhir_members.py "$out" &&
-python3 cedar-development/ops/terminology/fhir_report.py "$out"
-```
-
-The first pass exercises direct membership rules through both JSON-LD and YAML libraries using
-reversible test IRIs (never publish these artifacts). The second verifies both expansion archive
-digests and runs the offline Java evaluator with isolated code systems and read-only local snapshots
-(the workstation must hold `HP`, `SO`, `NCIT`, `LOINC`, and `DCM`; compare recorded pins in
-`membership.jsonl` before comparing runs). The final pass writes `verdicts.csv` and `summary.json`
-(keep all outputs outside Git). A flat verdict describes rule structure; only the HL7 column
-compares actual members to a published expansion, while the local column uses the same ontology data
-for both computations. See the
-[research notebook](https://github.com/metadatacenter/cedar-research/blob/main/NOTEBOOK.md) for
-cohort limits.
 
 ## Planning refreshes
 

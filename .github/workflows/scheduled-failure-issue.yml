@@ -1,0 +1,83 @@
+name: Scheduled failure issue
+
+# GitHub reports a failed scheduled run only to whoever last edited its schedule, and only if their
+# settings ask for it. The nightly smoke failed every night from 18 December 2026 to 1 January 2027
+# before anyone noticed. This opens one issue per failing workflow, adds each further failure to it,
+# and closes it when the workflow passes again.
+#
+# A scheduled workflow that opens its own issue is left out of the list. Every other one belongs in
+# it, which ops/tests/test_scheduled_failure_issue.py checks.
+on:
+  workflow_run:
+    types: [completed]
+    workflows:
+      - Angular build isolation canary
+      - Frontend performance calibration
+      - Frontend performance readiness review
+      - Full-stack frontend performance
+      - Java Parser Fuzzing (Jazzer)
+      - Nightly source CI
+      - Rehearse upgrades, outages and sign-in
+      - Secret Scanning (gitleaks)
+      - Semgrep SAST (CEDAR Invariants)
+      - Whole-stack smoke of the current Docker train
+
+permissions:
+  actions: read
+  issues: write
+
+concurrency:
+  group: scheduled-failure-issue-${{ github.event.workflow.id }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Open, update or close the issue
+    # Schedules run from the default branch. A dispatch there repeats one, so it counts as well.
+    if: >-
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
+      && contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Never check out or execute anything a workflow_run payload names.
+      - name: Report the run's conclusion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW_ID: ${{ github.event.workflow.id }}
+          WORKFLOW_NAME: ${{ github.event.workflow.name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          export ISSUE_TITLE="Scheduled workflow is failing: $WORKFLOW_NAME"
+          existing=$(gh issue list --state open --limit 200 --json number,title \
+            --jq 'map(select(.title == env.ISSUE_TITLE))[0].number // empty')
+          case "$CONCLUSION" in
+            success)
+              if [ -n "$existing" ]; then
+                gh issue close "$existing" --comment "It passed again: $RUN_URL"
+              fi
+              ;;
+            failure|timed_out|startup_failure)
+              steps=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" --jq '
+                .jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+                | "- " + .name + ": " + ([.steps[]? | select(.conclusion == "failure") | .name] | join(", ")
+                | if . == "" then "no step reported a failure" else . end)')
+              passed=$(gh run list --workflow "$WORKFLOW_ID" --branch "$BRANCH" --status success --limit 1 \
+                --json createdAt,url --jq '.[0] | if . then .createdAt[0:10] + " (" + .url + ")" else "never on " + env.BRANCH end')
+              body=$(printf '%s\n\n%s\n\nLast passed: %s\n' \
+                "This run ended in $CONCLUSION: $RUN_URL" "${steps:-No job reported a failure.}" "$passed")
+              if [ -n "$existing" ]; then
+                gh issue comment "$existing" --body "$body"
+              else
+                gh issue create --title "$ISSUE_TITLE" --body "$body"
+              fi
+              ;;
+            *)
+              echo "Nothing to report for a run that ended in $CONCLUSION."
+              ;;
+          esac

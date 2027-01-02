@@ -32,6 +32,8 @@ PROBES = [
     ('process', 'GO', 'biological process', None),
     ('broad anatomy', 'HP', 'heart', None),
     ('assay', 'OBI', 'assay', None),
+    ('OBO identifier', 'NCBITAXON', 'Homo sapiens',
+     'http://purl.obolibrary.org/obo/NCBITaxon_9606'),
     ('legacy identifier', 'NCBITAXON', 'Homo sapiens',
      'http://purl.bioontology.org/ontology/NCBITAXON/9606'),
     ('no match', 'UBERON', 'cedarzznomatch20261204', None),
@@ -208,6 +210,7 @@ def main():
                   f"review={comparison['reviewReasons']}", flush=True)
         # Can a selected term still be resolved? Also distinguish missing content from search matching.
         selections = {('UBERON', HEART), ('NCIT', CANCER),
+                      ('NCBITAXON', 'http://purl.obolibrary.org/obo/NCBITaxon_9606'),
                       ('NCBITAXON', 'http://purl.bioontology.org/ontology/NCBITAXON/9606')}
         for row in report['cases']:
             selections.update((t['source'], t['iri']) for t in row['comparison']['missingOldTopThree'])

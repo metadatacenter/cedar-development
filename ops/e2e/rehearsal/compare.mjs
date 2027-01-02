@@ -39,8 +39,13 @@ export function compareInventories(before, after) {
     if (paths.length) failures.push(`${what} changed at ${paths.slice(0, 6).join(', ')}${paths.length > 6 ? ` and ${paths.length - 6} more` : ''}`);
   };
 
-  for (const part of ['artifacts', 'folders', 'groups']) {
+  for (const part of ['artifacts', 'folders', 'homes', 'groups']) {
     for (const [id, record] of Object.entries(before[part])) same(`${part} ${id}`, record, after[part][id] ?? null);
+  }
+  same('recorded home folders', before.recordedHomes, after.recordedHomes);
+  // An unreadable home folder would compare equal to itself, and an absent one would not be compared.
+  for (const name of ['user3', 'user4']) {
+    if (before.homes[name]?.folder.status !== 200) failures.push(`the first inventory holds no home folder for ${name}`);
   }
   for (const [name, ids] of Object.entries(before.found)) {
     compared++;

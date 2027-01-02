@@ -17,9 +17,11 @@ const write = value => writeFileSync(options.output, `${JSON.stringify(value, nu
 export async function takeInventory(state) {
   const { actors, call, enc, group, OPENVIEW } = await import('../rest/lib.mjs');
   const { keycloakAdmin, signInAs } = await import('./accounts.mjs');
-  const { pendingJobs, queueDepths, schema, storeFindings } = await import('./stores.mjs');
+  const { pendingJobs, queueDepths, schema, storedHomes, storeFindings } = await import('./stores.mjs');
+  const recordedHomes = await storedHomes(Object.values(state.users).map(user => user.id));
   const people = await actors();
   people.user3 = await signInAs(state.joined);
+  people.user4 = await signInAs(state.namesake);
   const { admin, ...readers } = people;
   const auth = readers.user1.auth;
 
@@ -50,6 +52,15 @@ export async function takeInventory(state) {
     folders[id] = { folder: await read(auth, at), permissions: await read(auth, `${at}/permissions`),
       contents: (contents.body?.resources ?? []).map(resource => resource['@id']).sort() };
   }
+  // The home folders of the two people who share a name, each read by its owner.
+  const homes = {};
+  for (const name of ['user3', 'user4']) {
+    const { auth: own, profile: { homeFolderId } } = readers[name];
+    const at = `/folders/${enc(homeFolderId)}`;
+    const contents = await read(own, `${at}/contents?limit=500`);
+    homes[name] = { folder: await read(own, at), permissions: await read(own, `${at}/permissions`),
+      contents: { status: contents.status, ids: (contents.body?.resources ?? []).map(resource => resource['@id']).sort() } };
+  }
   const groups = {};
   for (const id of state.groups) {
     groups[id] = { group: (await group(auth, 'GET', `/groups/${enc(id)}`)).body,
@@ -63,7 +74,7 @@ export async function takeInventory(state) {
   const profile = ({ profile: p }) => ({ id: p['@id'], homeFolderId: p.homeFolderId, roles: [...(p.roles ?? [])].sort(),
     permissions: [...(p.permissions ?? [])].sort(), apiKeys: (p.apiKeys ?? []).length });
   return {
-    artifacts, folders, groups, found,
+    artifacts, folders, homes, recordedHomes, groups, found,
     categories: await read(admin.auth, '/categories/tree'),
     open: (await call(null, 'GET', state.open, undefined, { base: OPENVIEW })).status,
     profiles: Object.fromEntries(Object.entries(readers).map(([name, person]) => [name, profile(person)])),

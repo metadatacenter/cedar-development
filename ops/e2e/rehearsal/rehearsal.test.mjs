@@ -12,6 +12,13 @@ import { compareImages } from '../../testing/review-visual-baselines.mjs';
 const inventory = () => ({
   artifacts: { t1: { kind: 'template', document: { status: 200, body: { 'schema:name': 'A' } }, seenByUser2: 200 } },
   folders: { f1: { contents: ['t1'] } },
+  homes: {
+    user3: { folder: { status: 200, body: { '@id': 'h3', 'schema:name': 'Ann Lee' } },
+      permissions: { status: 200, body: { owner: 'u3' } }, contents: { status: 200, ids: ['f3'] } },
+    user4: { folder: { status: 200, body: { '@id': 'h4', 'schema:name': 'Ann Lee (2)' } },
+      permissions: { status: 200, body: { owner: 'u4' } }, contents: { status: 200, ids: ['f4'] } },
+  },
+  recordedHomes: { u3: 'h3', u4: 'h4' },
   groups: { g1: { members: { users: ['u1'] } } },
   found: { user1: ['t1'] },
   open: 200,
@@ -52,6 +59,12 @@ test('every kind of loss is a failure', () => {
     'an account': next => { next.accounts = []; },
     'a role': next => { next.profiles.user1.roles = []; },
     'a home folder': next => { next.profiles.user1.homeFolderId = 'h2'; },
+    'the number in a second person\'s home folder': next => { next.homes.user4.folder.body['schema:name'] = 'Ann Lee'; },
+    'access to a second person\'s home folder': next => { next.homes.user4.folder = { status: 403, body: null }; },
+    'what a second person\'s home folder holds': next => { next.homes.user4.contents.ids = []; },
+    'the owner of a second person\'s home folder': next => { next.homes.user4.permissions.body.owner = 'u3'; },
+    'the home folder recorded for a second person': next => { next.recordedHomes.u4 = 'h3'; },
+    'a second person\'s home folder': next => { delete next.homes.user4; },
     'a category': next => { next.categories.body.children[0].children = []; },
     'a graph constraint': next => { next.schema.neo4j.constraints = []; },
     'an index still building': next => { next.schema.neo4j.indexes[0].state = 'POPULATING'; },
@@ -63,6 +76,20 @@ test('every kind of loss is a failure', () => {
     'a drained queue': next => { next.queues.q = 2; },
   };
   for (const [what, change] of Object.entries(losses)) assert.equal(failuresAfter(change).length, 1, what);
+});
+
+test('two people of one name keep their own home folders', () => {
+  const failures = failuresAfter(next => { next.homes = { user3: next.homes.user4, user4: next.homes.user3 }; });
+  assert.deepEqual(failures.map(line => line.split(' changed at ')[0]), ['homes user3', 'homes user4']);
+});
+
+test('a first inventory without both home folders fails, even when the second agrees with it', () => {
+  for (const spoil of [homes => { delete homes.user4; }, homes => { homes.user4.folder = { status: 403, body: null }; }]) {
+    const [before, next] = [inventory(), inventory()];
+    spoil(before.homes);
+    spoil(next.homes);
+    assert.deepEqual(compareInventories(before, next).failures, ['the first inventory holds no home folder for user4']);
+  }
 });
 
 test('an upgrade may add schema and categories and move the caDSR classifications', () => {

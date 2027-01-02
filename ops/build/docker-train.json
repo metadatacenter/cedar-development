@@ -5,6 +5,30 @@
     "amd64",
     "arm64"
   ],
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "requirements": {
+    "minimumDockerEngine": "24.0.0",
+    "minimumDockerCompose": "2.24.0",
+    "knownGoodDockerCompose": "5.3.0",
+    "minimumDockerDesktopMacOS": "4.93.0",
+    "minimumLinuxKernelMacOSVM": "7.0.14"
+  },
+  "measuredResources": {
+    "backend18Containers": {
+      "compressedTransferGB": 7.4,
+      "unpackedDiskGB": 19.1,
+      "idleRamGiB": 11.3
+    },
+    "recommendedCiRunner": {
+      "vcpus": 8,
+      "ramGiB": 32,
+      "ssdGB": 300
+    },
+    "recommendedDockerDesktopRamGiB": 32
+  },
   "groups": {
     "javaBase": [
       "cedar-java"

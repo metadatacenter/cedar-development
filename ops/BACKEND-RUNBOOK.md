@@ -111,6 +111,36 @@ development CA and leave the flag unset. Never set it in staging or production; 
 truststore contains the Keycloak issuer CA, leave the flag absent or `false`, and verify both token
 verification and an admin operation after deployment.
 
+**MySQL TLS verification and connection timezone are profile-controlled.** Both `messagingServer`
+and `dbLogging` in `cedar-main.yml` default to `sslMode: "${CEDAR_MYSQL_SSL_MODE:-VERIFY_CA}"`,
+`allowPublicKeyRetrieval: "${CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:-false}"`, and
+`serverTimezone: "${CEDAR_MYSQL_SERVER_TIMEZONE:-UTC}"`, with optional custom truststore settings
+(`CEDAR_MYSQL_TRUSTSTORE_URL`, `CEDAR_MYSQL_TRUSTSTORE_PASSWORD`, `CEDAR_MYSQL_TRUSTSTORE_TYPE`)
+when the MySQL or MariaDB server CA is not installed in the JVM's default truststore. A native
+`server` profile leaves `CEDAR_MYSQL_SSL_MODE` and `CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` unset so
+servers always verify the database CA and refuse untrusted certificates. **Developer exception:**
+both `cedar-profile-native.sh` (`develop` branch) and `cedar-profile-docker.sh` default
+`CEDAR_MYSQL_SSL_MODE` to `REQUIRED` because local Homebrew MySQL and `cedar-infra-mysql` generate
+self-signed CAs; TLS encryption stays enabled and `allowPublicKeyRetrieval` remains `false`.
+Deployments carrying pre-upgrade rows stored in Pacific time set
+`CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"` in their `set-env-internal.sh` until those
+rows are converted. Verify the policy from `cedar-development` with:
+
+```bash
+../cedar-cli/.venv/bin/python -m unittest ops.tests.test_mysql_tls_timezone_policy
+```
+
+**Unified `INFO` default logging and bounded log files.** All 11 shipped microservice `config.yml`
+files set `org.metadatacenter: "${CEDAR_LOG_LEVEL:-INFO}"` with no package-wide `DEBUG` loggers;
+override `CEDAR_LOG_LEVEL` temporarily when investigating a service. All 22 file appenders across
+the 11 servers (`dropwizard.log` and `access.log`) enforce one size-and-time rolling policy:
+`archivedLogFilenamePattern` with `.%i.log.gz`, `maxFileSize: 100MiB`, `totalSizeCap: 2GiB`, and
+`archivedFileCount: 30`. Verify the policy from `cedar-development` with:
+
+```bash
+../cedar-cli/.venv/bin/python -m unittest ops.tests.test_logging_policy
+```
+
 **A server never changes its relational schemas at startup.** Messaging, monitor and worker open the
 messaging and log databases through Hibernate, controlled by `CEDAR_MYSQL_SCHEMA_ACTION`.
 `cedar-main.yml` defaults it to `validate`: Hibernate compares each mapped table and column with the
@@ -156,9 +186,10 @@ Every place a CEDAR setting can be written is held to a reader at startup or in 
 
 The shared Dropwizard CORS filter reads `CEDAR_CORS_ALLOWED_ORIGINS` as a comma-separated list of
 Jetty origin patterns (no paths or trailing slashes). An unset or blank value retains the historical
-`*` compatibility default. The filter sets `allowCredentials` explicitly: an exact origin list
-enables credentials, while any list containing `*` forces credentials off. Never mix `*` into an
-exact allowlist, or the entire list becomes credentialless.
+`*` compatibility default. The filter sets `allowCredentials` explicitly. A list of exact origins
+enables credentials. One entry containing a wildcard, either `*` alone or a pattern such as
+`https://*.example.org`, turns credentials off for the whole list, including its exact origins. Keep
+wildcards out of a list whose origins need credentials.
 
 Set the variable before starting or restarting backend services, after inventorying every legitimate
 browser origin (Workspace, Designer, OpenView, Monitoring, Bridging, and the monolith if still
@@ -390,8 +421,9 @@ retired (ports 9008/9108/9208 unassigned; `POST /command/import-cadsr-forms` rem
 retains `ImpexExportAll` and `ImpexImportAll` for complete repository export/restore: an artifact
 missing from the document store exports with `null` and exits non-zero, and `ImpexImportAll` reads
 every archive before emptying either store so it refuses such an export untouched.
-`cedar-cadsr-tools` owns the standalone form translator and
-[direct caDSR importer](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md).
+The standalone form translator and direct caDSR importer live in
+[`cedar-adapters/cadsr`](https://github.com/metadatacenter/cedar-adapters/tree/main/cadsr), outside
+the core build and release train.
 
 ## Troubleshooting
 
@@ -454,7 +486,7 @@ every archive before emptying either store so it refuses such an export untouche
 
 - **Legacy core OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew's `openjdk`
   breaks OpenSearch 2.19 (`JvmErgonomics` parse failure). Point launchd at JDK 21 (or move to the
-  locked `cedar-opensearch` formula under [Native Infrastructure Pinning](#native-infrastructure-pinning-opensearch-mongodb-mysql)):
+  locked `cedar-opensearch` formula under [Native Infrastructure Pinning](#native-infrastructure-pinning-opensearch-mongodb-mysql-redis)):
 
   ```bash
   launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 21)"
@@ -493,7 +525,7 @@ every archive before emptying either store so it refuses such an export untouche
 
   ```bash
   curl -sS -D- -o /dev/null -H 'Accept: application/json' -H "x-api-key: $CEDAR_COMP_TOX_API_KEY" \
-    'https://comptox.epa.gov/ctx-api/chemical/list/chemicals/search/by-listname/PFASSTRUCTV5'
+    'https://comptox.epa.gov/ctx-api/chemical/list/chemicals/search/by-listname/PFASSTRUCTV6'
   curl -sk http://localhost:9115/healthcheck \
     | python3 -c 'import sys,json;print(json.load(sys.stdin)["comp-tox"]["message"])'
   ```
@@ -784,7 +816,7 @@ which was not chosen for them.
 
 When BioPortal itself refuses a request, the terminology server answers `429` with `Retry-After: 1`, whatever
 the mode. The body has `errorKey: rateLimitExceeded` and `parameters.upstreamService` set to `BioPortal`, and
-no `policy`. A term or value-set lookup BioPortal refused stops there. It does not go on to the provisional
+no `policy`. A term lookup BioPortal refused stops there. It does not go on to the provisional
 lookup, whose 404 would report an existing term as missing. Term verification answers `unavailable` instead.
 
 An enforced refusal is the same `429` as a user quota's, with `parameters.policy` set to `anonymous`. The
@@ -863,8 +895,24 @@ restart affected services:
 | `EXTERNAL_MAX_PER_ROUTE`, `EXTERNAL_MAX_TOTAL` | `20`, `40` | External pool limits |
 | `ARTIFACT_RESPONSE_MS` | `15000` | Interactive artifact-hop response override (batch keeps batch timeout). Keep it above the 10 s a write may spend on [semantic checks](#validation-and-semantic-verification) |
 | `AUTHORITIES_RESPONSE_MS` | `20000` | External authority response override |
+| `INTEGRATED_SEARCH_MS` | `25000` | The whole of one [integrated search or retrieval](#the-integrated-search-and-retrieval-limit) |
 
 Per-hop overrides may change only connect/response timeouts; lease and pool belong to the class.
+
+### The Integrated Search and Retrieval Limit
+
+`POST /bioportal/integrated-search` and `POST /bioportal/integrated-retrieve` read each source of a field
+in turn, and each BioPortal call can wait 30 seconds for an answer. `CEDAR_HTTP_INTEGRATED_SEARCH_MS`
+limits the whole of either request, 25 seconds by default. When the time runs out, the server cancels the
+BioPortal call in progress, reads no further source and answers 503 with the message "The search did not
+finish within 25 seconds", or "The retrieval did not finish within 25 seconds". It returns no partial
+results. When BioPortal gives no answer at all, both routes also return 503, with the message "BioPortal
+did not answer". A server error from BioPortal becomes a 502.
+
+CEE and CEVCD stop waiting after 30 seconds, so keep the limit below that. The server refuses to start
+with a value under 100 or over 600000. The limit does not cut off a read of the local store that has
+already begun. A request whose last read is local can therefore finish late and still return its
+results.
 
 ### What Is Retried, and What Is Not
 
@@ -1246,11 +1294,15 @@ curl -s -X POST http://localhost:9007/jobs/<jobId>/reset -H "Authorization: apiK
 
 ### Searching Recorded Boolean Answers
 
-`GET /search` and `GET /search-deep` accept `is_based_on` (URL-encoded template revision ID),
-`boolean_path` (structural RFC 6901 JSON Pointer omitting occurrence indexes; escape `~` as `~0`
-and `/` as `~1` before URL encoding, e.g. `boolean_path=/Samples/Frozen`) and `boolean_answer`
-(`true`, `false`, `answered` or `unanswered`). Ordinary `is_based_on` keeps its graph lookup when
-both Boolean parameters are omitted.
+`GET /search` and `GET /search-deep` execute `is_based_on` (URL-encoded template revision ID, UUID, or
+`templates/<uuid>`) uniformly on OpenSearch, composing freely with `q`, `category_id`, `category_match`,
+`sharing`, `owned_by`, `created_by`, `created_after`/`created_before`, `modified_after`/`modified_before`,
+`folder_id`, `is_open`, and 1 to 10 paired `boolean_path`/`boolean_answer` predicates (ANDed).
+`boolean_path` is a structural RFC 6901 JSON Pointer omitting occurrence indexes (escape `~` as `~0`
+and `/` as `~1` before URL encoding, e.g. `boolean_path=/Samples/Frozen`) and `boolean_answer` is
+`true`, `false`, `answered` or `unanswered`. Incompatible selectors (non-instance `resource_types`,
+`id`, `mode`, `datatype`, `value_count`/`min_values`/`max_values`, `term_source`, `source_system`,
+`rule_kind`, `min_version`/`max_version`, or non-`all` `version`/`publication_status`) are refused with 400.
 
 Each readable instance counts at most once per query (an instance holding both true and false
 matches both value queries and counts once as `answered`; blank alongside a valid answer adds no
@@ -1263,22 +1315,82 @@ keyword `path` and boolean `values`). Rebuild the search index to populate histo
 (and reindex affected instances if a template's declarations change in place), verify cohort counts
 against `info.schema:isBasedOn`, and never retry without the filter if coverage is incomplete.
 
-## Answer Search
+## Answer Search and Unified OpenSearch `/search`
 
-`q=[pv]Female` finds the value constraints and fields that list an answer containing the word, and
-`q=[pv]=Female` those that list exactly that answer. The
-[user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
-the syntax. Both `/search` and `/search-deep` accept it.
+`/search` and `/search-deep` run all search views (`q`, `VIEW_ALL`, `sharing=shared-with-me`,
+`sharing=shared-with-everybody`, `sharing=owned-by-me`, `category_id`, `is_based_on`, and all V1
+filters) through one OpenSearch pipeline. Only single-resource lookup (`?id=`) and Community
+Folders (`?mode=special-folders`) remain on Neo4j. Shallow `/search` enforces the standard 10,000-row
+OpenSearch result window uniformly across all search views; clients paging past 10,000 use
+`/search-deep?continuation=start`, whose opaque continuation token fingerprints the user, query,
+sort, and every active filter.
 
-The index holds these answers under `possibleValues`: the labels, and the identifiers of the terms.
-`ListedAnswers` reads them from the rules in the artifact's own document. It leaves out an answer the
-rules exclude, and it records nothing for a branch, an ontology or a referenced value constraint. A
-template or element records none, although its fields do when they are artifacts of their own. No search
-response returns the answers.
-
-An index created before this mapping holds no answers. Rebuild it as
-[the admin command](#the-redis-queues-and-where-failed-permission-events-go) describes. An ordinary save also
-records the answers of the artifact saved.
+- **Answer search (`[pv]`):** `q=[pv]Female` finds value constraints and fields whose listed or
+  locally expanded (≤ 1,000 terms) answers contain the word, and `q=[pv]=Female` matches an exact
+  whole answer, code/CURIE, or IRI. The
+  [user guide](https://metadatacenter.readthedocs.io/en/latest/user-guide/finding-resources/) describes
+  the syntax. Both `/search` and `/search-deep` accept it.
+- **Indexed `possibleValues` metadata, field `datatype` & `ResourceSummary` projection:** `ListedAnswers`
+  extracts `termSources` (vocabulary acronyms such as `NCIT`, `HP`, `LOINC`), `sourceSystems` (`bioportal`,
+  `fhir`, `comptox`), and `ruleKinds` (`enumerated`, `branch`, `ontology`, `reference`,
+  `intersection`) directly from `_valueConstraints` operands even when expansion is skipped or exceeds
+  the 1,000-term cap, recording `answersExpanded` (`true` when fully enumerated, `false` otherwise) and
+  retaining exact uncapped `valueCount` totals above 1,000 when reported by terminology expansion.
+  `TemplateInstanceContentExtractor` indexes `info.datatype` on both value constraints and standalone
+  fields (`numeric`, `temporal`, `duration`, `boolean`, `iri` for IRI/controlled-term fields, `xsd:string`
+  for text/choice fields; static and attribute-value fields omit it).
+  Search hits project `datatype`, `valueCount`, `matchedValues`, `termSources`, and `answersExpanded`
+  natively on `ResourceSummary` without post-fetch graph enrichment.
+- **V1 REST search filters (both `/search` and `/search-deep`):**
+  - `q_fields` (`name`, `description`, `identifier`): restricts plain text terms in `q`.
+  - `min_version` / `max_version` (Option A inclusive semantic bounds `M`, `M.m`, or `M.m.p`;
+    `M` covers `M.0.0..M.2147483647.2147483647`, `M.m` covers `M.m.0..M.m.2147483647`; excludes
+    folders and instances) and `sort=version` / `-version` backed by top-level `versionKey`.
+  - `publication_status`: strict — `bibo:draft` and `bibo:published` match only schema artifacts
+    carrying that status and exclude non-versioned resources (folders and instances).
+  - `created_after` (inclusive) / `created_before` (exclusive): ISO-8601 instants matching
+    `modified_after` / `modified_before`.
+  - `sharing=owned-by-me` alongside `shared-with-me` and `shared-with-everybody`; plain
+    `shared-with-me` and `shared-with-everybody` browse requests (no `q` and no content/advanced
+    filters) return only direct sharing roots (via `directUsers` / `info.everybodyPermission`,
+    excluding user home folders via `info.isUserHome`) without flattening shared folders, while
+    adding `q` (including `q=*`) or any content/advanced filter searches all matching descendants
+    via materialized `users` / `computedEverybodyPermission`; `owned_by` and
+    `created_by` (up to 20 UUIDs, `users/<uuid>`, `me`, or full user IRIs; OR within param).
+  - Multi-`category_id` (repeatable or comma-separated, up to 20 full IRIs) + `category_match=any|all`.
+  - `term_source`, `source_system`, `rule_kind` (value constraints and fields; cannot combine with
+    `id`, `is_based_on`, or `mode`). `GET /search/term-sources?q=&limit=` lists the values
+    `term_source` can take: the distinct `possibleValues.termSources` of the index that the caller
+    can read, those on the most documents first. `q` narrows the list by part of a name, whatever
+    its case, and `totalCount` says how many match. Workspace's Vocabulary filter reads it.
+  - `folder_id` (recursive subtree via materialized `ancestorFolderIds`; verifies live
+    `READ_RESOURCE` authority on the requested folder before running OpenSearch — missing and
+    unreadable folders return identical empty `200` responses without disclosing existence or
+    directly shared descendants) and `is_open` (`true`|`false` via `isOpenEffective`, covering
+    direct and ancestor-inherited OpenView access).
+  - Graph-backed `?id=` and `?mode=special-folders` reject incompatible V1 filters (`q_fields`,
+    `min_version`, `max_version`, `created_*`, `owned_by`, `created_by`, `term_source`,
+    `source_system`, `rule_kind`, `folder_id`, `is_open`) with `400`; shallow `/search` suppresses
+    `next`/`last` paging links whose `offset + limit > 10,000`.
+- **Zero-downtime migration & index rebuild:** On startup, both `cedar-resource-server` and
+  `cedar-worker-server` call `ensureIndexAndAliasExist(...)`, which runs an idempotent additive
+  `PUT /{index}/_mapping` on the existing serving index before live writes land. If a single
+  pre-V1 field (typically `info.schema:identifier`, dynamically mapped as `text` by pre-V1 clusters)
+  conflicts, the updater falls back to per-property additive updates so all compatible V1 fields
+  (`versionKey`, `ancestorFolderIds`, `isOpenEffective`, `directUsers`,
+  `info.everybodyPermission`, `info.isUserHome`, `info.schema:description.raw`,
+  `info.isLatestPublishedVersion`, `info.isLatestDraftVersion`, and
+  `possibleValues.{termSources,sourceSystems,ruleKinds,answersExpanded}`) still install cleanly
+  without preventing rolling upgrades. In addition, search reads project `possibleValues.termSources`
+  and `possibleValues.answersExpanded` via selective `_source` includes (never fetching the large
+  `valueLabels`/`valueConcepts`/`valueCodes`/`valueSynonyms` arrays), so even an un-upgraded index
+  with dynamically mapped `termSources` never raises a `fielddata` error. Run
+  `POST /command/regenerate-search-index` with `{"force": true}` for a zero-downtime alias swap to
+  backfill all historical documents and install the clean `info.schema:identifier` keyword+text
+  mapping. Live writes and permission/move projections (`PERMISSION_PROJECTION_SCRIPT`) keep
+  top-level body-derived fields intact while updating `directUsers`, `versionKey`,
+  `ancestorFolderIds`, and `isOpenEffective`; move outbox events (`RESOURCE_MOVED` / `FOLDER_MOVED`)
+  commit atomically in the same Neo4j transaction as the move.
 
 ## How the REST API Changes
 
@@ -1325,8 +1437,10 @@ All routes follow uniform rules:
   signed-in user can read this listing, so it carries no email address. A picker searches with `q`
   as the person types and never reads the whole user collection. A server that predates `q` ignores
   it and answers with every user, so deploy the resource server before a frontend that searches.
-  Time filters use ISO-8601 instants (`modified_after` inclusive, `modified_before` exclusive;
-  `from` inclusive / `to` exclusive for windows); version diffs
+  Time filters use ISO-8601 instants (`modified_after`/`created_after` inclusive,
+  `modified_before`/`created_before` exclusive; `from` inclusive / `to` exclusive for windows);
+  version range filters on `/search` and `/search-deep` use `min_version` and `max_version` (Option A
+  inclusive `M`, `M.m`, or `M.m.p`), while terminology version diffs
   (`GET /bioportal/ontologies/{acronym}/versions/diff`) use `from_version` and `to_version`.
 - **Formats & media types:** `?format=jsonld|json|yaml|rdf-nquad` overrides `Accept` on artifact
   reads/downloads (`compact=true` for compact YAML; `rdf-nquad` returns 406 on schema artifacts;
@@ -1352,9 +1466,9 @@ All routes follow uniform rules:
 | Artifact download | `GET /{collection}/{id}/download` |
 | Attach categories | `POST /command/attach-categories` |
 | User profile update & messaging summary | `PATCH /users/{id}`, `GET /messages/summary` |
-| DataCite DOI form, metadata & registration | `GET /datacite/doi-form`, `GET /datacite/doi-metadata/{id}`, `POST /datacite/dois` (`sourceArtifactId`, `state`, `metadata`; requires edit permission) |
+| DataCite DOI form, metadata & registration | `GET /datacite/doi-form`, `GET /datacite/doi-metadata/{id}` (requires read permission on the owning CEDAR artifact; unowned DOIs return `404 resourceNotFound` and unreadable artifacts return `403 noReadAccessToArtifact` without contacting DataCite), `POST /datacite/dois` (`sourceArtifactId`, `state`, `metadata`; requires edit permission) |
 | Jobs & monitor relays | `GET /jobs/{id}`, `GET /jobs?kind=…`, `POST /jobs/{id}/reset`; Monitor `/healthcheck/{server}`, `/resources/{kind}/{id}`, `/resources/lookup?input=`, `/logs/trace/{id}?max_spans=`, `min_duration_ms` |
-| Current terminology version | `GET /versions/current` (exactly one of `source_acronym`, `term_iri`, `collection`; authenticated) |
+| Current terminology version | `GET /versions/current` (use `source_acronym`, `term_iri` or both, with optional `source_system`) |
 | Terminology versioned routes & term validation | `source_acronym`, `version_id`, `term_iri`, `property_iri` on `/search/hierarchy`, `/properties/*`, `/bioportal/search`, `/bioportal/property-search`; `POST /bioportal/validate-term` with `{"termIri":"…","valueConstraints":{…}}` (retired camelCase/`iri` keys → 400) |
 
 ### Request-Body Boundaries
@@ -1462,15 +1576,42 @@ the queue drains.
 The server regression suites are `VersionChainTransactionTest`, `VersionProjectionServiceTest`,
 `ArtifactLifecycleMatrixTest` and REST `versioning`.
 
-### Renumbering a Draft by Hand
+<a id="renumbering-a-draft-by-hand"></a>
 
-No route renumbers a draft today (tracked in [BACKEND-ROADMAP.md](BACKEND-ROADMAP.md)). Both
-ordinary updates and verbatim writes refuse changing `pav:version`, `bibo:status` or
-`pav:previousVersion` (`VERBATIM_WRITE_REFUSED`, except canonical respelling such as `1` → `1.0.0`)
-because verbatim writes do not project lifecycle fields into Neo4j. Do **not** run the retired
-two-step graph-then-verbatim procedure (its second write fails and leaves graph ahead of Mongo).
-Until a lifecycle command exists, either wait until publication (where Workspace prompts for the
-version) or delete the draft and create a new one.
+### Renumbering a Head Draft
+
+Use the conditional version lifecycle command to change `pav:version` on the head draft of a
+template, element, field or value-constraint series without publishing it:
+
+- **Routes:** `PATCH /templates/{id}/version`, `PATCH /template-elements/{id}/version`,
+  `PATCH /template-fields/{id}/version`, `PATCH /value-constraints/{id}/version`
+- **Headers & body:** `Content-Type: application/json`, required `If-Match: "<etag>"` (the ETag
+  from `GET /{collection}/{id}`), and body `{"newVersion": "<major>.<minor>.<patch>"}`.
+- **Example:**
+  ```bash
+  ETAG=$(curl -sSI -H "Authorization: apiKey $CEDAR_API_KEY" \
+    "https://resource.${CEDAR_HOST}/templates/${UUID}" | awk -F': ' 'tolower($1)=="etag"{gsub(/\r/,"",$2); print $2}')
+  curl -sS -X PATCH \
+    -H "Authorization: apiKey $CEDAR_API_KEY" \
+    -H "Content-Type: application/json" \
+    -H "If-Match: ${ETAG}" \
+    -d '{"newVersion":"2.0.0"}' \
+    "https://resource.${CEDAR_HOST}/templates/${UUID}/version"
+  ```
+- **Preconditions and responses:** Returns `200 OK` with the updated `ArtifactRecord` and new
+  `ETag`, updating the stored document conditionally (restoring the pre-image if Neo4j fails),
+  updating the graph node's `pav_version` and modification provenance, and projecting the change to
+  search. Refuses invalid versions, versions not strictly greater than any published predecessor, or
+  already-published artifacts (`400`), non-owners or callers lacking update permission (`403`),
+  non-head drafts that already have a successor (`409`), stale `If-Match` (`412`), and missing
+  `If-Match` (`428`).
+- **Clients:** Exposed in Workspace and via `cedar-artifact-rest-mcp`
+  (`renumber_template_draft`, `renumber_element_draft`, `renumber_field_draft`,
+  `renumber_value_constraint_draft`).
+
+Ordinary updates and verbatim writes still refuse changing `pav:version`, `bibo:status` or
+`pav:previousVersion` (`VERBATIM_WRITE_REFUSED`, except canonical respelling such as `1` → `1.0.0`).
+Do **not** use the retired two-step graph-then-verbatim manual procedure.
 
 ## Artifact Write and Diagnostic Contracts
 
@@ -1498,12 +1639,28 @@ version) or delete the draft and create a new one.
   gets 412). `POST /template-update-checks/{id}` reports `numberOfInstances: 0` when none exist
   (advisory, not a universal proof). Never clear an unresolved reservation merely because it is old
   — confirm the writer stopped and inspect Mongo first. Run bulk imports with live writers stopped.
+- **Draft-template update impact guard:** `POST /template-update-checks/{id}` and direct
+  `PUT /templates/{id}` share one impact check (`TemplateUpdateImpact`). Both count every dependent
+  instance — readable and hidden — and report `numberOfInstances`, `numberOfReadableInstances`, and
+  `numberOfHiddenInstances` without leaking hidden instance IDs or contents. Any model or
+  effective-schema change on a draft with instances (including additive edits such as adding an
+  optional field) is refused by `PUT /templates/{id}` with `409 Conflict` (`errorKey:
+  templateNotUpdated`, `errorReasonKey: templateReferencedInInstances`) so callers publish and
+  create a new draft (`POST /template-drafts/{id}`). When a save would only canonicalize an older
+  stored JSON Schema without changing the model, CEDAR validates stored instances against both
+  schemas (bounded at 1,000 instances or 10 seconds, failing closed on `unverifiedInstances`) and
+  allows the save if every checked instance stays valid. `?allow_breaking_update=true` overrides
+  the resource-server guard for edits to existing fields/elements (`cedar-artifact-server` still
+  refuses adding, removing, or replacing a child while instances exist); administrator
+  `verbatim=true` writes remain exempt. The REST MCP `update_template` tool forwards
+  `allow_breaking_update=true` only when explicitly requested and prompts for a new draft first.
 - **Proxy strong-ETag preservation & browser guards:** `StrongEtagResponseFilter` adds
   `Cache-Control: no-transform` to every strong-ETag response so edge proxies (Cloudflare Brotli)
   cannot weaken `"1"` to `W/"1"` and break `If-Match`; verify strong `ETag` + `no-transform` on
-  proxied group/ACL responses after shared-library deploys. CORS allows `If-Match` and exposes
-  `ETag`. For browser per-representation ETag storage and synchronous reentrancy guards, see
-  [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md).
+  proxied group/ACL responses after shared-library deploys. nginx's own gzip ignores `no-transform`,
+  so [only the browser sites compress](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites).
+  CORS allows `If-Match` and exposes `ETag`. For browser per-representation ETag storage and
+  synchronous reentrancy guards, see [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md).
 - **Caller group membership:** `GET /groups/{id}/membership/me` (requires `GROUP_READ`, 404 if
   missing) returns only the caller's own `member` and `administrator` booleans with
   `Cache-Control: private, no-store` and no ETag, without reading the full group roster.
@@ -1634,6 +1791,51 @@ RETURN r.doi, r.state, r.supersededDois, r.createdBy, r.createdAt, r.updatedAt
 Attaching a DOI manually via `PATCH /{collection}/{id}/annotations` leaves `CedarDoiRegistration`
 unchanged until the next DOI request reconciles it to `ATTACHED` (answering 409).
 
+**DOI metadata authorization gate (`GET /datacite/doi-metadata/{id}`).** Because this route sends
+the deployment's DataCite Basic Auth repository credentials (which can read unpublished drafts),
+`DataCiteResource.getDOIMetadata` resolves the owning CEDAR artifact from Neo4j
+(`CedarDoiRegistration` or historical artifact `doi`) and verifies `READ_RESOURCE` before calling
+DataCite. A signed-in caller without read access to that artifact receives `403 Forbidden`
+(`noReadAccessToArtifact`) and an unowned DOI receives `404 Not Found` (`resourceNotFound`), with
+zero upstream requests sent to DataCite.
+
+**Gated local stand-in DataCite DOI E2E journey (`datacite-doi`).** Registered in
+`ops/e2e/journey-registry.mjs` and `ops/e2e/journey-scenarios.json` so `cedarcli test e2e` runs it
+as part of the gated split tier (or standalone via `npm run smoke:datacite-doi` in `ops/e2e`). The
+journey starts a loopback-only HTTP stand-in DataCite server (`ops/e2e/datacite-standin.mjs`, bound
+to `127.0.0.1:0` — never contacting `api.datacite.org` or `api.test.datacite.org`) and an isolated
+temporary `cedar-bridge-server` instance pointed at it, then verifies draft DOI creation and
+authorized metadata read, the `403 noReadAccessToArtifact` / `404 resourceNotFound` gate with zero
+DataCite calls, findable DOI minting with artifact `_annotations` + graph `doi` projection +
+`ATTACHED` registration state, and clean teardown of temporary artifacts, Neo4j registration nodes,
+and local processes.
+
+### CompTox PFAS Registry and Vocabulary Adapter
+
+- **Bridge server (`PFASSTRUCTV6`):** `cedar-bridge-server` (`SubstanceRegistry`) loads the pinned
+  versioned EPA CompTox list `PFASSTRUCTV6` (21,029 substances; never the floating `PFASSTRUCT`
+  alias) into memory (with optional disk cache via `compToxCacheFile` / `compToxRefreshHours` in
+  `config.yml`).
+- **Offline CompTox vocabulary adapter (`metadatacenter/cedar-adapters`, `comptox/`):** Fetches
+  audited EPA SRS and CTX API v1.2.0 collections, archives raw responses with SHA-256 provenance
+  (never writing `CEDAR_COMP_TOX_API_KEY` to disk or logs), and emits
+  [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files) for
+  `IngestJob --source neutral-file --source-system epa`.
+  - **Supported vocabularies (10):** `epa-pfas` (`EPA-PFAS`), `epapfascat` (`EPAPFASCAT`, 112
+    category DTXSIDs; per-category child lists deferred pending `USEPA/ccte-api-chemical#10` &
+    `#104`), `pfastriv2` (`PFASTRIV2`), `pfoapfoscerclav1` (`PFOAPFOSCERCLAV1`), `pfasdev5`
+    (`PFASDEV5`), `cpdat-puc` (`CPDAT-PUC`, 4-level hierarchy), `cpdat-lpt` (`CPDAT-LPT`, 2-level
+    hierarchy), `mmdb-media` (`MMDB-MEDIA`), `cpdat-func-use` (`CPDAT-FUNC-USE`, OECD attribution
+    recorded in `provenance`), and `toxcast-assays` (`TOXCAST-ASSAYS`).
+  - **Beilstein synonym policy:** Defaults to `drop` (`BeilsteinSynonymFilter` drops the
+    `beilstein` synonym bucket, `BRN *` registry numbers, and `Beilstein Handbook` references; pass
+    `--beilstein keep` explicitly to opt in).
+  - **Copyright and licensing allowlist (`ComptoxLicensePolicy`):** Permits only audited
+    EPA/federal public-domain lists and approved open-license vocabularies with recorded
+    attribution; never trusts CTX `type: "federal"` alone; explicitly refuses restricted third-party
+    lists (`DRUGBANK`, `DRUGBANKV2`, `T3DB`, `LIPIDMAPSv2`, `COSMOSDB`, `SWISSLIPIDS2022`) and CC
+    BY-SA Wikipedia lists (`WIKIANTISEPTICS`, `WIKIFLAVORS`) before any upstream call or emission.
+
 ### Recovering an Existing DOI Attachment
 
 When an artifact document already carries `_annotations["https://datacite.com/doi"]["@id"]` but its
@@ -1680,12 +1882,21 @@ required, absence where it is not**:
   (unparseable YAML returns `400`).
 - **Ordinary write normalization (`LinkedDataUtil`):** Before validation on ordinary `POST`/`PUT`,
   the server mints `…/template-element-instances/<uuid>` for null/omitted occurrence IDs and
-  `…/properties/<uuid>` for unmapped attributes and non-static schema children (adding children to
-  `@context.required`), strips blank unnamed draft attribute rows, prunes orphan repository-minted
-  `@context` terms not declared by the template or used by attribute-value fields (preserving
-  author-chosen vocabulary IRIs), and derives JSON Schema `title` (`<name> <kind> schema`) and
-  `description` (preserving existing generator attribution, or defaulting to
-  `generated by the CEDAR Artifact Library`). Verbatim writes perform none of these normalizations.
+  `…/properties/<uuid>` for unmapped named attribute-value members (whether populated or null, in
+  the immediate parent's local `@context`, preserving any supplied mapping) and non-static schema
+  children (adding children to `@context.required`), strips blank unnamed draft attribute rows,
+  prunes orphan repository-minted `@context` terms not declared by the template or used by
+  attribute-value fields (preserving author-chosen vocabulary IRIs), and derives JSON Schema `title`
+  (`<name> <kind> schema`) and `description` (preserving existing generator attribution, or
+  defaulting to `generated by the CEDAR Artifact Library`). Verbatim writes perform none of these
+  normalizations: stored and verbatim templates/elements must carry a valid absolute property IRI
+  for every ordinary (non-static, non-attribute-value) child field and child element, and stored
+  and verbatim instances must carry a valid property IRI in the immediate parent's local `@context`
+  for every named attribute-value member at root or any nested single or repeated element, even when
+  the member's `@value` is `null` (an ancestor `@context` mapping does not satisfy a nested member).
+  `POST /artifact-validations/{template|element}` runs `addChildPropertyIris` only for minimal YAML
+  authoring bodies (without `id`) so it matches `POST` writes while validating JSON and full YAML
+  strictly.
 - **Immutability & strict defect handling:** Existing populated identifiers are never overwritten,
   and empty strings `""` are invalid (strict readers refuse them; the `FEBRUARY_2024` TS
   compatibility reader/CEE maps a legacy empty occurrence `@id` to `null` so an ordinary save can
@@ -1766,10 +1977,10 @@ printf 'type: template\nname: Minimal\n' | curl -sk -X POST -H "Authorization: a
 - **`?format=` overrides `Accept`** on reads and downloads (`jsonld`, `json`, `yaml`, `rdf-nquad`;
   `rdf-nquad` returns 406 for schema artifacts).
 - **Canonical plain scalars (`YamlPlainScalarPolicy`):** Both writers leave scalars unquoted only
-  for the nine controlled-vocabulary keys `type`, `modelVersion`, `status`, `version` (`N.N.N`),
-  `datatype`, `action`, `granularity`, `termType` and `inputTimeFormat` when their value belongs to
-  that key's model vocabulary; everything else (IRIs, timestamps, user text, `sourceSystem`) stays
-  double-quoted. Readers accept both quoted and plain forms.
+  for the controlled-vocabulary keys `type`, `modelVersion`, `status`, `version` (`N.N.N`),
+  `datatype`, `action`, `granularity`, `coarsestGranularity`, `finestGranularity`, `operator` and
+  `inputTimeFormat` when their value belongs to that key's model vocabulary; everything else (IRIs,
+  timestamps, user text, `vocabulary.system`) stays double-quoted. Readers accept both quoted and plain forms.
 
 ### The Meta-Schemas Are Generated
 
@@ -1840,7 +2051,15 @@ npm run test:concordance
     `YamlKeyVocabularyConcordance`; see
     [Keys Outside the Form](https://metadatacenter.readthedocs.io/en/latest/yaml-spec/core-structure/#keys-outside-the-form)).
     Reading compact YAML requires explicit opt-in (`YamlArtifactReader(true)` / `getStrictForCompact()`).
-  - **Ontology service addresses & attribute-value group IRIs:** Ontology `uri`/`sourceUri` is
+  - **Child property IRIs:** Both validators (`CedarValidator`, `SchemaArtifactValidator`), both
+    JSON readers (`JsonArtifactReader`, `JsonContainerArtifactReader`), and both expanded/full YAML
+    readers (`isCompact = false`) require a valid absolute property IRI on every ordinary child
+    field and child element (in JSON `properties.@context.properties.<child>` and YAML
+    `configuration.propertyIri`). Static fields and attribute-value groups remain exempt from
+    requiring one (explicit attribute-value IRIs are still validated and preserved), compact YAML
+    (`isCompact = true`) remains exempt as the read-only display form, and pre-minting server paths
+    use `JsonArtifactReader.forAuthoring()`.
+  - **Ontology service addresses & attribute-value group IRIs:** The ontology service address (`uri` or `sourceUri` in JSON and `vocabulary.serviceUri` in YAML) is
     optional, preserved verbatim when present and never synthesized when absent. Explicitly mapped
     attribute-value group property IRIs are preserved in `properties.@context.properties` (outside
     `@context.required` and instance inflation). Standalone attribute-value writers emit the
@@ -1854,14 +2073,18 @@ npm run test:concordance
     (`ChildLinePlacementTest`); elements preserve `header` and `footer`. Both libraries
     refuse `maxItems < minItems` and attribute-value `minItems > 0`, and omit legacy `maxItems: 0`.
     Completion fills repeated children to their declared lower bound.
-  - **Reserved names & YAML envelope keys:** `ReservedNames` forbids `@`-prefixed names, CEDAR
+  - **Reserved names & attribute-value groups:** `ReservedNames` forbids `@`-prefixed names, CEDAR
     instance metadata keys, and `__proto__`/`constructor`/`prototype` (TS dictionaries use null
     prototypes). Exact key matching permits names like `schema`, `schemaValue`, `schema:custom`
     (fixed prefixes `schema`, `rdfs`, `xsd`, `pav`, `oslc`, `skos` reuse their standard binding).
-    Attribute-value group keys additionally reserve their container's YAML envelope keys (elements
-    reserve `type`, `id`, `children`, `name`, `description`, `createdOn`, `createdBy`, `modifiedOn`,
-    `modifiedBy`; templates reserve the template envelope including `annotations`, `isBasedOn`,
-    `derivedFrom`, `instanceType`).
+    In an instance's YAML an attribute-value group sits under `children`, after the answers and
+    element occurrences. Both readers tell the three apart by their keys alone: `children` or `type`
+    makes a mapping an element occurrence, any other key an answer can have makes it an answer, and a
+    mapping with none of them is a group. An attribute therefore also may not be named `value`, `id`,
+    `label`, `notation`, `language`, `datatype`, `instanceType`, `vocabulary`, `type`, `children` or
+    `annotations`. `isReservedAttributeName` answers for an attribute and
+    `isReservedName` for every child, an attribute-value field included. Both readers refuse a
+    mapping beside `children`, and the message says where a group is written.
   - **Unicode IRIs (RFC 3987):** Field readers preserve exact lexical Unicode IRIs (including
     U+00A0) without percent-encoding them; Java's `FieldInstanceArtifact.jsonLdIdIri()` and
     `withIriValue(String)` keep exact lexical spelling while `jsonLdId()` stays a `URI` view.
@@ -1872,10 +2095,9 @@ npm run test:concordance
     Both readers require the canonical draft-04 `$schema` at artifact roots while allowing nested
     legacy fields/elements to omit it on input and restoring it on write (artifact server requires
     it on all wire writes).
-  - **Two intentional harmless reader differences:** Java accepts (and TS refuses) hybrid documents
-    with `modelVersion` only at root; compact YAML root metadata defaults to Draft `0.0.1` in Java
-    while TS preserves absence; empty arrays in instances classify as empty multi-instance field in
-    Java vs empty list in TS while emitting identical bytes.
+  - **`modelVersion` and root metadata in YAML:** Both readers accept a child that omits
+    `modelVersion` and write it back with one. A full document must state it at the root. Reading the
+    compact form supplies `status: draft` and `version: 0.0.1` at the root in both.
 
 ## Shared text and identifier contract
 
@@ -1954,14 +2176,28 @@ The source lane checks each library against the original body so identical loss 
 ## Building CEDAR
 
 `cedarcli build java` is the authoritative full build: it compiles, tests and installs in dependency
-order across three Maven processes (`cedar-parent`, then libraries + servers together via
-`cedar-project`'s `-Plibraries` reactor profile, then `cedar-clients`). Build a single repository
+order. The platform takes three Maven processes (`cedar-parent`, then libraries + servers together via
+`cedar-project`'s `-Plibraries` reactor profile, then `cedar-clients`). The three Java MCP servers
+follow, one process each, for those cloned under `$CEDAR_HOME/mcp`. They build here so that their jars
+stay current, and they [release on their own](MCP-RUNBOOK.md#releases). Build a single repository
 with `cedarcli build this --wd "$PWD"`, or individual reactors with `cedarcli build libraries`,
 `cedarcli build project` and `cedarcli build all`. The CLI loads the selected profile, pins JDK 21
-(enforcer requires Java `[17,18)`), and surrounds each Maven process with embedded-Mongo orphan
+(the enforcer requires Java `[21,22)`), and surrounds each Maven process with embedded-Mongo orphan
 guards.
 
-- **Maven wrapper & settings:** Java repos pin `./mvnw` to 3.9.16 (`mvn` may still be needed for
+- **Standalone Java clients.** `cedarcli build java-clients` runs Maven verification for the
+  cloned adapters, Artifact MCP and CEE MCP. It passes the version from `cedar-parent/pom.xml`
+  as `-Dcedar.version` without editing files. The full Java build supplies the same override
+  to its two MCP consumers. Build the platform first to test local library edits. A version
+  selects a SNAPSHOT line and does not identify a specific build of each library.
+  To verify another client, use `cedarcli build java-clients --repo spreadsheet-validator-api`.
+  Give each client one root `cedar.version` property, use `${cedar.version}` for all platform
+  dependencies and inherit managed versions in modules. Add a regular consumer to
+  `CLIENTS` in `cedar-cli/org/metadatacenter/java_clients.py` to include it by default.
+  `cedarcli check versions` detects drift. Use `cedarcli check java-clients` to preview
+  [post-release updates](RELEASE-RUNBOOK.md) to the standalone defaults.
+
+- **Maven wrapper & settings:** Java repos pin `./mvnw` to 3.10.3 (`mvn` may still be needed for
   external `-f` invocations; container builds use `MAVEN_BUILDER_VERSION` in
   `cedar-images-base.sh`). If shared personal `~/.m2/settings.xml` sends snapshots to a legacy
   Sonatype URL (HTTP 402), point local `develop` installs at the CEDAR Nexus settings in
@@ -2056,7 +2292,7 @@ cedarcli ci status --post                               # publish cedar/local-ci
 ```
 
 - **Execution model:** Reads `.github/workflows/*.yml` directly at the target commit (applying
-  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 24.24.0,
+  branch/path filters and matrix legs) into clean workspaces with pinned Java 21, Node 26.15.1,
   Python 3.10/3.12 (`uv python install 3.10 3.12` on macOS if Homebrew lacks them) and an isolated
   Maven repo (`~/.cedar/local-ci/maven`) so working-tree installs never mask Nexus snapshots.
   OpenSearch jobs serialize via `$CEDAR_HOME/.cedar/locks`. `ops/checks/local-ci.json` records
@@ -2131,10 +2367,11 @@ effect in hosted Renovate after the next release merges to `main`.
 - **Control points & holds:** Backend repos extend `local>metadatacenter/cedar-parent:renovate-backend`
   (review-only PRs, 14-day release age, majors and `mvnw` behind approval, Nexus proxy lookups,
   Java 21 hold). `cedar-parent` groups Dropwizard/Metrics/Jetty/Jersey/Hibernate, holds Jakarta EE
-  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Netty 4.1, Spring `<7.0`,
-  Shiro `<4.0`, and OpenSearch client 2.19, excludes Byte Buddy `-jdk5` artifacts, and disables
-  coupled pins (Lucene, reactor-core, hk2-locator, protobuf-java, RDF4J, MariaDB4j platform
-  binaries). `cedar-docker-build` watches locked server vars in `bin/cedar-images-base.sh`.
+  10 (including RESTEasy `<7.0`), HttpClient `<5.7` / HttpCore `<5.5`, Netty 4.2 (4.1 in the Keycloak
+  provider profile), Spring `<7.0`, Shiro `<4.0`, and OpenSearch client 2.19, excludes Byte Buddy
+  `-jdk5` artifacts, and disables coupled pins (Lucene, reactor-core, hk2-locator, protobuf-java,
+  RDF4J, MariaDB4j platform binaries). `cedar-docker-build` watches locked server vars in
+  `bin/cedar-images-base.sh`.
 - **Dashboard & validation:** Approve/rebase updates in each repo's **Dependency Dashboard** issue
   or `https://developer.mend.io/github/metadatacenter/<repository>` (note **Create/Rebase**
   discards manual branch commits). Validate config changes before committing:
@@ -2270,9 +2507,7 @@ cedarcli native start infra
 ### Keycloak 26.8.4 and Theme Deployment
 
 Native development and the Docker build use Keycloak 26.8.4 (`keycloak-core`/SPIs 26.8.4,
-`keycloak-admin-client` 26.0.13). Development runs it on Java 21. Staging and production still run
-26.8.2, on Java 17 until each host
-[moves to JDK 21](PROD-DEPLOY-RUNBOOK.md#install-jdk-21-before-the-first-java-21-deployment). Check the
+`keycloak-admin-client` 26.0.13). Development, staging and production run it on Java 21. Check the
 [native deployment baseline](PROD-DEPLOY-RUNBOOK.md#native-keycloak-baseline) before selecting
 a database for backup or recovery. The two servers use separate upgraded schemas.
 
@@ -2296,6 +2531,13 @@ python3 cedar-keycloak-event-listener/scripts/check_keycloak_platform.py   # fro
 `os-mirror/development-macos/CEDAR_HOME/keycloak/themes/cedar-03` on either native server.
 The `virtualbox-ubuntu` mirror lacks `login/register.ftl` and has different login templates.
 Check the whole theme, including classic registration field order, before copying it.
+Include `resources/fonts/` with the stylesheet. It holds the four PatternFly v3 Open Sans faces
+from the Keycloak vendor themes jar with the oversized kerning table split for Firefox.
+To refresh them, read `theme/keycloak/common/resources/vendor/patternfly-v3/fonts/OpenSans-*-webfont.woff2`
+with fontTools TTFont (WOFF2 support, `recalcTimestamp=False`). Split the format 0 `kern` pairs
+in glyph ID order into subtables of at most 10,000 entries with the original coverage flags.
+Check equal glyph order, character map, horizontal metrics and kerning pairs after saving.
+Keep the license and change notice alongside the fonts in all three theme copies.
 For a local deployment follow these steps.
 
 1. Stop Keycloak: `cedarcli native stop keycloak`.
@@ -2306,7 +2548,9 @@ For a local deployment follow these steps.
    refresh.
 5. Start Keycloak: `cedarcli native start keycloak`.
 6. Verify served CSS hash, `${lang}`, axe, keyboard order, link/tutorial contrast
-   (`metrics.tutorialContrast`) and sign-in across 1440–320 px viewports in Chromium and WebKit:
+   (`metrics.tutorialContrast`), field purposes, paste and sign-in across 1440–320 px viewports in
+   Chromium and WebKit. The check also opens the
+   [recovery, registration and error pages](FRONTEND-RUNBOOK.md#sign-in-page-accessibility):
 
 ```bash
 npm --prefix ops/e2e run smoke:signin-theme -- --output=/absolute/path/to/new/evidence
@@ -2487,7 +2731,8 @@ python3 ops/artifacts/cedar_search_matrix_audit.py \
 ```
 
 Contracts verified: quoted punctuation/phrases preserved; escaped `\*` literal; `Field: Value`
-spacing respected; syntax errors and conflicting `q` + `is_based_on` return 400; pagination links
+spacing respected; syntax errors and incompatible `is_based_on` combinations (e.g. non-instance
+`resource_types` or schema-only filters) return 400 while `q` + `is_based_on` composes; pagination links
 URI-template-encode `%`/`{`/`}` and emit `https://` with empty last-page `offset=0`; equal sorts
 tie-break on identifier; `id=` takes precedence over `q` and rejects garbage continuations; square
 brackets are literal text. Admin probes do not establish ordinary-user isolation.
@@ -2604,11 +2849,11 @@ without modifying production configs, run `./rehearse-routing-switch.sh` from
   `mcp` (runs built `cedar-artifact-rest-mcp` jar over stdio; fails if stale/missing; train/release
   gates require clean MCP commits), `messaging`, `negotiation`, `openness`, `pagination` (live ROR
   paging stays outside release smoke in `npm run smoke:rest:live-authorities`), `profiles`,
-  `pull-versions`, `search`, `sharing`, `term-search` (validates answers against term picker's
+  `pull-versions`, `search`, `search-filters`, `sharing`, `term-search` (validates answers against term picker's
   `response-validation.ts`), `validation` and `versioning`. `rest/response-contract.mjs` validates
   selected success responses and all `CedarError` responses against committed OpenAPI 3.0 schemas
-  via Ajv. Fifteen audited suites overlap across `--workers=1..4` (9 state-sensitive suites run
-  exclusively afterward). Update committed check inventory only from a full clean pass:
+  via Ajv. Fifteen audited suites overlap across `--workers=1..4`, and the remaining state-sensitive
+  suites run exclusively afterward. Update committed check inventory only from a full clean pass:
 
 ```bash
 npm run smoke:rest -- --update-inventory   # fails on partial runs or unnamed removals (rest/retired-checks.json)
@@ -2617,7 +2862,7 @@ npm run smoke:rest -- --update-inventory   # fails on partial runs or unnamed re
 - **Known coverage boundaries & verification discipline:** Embedded suites use `RouteSurface` and
   `PermissionMatrix` (`cedar-test-support-library`) against in-process fakes (`FakeBioPortal`,
   DataCite fake, dead ports). Thin servers verify boot and 401. Publication requires verified
-  pins or a confirmed unversioned source. An unavailable collection must leave the draft unchanged.
+  pins or a confirmed unversioned source. An unavailable branch source must leave the draft unchanged.
   **Suites verify logic; redeploy + `cedarcli test e2e` verifies reality.** Always rebuild,
   redeploy, confirm `BINARY=current` and run `cedarcli test e2e` after changing inter-service HTTP,
   validation or startup wiring.
@@ -2657,6 +2902,10 @@ npm run smoke:journey -- <journey-keys>                          # rerun with no
   Overruns kill the entire process group and sweep created fixtures plus account-restore entries
   (test API keys and `uiPreferences.workspace`) from the run's ledger. Only one split tier runs per
   machine via `$CEDAR_HOME/.cedar/locks/split-tier.lock` (exit 75 if held; auto-recovers dead PIDs).
+  REST pagination holds `category-tree.lock` in the same directory while it counts and walks every
+  category. Browser and API fixture writes that can move rows, including cleanup, take the same
+  lock for a single request. Other requests remain concurrent. A writer or walk that waits a minute
+  reports the holder. A dead process leaves a recoverable lock.
   First `SIGINT`/`SIGTERM` drains and cleans up cleanly (exit 130, `INTERRUPTED`); second forces
   exit. To sweep leftovers from killed runs (covers both `test1`/`test2` homes, `Focused journey`
   roots, groups and the administrator-owned category tree; stamps are UTC; skips items `<15 min`
@@ -2679,6 +2928,29 @@ catalogs require the
 and [reference backfill](PROD-DEPLOY-RUNBOOK.md#backfill-value-constraint-references) beforehand
 (403 `permissionMissing` means pending profile upgrades — run
 `cedarat userProfile-upgradeValueConstraintPermissions` to count pending accounts).
+
+#### Retiring many value constraints
+
+Delete referring fields first and process version chains newest first. Send each deletion through
+the resource server with the current ETag and keep a journal of confirmed results. HTTP 202 means
+the deletion was queued. Check the resource and the deletion outbox before recording completion or
+retrying. A later request can still see the resource while the queued deletion is pending.
+
+On one artifact server, concurrent deletions can share the full MongoDB reference scan. Each request
+must first fence its own revision and check its own writer reservations. The guard groups up to 64
+distinct targets for up to 25 ms, then closes the group before reading stored documents. References
+between members still count. Each delete requires its own zero count, revision and fence token.
+An unreadable document or a failed scan prevents every member from using the result. The next
+group always reads the store again.
+
+Keep concurrency within the resource server's batch connection limits and leave capacity for
+other traffic. Measure scans with the change in MongoDB query counts for the referring collections
+on an otherwise idle test installation. In a local check, 384 deletions in groups of eight needed
+48 field collection scans, down from 384. Arrival times and routing across servers affect grouping.
+The embedded MongoDB tests in `ValueConstraintReferenceGuardTest` check the query count and
+the individual decisions, including concurrent writes.
+
+#### Candidate checks
 
 Run candidate checks separately from `cedar-development/ops/e2e` with the native `develop` profile
 sourced, keeping `CEDAR_VALUE_CONSTRAINT_JOURNEY=1` scoped to each command:
@@ -2780,7 +3052,7 @@ CEDAR_VC_FUZZ_SEED=<seed> npx --no-install jest ValueConstraintGenerated.spec.ts
 ### Code Coverage
 
 `cedar-parent` attaches the JaCoCo agent to every Surefire and Failsafe JVM (`org.metadatacenter`
-classes only; generated xjc classes in `cedar-cadsr-tools` excluded), writing per-module reports to
+classes only; generated xjc classes excluded), writing per-module reports to
 `target/site/jacoco/` and `target/site/jacoco-it/` (pass `-Djacoco.skip=true` to omit for one
 local run). Any module customizing `<argLine>` must prefix it with `@{argLine}`.
 
@@ -2921,8 +3193,8 @@ confirm zero new `CREATE_PIT` exceptions, zero shard failures and clean PIT clos
 To measure data-size scaling (label scans, large folders, 300k-document search and rebuilds)
 without touching native data, `ops/e2e/rest-perf/large-store/large_store.py` loads a private
 production snapshot into dedicated Docker volumes (`cedar_large_store_mongo`,
-`cedar_large_store_neo4j`, `cedar_large_store_opensearch` — currently retaining Mongo 5.0.31,
-Neo4j 5.26.0 + matching APOC and OpenSearch 2.19.9 until reloaded under newer engines; never built
+`cedar_large_store_neo4j`, `cedar_large_store_opensearch` — aligned with the native Mongo 8.0.40,
+Neo4j 5.26.35 + matching APOC and OpenSearch 2.19.9 engines; never built
 in CI or shared hosts):
 
 ```bash
@@ -3305,7 +3577,7 @@ changes to the harness in cedar-development. Java snapshot publication and the C
 package depend on this job. The job uses the checked-out Java classes ahead of the Maven
 dependencies and bundles CEE's actual export source. No deployment, inventory or API key is used.
 
-From the workspace root in a development checkout with Java 21, Node 24.24.0 and Python 3.12
+From the workspace root in a development checkout with Java 21, Node 26.15.1 and Python 3.12
 or later, install the locked dependencies and run the same offline check.
 
 ```bash
@@ -3387,9 +3659,9 @@ same fresh-enumeration comparison to build safe target lists for context-require
 
 Direct file-tree or MongoDB scanner/patcher for ten settled stored-artifact defects (empty
 `pav:derivedFrom`, blank occurrence `@id`, forbidden `_ui.pages`, unnamed attribute-value entry,
-missing `temporalType`, orphan `@context` term [Item 30, template-aware], legacy constraints,
-object-shaped inherently multiple field [Check 32], static field in `required`, and legacy
-translation-key `schema:description` [Check 34]). Reports by default; `--apply` requires explicit
+missing `temporalType`, orphan `@context` term [`--items 30`, template-aware], legacy constraints,
+object-shaped inherently multiple field [`--items 32`], static field in `required`, and legacy
+translation-key `schema:description` [`--items 34`]). Reports by default; `--apply` requires explicit
 `--items`:
 
 ```bash
@@ -3409,11 +3681,11 @@ python3 -m venv /tmp/cedar-patch && /tmp/cedar-patch/bin/pip install pymongo
   Leaves unsettled defects untouched. Mongo `--apply` saves canonical Extended JSON pre-images +
   SHA-256 to a new `--backup-dir`, re-hashes before writing, matches the full pre-image atomically
   and increments `_cedarRevision` (exiting `2` without overwriting on concurrent edits).
-- **Special checks:** Check 32 wraps embedded multi-select fields as arrays (leaving standalone
+- **Special checks:** Rule 32 (`--items 32`) wraps embedded multi-select fields as arrays (leaving standalone
   fields object-shaped, supplying absent `minItems: 0`, refusing contradictory bounds; Designer
-  never auto-repairs on load). Check 34 edits `schema:description`, which Neo4j and OpenSearch also
+  never auto-repairs on load). Rule 34 (`--items 34`) edits `schema:description`, which Neo4j and OpenSearch also
   copy — follow Mongo writes with `PUT ?verbatim=true` through resource to refresh graph and search.
-  Item 30 resolves each instance's template to avoid false positives on unfilled template fields.
+  Rule 30 (`--items 30`) resolves each instance's template to avoid false positives on unfilled template fields.
   Do **not** patch `cee-suite/086` or `templates/003` (deliberate corpus failure fixtures).
 
 ## Repairing a Defect Across the Stored Population
@@ -3541,88 +3813,6 @@ and boundaries:
 - `declare-instance-field` (`--declare-fields`): supply explicit name, kind, multiplicity, ID and
   property IRI; include all dependent instances in the same campaign to complete the new slot.
 - Never invent missing required terms, dates, numbers or text merely to pass validation.
-
-### Replacing Legacy Value Sets
-
-`ops/repairs/retire_value_sets.py` moves every field that lists its answers through
-`_valueConstraints.valueSets` to rules CEDAR holds itself, and re-addresses the answers saved
-against it. A copied CDE becomes a copy of the published CDE from the direct importer. Other
-fields are bound to a published value constraint, or to a new one holding exactly the answers
-offered today. In a field that also states classes, branches or ontologies, the set's answers
-become classes.
-
-Only BioPortal's sets are legacy. A set whose `sourceSystem` is another authority, such as an
-[EPA method list](TERMINOLOGY-RUNBOOK.md#targeted-epa-pfas-value-sets), is served from CEDAR's own
-terminology store and stays. A list of fixed answers matches a term's name alone, so converting an
-EPA list would stop people finding a chemical by abbreviation, CAS number or DTXSID.
-
-The plan holds back a field whose set no source lists, because its answers are unknown. Obtain the
-list, or decide to make the field plain text. For plain text, remove its vocabulary rules and any
-length limit that described the codes, and replace `@id` with `@value`. Check first whether anyone
-has filled in the form, because a saved answer would need the same change.
-
-Before converting a deployment:
-
-1. Import caDSR into that deployment. The catalogue reads the importer's `ledger.json` and
-   `crosswalk.json`, and the published definitions from the server.
-   The import needs `CEDAR_VALUE_CONSTRAINTS_DEFINITION_WRITES` and
-   `CEDAR_VALUE_CONSTRAINTS_BINDING_WRITES` on in the artifact and resource servers. Forms that use
-   the new CDEs need them on afterwards.
-   Add missing NCI categories first, because the plan records each CDE's categories. The category
-   updater also changes and deletes categories, so preview those changes before running it. Do not
-   restart a server while either tool writes.
-   If a write fails, run the dry run again after the import ends. It plans only what is missing, under
-   a new digest.
-   The importer's folders start private to its account. Give Everybody the viewer role on both, or
-   nobody else can find or copy the new CDEs. Text search catches up afterwards: about 14 minutes
-   for 77,535 artifacts on staging. Until then, compare the same search from an ordinary account and
-   the importer's.
-2. Confirm that its terminology and resource servers accept an answer whose source is `LOCAL`.
-   Earlier servers refuse a default answer from an imported list and refuse to publish a field
-   that mixes such answers with an ontology.
-3. Take a fresh snapshot with `cedar_snapshot.py`, and keep the plan and all run files outside Git.
-
-The catalogue also takes two JSON files. `--members` holds the answers of each legacy set, keyed by
-the set's address: `{"values": [{"id", "iri", "ownIri", "label", "code", "source"}]}`.
-`--legacy-fields` holds the `identifier` and `version` of each field the legacy importer created,
-keyed by address.
-
-```bash
-python3 ops/repairs/retire_value_sets.py catalogue --ledger ledger.json --crosswalk crosswalk.json \
-  --members members.json --legacy-fields legacy-fields.json --server https://resource.example.org \
-  --api-key-file key --out catalogue.json
-python3 ops/repairs/retire_value_sets.py plan --catalogue catalogue.json --out plan.json
-python3 ops/repairs/retire_value_sets.py apply --plan plan.json --catalogue catalogue.json \
-  --folder <folder IRI> --server https://resource.example.org --api-key-file key --work run/
-```
-
-`apply` reports until `--apply` is given. The key needs `WRITE_ARTIFACT_VERBATIM`, because published
-templates change in place. New value constraints are published in `--folder`. Share that folder with
-everyone who can read the converted templates.
-
-Read these parts of the plan before writing:
-
-- `held` lists fields whose answers no source gives. They stay on their value set until their owner
-  decides.
-- `defaultsRemoved` lists defaults the field never offered. The server refuses them.
-- `kept` lists fields left on a set another authority maintains. A field that mixes such a set with
-  a legacy one is in `held`.
-- An answer NCI has dropped stays in the instance as stored. The editor shows a warning on it and
-  still saves.
-
-Run `apply` again to resume. A second plan over the converted artifacts must list no changes other
-than the held fields. `restore` puts the saved bodies back and skips any document that changed after
-its conversion. The new value constraints stay published.
-
-Validate the converted documents with `cedar_snapshot_read_audit.py --fail-on-disagreement`, and
-compare each verdict with the one from before the conversion.
-
-Delete the legacy importer's fields only after the conversion and from an approved list. List those
-that no template, element, instance or other field identifies in a fresh snapshot, and check again
-for documents changed since it. Delete each field under the ETag of a body that still matches the
-snapshot, and record every result so that a stopped run can continue. On production, 74,402
-deletions with four workers took 32 minutes. Sharing the importer's folders at the same time slowed
-them by about a third.
 
 ### Compose, Verify and Resume
 

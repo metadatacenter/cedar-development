@@ -15,7 +15,11 @@ is covered in [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md), build-train publication 
 | Use native frontend development servers | [Optional Hybrid](#optional-hybrid-native-frontends-through-docker-nginx) |
 | Upgrade Keycloak or verify a new realm | [Keycloak in Docker](#keycloak-in-docker) |
 | Rotate authentication keys | [Keycloak Signing Keys](#keycloak-signing-keys) |
-| Stop, restart or migrate stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
+| Stop, restart, back up, restore or upgrade stored data | [Stop, Restart, and Preserve Data](#stop-restart-and-preserve-data), [Persistence, Backup, Restore, and Upgrade Operations](#persistence-backup-restore-and-upgrade-operations), [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80) |
+| Verify reproducible pins, scheduled builds, SBOMs, Trivy exceptions, and image signatures | [Reproducible Builds, Scheduled Checks, and Supply-Chain Verification](#reproducible-builds-scheduled-checks-and-supply-chain-verification) |
+| Check supported architectures, minimum versions, and measured resources | [Platform, Versions, and Measured Resources](#platform-versions-and-measured-resources) |
+| Promote releases, switch environments atomically, roll back, or prune old releases | [Release Promotion, Atomic Environment Updates, Rollback, and Retention](#release-promotion-atomic-environment-updates-rollback-and-retention) |
+| Publish stable releases to Docker Hub and verify anonymous pulls | [Public Docker Hub Publishing and Anonymous-Pull Verification](#public-docker-hub-publishing-and-anonymous-pull-verification) |
 | Swap individual data stores for diagnostics | [Legacy Diagnostic Split](#legacy-diagnostic-split-native-servers-against-containerized-infrastructure) |
 
 See the [runbook index and command conventions](../README.md#find-a-runbook) for related workflows.
@@ -315,14 +319,23 @@ only on hosts that already cache them.
   finally verifies backend reachability of Keycloak signing keys and public frontend routes.
   Individual stack commands remain available for troubleshooting (retaining digest, volume
   ownership and hybrid nginx rules, without aggregate preflight/readiness).
-- **Non-root runtime and volumes.** All 11 Java services run as `10001:10001`. Before starting
-  microservices, the CLI migrates log, Resource state and Terminology cache named volumes once
-  (marking each `.cedar-owner-10001`) using a brief root container with `--pull=never` from an
-  already-selected microservice image; the shared CA stays read-only and each service imports it
-  into its user-writable truststore. All seven frontend containers run as unprivileged `nginx` on
-  high ports with `/tmp` pid files and stdout logs (`log_frontend_*` volumes receive no writes).
-  Only `infra-nginx` (the public 80/443 TLS edge) still runs as root (tracked in
-  [DOCKER-ROADMAP.md](DOCKER-ROADMAP.md)).
+- **Non-root runtime and volumes.** All 25 core containers run unprivileged. All 11 Java services
+  run as `10001:10001`. Before starting microservices, the CLI migrates log, Resource state and
+  Terminology cache named volumes once (marking each `.cedar-owner-10001`) using a brief root
+  container with `--pull=never` from an already-selected microservice image; the shared CA stays
+  read-only and each service imports it into its user-writable truststore. All seven frontend
+  containers and the public TLS edge (`infra-nginx`) run as unprivileged `nginx` (`101:101`) on
+  unprivileged ports with `/tmp/nginx.pid` and writable cache/log volumes prepared for `101:101`
+  (`.cedar-owner-101`). `infra-nginx` listens on `8080`/`8443` (published on host ports `80:8080`
+  and `443:8443`), maps `$server_port` back to `80`/`443` in `X-Forwarded-Port`, and sets
+  `port_in_redirect off;` so redirects and backend links never leak `:8443`. In
+  `cedar-infrastructure/docker-compose.yml`, `sysctls: net.ipv4.ip_unprivileged_port_start=80`
+  allows the unprivileged `nginx` user to also bind `80`/`443` inside `cedarnet` so
+  container-to-container callers (microservices JWKS, `admin-tool`, and the in-network REST gate)
+  reach `CEDAR_NGINX_HOST:443` directly without host hairpinning, while standalone and routing-rehearsal
+  containers run without that sysctl on `8080`/`8443`. `cedarcli docker setup copy-certificates` and
+  infrastructure startup keep `cedar_cert` owned by `101:101` (`0755` directories, `0600` private
+  keys, `0644` certificates, mounted `:ro` on `infra-nginx`) and `cedar_ca/ca.crt` readable (`0644`).
 
 ## Health Gate
 
@@ -655,12 +668,12 @@ docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
   -e CEDAR_FRONTEND_local_USER1_PASSWORD \
   -e CEDAR_FRONTEND_local_USER2_LOGIN \
   -e CEDAR_FRONTEND_local_USER2_PASSWORD \
-  node:20-alpine node rest-smoke.mjs --exclude=mcp
+  node:26-alpine node rest-smoke.mjs --exclude=mcp
 ```
 
 Resource, User, Group and Terminology go through containerized nginx (covering their published API and Swagger
 UI routes); Artifact and Worker are addressed directly. Because the MCP suite launches the REST MCP
-server with `java` (absent from `node:20-alpine`), run it from the host in the same shell using
+server with `java` (absent from `node:26-alpine`), run it from the host in the same shell using
 published ports:
 
 ```bash
@@ -727,6 +740,170 @@ cedarcli mode --clear
 cedarcli mode native --profile develop
 ```
 
+## Persistence, Backup, Restore, and Upgrade Operations
+
+### Named Volume Inventory
+
+The four Compose projects declare 36 distinct named volumes (`cedar_ca` is shared between
+`cedar-microservices` and `cedar-admin`). Ordinary stop and restart commands never pass `-v` or
+`--volumes` and leave every named volume intact; only explicit `cedarcli docker remove volumes` or
+`cedarcli docker remove all` deletes them.
+
+| Volume | Compose project | Owning service (UID) | Mount path & data | Classification | Backup / restore strategy |
+| --- | --- | --- | --- | --- | --- |
+| `mongo_data` | `cedar-infrastructure` | `mongo` (`999`) | `/data/db` — `cedar` artifacts & revision history, plus Mongo auth | Authoritative data | `mongodump` / `mongorestore` (`cedar` DB only) |
+| `mongo_configdb` | `cedar-infrastructure` | `mongo` (`999`) | `/data/configdb` — MongoDB internal config metadata | Engine state | Recreated on fresh container; paired with `mongo_data` for cold copy |
+| `mongo_state` | `cedar-infrastructure` | `mongo` (`999`) | `/data/state` — one-time user/init marker | Paired state | Recreated automatically on fresh `mongo` start before logical restore |
+| `mysql_data` | `cedar-infrastructure` | `mysql` (`999`) | `/var/lib/mysql` — Keycloak realm, `cedar_messaging`, `cedar_log` | Authoritative data | `mysqldump --single-transaction --set-gtid-purged=OFF` (data for Keycloak & messaging; schema for `cedar_log`) |
+| `keycloak_state` | `cedar-infrastructure` | `keycloak` (`1000`) | `/opt/keycloak/data/state` — `cedar-keycloak-26.done` marker | Paired state | Archive with `mysql_data` so restore does not re-import realm |
+| `neo4j_data` | `cedar-infrastructure` | `neo4j` (`7474`) | `/data` — resource graph, folders, ACLs, groups, user profiles | Authoritative data | Clean shutdown (`docker stop -t 60 infra-neo4j`) + offline `neo4j-admin database dump/load neo4j` |
+| `neo4j_state` | `cedar-infrastructure` | `neo4j` (`7474`) | `/state` — `cedar-neo4j-init.done` marker | Paired state | Archive with `neo4j.dump` so restore skips first-run admin seed |
+| `redis_data` | `cedar-infrastructure` | `redis-persistent` (`999`) | `/data` — RDB/AOF persistence for queues, caches & counters | Authoritative / operational | `redis-cli BGSAVE` (confirm `LASTSAVE` advances) + archive `redis_data` |
+| `opensearch_data` | `cedar-infrastructure` | `opensearch` (`1000`) | `/usr/share/opensearch/data` — `cedar-search` index & plugin state | Derived / rebuildable | Authoritative rebuild via `cedarat search-regenerateIndex`, or flush + cold volume archive |
+| `resource_state` | `cedar-microservices` | `server-resource` (`10001`) | `/state` — first-run bootstrap completion marker | Paired state | Archive with `mongo_data`/`neo4j_data`/`mysql_data` |
+| `terminology_data` | `cedar-microservices` | `server-terminology` (`10001`) | `/cedar/terminology-data` — shadow picker selection telemetry SQLite | Local telemetry | Optional cold tar archive when retaining telemetry; recreated empty if omitted |
+| `cedar_cert` | `cedar-infrastructure` | `nginx` (`101`, `:ro`) | `/usr/local/etc/certificates` — leaf TLS certs (`0644`) & keys (`0600`) | Certificates (external) | Regenerated or repopulated via `cedarcli docker setup copy-certificates` |
+| `cedar_ca` | `cedar-microservices`, `cedar-admin` | All 11 JVMs (`10001`), `admin-tool` | `/cedar/ca` — local CEDAR CA certificate (`ca.crt`, `0644`) | Certificates (external) | Repopulated via `cedarcli docker setup copy-certificates` |
+| `log_mongo`, `log_neo4j`, `log_opensearch`, `log_redis`, `log_nginx` | `cedar-infrastructure` | Respective infra service (`log_nginx`: `101`) | Service logs | Logs | Exclude from backup; recreated empty on restore |
+| `log_artifact`, `log_bridge`, `log_group`, `log_messaging`, `log_monitor`, `log_openview`, `log_repo`, `log_resource`, `log_terminology`, `log_user`, `log_worker` | `cedar-microservices` | Respective Java server (`10001`) | Dropwizard application logs | Logs | Exclude from backup; recreated empty on restore |
+| `log_frontend_main`, `log_frontend_content`, `log_frontend_openview`, `log_frontend_monitoring`, `log_frontend_bridging`, `log_frontend_workspace`, `log_frontend_template_designer` | `cedar-frontend` | Respective frontend nginx (`101`) | Frontend nginx logs | Logs | Exclude from backup; recreated empty on restore |
+
+### Backup Procedure (All Five Stateful Stores)
+
+Quiesce writers first so MongoDB, Neo4j, MySQL, Redis, and OpenSearch capture a mutually consistent
+point in time, then write all archives outside Git (for example, `BACKUP_DIR=/path/to/backup`).
+Source the Docker profile before running these commands:
+
+```bash
+export CEDAR_HOME=$HOME/CEDAR CEDAR_PROFILE=develop
+source "$CEDAR_HOME/cedar-development/bin/templates/cedar-profile-docker.sh"
+mkdir -p "$BACKUP_DIR"
+
+# 1. Stop writers (frontends, microservices, and Keycloak) while leaving data stores up
+cedarcli docker stop frontends
+cedarcli docker stop microservices
+cedarcli docker stop keycloak
+
+# 2. MongoDB 8.0.40 — logical archive of the cedar database (excludes container admin DB)
+docker exec infra-mongo mongodump \
+  --uri="mongodb://${CEDAR_MONGO_ROOT_USER_NAME}:${CEDAR_MONGO_ROOT_USER_PASSWORD}@127.0.0.1:27017/?authSource=admin" \
+  --db=cedar --archive --gzip > "$BACKUP_DIR/mongo-cedar.archive.gz"
+
+# 3. MySQL 8.4.13 + paired state markers (omit GTID state; log DB schema only)
+docker exec infra-mysql mysqldump \
+  -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" \
+  --single-transaction --set-gtid-purged=OFF --routines --triggers \
+  --databases "${CEDAR_KEYCLOAK_MYSQL_DB}" "${CEDAR_MESSAGING_MYSQL_DB}" \
+  > "$BACKUP_DIR/mysql-cedar.sql"
+docker exec infra-mysql mysqldump \
+  -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" \
+  --no-data --set-gtid-purged=OFF \
+  --databases "${CEDAR_LOG_MYSQL_DB}" \
+  > "$BACKUP_DIR/mysql-cedar-log-schema.sql"
+docker run --rm -v keycloak_state:/state:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/keycloak_state.tar.gz -C /state .
+docker run --rm -v resource_state:/state:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/resource_state.tar.gz -C /state .
+
+# 4. Redis 7.2.17 — trigger BGSAVE, wait for LASTSAVE to advance, then archive redis_data
+LAST_BEFORE=$(docker exec infra-redis-persistent redis-cli LASTSAVE | tr -d '\r')
+docker exec infra-redis-persistent redis-cli BGSAVE >/dev/null
+until [ "$(docker exec infra-redis-persistent redis-cli LASTSAVE | tr -d '\r')" != "$LAST_BEFORE" ]; do sleep 1; done
+docker run --rm -v redis_data:/data:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/redis_data.tar.gz -C /data .
+
+# 5. OpenSearch 2.19.9 — flush and archive volume (alternatively rebuild from Mongo + Neo4j on restore)
+curl -sf -X POST http://127.0.0.1:9200/_flush >/dev/null
+docker stop infra-opensearch
+docker run --rm -v opensearch_data:/data:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/opensearch_data.tar.gz -C /data .
+
+# 6. Neo4j 5.26.35 — clean shutdown with a 60s grace period before offline dump.
+#    A short 10s stop can SIGKILL Neo4j and leave an active logical log that
+#    neo4j-admin refuses to dump until the database restarts and shuts down cleanly.
+docker stop -t 60 infra-neo4j
+docker run --rm -v neo4j_data:/data -v "$BACKUP_DIR:/dump" \
+  --entrypoint sh "${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION}" \
+  -c 'neo4j-admin database dump neo4j --to-path=/dump --overwrite-destination=true'
+docker run --rm -v neo4j_state:/state:ro -v "$BACKUP_DIR:/backup" alpine \
+  tar -czf /backup/neo4j_state.tar.gz -C /state .
+```
+
+### Restore and Disposable-Stack Verification
+
+Verify every backup by restoring into empty named volumes on a disposable stack (never overwrite a
+live deployment in place without a verified copy):
+
+```bash
+# 1. Start from empty named volumes and fresh certificates
+cedarcli docker stop all
+cedarcli docker remove volumes
+cedarcli docker setup one-time-setup
+
+# 2. Pre-create Compose-labeled volumes for offline restores
+for v in keycloak_state neo4j_data neo4j_state redis_data opensearch_data; do
+  docker volume create --label com.docker.compose.project=cedar-infrastructure \
+    --label "com.docker.compose.volume=$v" "$v" >/dev/null
+done
+docker volume create --label com.docker.compose.project=cedar-microservices \
+  --label com.docker.compose.volume=resource_state resource_state >/dev/null
+
+# 3. Restore paired state markers, Redis, OpenSearch, and Neo4j offline
+docker run --rm -v keycloak_state:/state -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/keycloak_state.tar.gz -C /state
+docker run --rm -v neo4j_state:/state -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/neo4j_state.tar.gz -C /state
+docker run --rm -v resource_state:/state -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/resource_state.tar.gz -C /state
+docker run --rm -v redis_data:/data -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/redis_data.tar.gz -C /data
+docker run --rm -v opensearch_data:/data -v "$BACKUP_DIR:/backup:ro" alpine tar -xzpf /backup/opensearch_data.tar.gz -C /data
+docker run --rm -v neo4j_data:/data -v "$BACKUP_DIR:/dump:ro" \
+  --entrypoint sh "${CEDAR_IMAGE_PREFIX}/cedar-infra-neo4j:${CEDAR_DOCKER_VERSION}" \
+  -c 'neo4j-admin database load neo4j --from-path=/dump --overwrite-destination=true && chown -R 7474:7474 /data'
+
+# 4. Boot fresh MongoDB and MySQL alone so container init creates root/app users, then load logical dumps
+(cd "$CEDAR_HOME/cedar-docker-deploy/cedar-infrastructure" && docker compose up -d --pull never mongo mysql)
+# Wait until both infra-mongo and infra-mysql report healthy, then:
+docker exec -i infra-mongo mongorestore \
+  --uri="mongodb://${CEDAR_MONGO_ROOT_USER_NAME}:${CEDAR_MONGO_ROOT_USER_PASSWORD}@127.0.0.1:27017/?authSource=admin" \
+  --drop --nsInclude='cedar.*' --archive --gzip < "$BACKUP_DIR/mongo-cedar.archive.gz"
+docker exec -i infra-mysql mysql -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" < "$BACKUP_DIR/mysql-cedar.sql"
+docker exec -i infra-mysql mysql -u root -p"${CEDAR_MYSQL_ROOT_PASSWORD}" < "$BACKUP_DIR/mysql-cedar-log-schema.sql"
+
+# 5. Start the full restored stack and verify readiness
+cedarcli docker start all --pull never
+cedarcli docker status
+```
+
+To rebuild OpenSearch from the authoritative MongoDB and Neo4j stores instead of (or after)
+restoring `opensearch_data`, run:
+
+```bash
+docker exec server-resource /cedar/app/cedarat.sh search-regenerateIndex
+```
+
+Finish restore verification by confirming restored artifacts, Keycloak login, messaging rows,
+Redis state, and OpenSearch hits, then running a targeted in-network REST acceptance gate over
+`cedarnet` (`node rest-smoke.mjs authentication profiles groups folders artifacts messaging search
+term-search apidocs`, using the container invocation in [REST Acceptance Gate](#rest-acceptance-gate)).
+
+### On-Disk Format Upgrades and Rollback Plan
+
+Any image upgrade that changes an on-disk store format or database schema (such as a MongoDB FCV
+step, MySQL major upgrade, Neo4j store-format upgrade, or Keycloak realm schema migration) requires
+an explicit migration and rollback plan before touching a shared environment:
+
+1. **Back up before upgrading.** Quiesce writers, record the current image digests, Compose commit,
+   and environment files, and take the full five-store backup above (plus paired state volumes).
+2. **Rehearse on an isolated copy.** Restore the backup into a disposable stack (or use
+   `ops/testing/disposable_docker_host.py`), apply the target image and any required store migration
+   steps, and pass the health, cross-store, and targeted REST acceptance gates.
+3. **Never downgrade a mutated volume in place.** An older server image must never open a volume
+   touched by a newer on-disk format or schema migration. To roll back before accepting post-upgrade
+   writes, stop the upgraded stack and restore the matched pre-upgrade images, Compose files, state
+   volumes, and database dumps together. Once post-upgrade writes have been accepted, reconcile
+   those writes before considering recovery from a pre-upgrade snapshot.
+4. **Store-specific runbooks.** Follow [Keycloak in Docker](#keycloak-in-docker) for Keycloak
+   22→26 realm migrations and [Moving a MongoDB 5.0 Volume to 8.0](#moving-a-mongodb-50-volume-to-80)
+   for sequential MongoDB FCV transitions.
+
 ## Moving a MongoDB 5.0 Volume to 8.0
 
 MongoDB 8.0.40 only opens volumes stepped sequentially through 6.0 and 7.0 FCV upgrades. Stop
@@ -746,10 +923,279 @@ step 6.0 6.0 ''; step 7.0 7.0 ', confirm: true'; step 8.0.40 8.0 ', confirm: tru
 
 A later Neo4j 5.26 release opens 5.26.0 volumes directly; large-store volumes remain separate ([BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md)).
 
+## Reproducible Builds, Scheduled Checks, and Supply-Chain Verification
+
+### Base-Image Digest Pinning and OS Package Cadence
+
+Every external `FROM` line across all 31 Dockerfiles in `cedar-docker-build` pins a
+multi-architecture manifest-list/OCI-index `@sha256:` digest so both `linux/amd64` and
+`linux/arm64` resolve identically on every build:
+
+- Shared base versions remain clean semantic versions (`*_VERSION`) in
+  `cedar-docker-build/bin/cedar-images-base.sh` so `ops/checks/check_version_pairing.py` and
+  `cedar-cli/org/metadatacenter/release_support/toolchain_manifest.py` continue to compare
+  versions cleanly.
+- Each shared base declares a matching `*_DIGEST=sha256:...` pin beside its `*_VERSION`, and
+  standalone Dockerfiles (`cedar-java`, `cedar-admin-phpmyadmin`) pin `image:tag@sha256:...`
+  inline. Both `cedar_server_build_args()` and `cedar-cli`'s `DockerImages.server_versions()`
+  forward every `*_VERSION`, `*_DIGEST`, `*_SHA256`, and `*_REGISTRY` declaration automatically.
+- No Dockerfile runs blanket OS upgrades (`microdnf update`, `dnf upgrade`, `apt-get upgrade`,
+  `yum update`, `apk upgrade`). Operating-system security patches arrive by advancing the pinned
+  base-image digest through reviewed PRs (via Renovate or an operator using
+  `docker buildx imagetools inspect <image:tag>`) and rebuilding the affected image set.
+- Every package installation layer avoids extra weak/recommended packages and clears package-manager
+  caches (`rm -rf /var/lib/apt/lists/*`, `microdnf clean all`, `dnf clean all`) in the same `RUN`
+  layer. External archive/binary downloads (Keycloak tarball, Node.js Linux tarballs, `gosu`, and
+  train frontend tarballs) verify pinned SHA-256 checksums (and GPG signatures for `gosu`) at build
+  time.
+
+To inspect or verify all 31 Dockerfiles against their remote upstream base digests locally:
+
+```bash
+cd "$CEDAR_HOME/cedar-docker-build"
+python3 bin/report_base_digests.py --json-out /tmp/base-digests.json --markdown-out /tmp/base-digests.md --fail-on-error
+```
+
+`tests/test_image_reproducibility.py` enforces digest pinning, absence of blanket upgrades, cache
+cleanup, download verification, and Renovate regex coverage in CI.
+
+### Scheduled 31-Image Builds
+
+`cedar-docker-build/.github/workflows/scheduled-image-builds.yml` builds all 31 Dockerfiles against
+their real upstream bases every two days (and on `workflow_dispatch`):
+
+1. Runs `bin/trivy_exceptions.py validate`, the repository unit tests, and
+   `bin/report_base_digests.py`, writing the base-digest table to `$GITHUB_STEP_SUMMARY` and
+   uploading `base-image-digests` (JSON + Markdown) for 90 days.
+2. Builds all 31 images with `--no-cache` (the Java chain `cedar-java` -> `cedar-microservice` ->
+   all 11 `cedar-server-*` + `cedar-admin-tool`, all 7 `cedar-infra-*`, all 7 `cedar-frontend-*`
+   including runtime Angular/module checks, and the 3 remaining `cedar-admin-*` images).
+3. Fails loudly with a per-image failure-attribution table mapping any failing image to its
+   resolved base digest(s) and opens, updates, or closes one deduplicated GitHub issue titled
+   `Scheduled 31-image Docker build failed`.
+
+### Trivy Scanning, Vulnerability Exception Policy, SBOMs, Provenance, and Digest Signing
+
+- **Structured exception registry (`cedar-docker-build/security/trivy-exceptions.json`).** Every
+  vulnerability exception MUST declare four required fields — `id` (CVE or GHSA), named `owner`
+  (no placeholders), plain `justification`, and `expires` (`YYYY-MM-DD` ISO date) — plus optional
+  `images` scoping. Validate and render scoped `.trivyignore` files with:
+
+  ```bash
+  cd "$CEDAR_HOME/cedar-docker-build"
+  python3 bin/trivy_exceptions.py validate
+  python3 bin/trivy_exceptions.py render --image cedar-infra-mysql --output /tmp/.trivyignore
+  ```
+
+  Any malformed or expired entry fails both `trivy-scan.yml` and `build-train.yml`.
+- **Repository security scans (`cedar-docker-build/.github/workflows/trivy-scan.yml`).** Validates
+  `security/trivy-exceptions.json`, scans Dockerfiles for misconfigurations, generates CycloneDX
+  JSON SBOMs (`os,library`) for all 31 images, uploads SARIF reports for all 31 images, and
+  enforces a hard gate on fixable `CRITICAL` vulnerabilities without an active exception across all
+  27 core images.
+- **Train publication gates (`cedar-development/.github/workflows/build-train.yml`).** Inside
+  `verify-docker-train` — after all 27 multi-arch image digests are verified and before
+  `docker/current.json` advances — `ops/build/docker_supply_chain.py gate`:
+  1. Validates `security/trivy-exceptions.json` from the captured `cedar-docker-build` commit.
+  2. Generates CycloneDX JSON SBOMs (`os,library`) for all 27 images.
+  3. Runs Trivy OS + application scans with image-scoped `.trivyignore` and blocks publication on
+     any unwaived fixable `CRITICAL` finding.
+  4. Emits an in-toto / SLSA v1.0 provenance statement (`provenance.json`) mapping every published
+     `image@digest` to its train inputs, SBOM SHA-256s, and base-digest attribution report, attested
+     via `actions/attest-build-provenance` and uploaded as `docker-supply-chain-evidence` (90 days).
+- **Keyless Sigstore digest signing.** Before advancing `docker/current.json`,
+  `ops/build/docker_supply_chain.py sign` signs all 27 verified `repository@digest` references using
+  `cosign sign --yes` with GitHub Actions OIDC (`id-token: write`) and records
+  `docker/signatures/<TRAIN_ID>.json`. Verify any published train image digest with:
+
+  ```bash
+  cosign verify \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+    --certificate-identity-regexp "^https://github\\.com/metadatacenter/cedar-development/\\.github/workflows/build-train\\.yml@" \
+    "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource@sha256:<DIGEST>"
+  ```
+
+## Platform, Versions, and Measured Resources
+
+Machine-readable declarations live in `ops/build/docker-train.json` (validated alongside
+`cedar-cli/org/metadatacenter/release_support/toolchain.json` in `ops/tests/test_docker_promotion.py`):
+
+| Dimension | Supported / Measured Value |
+| --- | --- |
+| Supported container architectures | `linux/amd64`, `linux/arm64` (multi-arch OCI image indexes) |
+| Minimum Docker Engine | `24.0.0+` with Compose v2 plugin |
+| Docker Compose | `2.24.0+` minimum (`5.3.0+` known-good) |
+| macOS Docker Desktop | `4.93.0+` (Linux VM kernel `7.0.14+` for MongoDB 8.0 compatibility) |
+| 18-container backend transfer | `~7.4 GB` compressed |
+| 18-container backend disk | `~19.1 GB` unpacked |
+| 18-container backend memory (idle) | `~11.3 GiB` RAM |
+| Recommended CI acceptance runner | `8 vCPU`, `32 GB RAM`, `300 GB SSD` |
+| Recommended Docker Desktop VM RAM | `>= 32 GB` (when serving the local terminology store) |
+
+## Release Promotion, Atomic Environment Updates, Rollback, and Retention
+
+Transient `-dev.` build-train images are purged from Nexus seven days after upload. Release
+promotion copies the exact verified manifests into a non-cleanup release repository without
+rebuilding, records full provenance, switches environments atomically, supports deterministic
+rollback, and enforces bounded retention that protects active environments.
+
+Policy defaults live in `ops/build/docker-release-policy.json`, the byte-exact OCI Distribution v2
+client in `ops/build/oci_registry.py`, the controller in `ops/build/docker_promotion.py`, and the
+manual GitHub workflow in `.github/workflows/docker-promote.yml`:
+
+1. **Promote a completed train to an immutable release tag (without rebuilding):**
+   ```bash
+   python3 ops/build/docker_promotion.py promote-release \
+     --train 3.0.15-dev.20261229.0835 \
+     --release 3.0.15 \
+     --state "$STATE_DIR" \
+     --compose-commit "<40-hex cedar-docker-deploy SHA>" \
+     --routing-ref "release/3.0.15"
+   ```
+   Copies all 25 tested runtime manifests byte-for-byte (preserving multi-architecture OCI indexes,
+   exact `sha256:` digests, and attached Cosign `.sig`/`.att`/`.sbom` artifacts) from the source
+   train repository into `nexus.bmir.stanford.edu/docker-cedar-releases` under `<RELEASE>`, verifies
+   every destination tag resolves to the exact recorded digest, and writes the immutable promotion
+   manifest `docker/releases/<RELEASE>.json` (mapping source train, source commits, Compose/routing
+   ref, SBOM/provenance/signature/acceptance evidence, and every pinned `@sha256:` digest).
+
+2. **Promote through environments atomically (`development` -> `staging` -> `production`):**
+   ```bash
+   python3 ops/build/docker_promotion.py deploy-env \
+     --env development --release 3.0.15 --state "$STATE_DIR" --env-dir "$ENV_DIR"
+   python3 ops/build/docker_promotion.py deploy-env \
+     --env staging --release 3.0.15 --state "$STATE_DIR" --env-dir "$ENV_DIR"
+   python3 ops/build/docker_promotion.py deploy-env \
+     --env production --release 3.0.15 --state "$STATE_DIR" --env-dir "$ENV_DIR"
+   ```
+   Enforces stage order (`staging` requires prior `development`, `production` requires prior
+   `staging`), verifies all 25 release digests are present in the registry before modifying any
+   file, and atomically writes `<ENV_DIR>/<env>/cedar-release.env` and
+   `<ENV_DIR>/<env>/active-release.json` via same-directory temp file + `os.fsync` + `os.replace`,
+   recording every transition in `<ENV_DIR>/<env>/history.jsonl`.
+
+3. **Deterministic rollback:**
+   ```bash
+   python3 ops/build/docker_promotion.py rollback-env \
+     --env production --state "$STATE_DIR" --env-dir "$ENV_DIR" \
+     --reason "Revert regression in staging verification"
+   ```
+   Selects either an explicit `--to-release` or the immediately preceding verified release from the
+   environment's history, re-verifies all 25 image digests in the registry, and atomically switches
+   both `active-release.json` and `cedar-release.env` back to that release's pinned digests and
+   paired Compose/routing configuration. (For upgrades that mutated on-disk store schemas, follow
+   [On-Disk Format Upgrades and Rollback Plan](#on-disk-format-upgrades-and-rollback-plan) before
+   reverting.)
+
+4. **Bounded release retention (active-environment safe):**
+   ```bash
+   # Dry-run plan (default):
+   python3 ops/build/docker_promotion.py prune-retention \
+     --state "$STATE_DIR" --env-dir "$ENV_DIR" --keep 5 --output /tmp/retention-plan.json
+   # Execute deletion of unreferenced manifests:
+   python3 ops/build/docker_promotion.py prune-retention \
+     --state "$STATE_DIR" --env-dir "$ENV_DIR" --keep 5 --execute
+   ```
+   Keeps the newest `N` releases (default `5`) **plus** unconditionally protects every release
+   currently pinned by `development`, `staging`, or `production`, and never deletes any manifest
+   digest still referenced by a retained or active release.
+
+## Public Docker Hub Publishing and Anonymous-Pull Verification
+
+Stable CEDAR releases are published to the public `metadatacenter` namespace on Docker Hub by
+`ops/build/docker_hub_publish.py` and `.github/workflows/docker-hub-publish.yml`, governed by
+`ops/build/docker-release-policy.json`:
+
+- **Public image inventory policy:**
+  - **Public (`25` runtime images):** all 7 `cedar-infra-*`, all 11 `cedar-server-*`, and all 7
+    `cedar-frontend-*` images under `metadatacenter/<image>:<VERSION>` (and `:latest`).
+  - **Private internal base images (not published to Docker Hub):** `cedar-java` and
+    `cedar-microservice` remain build-time internal bases in private Nexus repositories.
+  - **Optional administration images (excluded from public core release set):**
+    `cedar-admin-kibana`, `cedar-admin-phpmyadmin`, `cedar-admin-redis-commander`, and
+    `cedar-admin-tool` remain optional operator tools outside `:latest` gating.
+- **Docker Hub retention policy:** Retain the newest `10` immutable releases on Docker Hub and
+  never remove the release currently targeted by `:latest`.
+- **Digest-preserving copy and strict `:latest` gating:**
+  ```bash
+  python3 ops/build/docker_hub_publish.py publish \
+    --release 3.0.15 --state "$STATE_DIR" --output /tmp/docker-hub-receipt.json
+  ```
+  Copies all 25 runtime manifests byte-for-byte from the verified release repository (preserving
+  multi-arch OCI indexes, exact `sha256:` digests, and attached Cosign artifacts), checks that
+  complete release evidence (completion, supply-chain SBOM/provenance, and acceptance records) is
+  present, and verifies every single one of the 25 versioned tags by digest. `:latest` moves
+  **only** when 100% of versioned tags and release evidence pass verification; if even one image
+  is missing, mismatched, or lacks evidence, publication fails hard and leaves `:latest` untouched.
+- **Credential-free anonymous-pull smoke harness:**
+  ```bash
+  python3 ops/build/docker_hub_publish.py verify-anonymous-pull \
+    --release 3.0.15 --state "$STATE_DIR" --tag latest \
+    --compose-dir "$CEDAR_HOME/cedar-docker-deploy" \
+    --smoke-containers cedar-infra-nginx,cedar-frontend-main \
+    --output /tmp/anonymous-pull-report.json
+  ```
+  Runs with an isolated empty `DOCKER_CONFIG` directory (`{"auths": {}}`) and scrubbed registry
+  credential environment variables, pulls all 25 advertised public images anonymously, verifies
+  every image's `RepoDigests` matches the exact recorded release digest, validates Compose
+  alignment across `cedar-infrastructure`, `cedar-microservices`, and `cedar-frontend`, and runs
+  startup probes on the pulled containers.
+
+### Picking a Coherent Public Release (Pull and Compose Examples)
+
+Pin an explicit immutable release tag (recommended for production) or follow `:latest`:
+
+```bash
+export CEDAR_IMAGE_PREFIX=metadatacenter
+export CEDAR_DOCKER_VERSION=3.0.15   # or: latest
+
+# Pull a single image anonymously:
+docker pull "${CEDAR_IMAGE_PREFIX}/cedar-infra-nginx:${CEDAR_DOCKER_VERSION}"
+
+# Validate and start the matched Compose release:
+cedarcli mode docker
+cedarcli docker validate
+cedarcli docker start all --pull missing
+```
+
+### Public Docker Hub Repository Descriptions
+
+Render the full authoritative table from `ops/build/docker-release-policy.json` at any time with
+`python3 ops/build/docker_hub_publish.py render-docs`:
+
+| Repository | Description |
+| --- | --- |
+| `metadatacenter/cedar-infra-keycloak` | CEDAR Keycloak 26 identity and access management server with realm bootstrap and CEDAR listener. |
+| `metadatacenter/cedar-infra-mongo` | CEDAR MongoDB 8.0 document store for templates, elements, fields, and metadata instances. |
+| `metadatacenter/cedar-infra-mysql` | CEDAR MySQL 8.4 relational store for Keycloak, messaging, and audit logging schemas. |
+| `metadatacenter/cedar-infra-neo4j` | CEDAR Neo4j 5.26 graph store for folders, permissions, groups, and user profiles. |
+| `metadatacenter/cedar-infra-nginx` | CEDAR unprivileged TLS edge reverse proxy routing public APIs, Keycloak, and frontends. |
+| `metadatacenter/cedar-infra-opensearch` | CEDAR OpenSearch 2.19 search index serving metadata discovery and faceted queries. |
+| `metadatacenter/cedar-infra-redis-persistent` | CEDAR Redis 7.2 persistent store for background queues, caches, and counters. |
+| `metadatacenter/cedar-server-artifact` | CEDAR Artifact microservice (internal-only) validating and persisting metadata artifacts. |
+| `metadatacenter/cedar-server-bridge` | CEDAR Bridge microservice integrating external repositories and data-citation workflows. |
+| `metadatacenter/cedar-server-group` | CEDAR Group microservice managing user groups and membership permissions. |
+| `metadatacenter/cedar-server-messaging` | CEDAR Messaging microservice storing and serving user notifications and announcements. |
+| `metadatacenter/cedar-server-monitor` | CEDAR Monitor microservice serving system health and operational metrics. |
+| `metadatacenter/cedar-server-openview` | CEDAR OpenView microservice serving anonymous read-only access to open artifacts. |
+| `metadatacenter/cedar-server-repo` | CEDAR Repo microservice supporting external repository submission pipelines. |
+| `metadatacenter/cedar-server-resource` | CEDAR Resource microservice orchestrating folders, ACLs, sharing, and search indexing. |
+| `metadatacenter/cedar-server-terminology` | CEDAR Terminology microservice providing ontology lookup, hierarchy, and value constraints. |
+| `metadatacenter/cedar-server-user` | CEDAR User microservice managing CEDAR user profiles, API keys, and home folders. |
+| `metadatacenter/cedar-server-worker` | CEDAR Worker microservice executing asynchronous indexing and background jobs. |
+| `metadatacenter/cedar-frontend-content` | CEDAR Content Distribution web application for static documentation and shared assets. |
+| `metadatacenter/cedar-frontend-main` | CEDAR legacy Template Editor web application served by unprivileged nginx. |
+| `metadatacenter/cedar-frontend-monitoring` | CEDAR Monitoring Angular web application for administrators and read-only viewers. |
+| `metadatacenter/cedar-frontend-bridging` | CEDAR Bridging Angular web application for external repository workflows. |
+| `metadatacenter/cedar-frontend-openview` | CEDAR OpenView Angular web application for anonymous read-only artifact viewing. |
+| `metadatacenter/cedar-frontend-workspace` | CEDAR Workspace web application for browsing, sharing, and managing metadata resources. |
+| `metadatacenter/cedar-frontend-template-designer` | CEDAR Template Designer web application hosting the embeddable template and value-constraint designers. |
+
 ## Known Limitations
 
-- Published build-train images currently target `linux/amd64`. Docker Desktop runs them through
-  emulation on Apple Silicon; native multi-architecture publication remains roadmap work.
+- Current build trains publish multi-architecture (`linux/amd64` and `linux/arm64`) OCI image
+  indexes; older single-architecture trains remain `linux/amd64`-only and fall back to emulation on
+  Apple Silicon.
 - An interactive frontend image build uses compatibility package pins and does not reconstruct the
   verified npm graph of a published train. Use published images for exact reproduction or `--local`
   for an explicitly local experiment.

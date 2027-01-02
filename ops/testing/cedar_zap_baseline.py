@@ -922,7 +922,10 @@ def _scrub_file(path: Path, secrets: list[str]) -> None:
     text = path.read_text(encoding="utf-8", errors="replace")
     scrubbed = redact_text(text, secrets)
     if scrubbed != text:
-        path.write_text(scrubbed, encoding="utf-8")
+        # The ZAP container writes its reports as its own user, so the file is replaced, not rewritten.
+        replacement = path.with_name(f".{path.name}.scrubbed")
+        replacement.write_text(scrubbed, encoding="utf-8")
+        replacement.replace(path)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -1000,6 +1003,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         secrets.append(token)
 
     report_dir.mkdir(parents=True, exist_ok=True)
+    # The ZAP container runs as its own user, which must be able to write its reports here.
+    report_dir.chmod(0o777)
     if args.rules.is_file():
         shutil.copy2(args.rules, report_dir / args.rules.name)
 

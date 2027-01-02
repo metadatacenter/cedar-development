@@ -23,6 +23,7 @@ pull/build/restart), use [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md). Cut rel
 | Let people search value constraints and fields by a listed answer | [Listed answers](#record-listed-answers-after-upgrading-from-3013-or-earlier) |
 | Let people search and sort names without accents | [Names without accents](#search-and-sort-names-without-accents-after-upgrading-from-3013-or-earlier) |
 | Stop the Back button from needing two presses | [Keycloak's cookie check](#keep-the-cookie-check-out-of-the-browsers-history) |
+| Upgrade Keycloak to the version 3.0.15 starts | [Keycloak 26.8.4](#upgrade-keycloak-to-2684-before-it-next-starts) |
 | Verify CEE pins and rebuild host payloads | [CEE host verification and rebuild](#6--verify-and-rebuild-every-cee-host-to-the-intended-version) |
 | Run App MySQL, Log DB or log-aggregation rollout steps | [Database migrations](#7--database-migrations), [log aggregation & pruning](#log-aggregation-backfill-and-pruning-rollout) |
 | Verify a completed deployment | [Verify](#verify) |
@@ -260,8 +261,8 @@ for runtime behavior once the limit is active.
 ### Keep the Cookie Check Out of the Browser's History
 
 A sign-in host set up before 3.0.14 serves Keycloak's cookie check unchanged, and the next press of Back
-after a page load can then appear to do nothing. Staging and production each need one `location` block in
-their sign-in site. Copy it from
+after a page load can then appear to do nothing. Staging and production have had the fix since 2026-12-29.
+Another native host needs one `location` block in its sign-in site. Copy it from
 [the repository's copy of staging's site](../os-mirror/staging-ubuntu/etc/nginx/sites-enabled/server-auth.inc.conf)
 to the host's own file, above `location /`, with the upstream name that file already uses. Then
 [test and reload nginx](DEPLOYMENT-RUNBOOK.md#when-to-reload-nginx). It needs no other part of the release
@@ -272,6 +273,50 @@ curl -s https://auth.metadatacenter.org/realms/CEDAR/protocol/openid-connect/3p-
 ```
 
 [Keycloak's cookie check](BACKEND-RUNBOOK.md#keycloaks-cookie-check-and-the-back-button) explains the rule.
+
+### Upgrade Keycloak to 26.8.4 Before It Next Starts
+
+From 3.0.15 the native controller starts only the Keycloak version that
+`cedar-cli/org/metadatacenter/release_support/toolchain.json` declares, 26.8.4. A deployment leaves
+Keycloak running, so a host on 26.8.2 still deploys 3.0.15. The next start of Keycloak there is
+refused, including the start after a reboot, and every service then fails its `keycloak-signing-keys`
+check. Staging and production moved to 26.8.4 on 2026-12-29. Follow these steps on any native host
+still on 26.8.2.
+
+The same declaration names MySQL 8.4 and Redis 7.2.17, which neither host runs, so
+`cedarcli native start infra` and `cedarcli native start all` refuse on both. Start Keycloak with
+`cedarcli native start keycloak`, which checks only Keycloak's version.
+
+The upgrade migrates the realm database in place. On each host it applied one schema change, and
+Keycloak started in about 6 seconds. Production's sign-in was down for 16 seconds, because the new
+installation was prepared while the old one ran. The schema keeps its name, so `keycloak.conf` needs
+no change. Work as `cedar` in a login shell, with `JAVA_HOME` exported as JDK 21 and its `bin` first on
+`PATH`:
+
+1. Confirm that `$CEDAR_KEYCLOAK_HOME` holds 26.8.2 and note the schema its `conf/keycloak.conf`
+   selects in `db-url-database`.
+2. Download `keycloak-26.8.4.tar.gz` from Keycloak's GitHub releases. Stop unless its SHA-256 equals
+   `keycloakSha256` in `toolchain.json`.
+3. Extract it beside the current installation. Copy `conf/keycloak.conf`, `themes/cedar-03` and
+   `providers/cedar-keycloak-event-listener.jar` into it. Compare `conf/cache-ispn.xml` with the new
+   default, and stop to review any difference.
+4. Stop Keycloak with `cedarcli native stop keycloak` and confirm that its process has exited.
+5. Record the counts of users, credentials and identity-provider links in the schema, and a SHA-256
+   digest of the sorted user identifiers. Dump the schema with `mysqldump --single-transaction
+   --no-tablespaces` as the Keycloak database user, into a file under `$CEDAR_HOME/.cedar/` with mode
+   0600.
+6. Rename the current installation to `keycloak-26.8.2` and the new one to `keycloak`. The profile
+   always selects `$CEDAR_HOME/keycloak`.
+7. Run `cedarcli dev copy-keycloak-listener`, then `cedarcli native start keycloak`.
+8. Confirm that the console log reports `Keycloak 26.8.4 on JVM`, that `cedarcli check toolchain`
+   finds 26.8.4, and that the counts and the digest match step 5. Then run
+   `cedarcli native health --group microservices`.
+
+If a step before the rename fails after the stop, restart 26.8.2 with
+`$CEDAR_UTIL_BIN/services-generic/startkeycloak.sh`, because the controller refuses to start it.
+
+To back out, stop 26.8.4 and restore the dump into the schema before starting the retained
+`keycloak-26.8.2`. Never start 26.8.2 against a schema that 26.8.4 has opened.
 
 ### OpenSearch Request Statistics
 
@@ -335,6 +380,18 @@ duration of a table copy. On staging, check whether the log schema shares a MySQ
 messaging or Keycloak so migration/backfill load does not starve those services. Leave log
 aggregation, backfill and pruning disabled until their separate rollout checks pass.
 
+- **MySQL / MariaDB TLS trust and timezone (before restarting `messaging`, `monitor`, `worker`):**
+  Both `messagingServer` and `dbLogging` default to `sslMode=VERIFY_CA`,
+  `allowPublicKeyRetrieval=false`, and `serverTimezone=UTC`. Before restarting those three services:
+  1. Confirm the MySQL (`cedar_messaging`) and MariaDB (`cedar_log`) server certificates are valid
+     and signed by a CA in the host JVM's default truststore, or configure
+     `CEDAR_MYSQL_TRUSTSTORE_URL`, `CEDAR_MYSQL_TRUSTSTORE_PASSWORD`, and
+     `CEDAR_MYSQL_TRUSTSTORE_TYPE` in `set-env-internal.sh`. Leave `CEDAR_MYSQL_SSL_MODE` unset
+     (or `VERIFY_CA` / `VERIFY_IDENTITY`) and `CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` unset (or
+     `false`).
+  2. On deployments carrying pre-upgrade `log_request`/`log_cypher` rows stored in Pacific time,
+     confirm `export CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"` is set in
+     `set-env-internal.sh` so historical timestamps do not shift by 7–8 hours.
 - **Application-log receipt ledger:** When upgrading a worker that predates `log_event_receipt`,
   follow the [application-log ledger rollout](BACKEND-RUNBOOK.md#application-log-persistence-and-rollout):
   create and verify the additive table before startup, stop old consumers before starting the new
@@ -401,6 +458,10 @@ Run after [restarting microservices](DEPLOYMENT-RUNBOOK.md#restart-and-verify):
   check fetches `https://auth.<host>` and fails if the host cannot reach it).
 - `cedarcli check versions --strict` — expected version/modifier, no checkout behind its remote.
 - Confirm `CEDAR_MYSQL_SCHEMA_ACTION` is absent or `validate`.
+- Confirm `CEDAR_MYSQL_SSL_MODE` is absent or `VERIFY_CA` / `VERIFY_IDENTITY`, and
+  `CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL` is absent or `false`. Confirm `messaging`, `monitor` and
+  `worker` health checks pass over verified TLS and (on deployments with pre-upgrade Pacific-time
+  log rows) `CEDAR_MYSQL_SERVER_TIMEZONE="America/Los_Angeles"` is active in the profile.
 - Confirm `CEDAR_KEYCLOAK_ALLOW_INSECURE_TLS` is absent or `false`. Never enable the dev bypass on a
   server; install the issuer CA in the JVM truststore and fix the hostname instead.
 - Check CEDAR provider selection, certificate validity and the private rotation record against
@@ -421,6 +482,11 @@ MySQL 8.0.46. CEDAR stayed on 3.0.11. Registration is open on both. Check the se
 installation, its `conf/keycloak.conf` setting `db-url-database`, the running server's database
 connection and the schema's migration version before backup, restore or restart. The profile
 alone can still identify the old database.
+
+Both deployments [moved to 26.8.4](#upgrade-keycloak-to-2684-before-it-next-starts) on Java 21 on
+2026-12-29, on the same schemas, whose names still read 2682. Each keeps 26.8.2 as
+`$CEDAR_HOME/keycloak-26.8.2`, and the dump taken before the upgrade under
+`$CEDAR_HOME/.cedar/keycloak-2684-upgrade-20261229/`.
 
 | Environment | Active schema | Time to start on the migrated copy | Browser coverage |
 | --- | --- | --- | --- |

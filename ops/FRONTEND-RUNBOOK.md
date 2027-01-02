@@ -11,15 +11,15 @@ the component sections below own their detailed verification procedures. Use
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md) for open work across these components and the main
 browser applications.
 
-> **Toolchain baseline (read once):** All modern frontend repositories run **Node 24.24.0** and
+> **Toolchain baseline (read once):** All modern frontend repositories run **Node 26.15.1** and
 > **Angular 22.3** (framework 22.3.4, CLI and build tool 22.3.2 with Vite 8.3.8, CDK and
-> Material 22.3.5). `cedarcli` provisions Node 24.24.0
+> Material 22.3.6). `cedarcli` provisions Node 26.15.1
 > automatically under `$CEDAR_HOME/.cedar/toolchains` (verified by SHA-256) and puts it on `PATH`
 > for builds and native frontend starts. When running `npm` or `ng` directly outside `cedarcli`,
 > prepend it yourself (use `darwin-x64`, `linux-x64` or `linux-arm64` on other platforms):
 >
 > ```bash
-> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v24.24.0-darwin-arm64/bin:$PATH"
+> export PATH="$CEDAR_HOME/.cedar/toolchains/node-v26.15.1-darwin-arm64/bin:$PATH"
 > ```
 >
 > Verify with `node -v` before blaming anything else. Nothing in ordinary frontend work requires
@@ -150,8 +150,11 @@ This contract does not require a release, production deployment, or Git commit/p
   missing/stale baselines still fail. `cedarcli build all` runs the same preflight unless
   `--skip-tests` is passed.
 - **Frontend build input guard:** Checks frontend source repos and CLI tooling; inside
-  `cedar-development`, only `bin/`, `ops/build/frontend-train.json`, `ops/runtime/cedar-services.sh`
-  and `ops/runtime/frontend_reactor_runtime.py` invalidate a build. Concurrent edits to backend
+  `cedar-development`, only `bin/`, `ops/build/frontend-train.json`,
+  `ops/build/frontend_inventory.py`, `ops/build/frontend_payload.py`,
+  `ops/build/build-native-split-frontend.sh`, `ops/build/write-native-frontend-build-info.mjs`,
+  `ops/runtime/cedar-services.sh`, `ops/runtime/frontend_reactor_runtime.py` and
+  `ops/runtime/frontend_ready.py` invalidate a build. Concurrent edits to backend
   audits, repairs or docs do not invalidate a frontend build.
 - **Automatic post-smoke UI capture:** After smoke passes, `build frontends` captures UI review
   evidence if Designer, Workspace, CEE, CED, CEVCD, OpenView or design tokens changed since the
@@ -379,7 +382,25 @@ retired URLs return to the dashboard.
   side panels and Details/Version tabs. Lifecycle actions come from resource reports, not
   listing summaries. Returning from an editor reselects the resource via `?selected=`.
 - **Listing filters:** Type, Last modified and version narrow a folder, a search and the shared
-  views. The profile keeps each choice.
+  views. More filters adds any of 18 more, each as a chip that stays while it is set. The address
+  holds every filter, and the profile keeps each choice except Folder.
+  - Inside a folder, a filter from More filters turns the listing into a search of that folder and
+    everything below it, and a Folder chip says so. Clearing the last of them returns the listing to
+    the folder's own contents.
+  - `src/app/more-filters.ts` lists the filters and holds the rules for which of them `/search`
+    accepts together. A change to those rules on the server changes that file too. The menu gives the
+    reason for a filter it cannot offer.
+  - A chip names a person from what they own or made. It says "unknown" for someone with nothing there
+    that the viewer can see, because Workspace never reads the directory of every user.
+  - On a phone or at 200% zoom a chip can stand low in the window. Opening its popover then scrolls
+    the page up as far as the popover needs. `fitPopover` in `src/app/resource-filters.ts` does that.
+  - Verify the live flow in `ops/e2e` with `npm run smoke:journey -- <journey>`. Four journeys cover
+    the filters: `workspace-more-filters`, `workspace-resource-filters`, `workspace-answer-filters`
+    and `workspace-filter-link`. The `search-filters` REST suite asks the server the same questions
+    without a browser.
+  - The journeys and the suite search the artifacts of `ops/e2e/filter-fixtures.mjs`, which has one on
+    each side of every filter. A new filter needs a fixture it finds and one it leaves out, a case in
+    the suite, a journey scenario and a state in `ops/e2e/ui-review/filter-definitions.mjs`.
 - **Categories:** Details ends with a read-only list of the artifact's categories, each named by its
   path. An artifact without categories shows no such entry. Workspace has no control to attach or
   detach a category. `POST /command/attach-categories` and `/command/detach-categories` do that.
@@ -470,7 +491,7 @@ with content ETags and preserve the mounted editor across saves.
 
 ```bash
 cedarcli native start frontend workspace     # native stack server
-# Direct build commands in cedar-workspace (with native profile / Node 24.24.0):
+# Direct build commands in cedar-workspace (with native profile / Node 26.15.1):
 npm run build                                # Angular production build
 npm run build:deployment                     # configure + assemble native server payload
 npm run copy:cee                             # refresh only the staged CEE bundle
@@ -484,8 +505,12 @@ npm --prefix browser test                    # hermetic Chromium/Firefox/WebKit 
   `cedarcli build split-frontends` retains the explicit native deployment path.
 - **CSP:** `src/index.html` embeds the Content Security Policy via `<meta>`: scripts restricted to
   same-origin (plus configured Google Analytics), zero inline scripts or event handlers (no inline
-  critical CSS; Keycloak silent SSO uses external `silent-check-sso.js`), and no workers. A CEE built
-  with a model library before 1.0.42 starts a pattern worker, so it cannot check patterns here.
+  critical CSS), and no workers. During staging, `tools/keycloak-silent-sso.mjs` adapts only the
+  silent iframe transport in the pinned Keycloak client. Its script-free `/silent-sso-return.html`
+  allows the parent to read the response in a sandbox without script permission. Keycloak still
+  validates the response. On an adapter upgrade review its silent check and the source digest
+  before staging. Keep `silent-check-sso.html` and its external script for older clients.
+  A CEE built with a model library before 1.0.42 starts a pattern worker, so it cannot check patterns here.
 - **Design tokens:** Participates in `cedarcli check design-tokens --strict` and CI adoption gates.
 - **Live-stack E2E commands** (run from `cedar-development/ops/e2e` against a running native stack;
   see `ops/e2e/journey-scenarios.json` for the complete registered scenario inventory and
@@ -524,22 +549,19 @@ cedarcli check frontend-sizes
 cedarcli check frontend-sizes --surface openview --root /path/to/cedar-openview-src --report /tmp/payload.json
 ```
 
-Limits live in `ops/build/frontend-train.json`. Initial counts follow `<script>`/`<link>` tags and
-static imports in `browser-stats.json`; total inventory includes dynamic imports and copied
-component scripts (assets counted once per URL; missing files, external URLs or exceeded limits
-fail the gate).
+Each application has a limit on its initial download and on its total download, raw and at gzip
+level 9. They live under `payloadBudget` in `ops/build/frontend-train.json`. Initial counts follow
+`<script>`/`<link>` tags and static imports in `browser-stats.json`; total inventory includes dynamic
+imports and copied component scripts (assets counted once per URL; missing files, external URLs or
+exceeded limits fail the gate). Workspace's total covers the two component bundles it serves, CEE and
+CEVCD, so its gate copies both before measuring. Angular also enforces the `initial` budget in each
+application's `angular.json` when it builds.
 
-| Host | Initial limit, raw / gzip-9 bytes | Total limit, raw / gzip-9 bytes | Angular initial budget (warn / fail) |
-| --- | ---: | ---: | --- |
-| Workspace | 1,200,000 / 360,000 | 6,200,000 / 1,700,000 | — |
-| OpenView | 850,000 / 320,000 | 3,200,000 / 900,000 | 800 / 850 kB |
-| Bridging | 930,000 / 350,000 | 3,300,000 / 950,000 | 900 / 930 kB |
-| Monitoring | 1,400,000 / 450,000 | 1,400,000 / 450,000 | — |
-
-Packaged component ceilings are enforced separately: CEE standalone 2,400,000 raw / 660,000 gzip
-bytes (Angular initial 2.3 / 2.4 MB) and host-fonts 2,280,000 / 560,000; CED standalone 1,550,000 /
-443,000 bytes (host app initial 1,535,000 bytes). Never raise limits to accommodate unexplained
-growth.
+Each packaged component enforces raw and gzip ceilings of its own, for its standalone and host-fonts
+bundles. They live in `cedar-embeddable-editor/visual/check-bundle-size.mjs`,
+`cedar-embeddable-designer/scripts/check-bundle-size.mjs` and
+`cedar-embeddable-value-constraint-designer/scripts/check-bundle-size.mjs`. Never raise limits to
+accommodate unexplained growth.
 
 **Key packaging rules that keep bundles within budget:**
 
@@ -576,7 +598,7 @@ to scale or replay explorations.
 | `cedar-workspace` | Metadata create/edit histories comparing draft, acknowledged baseline, revision and recovery requirements against a plain reference model. |
 | `cedar-embeddable-value-constraint-designer` | Search and hierarchy histories mixing response order, paging, release selection, source/endpoint changes, constraint replacement, selection and recreation. |
 
-Run extended explorations from the owning repository (with the native profile / Node 24.24.0):
+Run extended explorations from the owning repository (with the native profile / Node 26.15.1):
 
 ```bash
 # CED: editing histories & manually scheduled terminology replies
@@ -750,7 +772,7 @@ Run `npx stryker run > stryker.log 2>&1`. Reports land in `reports/mutation/` (`
 ## Embeddable Editor (CEE/CEF)
 
 Build, run and test **CEE** (`cedar-embeddable-editor`) locally. CEE is a standalone Angular web
-component and does **not** require the CEDAR stack running (commands below run on Node 24.24.0;
+component and does **not** require the CEDAR stack running (commands below run on Node 26.15.1;
 only canonical Java validation requires JDK 21). Verify any deployed CEE copy by its served
 bundle's SHA-256 rather than its displayed version label. See
 [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#cee) for open CEE work and
@@ -1144,7 +1166,7 @@ report problems render in `app-cedar-field-problems`; add any new problem code t
 ### Troubleshooting
 
 - **`ng` refuses to run or `npm install` fails with engine errors:** Check `node -v`; CEE requires
-  Node 24.24.0.
+  Node 26.15.1.
 - **Harness `SyntaxError: Invalid or unexpected token` on line 1 of a CEE file:** Check `oxc`
   decorator settings (`decorator.legacy`, `assumptions.setPublicClassFields`,
   `typescript.removeClassFieldsWithoutInitializer`) and `TRANSFORM` patterns in
@@ -1212,8 +1234,8 @@ cedarcli test ui-review --app all --profile webkit-touch --output /absolute/path
   hover; tap activation; Option-Tab on macOS Safari keyboard settings) and verifies the browser
   engine matches the profile.
 - **Stack lock & provenance:** Capture holds the shared local-stack lock from provenance check
-  through cleanup; finish capture before running `cedarcli native start|stop|restart`, which
-  currently bypass that lock. Acceptance capture requires a current reactor selection matching
+  through cleanup (`cedarcli native start|stop|restart` shares that lock and waits while capture
+  runs; avoid invoking lower-level service scripts directly during capture). Acceptance capture requires a current reactor selection matching
   product source content and verified served bytes before and after. `--diagnostic` allows
   capturing a previously deployed runtime while sources are newer, but a diagnostic packet can
   never receive an acceptance pass. `--plan`, sealing, validation and coordinated review run
@@ -1604,7 +1626,7 @@ Each directory's `review-result.html` or assessment page records what was review
 ## TypeScript Model Library
 
 The development [reactor](#the-reactor) builds `cedar-model-typescript-library` from current local
-sources and supplies its exact package to all consumers. For focused library work (Node 24.24.0):
+sources and supplies its exact package to all consumers. For focused library work (Node 26.15.1):
 
 ```bash
 npm ci
@@ -1693,7 +1715,7 @@ an ancestor reaches the designer
 
 ### Requirements, Running and Building
 
-CED runs on Node 24.24.0 and requires BMIR Nexus reachability for
+CED runs on Node 26.15.1 and requires BMIR Nexus reachability for
 `@org.metadatacenter/cedar-model-typescript-library` on `npm install` (no local CEDAR stack needed
 except for live controlled-term search; `npm run test:conformance` requires JDK 21 and Maven).
 
@@ -1891,7 +1913,7 @@ server mode it stops after writing `app/config` and staging bundles).
   legacy branches, annotations, identifiers and single/repeated array wrappers survive (matching
   renamed child keys by definition identity and property IRI). Immediately before create, update or
   new-version writes, `saveArtifact` sends the exact merged body to
-  `POST /command/validate?resource_type=...` (mandatory Java reader included); failed/stale
+  `POST /artifact-validations/{resource_type}` (mandatory Java reader included); failed/stale
   preflights never send a write or trigger uncertain-create recovery.
 - **Pending save, findings & recovery:** Designer freezes editing while a save is pending. Server
   findings pass into CED/CEFD via `validationFindings` (`source: 'host'`) and navigate via
@@ -1910,7 +1932,7 @@ server mode it stops after writing `app/config` and staging bundles).
   `captureDraft()` / `restoreDraft()` APIs, and **Restore changes** banners have been removed from
   Designer and the Workspace Metadata Editor (see [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#ced)).
   In-session recovery state stays in memory while the tab remains open.
-- **Atomic version creation:** **Create new draft** sends `If-Match` plus client-minted `draft_id`;
+- **Atomic version creation:** **Create new draft** sends `If-Match` plus client-minted `draftId`;
   the resource server atomically publishes the source snapshot, creates the successor draft and
   applies the submitted definition (400/403/412/428 refuse before publication so the opened ETag
   stays valid; post-publication failures are rolled back).
@@ -1922,7 +1944,7 @@ server mode it stops after writing `app/config` and staging bundles).
 Before the first create or new-draft attempt, the host mints
 `https://repo.<domain>/<collection>/<random UUID>` and keeps it in memory for the open tab, reusing
 it on every attempt (`PUT /<collection>/<identity>?folder_id=<folder>` without `If-Match`, or
-`draft_id` on Create new draft). A 412 or 428 means only that the identity is occupied. After an
+`draftId` on Create new draft). A 412 or 428 means only that the identity is occupied. After an
 uncertain reply, the save check reads that identity and settles one of three outcomes:
 
 - **Committed:** The identity exists (and for a new draft names the source as `pav:previousVersion`
@@ -1986,7 +2008,7 @@ Key sibling integration contracts:
   `readOnlyMode: true` with `{ kind: 'none' }` for accepted-value summaries) rather than duplicating
   field controls inside CED. Rebuild CEE and refresh copies when testing new default types.
 - **CEVCD / term-picker modes:** CED opens `<cedar-embeddable-term-picker>` in `constraints` mode
-  (`termTypes = ['ontology', 'class', 'branch', 'valueSet']`) for controlled-term constraints,
+  (`termTypes = ['ontology', 'class', 'branch']`) for controlled-term constraints,
   `termTypes = ['class']` for root/element Types, `termTypes = ['property']` (`maximumTerms = 1`)
   for Property IRIs, and term-only mode verified via `bioportal/integrated-search` for controlled
   defaults. Point `terminologyBaseUrl` at a terminology server supporting version-aware `/search`
@@ -2059,10 +2081,10 @@ on-demand `cedar-rdf-*.js` chunks loaded only on RDF export; standalone scripts 
 
 ### Shared Token Vocabulary and Consumer Contract
 
-`cedar-design-tokens` (`@org.metadatacenter/cedar-design-tokens`) owns the 54-token design
+`cedar-design-tokens` (`@org.metadatacenter/cedar-design-tokens`) owns the 57-token design
 vocabulary (font stack, 4 type sizes, 400/500 weights with 12px floor, theme/text/rule/surface
 colors, WCAG-checked semantic status pairs such as `status-error-text` `#b42318`, compact 36px and
-`density="authoring"` 32px control metrics, 4/8/12/16/24px spacing, corner radii, shadow, motion,
+`density="authoring"` 32px control metrics, 2/4/6/8/12/16/24px spacing, corner radii, shadow, motion,
 layers), embedded/hosted Roboto faces, shared Sass recipes and the curated Lucide `icons` SVG
 registry (16/20/24px, 2-unit stroke; CEE uses `cedarIcon` and ships no icon font). Its
 [README](../../cedar-design-tokens/README.md) is the canonical reference and
@@ -2291,7 +2313,8 @@ only inconclusive comparison in all 46 usable dates, including four on the affec
 
 Node 24.24.0 starts a separate cohort (`570aec2ad870`, one date on December 24). Review CLS
 and blocking time again after 14 comparable dates, keeping any noisy observations. Inspect
-the per-CPU rows before enabling either check. Do not pool Node versions to reach 14 dates.
+the per-CPU rows before enabling either check. Do not pool Node versions to reach 14 dates. Node 26.15.1 starts another cohort with the
+measurement of December 30, 2026, and its 14th date falls on January 12, 2027.
 
 **Full stack.** Only the Intel Xeon 6975P-C group (`22abf140819a`) reached 14 days. Its latest
 14 of 16 dates span November 22–December 24 UTC on train `2.9.33-dev.20261107.2016`, with the
@@ -2599,9 +2622,10 @@ criterion ratings): **218 Met, 137 Partial, 4 Fails and 24 Unverified** (plus 24
 - **Inherited limits:** An embedded shadow-root component is not exempt from host conformance:
   OpenView, Bridging and Template Designer inherit CEE's 5 Unverified media criteria and 1.3.5
   failure, and integrated keyboard order / spoken announcements remain Partial until verified end
-  to end. Real Keycloak login/paste/session recovery is outside stubbed fixture suites, leaving
-  **3.3.8 Accessible Authentication** `Unverified` (and timing `Partial`) on Workspace, Bridging,
-  Monitoring and Template Designer.
+  to end. The [sign-in check](#sign-in-page-accessibility) covers the local Keycloak pages. No
+  deployed sign-in or session recovery has been verified, leaving **3.3.8 Accessible
+  Authentication** `Unverified` (and timing `Partial`) on Workspace, Bridging, Monitoring and
+  Template Designer.
 - **Shared resolved baselines:** Every target is ≥24px (or has a ≥24px equivalent target),
   `control-border-default` measures ≥3.09:1 as drawn, selection never relies on tint alone
   (`patterns.selected-outline` / `patterns.selected-frame`), and layout checks have zero recorded
@@ -2633,8 +2657,10 @@ WebKit (plus the shared layout checker's 70 regression fixtures across all 3 eng
 order fixtures use explicit host-boundary markers where Playwright cannot reliably Tab into browser
 chrome ([Playwright issue 39268](https://github.com/microsoft/playwright/issues/39268)).
 
-**Resize Text (1.4.4) is Partial in all eight scorecards:** a 640×400 viewport is a layout proxy,
-not proof of native browser zoom.
+**Resize Text (1.4.4) is Partial in all eight scorecards.** Native page zoom passes through 200%
+in Chrome, Firefox and WebKit, and Firefox's text-only zoom passes through 200%. Safari's own zoom
+controls and its text-only zoom have not been checked, and neither has a deployed server. The
+640×400 viewport in the automated gate remains a layout proxy.
 
 **Native zoom verification protocol:**
 1. Use the browser's native page-zoom control (confirming displayed percentage) from 100% through
@@ -2647,6 +2673,112 @@ not proof of native browser zoom.
    1280px window for Reflow (1.4.10), recording the resulting CSS viewport and permitted 2D content.
 4. Record browser/version, OS, page/state, zoom setting and outcome (with screenshots for findings),
    then restore 100%. Device scale factors, CSS zoom and viewport resizing do not substitute.
+
+**Native zoom results, 2026-12-29 and 2026-12-30.** Each frontend's own `layout-resilience.spec` ran in a real
+window on macOS 26.7.3, with the zoom set by the browser rather than by the page. Chrome
+159.0.8154.113 and Firefox set it through their extension interface for tabs. Playwright's WebKit
+27.2 set it through its page-zoom factor, which is WebKit's own zoom but not Safari's interface.
+Firefox was 162.0 for CED, the picker and OpenView, 162.0.1 for CEE, and 157.0 for the other four.
+Monitoring's text-only run on the second day used 162.0.1.
+A state was measured only after the browser reported the zoom and the CSS viewport matched it. Each
+run then tabbed through the state to its end. The text-only column for CED, Workspace and
+Monitoring comes from the second day, on those commits with the fixes for text the first day's run
+found cut. The page zooms were not repeated, because the fixes apply only while text alone is
+enlarged.
+
+| Zoom | Window | CSS viewport |
+| --- | --- | --- |
+| 150% | 1280×800 | 853×533 |
+| 200% | 1280×800 | 640×400 |
+| 400% | 1280×900 | 320×225 |
+| 400%, Firefox | 1200×900, because Firefox draws it at 375% | 320×240 |
+| 200%, Firefox text only | 1280×800 | 1280×800 |
+
+The table counts the states measured at each zoom. They include ordinary editing, long values,
+nested content, menus, dialogs, errors and failed loads.
+
+| Surface | Source | 150% and 200%, each engine | 400%, each engine | Text only, Firefox |
+| --- | --- | --- | --- | --- |
+| CED | `01697cf`, text only `d05403e` with the fix | 15 pass | 18 pass | 15 pass |
+| CEE | `a9f10044` | 36 pass | 38 pass | 36 pass |
+| Term picker | `143e0a1` | 12 pass | 13 pass | 12 pass |
+| Workspace | `0be5fdc2`, text only `972fb08e` with the fix | 25 pass | 25 pass | 25 pass |
+| OpenView | `3f9d051` | 31 pass | 31 pass | 31 pass |
+| Bridging | `dd7f6ab` | 22 pass | 22 pass, 6 of them by eye in Firefox | 22 pass |
+| Monitoring | `9d0d76f`, text only with the fix | 38 pass | 38 pass | 38 pass |
+| Template Designer host | `f2c81781` | 37 pass | 37 pass | 37 pass |
+
+Some results need reading with care:
+
+- **Workspace, text only.** The list wraps a name its column cannot hold, as it does on a phone, and
+  keeps each row's buttons in view. The version column then lies partly under those buttons, and the
+  list scrolls sideways to show it.
+- **CED, 150% and text only.** The check reports controls behind Preferences and Define Presets as
+  covered. An open dialog is meant to cover them, and the check reports the same at 100%.
+- **Bridging, 400% in Firefox.** Six states assert that a notification is wholly in view, and
+  Firefox's rounding leaves 99.8% of it there. The captures show it whole.
+- **Workspace, 400% in WebKit.** The category description reports 1072 px of content in a 286 px
+  box. The figure is four times the width of its text, which wraps and does not scroll sideways.
+- **CEE, text only.** One test fails because it expects a long email address to take two lines,
+  and the address fits on one in a 1280 px viewport.
+
+**Text-only zoom in the test suites.** A `text-zoom.spec` in the `browser/` directory of Workspace,
+CED and Monitoring holds the three fixes. It runs only in the `firefox` project, which starts
+Firefox with two preferences: `ui.textScaleFactor` at 200, and `browser.display.os-zoom-behavior` at
+2, which applies that factor to text alone. Text doubles, the viewport keeps its size, and an `em` in
+a media or container query doubles with the text. A stylesheet can therefore detect enlarged text by
+pairing a width in pixels with the same width in `em`. The rules that fix Workspace and CED do so, and
+never match at 100% or under page zoom.
+
+Tables in Monitoring and CED scroll sideways inside their own container at 400%, which Reflow
+permits. The checker's estimate of a placeholder's width doubles under Firefox's text-only zoom, so
+the driver halves it.
+
+The component states ran against each repository's fixtures, not a deployed server. Captures,
+per-state records and the driver are in `$CEDAR_HOME/.cedar/reports/native-zoom-20261229/`, and the
+second day's captures and records in `native-zoom-20261230/` beside it. To
+repeat a run, load `driver/native-zoom.cjs` through `NODE_OPTIONS=--require`, as `driver/run.sh`
+does.
+
+Safari 27.2 needs a person: its driver refuses to start until **Allow remote automation** is
+enabled in Safari's Developer settings, and it offers no control over zoom. Follow the protocol
+with **View > Zoom In**, then hold Option for **Make Text Bigger**.
+
+<a id="sign-in-page-accessibility"></a>
+
+### Sign-In Page Accessibility
+
+Workspace, Bridging, Monitoring and the Template Designer host all sign in through Keycloak's
+`cedar-03` theme, which no frontend fixture draws. `smoke:signin-theme` checks the theme that a
+running Keycloak serves:
+
+```bash
+npm --prefix ops/e2e run smoke:signin-theme -- --widths=1440,375 --output=/absolute/path/to/new/evidence
+```
+
+It opens nine states in Chromium and in WebKit with touch: sign-in, a rejected password, recovery,
+a recovery error, registration, registration errors, an unknown client, an expired link and a
+missing cookie. Each state must state its language, fit its window, draw its links at 4.5:1 or more
+and pass axe. Sign-in, recovery and registration fields must carry the `autocomplete` purpose a
+password manager reads, and must accept pasted text. The run ends with a real sign-in using pasted
+credentials. The check also fails when the theme in the Keycloak image differs from the
+`os-mirror` theme it is copied from.
+
+On 2026-12-29 all 36 combinations passed at 1440 and 375 px against Keycloak 26.8.4 on macOS
+26.7.3, with captures in `$CEDAR_HOME/.cedar/reports/signin-theme-20261229/after`. The theme now
+carries its own copy of Keycloak's recovery template, which gives the username field the purpose
+`username`. On 2026-12-30 all 36 combinations passed again with the recovery states held to that
+purpose. That run kept no captures.
+
+An earlier capture of a deployed server showed links at 3.87:1, no page language, a 500 px page in
+a 375 px window and a video link wider than its container. The capture dates from 2026-12-10, and
+`os-mirror` has carried the four fixes since 2026-11-30, so the server had an older copy than the
+source. A server running the Keycloak image would show the same, because the image's copy of the
+theme lacked the fixes until 2026-12-23. When a deployed page shows one of these again,
+compare its theme with `os-mirror` before editing the source.
+
+The check does not reach a staging or production server, follow a mailed recovery link or let a
+session expire.
 
 <a id="monitoring-screen-reader-protocol"></a>
 

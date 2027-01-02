@@ -6,9 +6,8 @@ reference that the terminology server's resource endpoints take keeps the identi
 the rest. This tool projects those keys out of cedar-model-validation-library's coded entry schemas,
 prints the endpoint definitions as JSON, and with --check compares the server schema and both browser copies.
 
-The endpoints also take `property` and `valueSet` references, which the coded entries do not define.
-The endpoint uses the shape of `class` for `property`, and
-`valueSet` the shape of `branch`.
+The JSON Schema also reserves a branch-shaped variant. The browser generator narrows the
+reference types to the kinds the server accepts. Property references use the class shape.
 
 It reads local files only and writes none.
 """

@@ -582,9 +582,15 @@ const yamlString = value => JSON.stringify(value);
 export const REFERENCE_VERSION = "1.0.0";
 const HP = "http://purl.obolibrary.org/obo/HP_";
 
-const classValue = (indent, iri, label) => [
-  `${indent}- type: class`, `${indent}  termIri: ${yamlString(iri)}`, `${indent}  termLabel: ${yamlString(label)}`,
-  `${indent}  sourceAcronym: HP`, `${indent}  termType: class`];
+const classValue = (indent, iri, label, acronym = "HP") => [
+  `${indent}- type: term`, `${indent}  termIri: ${yamlString(iri)}`, `${indent}  termLabel: ${yamlString(label)}`,
+  `${indent}  vocabulary: {acronym: ${acronym}, system: bioportal}`];
+
+/**
+ * The class Designer previews. The terminology server lists the terms of a constraint only from a
+ * release it holds, and ISSVA is in the small store a Docker run installs as well as in a full one.
+ */
+const PREVIEWED_CLASS = "http://purl.bioontology.org/ontology/ISSVA/ISSVA_034";
 
 /** The published value constraint the draft references, as YAML. */
 export function referencedConstraintYaml(token) {
@@ -594,7 +600,7 @@ export function referencedConstraintYaml(token) {
     `description: ${yamlString(poisoned(`${token} referenced description`, "cevcd.reference.description"))}`,
     "datatype: iri",
     "values:",
-    ...classValue("  ", `${HP}0025104`, poisoned(`${token} referenced term`, "cevcd.reference.termLabel")),
+    ...classValue("  ", PREVIEWED_CLASS, poisoned(`${token} referenced term`, "cevcd.reference.termLabel"), "ISSVA"),
     "",
   ].join("\n");
 }
@@ -616,11 +622,15 @@ export function draftConstraintYaml(token, referenceId) {
     "  - type: branch",
     `    termBaseIri: ${yamlString(`${HP}0011355`)}`,
     `    termBaseLabel: ${yamlString(poisoned(`${token} branch label`, "cevcd.branch.termBaseLabel"))}`,
-    "    sourceAcronym: HP",
-    `    sourceName: ${yamlString(poisoned(`${token} branch source`, "cevcd.branch.sourceName"))}`,
+    "    vocabulary:",
+    "      acronym: HP",
+    "      system: bioportal",
+    `      name: ${yamlString(poisoned(`${token} branch source`, "cevcd.branch.sourceName"))}`,
     "  - type: ontology",
-    "    sourceAcronym: HP",
-    `    sourceName: ${yamlString(poisoned(`${token} ontology name`, "cevcd.ontology.sourceName"))}`,
+    "    vocabulary:",
+    "      acronym: HP",
+    "      system: bioportal",
+    `      name: ${yamlString(poisoned(`${token} ontology name`, "cevcd.ontology.sourceName"))}`,
     "  - type: reference",
     `    id: ${yamlString(referenceId)}`,
     `    version: ${yamlString(REFERENCE_VERSION)}`,
@@ -736,6 +746,17 @@ export function attributeHit(hit, probes) {
 }
 
 /**
+ * Whether an answer is the bridge server's report of a registry it could not use. A refusal or a
+ * failure carries `upstreamServerError`, and a registry still loading or given up on carries
+ * Retry-After. One that did not answer in time is a 503 with neither, known by its message.
+ */
+export function reportsUnusableRegistry(probe, answer, json) {
+  if (![502, 503, 504].includes(answer.status)) return false;
+  return json?.errorKey === "upstreamServerError" || "retry-after" in answer.headers ||
+    (answer.status === 503 && probe.path.startsWith("/ext-auth/") && json?.message === "Downstream service is unavailable");
+}
+
+/**
  * Why one probe's answer fails, as a list of messages; an empty list is a pass. Any 5xx fails. With
  * `allowUpstream5xx`, a 502, 503 or 504 that is the bridge server's documented report of a registry
  * it could not use passes, since a registry outage is no defect of the route. A redirect to the
@@ -789,7 +810,7 @@ async function sendProbe(probe, { authorization, canaryHost }) {
       location: answer.headers.location ?? null,
       injectedHeader: "x-cedar-probe" in answer.headers,
       errorKey: json?.errorKey ?? null,
-      upstream: [502, 503, 504].includes(answer.status) && (json?.errorKey === "upstreamServerError" || "retry-after" in answer.headers),
+      upstream: reportsUnusableRegistry(probe, answer, json),
       excerpt: answer.text.slice(0, 240),
     });
   } catch (error) {

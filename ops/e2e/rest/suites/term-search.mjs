@@ -2,7 +2,7 @@
 //
 // The picker in cedar-embeddable-value-constraint-designer is tested against answers written by hand. The only
 // journey that reaches the real server, the pinned-branch journey, searches for classes and
-// branches. A change in the shape of the ontology, value-set or property answers would therefore
+// branches. A change in the shape of the ontology or property answers would therefore
 // pass every suite and reach an author as "invalid response". This suite asks one live search of
 // each kind and holds the answer to the picker's own rule: `validSearchResponse` in
 // src/app/search/response-validation.ts for `POST /search`, and the fields `searchProperties` in
@@ -25,8 +25,8 @@ const SEARCHES = [
     body: { query: 'malformation', types: ['class', 'branch'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
   { what: 'the ISSVA ontology for "vascular"', kinds: ['ontology'],
     body: { query: 'vascular', types: ['ontology'], sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 } },
-  { what: 'EPA-PFAS value sets for "method"', kinds: ['valueSet'],
-    body: { query: 'method', types: ['valueSet'], sources: [{ sourceSystem: 'epa', sourceAcronym: 'EPA-PFAS' }], limit: 5 } },
+  { what: 'EPA-PFAS branches for "method"', kinds: ['branch'],
+    body: { query: 'method', types: ['branch'], sources: [{ sourceSystem: 'epa', sourceAcronym: 'EPA-PFAS' }], limit: 5 } },
 ];
 const PROPERTY_SEARCH = { query: 'vessel', sources: [{ sourceAcronym: 'ISSVA' }], limit: 5 };
 
@@ -72,9 +72,9 @@ const refs = value => value === undefined || (Array.isArray(value) && value.ever
   object(ref) && text(ref.termIri) && (ref.termLabel === undefined || text(ref.termLabel))));
 const labels = value => value === undefined
   || (Array.isArray(value) && value.every(label => object(label) && text(label.label)));
-const KINDS = ['class', 'branch', 'ontology', 'valueSet', 'property'];
+const KINDS = ['class', 'branch', 'ontology', 'property'];
 // The field that holds a hit's own address. An ontology hit has none.
-const ADDRESS = { class: 'termIri', property: 'termIri', branch: 'termBaseIri', valueSet: 'termBaseIri' };
+const ADDRESS = { class: 'termIri', property: 'termIri', branch: 'termBaseIri' };
 
 /**
  * What the picker's readSearchResponse refuses in an answer, one line per reason. The picker leaves
@@ -115,11 +115,8 @@ export function refusals(body) {
       if (kind === 'property' && !(text(hit.versionId) && ['object', 'datatype', 'annotation'].includes(hit.propertyKind))) {
         found.push(`${where} lacks its version or property kind`);
       }
-      if ((kind === 'branch' || kind === 'valueSet') && !iri(hit.termBaseIri)) found.push(`${where} lacks its base IRI`);
+      if (kind === 'branch' && !iri(hit.termBaseIri)) found.push(`${where} lacks its base IRI`);
       if (kind === 'branch' && !text(hit.termBaseLabel)) found.push(`${where} lacks its base label`);
-      if (kind === 'valueSet' && hit.termBaseLabel !== undefined && !text(hit.termBaseLabel)) {
-        found.push(`${where} has a base label that is not text`);
-      }
     });
   }
   return found;
@@ -182,7 +179,7 @@ export async function run({ user1 }) {
   suite('term-search: the terminology server answers each kind of search in the shape the picker reads');
 
   const issva = await served(user1.auth, 'source_acronym=ISSVA');
-  const epa = await served(user1.auth, 'collection=EPA-PFAS&source_system=epa');
+  const epa = await served(user1.auth, 'source_acronym=EPA-PFAS&source_system=epa');
   if (!issva || !epa) {
     const reason = `the local terminology store does not serve ISSVA/EPA-PFAS (ISSVA: ${issva}, EPA-PFAS: ${epa})`;
     for (const what of [...SEARCHES.flatMap(search => searchChecks(search.what)), ...PROPERTY_CHECKS,

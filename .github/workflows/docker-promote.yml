@@ -1,0 +1,154 @@
+name: Docker release promotion, rollback, and retention
+
+run-name: Docker ${{ inputs.action }} ${{ inputs.release_version || inputs.environment }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Promotion action to execute
+        required: true
+        type: choice
+        options:
+          - promote-release
+          - deploy-env
+          - rollback-env
+          - prune-retention
+      train_version:
+        description: Completed immutable build train (required for promote-release, e.g. 3.0.15-dev.20261229.0835)
+        required: false
+        type: string
+      release_version:
+        description: Immutable CEDAR release tag (e.g. 3.0.15; optional target for rollback-env)
+        required: false
+        type: string
+      environment:
+        description: Target environment for deploy-env or rollback-env
+        required: false
+        default: development
+        type: choice
+        options:
+          - development
+          - staging
+          - production
+      compose_commit:
+        description: Exact cedar-docker-deploy 40-hex commit SHA paired with this release
+        required: false
+        type: string
+      routing_ref:
+        description: Routing configuration ref/tag paired with this release
+        required: false
+        type: string
+      rollback_reason:
+        description: Reason recorded in environment history on rollback-env
+        required: false
+        default: operator-initiated rollback
+        type: string
+      keep_releases:
+        description: Number of newest releases to retain during prune-retention (defaults to policy)
+        required: false
+        type: string
+      execute_prune:
+        description: Actually delete unreferenced pruned manifests (leave false for dry-run plan)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cedar-docker-promotion
+  cancel-in-progress: false
+
+env:
+  CEDAR_DOCKER_REGISTRY_HOST: nexus.bmir.stanford.edu
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BMIR_NEXUS_USERNAME: ${{ secrets.BMIR_NEXUS_USERNAME }}
+      BMIR_NEXUS_PASSWORD: ${{ secrets.BMIR_NEXUS_PASSWORD }}
+
+    steps:
+      - name: Check out the release controller
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: controller
+
+      - name: Check out the build-train state branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth 1 --branch build-trains "$state_url" build-trains
+          git -C build-trains config user.name github-actions[bot]
+          git -C build-trains config user.email 41898282+github-actions[bot]@users.noreply.github.com
+
+      - name: Check Nexus credentials
+        run: |
+          test -n "$BMIR_NEXUS_USERNAME" || { echo 'BMIR_NEXUS_USERNAME is unavailable'; exit 1; }
+          test -n "$BMIR_NEXUS_PASSWORD" || { echo 'BMIR_NEXUS_PASSWORD is unavailable'; exit 1; }
+
+      - name: Execute Docker promotion action
+        env:
+          ACTION: ${{ inputs.action }}
+          TRAIN_VERSION: ${{ inputs.train_version }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          TARGET_ENV: ${{ inputs.environment }}
+          COMPOSE_COMMIT: ${{ inputs.compose_commit }}
+          ROUTING_REF: ${{ inputs.routing_ref }}
+          ROLLBACK_REASON: ${{ inputs.rollback_reason }}
+          KEEP_RELEASES: ${{ inputs.keep_releases }}
+          EXECUTE_PRUNE: ${{ inputs.execute_prune }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/promotion-evidence"
+          env_dir="$GITHUB_WORKSPACE/build-trains/docker/environments"
+          case "$ACTION" in
+            promote-release)
+              args=(promote-release --train "$TRAIN_VERSION" --release "$RELEASE_VERSION" --state "$GITHUB_WORKSPACE/build-trains" --output "$RUNNER_TEMP/promotion-evidence/release-$RELEASE_VERSION.json")
+              [ -n "$COMPOSE_COMMIT" ] && args+=(--compose-commit "$COMPOSE_COMMIT")
+              [ -n "$ROUTING_REF" ] && args+=(--routing-ref "$ROUTING_REF")
+              python3 controller/ops/build/docker_promotion.py "${args[@]}"
+              ;;
+            deploy-env)
+              python3 controller/ops/build/docker_promotion.py deploy-env \
+                --env "$TARGET_ENV" \
+                --release "$RELEASE_VERSION" \
+                --state "$GITHUB_WORKSPACE/build-trains" \
+                --env-dir "$env_dir"
+              cp "$env_dir/$TARGET_ENV/active-release.json" "$RUNNER_TEMP/promotion-evidence/"
+              ;;
+            rollback-env)
+              args=(rollback-env --env "$TARGET_ENV" --state "$GITHUB_WORKSPACE/build-trains" --env-dir "$env_dir" --reason "$ROLLBACK_REASON")
+              [ -n "$RELEASE_VERSION" ] && args+=(--to-release "$RELEASE_VERSION")
+              python3 controller/ops/build/docker_promotion.py "${args[@]}"
+              cp "$env_dir/$TARGET_ENV/active-release.json" "$RUNNER_TEMP/promotion-evidence/"
+              ;;
+            prune-retention)
+              args=(prune-retention --state "$GITHUB_WORKSPACE/build-trains" --env-dir "$env_dir" --output "$RUNNER_TEMP/promotion-evidence/retention-plan.json")
+              [ -n "$KEEP_RELEASES" ] && args+=(--keep "$KEEP_RELEASES")
+              [ "$EXECUTE_PRUNE" = "true" ] && args+=(--execute)
+              python3 controller/ops/build/docker_promotion.py "${args[@]}"
+              ;;
+          esac
+
+      - name: Commit updated release and environment state
+        run: |
+          git -C build-trains add docker/releases docker/environments || true
+          if ! git -C build-trains diff --cached --quiet; then
+            git -C build-trains commit -m "Docker ${{ inputs.action }}: ${{ inputs.release_version || inputs.environment }}"
+            python3 controller/ops/build/push_train_state.py --state build-trains
+          fi
+
+      - name: Retain promotion and retention evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-promotion-${{ inputs.action }}
+          path: ${{ runner.temp }}/promotion-evidence
+          if-no-files-found: ignore
+          retention-days: 90

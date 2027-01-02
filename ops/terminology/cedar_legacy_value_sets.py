@@ -17,7 +17,7 @@ The report holds counts under fixed labels. It never prints an identifier, IRI, 
 collection found in the data, and an error prints only its type. Nothing is contacted, and nothing is
 written unless ``--review`` asks for it.
 
-``--plan`` reads a ``plan.json`` written by the direct importer in ``cedar-cadsr-tools`` and adds
+``--plan`` reads a ``plan.json`` written by the direct importer in ``cedar-adapters`` (``cadsr/``) and adds
 ``cadsrPlan`` to the report. Each CADSR-VS reference is looked up in the plan twice, by exact text:
 
 - its IRI, ``.../CADSR-VS/VD<public ID>v<version>``, identifies a value domain

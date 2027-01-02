@@ -8,7 +8,7 @@ them with a deployed catalog.
 - [The model](#the-model) covers release identity, constraints and multilingual labels.
 - [The search API](#the-search-api) describes source selection, results and hierarchy.
 - [The term picker](#the-term-picker) records the interaction design.
-- [Migration inventories](#legacy-value-set-inventory), [source review](#source-review),
+- [caDSR direct-import scope](#cadsr-direct-import-scope), [source review](#source-review),
   [performance targets](#search-performance-targets) and [deferred scope](#deferred-scope)
   supply comparison data and limits.
 
@@ -81,12 +81,11 @@ Dublin Core dates 12%. **There is no canonical source date.**
 ### 3. Prior Art
 
 Every community that solved this separates the identity of a frozen state from the labels describing
-it. **FHIR** splits a `ValueSet` *definition* (may float) from its **expansion** (immutable,
-timestamped, own identity) — our per-submission snapshot. **Content-addressing** (Git, Nix, OCI
-digests, lockfiles): identity = content hash, the human name rides alongside. **Dated releases**
-(SNOMED `effectiveTime`, UMLS `2023AA`, LOINC `2.74`, OBO `versionIRI`) work when maintained — most
-don't. **BioPortal/OntoPortal** version by `submissionId` and retain history, so they *are* pinnable,
-just not via the version string. Nobody uses the self-declared version as identity.
+it. **Content-addressing** (Git, Nix, OCI digests, lockfiles): identity = content hash, the human
+name rides alongside. **Dated releases** (SNOMED `effectiveTime`, UMLS `2023AA`, LOINC `2.74`, OBO
+`versionIRI`) work when maintained — most don't. **BioPortal/OntoPortal** version by `submissionId`
+and retain history, so they *are* pinnable, just not via the version string. Nobody uses the
+self-declared version as identity.
 
 ### 4. The Definition
 
@@ -160,8 +159,8 @@ have not been extracted. See [the property backfill procedure](TERMINOLOGY-RUNBO
 The identity selects concepts, preferred labels, obsolescence and replacement links, edges, typed
 relations and property data. It does not select a code's meaning: a code resolves through a notation
 map outside the identity, so code resolution carries a separate code mapping identity, and replaying
-a code needs both. The complete specification, including the extraction guarantees, the FHIR
-coverage table and the length-prefixed form, is the [ontology hash
+a code needs both. The complete specification, including the extraction guarantees
+and the length-prefixed form, is the [ontology hash
 decision](https://github.com/metadatacenter/cedar-research/blob/main/decisions/OntologyHash.MD)
 in the private research notebook. Operating it is described in [Release Pins, Code Mappings and
 Backfills](TERMINOLOGY-RUNBOOK.md#release-pins-code-mappings-and-backfills).
@@ -375,7 +374,7 @@ current release (a new `version_id`), which is a catalog update, not a label bac
 
 #### Coverage
 
-Run against the served catalog on 2026-08-01 (`ops/label-coverage`-style aggregate over every
+Run against the served catalog on 2026-08-01 (`ops/terminology/label-coverage.py`-style aggregate over every
 snapshot):
 
 Of 1,281 served BioPortal snapshots, **1,142 were backfilled** (967 with at least one real label;
@@ -420,7 +419,6 @@ The local read path now serves the captured names:
 `search`/tree output, and honoring the submission's `naturalLanguage` for the default (it stays
 English-preferred).
 
-
 ## The Search API
 
 The picker uses `POST /search` to find terms and `GET /search/hierarchy`
@@ -430,21 +428,22 @@ question by applying the field’s constraints to candidate terms.
 
 ### Naming
 
-Every key naming a source, a term or a version is the key the versioned value-constraint
-specification uses — `type`, `sourceSystem`, `sourceAcronym`, `sourceName`, `sourceIri`,
-`termIri`, `termLabel`, `termType`, `termBaseIri`, `termBaseLabel`, `termCount`, and the
-`version` object with `id`, `effectiveDate` and `declaredVersion`.
+The search API uses JSON types `ontology`, `branch` and `class`. The Terms tab searches
+for `class`. In constraint YAML a choice is a `term`. A `vocabulary` mapping
+requests lookup and requires nonblank `system` and `acronym` strings, including
+on actions and nested operands. Without it the list admits that exact IRI. Optional `source` text
+records list provenance and defaults to `CEDAR`. It never selects a terminology
+service. JSON retains its explicit kind, including on actions and in intersections.
 
-This is not tidiness. **A hit is a constraint entry plus the evidence for choosing it.** Take a
-class hit, drop the evidence, add the version from the envelope, and the result is the entry
-that goes into the template. Any renaming between the two would be a translation layer with
-nothing to translate, and translation layers are where a `label` quietly becomes a `prefLabel`.
-
-The specification is at
-[Versioned value constraints](https://metadatacenter.readthedocs.io/en/latest/yaml-spec/appendices/versioned-value-constraints/).
-Note the four constraint types are `ontology`, `branch`, `class` and `valueSet` — so the picker's
-"terms" tab searches for `class` entries, and its tabs are the constraint types rather than a
-vocabulary of their own.
+An ordinary list choice states no `source`. A choice carried from a known list states its
+provider, as in `source: caDSR`. A JSON source of `LOCAL` stays `source: LOCAL`, which is plain
+text. An acronym of `LOCAL` inside `vocabulary` would request a lookup. A branch or an ontology
+also states `vocabulary.name`, and an ontology can state its service address as
+`vocabulary.serviceUri`. An instance answer's `vocabulary` holds `system`, `iri` and `version` only.
+The system is a lowercase token of letters, digits and hyphens that begins with a letter, in a
+definition and in an answer.
+JSON API names stay unchanged. See the
+[YAML mapping](https://metadatacenter.readthedocs.io/en/latest/yaml-mapping/).
 
 ### The Request
 
@@ -452,7 +451,7 @@ vocabulary of their own.
 POST /search
 {
   "query": "melanoma",
-  "types": ["ontology", "branch", "class", "valueSet"],
+  "types": ["ontology", "branch", "class"],
   "sources": [
     { "sourceSystem": "bioportal", "sourceAcronym": "DOID", "version": { "id": "63ef56df1a…" } },
     { "sourceAcronym": "NCIT" },
@@ -475,11 +474,11 @@ current release. Use a version object with an exact ID for a pin. An absent
 or blank `sourceSystem` means BioPortal. A reviewed unversioned selection
 uses `bioportal-current` with no version.
 
-`types` omitted means all four. `lang` is the preferred display language and does not narrow the
+`types` omitted means all three. `lang` is the preferred display language and does not narrow the
 search: recall already spans every language and synonym the store holds, and `lang` chooses which
 label comes back.
 
-Paging applies to every type in the request, which is what makes one call answer four tabs. To
+Paging applies to every type in the request, which is what makes one call answer three tabs. To
 page inside one tab, ask for that type alone.
 
 ### The Response
@@ -491,8 +490,7 @@ page inside one tab, ask for that type alone.
   "results": {
     "ontology": { "totalCount": 0,    "countCapped": false, "collection": [] },
     "branch":   { "totalCount": 412,  "countCapped": false, "collection": [ … ] },
-    "class":    { "totalCount": 9572, "countCapped": false, "collection": [ … ] },
-    "valueSet": { "totalCount": 13,   "countCapped": false, "collection": [ … ] }
+    "class":    { "totalCount": 9572, "countCapped": false, "collection": [ … ] }
   }
 }
 ```
@@ -545,11 +543,7 @@ by `limit` and `offset`, 100 children by default and at most 500, with `childCou
 there are in all.
 
 `type` names the constraint type the term is asked about. `class` and `branch` read the same tree,
-and so does a request without it. `valueSet` asks about a value set, whose children are its values.
-The source must then be a value-set collection, and the release must hold the IRI with values below
-it, because a value of the collection and a class of an ontology are terms a release holds as well.
-The picker asks this of a value set pinned to a release before it records the pick, as it checks a
-pinned class or branch against the tree it reads.
+as does a request without a type.
 
 The index is never read for a tree. It holds one parent a term, which is enough for the step a
 search row names, and a tree drawn from it left a term with several parents out of every parent but
@@ -665,14 +659,20 @@ Three things differ from a source-scoped search, and a client can tell which it 
   the label. Both need the snapshot. Absent rather than wrong, and narrowing to the source returns
   them.
 
-Value sets are reached through the collection that holds them, which the index does not record, so
-a corpus-wide request searches every served collection instead. EPA-PFAS is the only one, so the set
-is bounded, and an author need not name it to be shown what is in it.
+**A query can hold at most 8,192 characters.** A longer one is refused with a 400, on `POST /search`
+and as the `inputText` of integrated search. The longest names in the store run to about 6,300
+characters. A snapshot matches a query of more than 300 words only against names that hold it as
+typed.
 
 **A corpus-wide query needs at least two characters.** A single character matches a large fraction
 of 24 million names, and the cost is in reaching the cap rather than in the cap itself: "a" took
 18.6 seconds where "melanoma" takes 0.16. Naming a source lifts the limit, because that path reads
-one snapshot.
+one snapshot. A letter typed more than once, such as "a a", matches only names that hold that letter
+as a word.
+
+**A search can read the local stores for ten seconds.** After that `POST /search` stops it and answers
+503. The server does not notice a caller leaving, so the limit also ends a search nobody is waiting
+for. The `terminologyStore.searchLimitMillis` property changes it.
 
 ### Counts Come from Facets, Not from the Page
 
@@ -761,7 +761,8 @@ reporting one of those against a row that reads *melanoma* explains a row needin
 and picks an arbitrary synonym to do it with. Matching folds diacritics, so a label can answer a
 query it does not contain — `aquifere` reaches `aquifère`, which is reported.
 
-`obsolete` and `replacedBy` are recorded by the ingest and served by nothing today.
+`obsolete` and `replacedBy` are recorded by the ingest and returned on `POST /search` hits (not on
+the legacy `/bioportal/search` route).
 `replacedBy` is `{ "termIri": …, "termLabel": … }` when the source names a replacement.
 
 `hasChildren` and `descendantCount` are what make the branch results computable without a call
@@ -826,26 +827,6 @@ that only matched names would be empty for the second kind, which is most of wha
 The vocabulary half is a group-by over the match rather than a tally of the page, and the difference
 is not small: "melanoma" is in 113 vocabularies where its first thousand hits come from 88.
 
-### `valueSet` — A Curated List
-
-```json
-{
-  "type": "valueSet",
-  "sourceSystem": "bioportal",
-  "sourceAcronym": "HRAVS",
-  "termBaseIri": "https://…/analyte-class",
-  "termBaseLabel": "Analyte class",
-  "termCount": 37,
-
-  "matchType": "member",
-  "matchedTerms": [{ "termIri": "https://…/protein", "termLabel": "protein" }]
-}
-```
-
-`matchType` is `termBaseLabel` or `member`, and `matchedTerms` names the values that matched. A
-value set is small and enumerable, so this is the one type where a row can carry enough for an
-author to decide without opening anything.
-
 ### What Is Not Here, on Purpose
 
 Collapsing identical labels across vocabularies, the match-reason chip, ordering the ontology
@@ -856,38 +837,34 @@ one consumer of a general capability.
 ## The Term Picker
 
 What the picker is, what it replaces and how it behaves. This is the agreed design, not a plan;
-the work still open is in the numbered items.
+open work is tracked in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 ### What It Replaces, and Why
 
 The Workbench picker (`cedar-template-editor/app/scripts/controlled-term/`, about 3,600
 lines of JavaScript and a 32 KB template) asks an author to choose a search mode before
-searching: a term, an ontology to explore, or a value set. The author finds out whether
+searching: a term or an ontology to explore. The author finds out whether
 that mode had anything to offer only afterwards, and switching modes restarts the search.
 
 The new component inverts that. One query runs against every kind at once, and the author
 picks the kind from what the query actually found. An author filling a field usually knows
 which kind they want before they open the picker, and the ones who do not are better served
-by seeing all four answers than by guessing.
+by seeing all three answers than by guessing.
 
 ### Decisions Taken
 
-**The picker searches four kinds: ontologies, branches, terms and value sets.** Searching for
+**The picker searches three kinds of constraint, including ontologies, branches and terms.** Searching for
 an existing CEDAR field to reuse was considered and dropped. Every kind the picker returns is
 therefore a value constraint on the field, which keeps the result contract to one shape, keeps
 the component to one server, and leaves field reuse to whatever surface in the Template
 Designer owns it.
 
-**The Template Designer is the only host.** The picker belongs to template authoring, where
-constraints are written; CEE is the metadata viewing and entry surface and does its own
-value lookup at fill time. The two never load on one page, so the picker ships as a custom
-element rather than a library some other component imports, and the Angular runtime it
-carries is paid once by the page that uses it. CEE's fill-time term lookup stays where it
-is and is not a consumer of this component.
-
-The host being the AngularJS Template Designer has a consequence worth stating: the
-integration is DOM-level, setting properties and listening for events on the element, with
-no framework interop between AngularJS and Angular 22 in either direction.
+**Template authoring hosts embed it; CEE does not.** The picker belongs to template and
+value-constraint authoring (embedded in CED / Template Designer and Workspace via the
+`cedar-embeddable-value-constraint-designer` bundle); CEE is the metadata viewing and entry surface
+and keeps its own fill-time term lookup. Shipping the picker as a custom element keeps integration
+at the DOM boundary — setting properties and listening for events — without framework coupling in
+either direction.
 
 **The picker assembles the field's constraint set.** In `constraints` mode the host
 supplies `constraintSet`, and `constraintsSelected` returns the complete draft on
@@ -983,12 +960,8 @@ follows one of them, the first by IRI. That is why a chain is "a" path rather th
 concept is the one an author meant, and they are worth nothing at a round trip a row. Shown eight
 at a time and then a count, because a source decides what a synonym is and some decide oddly: BPT
 records "Description: Melanoma is the most aggressive form of skin cancer…" and a URL as exact
-synonyms of Melanoma, twenty-one names in all.
-
-What is still missing is a definition. The ingest captures labels and synonyms and no definition at
-all — the index holds ten name properties, `prefLabel` and `rdfs:label` through the four
-`oboInOwl:has*Synonym` — so a definition is an ingest change and a re-run across 1,215 ontologies,
-not a display one.
+synonyms of Melanoma, twenty-one names in all. Definitions are likewise captured at ingest (and
+backfilled from retained archives) and stored in the cross-snapshot index.
 
 **A term row carries nothing about the subtree beneath the term.** It showed a descendant count,
 which answers the branches tab's question: a class constraint is that term, and what sits under it
@@ -1046,7 +1019,7 @@ query as the Terms tab, filtered to hits with something beneath them and framed 
 "constrain to everything under this". The tab strip therefore keeps its promise that one
 query answers every tab.
 
-**Every settled keystroke queries all four kinds**, debounced and with superseded requests
+**Every settled keystroke queries all three kinds**, debounced and with superseded requests
 cancelled, so a badge never describes a query the author has moved on from.
 
 **A tab badge shows an exact count when it is small and a capped one when it is not**, and for the
@@ -1063,44 +1036,18 @@ already serves that recall, and taking it is the difference between an author fi
 term by the name they know and not finding it at all.
 
 **An author can narrow a search to named ontologies, and the narrowing applies to every
-tab.** One filter constrains terms, branches and value sets together, which is also the
+tab.** One filter constrains terms and branches together, which is also the
 cheapest way to make a query with hundreds of thousands of hits usable.
 
-**Provisional term and value-set creation is retired.** The old picker offers it from its
-first screen; the new one does not, and the capability leaves the authoring surface with it.
-Retiring creation does not retire the data — provisional terms already referenced by
-templates have to keep resolving — so the retirement is a decision about the picker, not
-about the terminology server's provisional endpoints.
+**The repository publishes itself**, as CEE, CED and the TypeScript model library do. Its version
+moves when the component changes rather than with the platform release run; it is registered in
+`cedar-cli` with `skip_from_release`, publishes to public npmjs through `cedarcli release npm`, and
+participates in development pin updates (`cedarcli publish components`) and build trains.
 
-**The repository publishes itself**, as CEE and the TypeScript model library do. Its version
-moves when the component changes rather than with the platform release run. `cedar-cli` has
-no entry for it and needs none: `skip_from_release` filters repos that are already
-registered, so a repository the CLI does not know is excluded already. Registering it later
-would buy the estate-wide checkout, pull and status commands, which run over the unfiltered
-list, and the entry would carry `skip_from_release` to stay out of the release run.
-
-**The component renders in shadow DOM** and exposes a small set of CSS custom properties for
-the host to theme it through, which is the contract CEE arrived at.
-
-**It takes CEE's design values, by copying them.** `_cee-tokens.scss` and the three embedded
-Roboto weights are copied into the picker verbatim, under CEE's filenames and with its `$cee-`
-prefixes, so a `diff` against the original is one command. CEE publishes only a built bundle to
-npm, so consuming the values from the package is not available, and a shared package is the
-thing to consider the first time a value has to change in both rather than work to do now. The
-controls themselves stay ours: Angular Material would make the two genuinely match, at the cost
-of a large dependency, and CEE's own M2-to-M3 migration is still open.
-
-**The neutrals are gathered rather than copied.** CEE has no neutral palette: its greys are
-literals written where each is used. So `_cedar-neutrals.scss` collects the recurring ones from
-what CEE renders — `#777` for a control border, `#555` for secondary text, `#f5f5f5` for a panel,
-`#d7e0df` for the tinted rule under its header — with each value's source noted. Body text is
-`rgba(0, 0, 0, 0.87)`, which CEE renders by inheriting Material's default rather than by stating
-it. That file is picker-owned and has nothing upstream to diff against. Consolidating these back
-into CEE would improve both and is not this repository's to do.
-
-Still open is spacing, which neither repository has as a scale. Embedding all three font weights
-also costs about 184 kB, most of the bundle; what that does to the budget is in
-[TERMINOLOGY-RUNBOOK.md](./TERMINOLOGY-RUNBOOK.md).
+**The component renders in shadow DOM** and consumes `@org.metadatacenter/cedar-design-tokens` for
+its shared palette, typography, spacing scale and Roboto font helpers (with a standalone embedded
+font bundle and a `host-fonts` variant; see [TERMINOLOGY-RUNBOOK.md](./TERMINOLOGY-RUNBOOK.md)),
+while keeping a small public CSS custom-property surface for host overrides.
 
 **Terms is the tab the picker opens on**, every time, so the landing place never moves under
 an author who is typing.
@@ -1109,19 +1056,23 @@ an author who is typing.
 reading the first handful of hits and recognizing one, so it does not ship on ordering that
 leaves the head of the list arbitrary.
 
-**Search and source availability.** The picker uses `POST /search` with the
-author’s CEDAR credentials. A missing catalog makes search unavailable. A missing
+**Search and source availability.** The picker uses `POST /search` (unauthenticated, so embedded
+hosts need no credentials). A missing catalog makes search unavailable. A missing
 release never changes the selected source. Display the warning on each affected
 source, including when an unversioned choice is reopened. Exact pins remain
 accessible under their original source.
 
-The legacy `/bioportal/search` route has no version selector. Its remaining
-consumers are tracked on the [roadmap](TERMINOLOGY-ROADMAP.md#search-and-ranking).
+The legacy `/bioportal/search` route has no version selector. Unversioned BioPortal discovery
+decisions are tracked in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md), and withdrawing the
+first-generation terminology routes when the legacy Template Editor retires is tracked in
+[BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
 Integrated search evaluates a field’s allowed choices. It cannot replace
 version-aware authoring search.
 
-**Property search and relation-type selection are retired**, on the same terms as
-provisional creation: the picker keeps to the four kinds it advertises.
+**Provisional creation is retired; property search is opt-in via `termTypes`.** The picker keeps to
+the search categories the embedding host configures: constraint authoring passes
+`['ontology', 'class', 'branch']`, while property-IRI picking enables `'property'` backed by the
+local `/properties` API.
 
 **Ontologies are found by name first, then by the vocabularies the query landed in.** Name and
 acronym matches lead, ordered by match quality and then alphabetically. After them come the
@@ -1155,14 +1106,9 @@ requires a verified source assignment.
 
 ### What Each Tab Shows
 
-The four kinds are one question at three scales plus a fourth thing. How much of a vocabulary
-may this field draw from — all of it, a subtree, a single concept? A value set answers
-something else: whether somebody has already written the list by hand.
-
 Two of the tabs are views over one search. Terms and branches come from a single class query,
 branches being the hits that have descendants, so their counts are related rather than
-independent. Ontologies filter a list cached once per session, and value sets are their own
-corpus.
+independent. Ontologies filter a list cached once per session.
 
 **Terms — which concept, and whose.** One row per distinct preferred label, expanding to the
 vocabularies that offer it. A row carries the label, the ontology, a definition snippet, and a
@@ -1192,23 +1138,12 @@ root as a breadcrumb, the descendant count, and two or three example descendants
 breadcrumb is what separates *disease* in DOID from *disease* in an upper ontology, and the
 examples are what tell an author whether the subtree is the one they pictured.
 
-**Value sets — whether the list already exists.** The tab stays, though EPA-PFAS is the only
-value-set collection CEDAR serves: a value set is a distinct constraint kind with its own
-shape. The caDSR import ([legacy value-set migration](TERMINOLOGY-ROADMAP.md#legacy-value-set-migration)) binds imported fields to reusable CEDAR constraints. A
-search naming no source looks in every served collection, so an author is shown what is
-there without having to name it.
-
-It is the one tab where showing contents is cheap,
-because value sets are small and enumerable. The row gives the name, its collection, how many
-values it holds, which of its values matched the query, and the first few values inline. An
-author can usually decide without opening anything, which is not true of the other three.
-
 ### How It Behaves
 
 The component runs against the live corpus. `POST /search` on the terminology server backs it,
 and a cross-snapshot index backs corpus-wide queries.
 
-**The endpoint.** A query at a named version or the current one, across the four constraint
+**The endpoint.** A query at a named version or the current one, across the three constraint
 types, in one call. Per-source blocks say which snapshot answered, whether it can be pinned, and
 — for a source that could not be searched — why, rather than letting its absence read as an
 absence of matches. A source may be named once per request, because a hit carries the addressing
@@ -1296,7 +1231,7 @@ a host that changes one. Escape leaves a clean picker. The modal table exposes
 time Escape keeps the dialog open even when focus is on a host control. Apply saves
 the selection and explicit Cancel discards it. Inline edits take effect immediately.
 
-**Twenty-nine browser tests drive the built bundle**, with the terminology server stubbed, so the
+**A hermetic browser suite drives the built bundle**, with the terminology server stubbed, so the
 suite is hermetic and says what the component does with an answer rather than whether the answer
 was good. They hold the faults this work found by hand, which is every fault it found: a fold that
 swallowed a group, a panel that cleared the list an author was choosing from, rows reading "BERO
@@ -1329,7 +1264,7 @@ alphabetically and never reached the vocabularies that hold the terms.
 one release, opening the history described above. Choosing the newest unpins rather than pinning to
 today's version, so a constraint records a version only when the author chose one.
 
-Three things the work measured that the plan below rests on:
+Three baseline measurements that informed the search contract:
 
 - A corpus-wide query needs at least two characters. One matched a large fraction of 24 million
   names and took 18.6 seconds where "melanoma" takes 0.11.
@@ -1343,42 +1278,38 @@ Three things the work measured that the plan below rests on:
   endpoints unavailable rather than answering from BioPortal, which is what makes the difference
   visible instead of silent.
 
-## Legacy value set inventory
+## caDSR direct-import scope
 
-The 16 November 2026 production snapshot contained 40,741 artifacts with
-non-empty `valueSets` across 40,606 fields, 112 templates and 23 elements.
-Occurrences included 41,086 `CADSR-VS`, 48 `CEDARVS` (37 by acronym and
-11 by full IRI) and 12 `NLMVS`. The 25 December 2026 conversion replaced every one on
-production and staging. Single answers whose source is `CADSR-VS` or `NLMVS` remain.
+The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md) with
+`--duration` planned 60,265 of 60,301 released CDE versions and 15,646 definitions
+offline from the 1 July 2026 export. Both the CDE and its exact domain revision must
+be `RELEASED`. Only referenced eligible domains enter publication planning. Five
+released CDEs refer to four draft or retired domains. The same **31 additional
+CDEs across 13 domain versions** remained unsupported on 18 June and 1 July.
 
-The `cedar-cadsr-tools` rehearsal against the 1 July 2026 export identified
-43 released CDEs in 19 domains without a faithful mapping. These are the
-original cases for rerunning the comparison.
+| Source restriction | CDEs | Domain versions | Evidence |
+|---|---:|---:|---|
+| Enumerated by reference | 11 | 5 | Uberon, ICD-10-CM and OBIB still need confirmed scope or output semantics. |
+| Clock or date interpretation | 17 | 5 | Two masks end in `rr` with unverified meaning. A shared `HL7TSv3` domain covers both date and time questions. Two other masks or facets conflict with their datatypes. |
+| Contradictory bounds | 3 | 3 | `3134663v1`, `6835333v1` and `2429797v1` have minima above their maxima. |
 
-- **Enumerated by reference** (16 CDEs, 9 domains): caDSR ships only placeholder rows for
-  Uberon, NCI Thesaurus, ICD-10-CM, NCBI Taxonomy, OBIB and HGNC; map them to ontology or
-  branch constraints on the local store, with a policy for the bundled rows.
-- **Temporal formats and datatypes** (20 CDEs, 6 domains): `rr` (AM/PM) time formats in
-  `7169246v1` and `3412599v1` (check whether recent `hh:mm:rr` handling clears them);
-  variable-precision `HL7TSv3` in `5332931v1`; `TIME` with unit `min` in `2719039v1` (a
-  duration); `DATETIME` with `decimals=0` in `2178085v1`; and `DATE/TIME` with `hh:mm` in
-  `10428052v1`.
-- **Floating-point values with length limits** (4 CDEs, 2 domains: `7771543v1` and
-  `15099152v1`): currently refused while length limits on other numeric types become warnings;
-  decide whether to align the two.
-- **Contradictory bounds** (3 CDEs, 3 domains: `3134663v1`, `6835333v1` and `2429797v1`):
-  invalid upstream; keep refusing them and report them to caDSR.
+The earlier rehearsal produced 60,258 fields and 17,277 definitions. The new plan
+includes four floating-point fields and three decimal minute quantities with
+advisory character limits and five [external vocabulary fields](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#reviewed-external-vocabularies).
+It withholds the five fields with ineligible domains. Publication requires all
+relevant releases to be served. The [routing exclusions](TERMINOLOGY-RUNBOOK.md#sources-kept-on-bioportal)
+affect NCBITAXON even when the pinned snapshot is installed.
+Removing domain revisions from an empty catalog's plan can change publication
+numbers. Check existing bindings and predecessor links before replacing a catalog.
 
-The `--separate-code-meanings` option recovered 357 released CDEs in that
-experiment. Compare effective values, public ID and version with and without
-it. Check the value constraint, template, element, IRI field, multi-instance
-field and literal field meta-schemas, the YAML readers and writers,
-`cedar-test-artifacts` and the designer corpus before retiring the old shape.
-
-The original five-package HL7 coverage study found 1,880 of 2,188 ValueSets
-expressible as flat rules (85.9%). See the [coverage study](https://github.com/metadatacenter/cedar-research/blob/main/findings/020-fhir-coverage.md)
-and [capability matrix](https://github.com/metadatacenter/cedar-research/blob/main/findings/018-fhir-cedar-value-constraint-matrix.md).
-Coverage of a rule shape does not demonstrate equivalent expansion.
+Separating distinct meanings of repeated codes recovered 357 released CDEs in
+the earlier rehearsal. The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision)
+now uses one answer format for every permissible value. It combines agreeing
+labels and complete ordered mappings within an exact code and uses the lowest
+numeric meaning ID in each group. Meaning versions remain in the crosswalk.
+For migration, join the previous full answer IRI with the value domain public
+ID and version. The same old IRI can correspond to different meanings in
+different revisions.
 
 ## Source review
 
@@ -1388,7 +1319,7 @@ Recompute the counts on the proposed catalog and its matching index.
 - The 22 December 2026 [Rule 31 review](TERMINOLOGY-RUNBOOK.md#reviewing-constraint-iris)
   supersedes the earlier estimate of 26,552 patchable entries. On the same
   16 November archive, 9,200 of 31,287 entries met the release, ownership and
-  configured local source checks. The count excludes value sets. Of those
+  configured local source checks. Of those
   eligible entries, 1,867 retain a declared `.owl` suffix. Both OBO PURL
   drafts identify GAZ, which is served unversioned. Leave them unchanged.
   These are report counts, with no authorization to write artifacts.
@@ -1397,11 +1328,13 @@ Recompute the counts on the proposed catalog and its matching index.
   1,606,019 edges contributed by imports. Live refetching cannot reproduce an
   earlier capture by itself. In a separate identity rehearsal, 348 of 5,827
   releases lacked an assignable source IRI.
-- The November archive contained 107 distinct legacy NCBITAXON IRIs across
-  91 templates, 40 elements, seven fields and 877 instances. Test `561`, `9606`,
-  `131567` and `10239` in both namespaces. For example, verify equivalence
-  between `http://purl.bioontology.org/ontology/NCBITAXON/561` and
-  `http://purl.obolibrary.org/obo/NCBITaxon_561` with the publisher.
+- The 30 December 2026 archive contained 107 distinct direct legacy NCBITAXON IRIs
+  across 92 templates, 40 elements, seven fields and 877 instances. The [migration replay](https://github.com/metadatacenter/cedar-research/blob/main/findings/025-terminology-replay.md#ncbitaxon-migration-replay-on-30-december-2026)
+  separates the main vocabulary, GNA module, ordinary links and encoded type references.
+  The [cutover procedure](TERMINOLOGY-RUNBOOK.md#organism-vocabulary-cutover) uses OBO
+  IRIs such as `http://purl.obolibrary.org/obo/NCBITaxon_561` and replaces the two
+  modules with ordinary pinned branches. The vocabulary system stays `bioportal`.
+  Test `561`, `9606`, `131567` and `10239` in the deployed namespace.
 - The 5 December FLOPO candidate `468a58de0cdb888b7fda2b301b6f6f6141ccbc3322c874d211819631222e7ff6`
   held 33,434 concepts, 64,309 edges and five browse roots. It retained all
   24,693 previous FLOPO identifiers, added 3,809 and removed 5,972 imported IDs.
@@ -1434,7 +1367,6 @@ keystroke, including debounce, transfer and rendering.
 | First useful suggestions visible in the picker | <250 ms |
 | Full results page visible with counts | <500 ms |
 
-
 A 250 ms debounce consumes the entire first-suggestion budget. Separate backend
 timings from end-to-end measurements. Include paste, deletion, cancellation,
 cold reads and concurrent users. Compare `t cell` and `protein c` with ordinary
@@ -1452,12 +1384,7 @@ Reconsider these options when a concrete use case justifies them.
 - **`lockedDate`**, resolving unpinned dependencies as of a date. CEDAR already freezes exact pins
   on publish.
 - **Archival expansion snapshots.** Content-addressed snapshots already reproduce an expansion.
-- **A read-only FHIR terminology facade** (`$expand`, `$validate-code`, `$subsumes`), only if
-  external FHIR clients need it.
-- **Verification across the whole 2,188-definition FHIR corpus** against an independent FHIR
-  server.
-- **Typed external identifiers and versions**: FHIR canonical URL, VSAC OID, caDSR public ID, and
-  business versions such as `4.0.1-ballot`.
+- **Typed external identifiers and versions**, such as VSAC OIDs and caDSR public IDs.
 - **Per-member designations and a constraint-level term language**.
 - **Richer non-coded domains**: UCUM or QUDT units and allowed unit sets, exclusive bounds, `step`,
   temporal and relative bounds, and hybrid domains such as a decimal or a coded qualifier.
@@ -1466,11 +1393,8 @@ Reconsider these options when a concrete use case justifies them.
   designer.
 - **Assisted upgrade across templates**, combining a constraint's references with its diff to create
   drafts and rebind fields in bulk.
-- **Local narrowing of a shared constraint** on one field, and R5-style additional bindings.
+- **Local narrowing of a shared constraint** on one field.
 
 Some capabilities are out of scope. SNOMED CT ECL and description-logic reasoning need a dedicated
-engine, so an import reports them as unsupported. CEDAR consumes code systems rather than authoring
-them, so it does not author CodeSystems, supplements or `NamingSystem`s, and small local code lists
-use permissible-value lists instead. FHIR XML, RDF and a full FHIR REST server, `FHIRPath`
-invariants and profile slicing, contained CodeSystems, and `ConceptMap` authoring with `$translate`
-are also outside value-constraint management.
+engine. CEDAR consumes code systems rather than authoring them, and small local code lists use
+permissible-value lists instead.

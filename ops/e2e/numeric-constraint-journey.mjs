@@ -31,7 +31,10 @@ export async function numericConstraintJourney({page,base,user,folderId,name,cre
   await low.fill('125');await high.fill('190');await editorStatus(page,/^Modified$/).waitFor();
   const latest=(await call(user.auth,'GET','/templates/'+enc(tid))).body;
   for(const key of ['Low','High'])Object.assign(latest.properties[key]._valueConstraints,{minValue:150,maxValue:175});
-  const tightened=await mutate(user.auth,'PUT','/templates/'+enc(tid),latest);assert.equal(tightened.status,200,tightened.text);
+  // Deliberately change an existing constraint while the record is open in the editor.
+  const templatePath='/templates/'+enc(tid);
+  const tightened=await mutate(user.auth,'PUT',templatePath+'?allow_breaking_update=true',latest,{etagPath:templatePath});
+  assert.equal(tightened.status,200,tightened.text);
   const report=await call(user.auth,'POST','/artifact-validations/instance',{
     ...before.body,Low:{'@value':'125','@type':'xsd:decimal'},High:{'@value':'190','@type':'xsd:decimal'},
   });

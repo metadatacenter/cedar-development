@@ -514,6 +514,23 @@ class NativeProcessSafetyTest(unittest.TestCase):
             "ARGS: -XX:-UseBASE64Intrinsics -Xmx2g -jar /staged/group.jar server ",
             result.stdout, result.stderr)
 
+    def test_local_source_additions_preserve_both_terminology_lists(self):
+        def lists(**overrides):
+            return subprocess.check_output(
+                ["bash", "-c", 'source "$1"; printf "%s\\n" "$CEDAR_TERMINOLOGY_LOCAL_ONTOLOGIES" '
+                 '"$CEDAR_TERMINOLOGY_LOCAL_ROOTS_ONTOLOGIES"', "profile",
+                 str(DEVELOPMENT / "bin/util/set-env-generic.sh")],
+                env={"PATH": os.environ["PATH"], "CEDAR_TERMINOLOGY_OBO_TAXONOMY": "true", **overrides},
+                text=True).splitlines()
+
+        defaults = lists()
+        self.assertEqual(2, len(defaults))
+        self.assertEqual(defaults, lists(CEDAR_TERMINOLOGY_ADDITIONAL_LOCAL_SOURCES=""))
+        self.assertTrue(all("NCBITAXON" in value.split(",") for value in defaults))
+        extra = "sample:*,other:ABC"
+        self.assertEqual([value + "," + extra for value in defaults],
+                         lists(CEDAR_TERMINOLOGY_ADDITIONAL_LOCAL_SOURCES=extra))
+
     def test_terminology_policy_is_local_to_the_catalog_and_explicit_override_wins(self):
         with tempfile.TemporaryDirectory() as directory:
             java = Path(directory) / "bin" / "java"

@@ -149,13 +149,14 @@ If request messages are pending but `max_id` does not move, inspect the consumer
 A retrying consumer can remain alive without making progress.
 
 ```bash
-grep -n 'log queue consumer failed' $CEDAR_HOME/log/cedar-worker-server/dropwizard*.log | tail -5
+grep -n 'log queue consumer failed' "$CEDAR_HOME"/log/cedar-worker-server/dropwizard.log | tail -5
+zgrep -n 'log queue consumer failed' "$CEDAR_HOME"/log/cedar-worker-server/dropwizard-*.log.gz | tail -5
 ```
 
 That line appears **only on the first failure**; later ones are collapsed to a count, so search the
-whole file, not the tail — and every file, not just the current one: the appender rotates daily
-(`dropwizard-%d.log`, five archives kept). An absent error may have rotated out; it does not prove
-the consumer is making progress.
+whole file, not the tail — and every archive, not just the active file: the appender rolls by day
+and size (`dropwizard-%d.%i.log.gz`, `maxFileSize: 100MiB`, `totalSizeCap: 2GiB`, 30 archives kept).
+An absent error may have rotated out; it does not prove the consumer is making progress.
 
 `AppLoggerQueueProcessor` logs nothing per message in normal operation, so **silence proves nothing
 either way.** Use `max_id` as the liveness signal, not the log.
@@ -223,11 +224,12 @@ safety. Migration, rollback limits and incomplete-request handling are documente
 ### Reading the Reason
 
 `AppLoggerQueueProcessor.deadLetter` writes the exception at ERROR, as does
-`QueueServiceWithBlockingQueue.deadLetter` on a failed move. Search `dropwizard*.log` across rotated
-archives (see §4):
+`QueueServiceWithBlockingQueue.deadLetter` on a failed move. Search `dropwizard.log` and rotated
+`dropwizard-*.log.gz` archives (see §4):
 
 ```bash
-grep -h -A60 -E 'dead-letter|unprocessable' "$CEDAR_HOME"/log/cedar-worker-server/dropwizard*.log \
+{ grep -h -A60 -E 'dead-letter|unprocessable' "$CEDAR_HOME"/log/cedar-worker-server/dropwizard.log; \
+  zgrep -h -A60 -E 'dead-letter|unprocessable' "$CEDAR_HOME"/log/cedar-worker-server/dropwizard-*.log.gz; } \
   > ~/dl-$(hostname -s).txt
 
 # which dependency, and when

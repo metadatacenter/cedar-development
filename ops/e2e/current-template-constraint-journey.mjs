@@ -45,7 +45,9 @@ export async function currentTemplateConstraintJourney({page, base, user, folder
   await editorStatus(page, /^Modified$/).waitFor();
   const updatedTemplate = (await read("templates", templateId)).body;
   updatedTemplate.properties.Code._valueConstraints.regex = "^[A-Z]+$";
-  const tightened = await mutate(user.auth, "PUT", "/templates/" + enc(templateId), updatedTemplate);
+  const templatePath = "/templates/" + enc(templateId);
+  const tightened = await mutate(user.auth, "PUT", templatePath + "?allow_breaking_update=true", updatedTemplate,
+    {etagPath: templatePath});
   assert.equal(tightened.status, 200, tightened.text);
 
   const draft = structuredClone(before.body);

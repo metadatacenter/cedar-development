@@ -132,6 +132,8 @@ describe("fixtures", () => {
     const guidance = template.properties.Guidance;
     assert.equal(guidance["@type"], "https://schema.metadatacenter.org/core/StaticTemplateField");
     assert.equal(guidance.properties, undefined);
+    assert.deepEqual(Object.keys(guidance["@context"]), ["schema", "pav", "bibo", "oslc"]);
+    for (const iri of Object.values(guidance["@context"])) assert.match(iri, /^http/);
     assert.match(guidance._ui._content, /<a href="javascript:window\.__cedarXssHits\.push\('js-uri@guidance\.content'\)">/);
     assert.ok(template.required.includes("Notes") && template.required.includes("Website") && !template.required.includes("Guidance"));
     assert.ok(template._ui.propertyLabels.Notes.startsWith(`${token} notes label `));

@@ -262,6 +262,20 @@ class CedarZapBaselineTest(unittest.TestCase):
         )
 
 
+# ---------------------------------------------------------------- reports
+
+
+class ReportScrubTest(unittest.TestCase):
+    def test_a_report_another_user_wrote_is_still_scrubbed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "zap-x.md"
+            report.write_text("Authorization: s3cret-token", encoding="utf-8")
+            report.chmod(0o444)  # As a file the container owns is to this process: readable only.
+            zap._scrub_file(report, ["s3cret-token"])
+            self.assertNotIn("s3cret-token", report.read_text(encoding="utf-8"))
+            self.assertEqual([report.name], [path.name for path in Path(directory).iterdir()])
+
+
 # ---------------------------------------------------------------- rules file
 
 
@@ -288,15 +302,22 @@ class RulesFileTest(unittest.TestCase):
             levels[rule_id] = level
 
     def test_out_of_scope_patterns_cover_only_keycloak(self):
-        patterns = [re.compile(line.split("\t")[2]) for line in self.rows() if line.split("\t")[1] == "OUTOFSCOPE"]
-        self.assertTrue(patterns)
-        for pattern in patterns:
-            # zap-baseline.py applies each pattern with match(), from the start of the URL.
-            self.assertTrue(pattern.match("https://auth.metadatacenter.orgx/realms/CEDAR/.well-known"))
-            self.assertTrue(pattern.match("https://auth.metadatacenter.orgx/realms/CEDAR/.well-known/openid-configuration"))
-            self.assertIsNone(pattern.match("https://auth.metadatacenter.orgx/realms/CEDAR/account/"))
-            self.assertFalse(pattern.match("https://workspace.metadatacenter.orgx/"))
-            self.assertFalse(pattern.match("https://resource.metadatacenter.orgx/auth.x/"))
+        rows = [line.split("\t") for line in self.rows()]
+        patterns = {rule: re.compile(pattern) for rule, level, pattern in rows if level == "OUTOFSCOPE"}
+        realm = "https://auth.metadatacenter.orgx/realms/CEDAR"
+        frame = f"{realm}/protocol/openid-connect/login-status-iframe.html"
+        # zap-baseline.py applies each pattern with match(), from the start of the URL.
+        covered = {"10038": (f"{realm}/.well-known", f"{realm}/.well-known/openid-configuration"),
+                   "10020": (frame, f"{frame}?version=abc")}
+        self.assertEqual(set(covered), set(patterns))
+        everywhere_else = (f"{realm}/account/", f"{realm}/protocol/openid-connect/auth", f"{frame}/more",
+                           "https://workspace.metadatacenter.orgx/", "https://resource.metadatacenter.orgx/auth.x/",
+                           "https://workspace.metadatacenter.orgx/realms/CEDAR/protocol/openid-connect/login-status-iframe.html")
+        for rule, pattern in patterns.items():
+            for url in covered[rule]:
+                self.assertTrue(pattern.match(url), f"{rule} {url}")
+            for url in everywhere_else:
+                self.assertIsNone(pattern.match(url), f"{rule} {url}")
 
     def test_keycloak_advisory_rules_are_listed(self):
         levels = {line.split("\t")[0]: line.split("\t")[1] for line in self.rows() if "OUTOFSCOPE" not in line}

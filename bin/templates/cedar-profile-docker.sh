@@ -21,6 +21,11 @@ fi
 # schemas at startup. Without this, cedar-main.yml only validates them and the services refuse to start.
 export CEDAR_MYSQL_SCHEMA_ACTION="update"
 
+# Developer Docker Compose exception: cedar-infra-mysql initializes with auto-generated self-signed
+# TLS certificates that no JVM truststore carries. REQUIRED keeps TLS encryption enabled while
+# skipping CA verification, and CEDAR_MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL stays unset (false).
+export CEDAR_MYSQL_SSL_MODE="${CEDAR_MYSQL_SSL_MODE:-REQUIRED}"
+
 #------------------------------------------------------
 # CEDAR network settings
 export CEDAR_NET_GATEWAY=192.168.17.1

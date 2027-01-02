@@ -4,11 +4,27 @@ Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADM
 
 ## What a field means
 
+**Check the namespace on each route.** A local search result and successful membership
+check can coexist with a remote class tree or an unpinned expansion using different IRIs.
+Probe both branch and whole-ontology retrieval, pinned and current releases, the selected
+path and mixed-source fields. Keep incompatible identifiers local through failures.
+See the [organism vocabulary cutover](TERMINOLOGY-RUNBOOK.md#organism-vocabulary-cutover).
+
+**Check the parent ontology before retiring a module.** Some modules reuse the parent’s identifiers. An existing branch in a module field can identify the candidate root. Test answers against each source separately and against the combined rule, including fields with no answers. Similar term counts cannot establish that two releases contain the same choices.
+
+**Read every answer at a candidate path.** A vocabulary can import another vocabulary's hierarchy. Filtering answers by the expected identifier prefix misses selections from that hierarchy. Compare the original and proposed roots, active descendants and labels. A direct binding to the imported vocabulary can preserve a category, whereas a field asking for a species may need a taxon. Replaying saved answers tests existing data. Establish the scope of future choices separately.
+
+**Migrate an identifier with its field rule.** A TaxID can resolve in another release while the field's branch root disappears. Check each stored selection against its converted field, including companion sources. Distinguish an unavailable operand from an excluded answer. The same IRI prefix can occur in a module, a link field or a type declaration. Give each a separate scope.
+
+**Check each copy before repairing a choice list.** A field identifier can occur at different paths with different selection rules. Target the parent and exact path together. The editor’s handling of competing defaults tells us what a new form displays. Recover the intended default from the source and matching copies where possible. Preserve every distinct answer and its order, check saved instances, and verify both YAML forms before tightening validation.
+
+**Keep the resolution rule on each term occurrence.** An IRI can be a choice defined by one list and a vocabulary term in another field. Preserve the stored type, source string and any vocabulary binding separately. When testing a conversion, compare explicit choices, exclusions, actions and bound copies separately. Check that a default still resolves under the complete field. A successful JSON round trip alone cannot establish that a vocabulary is available. A list-defined answer with a release or binding attached needs explicit review before YAML export. Silently changing it into an ontology term changes which answers the field admits.
+
 **A surviving target is a weak refresh check.** A branch can retain its root while gaining descendants or losing an imported default. Compare the complete field before and after, including pinned companions, unions and actions. Verify defaults separately. Then ask which recorded answers would be affected. Keep missing sources and unresolved joins visible. Zero confirmed losses has limited meaning when part of the comparison is unknown.
 
 **Count the thing the reader cares about.** Evaluate a shared definition once, trace it to every field occurrence, then count distinct affected templates. For observations, distinguish coded occurrences from distinct records. A repeated field or a template that uses two changed branches can otherwise inflate impact. A floating constraint does not identify the release used at entry.
 
-**Look for reusable sets in ordinary fields.** A branch or an explicit list can encode a community convention even when nobody has published a value set. Report whether repetition means multiple fields, revisions or independent families. Check purpose, order, release bindings and ownership before treating equal membership as evidence that a shared set would work.
+**Look for reusable constraints in ordinary fields.** A branch or an explicit list can encode a community convention even when nobody has published a standalone value constraint. Report whether repetition means multiple fields, revisions or independent families. Check purpose, order, release bindings and ownership before treating equal membership as evidence that a shared constraint would work.
 
 **Keep four questions separate.**
 
@@ -22,6 +38,11 @@ Read this before proposing an investigation. Use the [roadmap](TERMINOLOGY-ROADM
 A branch root can pass verification yet be absent from a descendants list. Test both behaviors before changing policy. Adding a broad parent can increase historical coverage and reduce required specificity. The author needs to see that trade-off.
 
 ## What a ranking should optimize
+
+**Inspect every step of an ancestor query.** When versioned search is slow on deep hierarchies,
+check SQLite’s recursive join as well as the final lookup. Keep the recursive row first so
+each step uses the IRI index. A VM instruction budget catches repeated source scans without
+depending on wall-clock speed. Verify the ancestor order, depth limit and source scope too.
 
 **Label, source and answer are different decisions.** An author searching for a term first sees grouped labels, then sources within a label. Distinct sources can carry the same IRI, and one source can supply several matching IRIs. Measure the exact row as well as the ontology. In CEE a scientist is choosing a permitted answer for a particular sample. A common source gives little evidence for that answer.
 
@@ -43,37 +64,55 @@ A branch root can pass verification yet be absent from a descendants list. Test 
 
 **Confidence is a hypothesis.** A high general relevance score can suppress a useful specialist source. Compare against the strongest simpler rule and remove individual signals to identify what contributed. A label such as “high confidence” needs calibration before it can communicate risk to a user.
 
-## Migrating legacy value sets
+## Migrating caDSR constraints and bindings
 
-**Established.** A legacy caDSR value-set identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on external value sets, report the comparison as unverifiable until the corresponding expansion is available.
+**Follow the references before filtering an import.** Check workflow on the CDE and the exact domain revision separately. A released field can refer to an older or draft definition. Filtering the source before planning can renumber later CEDAR revisions without changing their rules. A definition unused by the new import can still be bound in a template, element or standalone field. Verify existing bindings, saved answers and predecessor links independently before retiring anything.
+
+**Evaluate classification links separately from CDE eligibility.** A released CDE can be used by a training scheme. Even same-day caDSR exports can omit a referenced scheme or item. Compare the exact versioned paths against the source tree and verify that CEDAR loaded it. Keep valid assignments and report missing paths separately from failed writes. Matching on a label can attach a field to the wrong branch. Recheck unresolved keys on refresh because the importer attaches categories when creating a field.
+
+**Test reference vocabularies with source examples.** Compare the returned identifiers with the required namespace and check that the source's own examples belong to the proposed branch. An ontology can include imported classes, and a named anatomical system can have parts outside its subclass hierarchy. Check the requested exported code or name separately, including character limits. Preserve explicit caDSR fallback answers alongside a confirmed branch.
+
+**Check the served release before publication.** A local snapshot and a valid branch definition can coexist with a routing policy that excludes the release. Query the exact version through the destination service and test membership there. Treat an unavailable release separately from a rejected term. Preserve an unverified draft and its ledger so publication can resume.
+
+**Check who created a list.** Match the resource ID to its import or conversion ledger. Filtering by an answer namespace can hide other choices and make two different lists appear identical.
+
+**Distinguish the list publisher from the code system.** A list can enumerate codes from several vocabularies, and a newer import can mint different addresses. Trace the old set identifier and field path through the conversion receipts. Preserve the exact member IRIs and compare the complete offered set before binding to a replacement. Count saved selections by template, field path and IRI so that a different field using the same code does not inflate the impact.
+
+**Established.** A caDSR domain identifier can appear on multiple fields with different stored term counts. An identifier or count alone cannot establish that the permitted answers agree. Compare the versioned source domain and its codes with the imported definition and each bound field. Where some rules still depend on unexpanded external vocabularies, report the comparison as unverifiable until the corresponding expansion is available.
 
 **Established for the direct importer.** A reusable temporal definition supplies the datatype. Each field supplies its own granularity on creation. Check year-only and month-only inputs explicitly. Treat unknown clock formats, durations and quantities as unresolved until the source semantics are clear. An offline import plan alone cannot verify the initial request. Publish a sample through the API, read the fields back and replay it with both the original and a fresh ledger.
 
-**Established for the audited caDSR exports.** Count repeated codes within a domain revision, then count affected fields separately. Only offer a shared code when it has one current meaning or all current rows agree on the display and the full ordered concept mapping. Preserve the underlying rows. Withhold a domain if any code remains ambiguous. Never use a shared label or a matching count as proof of the meaning of an earlier answer. Exercise a fresh import and both forms of replay against isolated stores.
+**Established for the audited caDSR exports.** Count repeated codes within a domain revision, then count affected fields separately. Combine current rows for an exact code only when their labels agree ignoring case and their complete ordered concept mappings match. Keep distinct groups as separate choices. Preserve the underlying rows. Withhold a domain if any code remains ambiguous. Never use a shared label or a matching count as proof of the meaning of an earlier answer. Exercise a fresh import and both forms of replay against isolated stores.
 
-**Separate answers for new fields.** A repeated code can represent several choices when each current row supplies a distinct value meaning ID and version. Keep the full answer IRI through storage and export. A consumer that keeps only the submitted code loses the distinction. Use the [direct importer’s opt-in policy](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision) only after checking those consumers. Compare the proposed revision history as well as the rules. An earlier revision becoming eligible can shift later publication numbers in an empty destination.
+**Test simpler grouping rules against the whole catalog.** Matching codes and labels can hide choices with incomplete mappings. Require positive evidence for every concept and its origin and order. Compare the resulting groups to the current crosswalk and check stability with reversed input. A deterministic representative does not establish a preferred definition.
+
+**Test answer identity separately from display.** Check both directions of the code-to-meaning mapping within every domain revision. Compare meaning metadata and membership separately across revisions. Preserve the exact submitted code and test URL normalization with a code consisting of a single period. Keep the source version in the crosswalk even when it does not distinguish answers.
+
+**Preserve the revision when migrating answers.** The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision) uses the domain ID, the lowest numeric meaning ID in each group and the exact code for every answer IRI. A code alone can name several choices. A historical code-based IRI can resolve to different meaning IDs across revisions. Use the original domain public ID and version together with the full historical IRI, and withhold uncertain matches. Compare revision histories as well as rules. An earlier revision becoming eligible can shift later publication numbers in an empty destination.
 
 **Established for duration text.** A clock reading cannot express elapsed time such as
-`1 day, 2 hours`. The [duration text trial](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#experimental-duration-text)
+`1 day, 2 hours`. The [duration text trial](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#experimental-duration-text)
 preserves written units. A pattern mismatch marks a value invalid while still allowing a save.
 Test both verdicts. Generic instance readers can preserve a typed `xsd:duration` literal, but that
 round trip alone establishes neither a field type nor an enforceable value constraint. Check which
 units survive conversion and whether a compound answer retains its meaning before migrating data.
+
+**Check both directions before updating a FHIR reader.** The same generated
+rules can hide changes to release diagnostics, canonical URIs and mapping
+extensions. Replay the package plans, then export the eligible rules. Include
+OID aliases and systems the selected catalog does not hold.
+
+**Measure filtering separately from membership.** A short code can match
+thousands of display labels. Check later pages and the ceiling flag before
+treating a missing first-page result as a lost answer. For a known IRI, use
+exact membership verification. When optimizing expansion, compare whole pages,
+order, totals and diagnostics against the same catalog.
 
 ## Finding reusable constraints
 
 **Established for explicit lists.** A name or description can omit every answer someone searches for. Distinguish finding a definition by its metadata, finding one that lists several answers, and verifying that it permits exactly those answers. A list can contain additional choices or different codes with the same display label. For an exact set, compare distinct answer identities within a revision. Evaluating branches, exclusions or ranges also requires the effective rules and any applicable terminology release.
 
 **Established for listed answers.** Search indexes the labels and identifiers of the answers that a value constraint or a field lists in its own document. A query reaches them only through `[pv]`, so an ordinary search returns what it returned before. The [offline search comparison](https://github.com/metadatacenter/cedar-microservice-libraries/tree/257d0324340c35839b7f942895cce8b0272c7efb#value-constraint-search-comparison) measured the cost of the index. Count value constraints separately from bound fields, because each bound field holds a copy of its list. Each resource matches under its own permissions, including counts, so a match on a readable field does not disclose a private source.
-
-## FHIR ValueSet coverage
-
-**Established for the [pinned corpus](TERMINOLOGY-RUNBOOK.md#fhir-coverage-experiment).** Check
-rule transport, membership on a specified release and full resource exchange separately.
-Whole-system rules need a matching CodeSystem and an explicit selection policy. Removing all
-retired, deprecated or non-selectable codes can remove members retained by the publisher.
-Compare the root in browse and validation results for every hierarchy rule. A single inclusive
-branch minus its own root can use strict descendants if no other operand can admit that root.
 
 ## What a Release Pin Reproduces
 
@@ -82,6 +121,25 @@ of the same publisher bytes. An older extraction may still be the one a template
 names. Verify that the source permits that ID and that the server can open its file.
 Keep the picker grouped. Test a saved pin after a re-extraction, after removal of the
 latest tag and with the file missing.
+
+**Check the hierarchy behind a saved branch.** A complete list of codes can still
+lose most of its parent links during conversion. FHIR CodeSystems can nest concepts,
+declare a parent or child property under a local name, or use both forms. Read the
+declaration URI, preserve multiple parents and compare the resulting edges with the
+source. Check transitive descendants separately from active choices returned by the
+server. An inactive ancestor can still lead to active descendants. Rebuilding the
+hierarchy can change the snapshot ID without changing the declared release. Replay
+the saved constraint against its exact pin before accepting a migration.
+
+**Check the choices returned by the whole definition.** Compare complete sets of term
+IRIs before and after a catalog change. Apply each referenced rule's inactive policy,
+intersect simultaneous filters, combine inclusions and subtract exclusions. An empty
+branch can coexist with choices from another inclusion. A repaired branch can also
+change definitions that refer to it indirectly. For an empty result, repeat the
+calculation with inactive terms included to separate retired choices from disjoint
+filters and exclusions. Keep that diagnostic separate from the published rule.
+When a server caps its results, check the changed terms individually and report the
+limit on full-set verification.
 
 **Compare the parsed assertions as well as the stored rows.** A stable concept count and
 two matching replays can still conceal intermittent loss of a property label. Repeat the
@@ -312,7 +370,7 @@ local restore on a case-insensitive volume says little about portability to a
 case-sensitive server. Check index selections, historical IDs and representative
 search results as well as file digests.
 
-**Verify the actual members before rebinding a legacy value set.** Equal counts can
+**Verify the actual members before rebinding a constraint.** Equal counts can
 hide different members. Conflicting counts can refer to the same domain. Verify
 the canonical domain IRI, public ID, version, defaults and exclusions. Keep a
 retired data element separate from a missing or unsupported domain.

@@ -84,8 +84,9 @@ runtime left available after a failed build remains diagnostic evidence for that
 
 ## Java and Embedded Integration
 
-`cedarcli build java` builds the parent, combined library/server reactor and clients in dependency
-order, and runs unit and embedded integration tests by default. `--skip-tests` explicitly selects
+`cedarcli build java` builds the parent, combined library/server reactor, clients and the Java MCP
+servers cloned on the host in dependency order, and runs unit and embedded integration tests by
+default. `--skip-tests` explicitly selects
 compilation/install only. For iteration, use the affected repository's Maven suite and the documented
 test/tag selection.
 
@@ -305,14 +306,16 @@ train waits for the rehearsals.
 
 The rehearsal starts the newest train of the previous release and seeds users, a group, nested
 folders, every kind of artifact, version chains, grants, an ownership transfer, categories and an
-open artifact. It then stops the worker, changes a permission so that the event stays queued, and
+open artifact. Two of the users share a first and last name, so the home folder of the second has a
+number after the name. It then stops the worker, changes a permission so that the event stays queued, and
 replaces the containers with the target train's while keeping every volume. Next it runs the steps
 in [upgrade-migrations.json](testing/upgrade-migrations.json), which name the [production
 runbook](PROD-DEPLOY-RUNBOOK.md) sections they rehearse. Add a release's admin-tool steps to that
 file in the change that documents them.
 
 Two inventories decide the result. Documents, grants, versions, memberships, accounts, credentials,
-search results and anonymous access must be equal, and the stores must agree with each other.
+search results, anonymous access and the home folders of the two users who share a name must be equal,
+and the stores must agree with each other.
 `comparison.json` lists what the release added, such as indexes, columns and categories. The
 rehearsal then edits, publishes and drafts from seeded artifacts and signs in with an account from
 before the upgrade. `--e2e` finishes with `cedarcli test e2e`, and `--from-train` selects another
@@ -505,8 +508,9 @@ Seven adversarial security and concurrency harnesses complement OpenAPI fuzzing:
   `mcp/cedar-cee-mcp` session server (CSP, headers, loopback `Host`, cross-origin submit/WebSocket
   and traversal guards). Static NGINX config drift is additionally gated offline by
   [test_nginx_security_headers.py](tests/test_nginx_security_headers.py), and the anonymous request
-  limits by [test_nginx_rate_limits.py](tests/test_nginx_rate_limits.py) and, for staging's files,
-  [test_nginx_staging.py](tests/test_nginx_staging.py).
+  limits by [test_nginx_rate_limits.py](tests/test_nginx_rate_limits.py). For staging's files,
+  [test_nginx_staging.py](tests/test_nginx_staging.py) checks both, and requests every location of every
+  browser site to confirm that all six headers arrive.
 - **[cedar_adversarial_http.py](testing/cedar_adversarial_http.py)** (SSRF, YAML/JSON parser DoS,
   URL smuggling and JWT/API-key forgery across all eleven services): runs 302 probes covering remote
   JSON-LD `@context`/`@import` SSRF against a local ephemeral canary server (asserting zero outbound
@@ -631,7 +635,8 @@ source through its own workflows. These commands do not test uncommitted edits. 
 development, run the affected working-tree suite before claiming its fix.
 
 The three Java MCP servers use `./mvnw verify` for unit and packaged-stdio JSON-RPC integration
-tests. The Python BioPortal MCP instead runs `uv run --frozen pytest` against recorded answers.
+tests, and `cedarcli build java` runs them. The Python BioPortal MCP instead runs
+`uv run --frozen pytest` against recorded answers.
 The CEE MCP browser gate additionally tests the served production session in three engines. Its
 client application's own UI and live providers need separate evidence. Follow
 [MCP verification](MCP-RUNBOOK.md#test), including stale-jar checks.
@@ -641,13 +646,19 @@ client application's own UI and live providers need separate evidence. Follow
 These workflows supplement per-change suites. Use their selected source/train and recorded result;
 a scheduled check of an existing artifact does not verify uncommitted work.
 
+Each failing workflow has one open issue in `cedar-development`. Snapshot freshness and publication
+preflight open their own. [Scheduled failure issue](../.github/workflows/scheduled-failure-issue.yml)
+opens the others, adds each further failure, and closes an issue when its workflow passes. Schedules
+run the workflow files on `main`, so a workflow fixed on `develop` keeps failing at night until a
+release carries the fix to `main`. Dispatch it from `develop` to check the fix before then.
+
 | Workflow | What it verifies |
 | --- | --- |
 | [Nightly source CI](../.github/workflows/nightly-source-ci.yml) | Runs `cedarcli check ci` at the captured development heads; checks existing CI evidence rather than rerunning every suite. |
 | [Snapshot freshness](../.github/workflows/snapshot-freshness.yml) | Compares published Java snapshots with source heads; catches delivery lag independently of green tests. |
 | [Publication preflight](../.github/workflows/publication-preflight-canary.yml) | Read-only Nexus/Maven/npm/Docker access and repository-shape checks. |
 | [Angular build isolation](../.github/workflows/angular-build-isolation-canary.yml) | Keeps a real development server/cache live while compiling an isolated copy, on Linux and macOS. |
-| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus expanded cross-tenant BOLA/IDOR + MCP replay (`cedar_bola_replay.py --check-mcp`), OWASP ZAP baseline + Keycloak + authenticated API/frontend edge checks (`cedar_zap_baseline.py --include-auth-zap --auth-user`), adversarial HTTP checks (`cedar_adversarial_http.py`), concurrent ETag/publish-race stress (`cedar_etag_race.py`), multi-resource folder-cycle/delete/move race stress (`cedar_multi_race.py`), Playwright real-browser stored/DOM XSS (`ops/e2e/security/xss-browser.mjs`) and extended Monitoring/Bridging/CEVCD XSS + Bridge SSRF checks (`ops/e2e/security/xss-extended.mjs --allow-upstream-5xx`), regular-user and admin stateful mutation Schemathesis fuzzing across all eleven services (`cedar_openapi_fuzz.py --include-mutations --exclude-bioportal`, `not_a_server_error`), and an advisory OpenAPI conformance report against the current completed Docker train; a failure in the blocking checks fails this standalone workflow. |
+| [Whole-stack smoke](../.github/workflows/whole-stack-smoke.yml) | Repeats the four tiers plus expanded cross-tenant BOLA/IDOR + MCP replay (`cedar_bola_replay.py --check-mcp`), OWASP ZAP baseline + Keycloak + authenticated API/frontend edge checks (`cedar_zap_baseline.py --include-auth-zap --auth-user`), adversarial HTTP checks (`cedar_adversarial_http.py`), concurrent ETag/publish-race stress (`cedar_etag_race.py`), multi-resource folder-cycle/delete/move race stress (`cedar_multi_race.py`), Playwright real-browser stored/DOM XSS (`ops/e2e/security/xss-browser.mjs`) and extended Monitoring/Bridging/CEVCD XSS + Bridge SSRF checks (`ops/e2e/security/xss-extended.mjs --allow-upstream-5xx`), regular-user and admin stateful mutation Schemathesis fuzzing across all eleven services (`cedar_openapi_fuzz.py --include-mutations --exclude-bioportal`, `not_a_server_error`), and an advisory OpenAPI conformance report against the current completed Docker train; a failure in the blocking checks fails this standalone workflow. The checks come from the `cedar-development` commit the train captured, and each runs whatever the ones before it found. Hosted stacks run with DataCite off, so the access-control replay lists the DataCite routes as switched off. They hold no ORCID, EPA or SciCrunch credential either, and a `5xx` that identifies such a registry passes. The run keeps its failure screenshots and the last 20,000 log lines of each container. |
 | [Stack rehearsal](../.github/workflows/stack-rehearsal.yml) | Weekly in-place upgrade from the previous release followed by every smoke tier, container outages during live writes, and issuer, external-provider and sign-in page checks, each on its own runner. See [Rehearsals on a Disposable Stack](#rehearsals-on-a-disposable-stack). |
 | [Maven dependency audit](../../cedar-parent/.github/workflows/dependency-audit.yml) | Scheduled and POM-change OSV scan of managed dependencies, separate from Maven verification. |
 | [Java CodeQL](../../cedar-project/.github/workflows/codeql.yml) | Weekly compiled `security-extended` CodeQL analysis across the Java reactor; non-Java repositories use GitHub CodeQL Default Setup (`extended`). |

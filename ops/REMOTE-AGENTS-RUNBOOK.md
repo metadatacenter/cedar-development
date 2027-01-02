@@ -8,6 +8,7 @@ using ordinary Git and CEDAR build and test commands.
 
 | Task | Start here |
 | --- | --- |
+| Isolate local or remote work across CEDAR repositories | [Machine isolation](#machine-isolation) |
 | Configure a new coordinator/worker Mac pair | [Set up a machine pair](#set-up-a-machine-pair) |
 | Verify SSH, CLI versions and checkout commit (existing setup) | [Check the worker](#check-the-worker-before-assigning-work) |
 | Confirm CLI access without submitting a prompt | [Version checks](#check-the-worker-before-assigning-work), then [one-time job](#launch-once-and-collect-the-result) with `--version` or `models` |
@@ -25,6 +26,26 @@ using ordinary Git and CEDAR build and test commands.
 Recheck these macOS routes after a CLI update or login change: SSH access alone does not establish
 an agent's sign-in, and SSH vs. desktop login contexts can differ. See the
 [runbook index](../README.md#find-a-runbook) for related workflows.
+
+## Machine isolation
+
+**Use the normal checkout on each Mac. Never create or use linked Git worktrees for CEDAR
+tasks.** This applies to people and agents across all repositories, including short experiments,
+reviews, tests and unattended jobs. Linked worktrees share branches and tags. They also share
+the host's services, databases and ports.
+
+1. Check running jobs and `cedarcli git status` on the intended Mac. Confirm the branch, base
+   commit and local changes in each affected repository. A clean checkout can still be in use.
+2. Keep one writer per checkout. When a task needs isolation, choose another authorized Mac and
+   use its existing `$CEDAR_HOME` checkouts and local stack. If none is free, run the tasks in
+   sequence. Leave other sessions' branches, commits and edits in place.
+3. At handoff, report the branch, commit or diff, checks and any remaining changes. Keep worker
+   commits local during a [release freeze](RELEASE-RUNBOOK.md#source-freeze). Push only with
+   explicit authorization after the freeze ends.
+
+The [npm release controller](NPMJS-RELEASE-RUNBOOK.md#the-route) currently creates and removes
+temporary worktrees internally. Leave those directories to the controller. Never reuse them for
+development or prune them during a release.
 
 ## Set up a machine pair
 
@@ -274,9 +295,9 @@ fi
    the repository, branch, base commit, permitted files, checks, expected output
    and any commit or push limits. For approved edits (unlike the read-only smoke
    examples above), use a scoped writable workspace and keep permission checks enabled.
-2. Assign each writer a separate checkout or worktree. Reserve any shared stack,
-   database or test port for one job at a time, and keep builds and long tests
-   separate from latency measurements.
+2. Follow [machine isolation](#machine-isolation). Reserve any shared stack, database or
+   test port for one job at a time, and keep builds and long tests separate from latency
+   measurements.
 3. Record the agent, model, working directory, base commit and job label privately.
    Require the worker to report changed paths, diff or commit ID, checks run,
    failures and remaining work. Delegation grants no authority to publish, release
@@ -320,10 +341,9 @@ scp -F "$private/ssh_config" "cedar-worker:$remote_bundle" "$local_bundle"
 remote_url=$(git -C "$CEDAR_HOME/<repo>" remote get-url origin)
 git clone --quiet --bare --reference "$CEDAR_HOME/<repo>" "$remote_url" "$tmp_repo"
 git -C "$tmp_repo" fetch --quiet "$local_bundle" "refs/heads/<branch>:refs/heads/worker-push"
-# Confirm fast-forward over origin/<branch> (if origin moved ahead, rebase in a disposable
-# non-bare clone under $private—never in $CEDAR_HOME/<repo>)
-git -C "$tmp_repo" merge-base --is-ancestor "refs/heads/<branch>" "refs/heads/worker-push"
-git -C "$tmp_repo" push origin "refs/heads/worker-push:refs/heads/<branch>"
+# If origin moved ahead, stop and reconcile on the worker, rerun checks and collect a new bundle.
+git -C "$tmp_repo" merge-base --is-ancestor "refs/heads/<branch>" "refs/heads/worker-push" &&
+  git -C "$tmp_repo" push origin "refs/heads/worker-push:refs/heads/<branch>"
 ```
 
 - **Keep status reports worker-scoped:** When reporting git status, branches, or commits for a

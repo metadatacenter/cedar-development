@@ -42,6 +42,7 @@ import * as versioning from './rest/suites/versioning.mjs';
 import * as pullVersions from './rest/suites/pull-versions.mjs';
 import * as sharing from './rest/suites/sharing.mjs';
 import * as search from './rest/suites/search.mjs';
+import * as searchFilters from './rest/suites/search-filters.mjs';
 import * as negotiation from './rest/suites/negotiation.mjs';
 import * as download from './rest/suites/download.mjs';
 import * as categories from './rest/suites/categories.mjs';
@@ -66,7 +67,7 @@ import * as administration from './rest/suites/administration.mjs';
 import * as profiles from './rest/suites/profiles.mjs';
 import * as messaging from './rest/suites/messaging.mjs';
 
-const ALL = [folders, deletion, artifacts, versioning, pullVersions, groups, sharing, groupSharing, openness, categories, validation, search, finding, authentication, pagination, negotiation, download, contract, inclusion, apidocs, freeze, termSearch, addressing, bodies, errors, errorReports, mcp, administration, profiles, messaging];
+const ALL = [folders, deletion, artifacts, versioning, pullVersions, groups, sharing, groupSharing, openness, categories, validation, search, searchFilters, finding, authentication, pagination, negotiation, download, contract, inclusion, apidocs, freeze, termSearch, addressing, bodies, errors, errorReports, mcp, administration, profiles, messaging];
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const INVENTORY_PATH = resolve(HERE, 'rest', 'expected-checks.json');

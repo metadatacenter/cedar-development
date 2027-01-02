@@ -851,14 +851,14 @@ class RefreshSourceSystemTest(unittest.TestCase):
         with closing(sqlite3.connect(self.baseline)) as con, con:
             for system in ('bioportal', 'obofoundry'):
                 self.add(con, system, 'BOTH', 'same-content', latest=True)
-            self.add(con, 'fhir', 'ONLY', 'f1', latest=True)
+            self.add(con, 'agroportal', 'ONLY', 'f1', latest=True)
         plan = self.make_plan(('X', 'x1'), ('GAZ', 'gaz-current'), ('BOTH', 'same-content'), ('ONLY', 'f1'),
                               reviewed=['ONLY'])
         self.assertEqual([('X', 'bioportal')],
                          [(t['acronym'], t['baseline']['source_system']) for t in plan['targets']])
         self.assertEqual({'GAZ': 'ambiguous_source_system: bioportal-current',
                           'BOTH': 'ambiguous_source_system: obofoundry',
-                          'ONLY': 'ambiguous_source_system: fhir'},
+                          'ONLY': 'ambiguous_source_system: agroportal'},
                          {h['acronym']: h['reason'] for h in plan['held']})
 
     def test_older_plan_is_refused_before_a_candidate_exists(self):
