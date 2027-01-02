@@ -591,6 +591,8 @@ provenance:
     against 2026.11.0 before then, because 2025 and later releases change the Cypher language.
 
   **nginx stays on Ubuntu's package.** It holds no data, and Ubuntu applies security fixes to 1.24.0.
+  HTTP/2 for the three production browser hosts, item 16, waits for the later version that the hosts'
+  next Ubuntu release brings.
 
   **MongoDB limits which Linux kernel a host can move to.** Both hosts run Ubuntu 24.04 with kernel
   6.8, which is unaffected. Linux 6.19 changed how restartable sequences behave, which breaks the
@@ -947,4 +949,41 @@ provenance:
   Done when the anonymous caller is known and migrated, the first-generation search and property
   routes are gone with the editor, and no stored artifact, library or meta-schema carries the value
   recommendation field.
+
+- **16. Give the three production browser hosts HTTP/2 once nginx can turn it on for one site.**
+  **Production consequence:** none while this waits. `cedar`, `workspace` and `designer` keep answering
+  over HTTP/1.1, on which a browser fetches an application's files over six connections at most.
+
+  Those three names reach production's nginx through a load balancer that leaves TLS to nginx. Cloudflare
+  fronts the other browser applications and already gives browsers HTTP/2. Both hosts run Ubuntu 24.04's
+  nginx 1.24.0, which is built with the HTTP/2 module.
+
+  **nginx 1.24 can turn HTTP/2 on only for a whole port.** Its one switch is the `http2` parameter of
+  `listen`, and every site on a port takes the setting once one of them carries it. The `http2` directive,
+  which applies to one site, arrived in nginx 1.25.1. On 2027-01-01 a copy of production's files ran
+  under nginx 1.31.10 both ways. With the parameter on the three sites, every name on port 443 negotiated
+  HTTP/2, the services and Keycloak included. With `http2 on;` in the three sites, those names negotiated
+  HTTP/2 and every other name HTTP/1.1. Compression, a strong ETag on a service's answer and a save with
+  `If-Match` and a 50 KB body all worked over HTTP/2.
+
+  The port-wide setting stays off. It changes the protocol of every service at once, and it changes what
+  an over-long request gets. Over HTTP/1.1 nginx refuses an address or a header longer than 8,192 bytes
+  with a 414 or a 400. Over HTTP/2 nginx applies that limit to the header's compressed size, so a header of
+  9,300 letters passed. A longer one closed the connection with no answer and no line in the error log.
+  The per-site directive does the same on the sites that carry it.
+
+  - Wait for nginx 1.25.1 or later on both hosts. Item 10 keeps nginx on Ubuntu's package, so the version
+    comes with the hosts' next Ubuntu release.
+  - Add `http2 on;` to `frontend-main`, `frontend-workspace` and `frontend-designer` in
+    `os-mirror/staging-ubuntu`, and have `ops/tests/test_nginx_staging.py` hold that those sites negotiate
+    HTTP/2 and that no service does. nginx 1.24 has no such directive, so the staging files cannot carry it
+    before the hosts move.
+  - Decide whether a dropped connection is an acceptable answer to an over-long request on those three
+    sites.
+  - Install on staging in the way [compression was installed](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites).
+    Sign in, open and save an artifact in each of the three applications, then repeat on production.
+
+  Done when `curl -s --http2 -o /dev/null -w '%{http_version}' https://cedar.metadatacenter.org/` prints
+  `2` for each of the three names on both hosts, a service's name still prints `1.1`, and a save works
+  in each application.
 
