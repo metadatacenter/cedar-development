@@ -1188,8 +1188,11 @@ answer.
   batches, 5 s idle poll / failure backoff, `CedarSearchPermissionOutboxRelayLock` mutex,
   `CedarSearchPermissionOutboxDeadLetter` quarantine for malformed nodes). The signal follows the
   commit, because a relay that looks before it finds no event and waits out the 5 s. A grant that takes
-  about 5 s to reach search on an idle stack means the signal is not arriving. The worker claims up to
-  512 events, coalesces overlapping targets, projects across up to 8 workers in up to 4 concurrent
+  about 5 s to reach search on an idle stack means the signal is not arriving. An entry stays in Neo4j
+  until the worker has applied it. The relay sends one again after 30 s, in case Redis lost it, but only
+  while fewer than 512 events wait, because events in a longer queue are late rather than lost. The
+  worker claims up to 512 events, looks up what each group or folder reaches once per claim, coalesces
+  overlapping targets, projects across up to 8 workers in up to 4 concurrent
   32-document OpenSearch bulks (preserving indexed content while updating graph-derived fields,
   cleaning legacy generated-ID copies, and re-checking Neo4j after full rebuilds so concurrent
   deletes cannot resurrect stale hits). Keep OpenSearch's 1 s refresh interval. A
