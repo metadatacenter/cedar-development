@@ -1,0 +1,664 @@
+{
+  "failedImages": [],
+  "gateSeverity": [
+    "CRITICAL"
+  ],
+  "generatedAt": "2027-01-02T15:05:47.736970+00:00",
+  "imageCount": 27,
+  "passed": true,
+  "provenanceSha256": "0218fc85580575e0ff021002f75f13871e769086258161f3da5d1fb0a20634de",
+  "sboms": [
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-java",
+      "path": "sboms/sbom-cedar-java.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-java@sha256:ce717c8a84ae95b2252fb90a1a71742742deaf4fad24a1b6c1bbb2160da21638",
+      "sha256": "3a85033e377b4d1126c070ac2519b5587df8e74e2ddf79ce8d201d4f53c2de91"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-microservice",
+      "path": "sboms/sbom-cedar-microservice.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-microservice@sha256:d673059871497f66e521b2cff00f52e0f2449bc518c89fc27a0f45051134f973",
+      "sha256": "9c74c0315a39d9cba92c92b2d8b9ca53846d82da416ef8941a86fa30f02814b3"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-keycloak",
+      "path": "sboms/sbom-cedar-infra-keycloak.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-keycloak@sha256:a237c563df890b94a6a728b640206e5d8ab2f40f1965d807ee90e24cbc7e0b16",
+      "sha256": "66bd41600fd4a57f5e9d91aa40eaf7a0657b583caa82e6cf5d8c8c95e0d6e885"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-mongo",
+      "path": "sboms/sbom-cedar-infra-mongo.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mongo@sha256:0c442d9591cbb10d1d237da0c2bba08e7b3934feecd77424d932cc51a6cf3945",
+      "sha256": "2781e5649e85baee82742cb38ed22e03c4c98e802d5d4df3ec610f7e4f9060b9"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-mysql",
+      "path": "sboms/sbom-cedar-infra-mysql.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mysql@sha256:36cfba10720e17f46ee2cdf090706cf214a228d48cab3eb72e0c0f89fb52a4df",
+      "sha256": "9983208ba39d80503db51c3a454d3b78a4004bc11f177ed28590f990486487fc"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-neo4j",
+      "path": "sboms/sbom-cedar-infra-neo4j.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-neo4j@sha256:baeee970cb341c6dfa815b41421954c7aa1825f2348cdbd64f6a5cce109c871a",
+      "sha256": "35ca408749ffd6146fb3c51a7a85138ef3c4655a8b84e6bbebc06e004b3fa6c5"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-nginx",
+      "path": "sboms/sbom-cedar-infra-nginx.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-nginx@sha256:842343dc2e89130e00e1da8639eec7a867d80a8dfd177e05e0ce59af81d4fbdf",
+      "sha256": "1b417626d0bd4a97f9f8a9dadfadd8555f0f3ca3e479992c77df01621737b19c"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-opensearch",
+      "path": "sboms/sbom-cedar-infra-opensearch.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-opensearch@sha256:d602b59707707c3f658a77fc1620b6f9623d7d947cac0771e42856dd150f6b9f",
+      "sha256": "fd10579dcffd5088acd7215e5de73e8089679e36961f9cb23a3921c0d91879f9"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-infra-redis-persistent",
+      "path": "sboms/sbom-cedar-infra-redis-persistent.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-redis-persistent@sha256:b75da0bd9de2ecef783ac649c15040408d3164f84f4905056e08b6ae3921890c",
+      "sha256": "e281689dcbe2bd099d798d98fae6a6614a3c45edc510f4b2d02a87d293945883"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-artifact",
+      "path": "sboms/sbom-cedar-server-artifact.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-artifact@sha256:c4e01bbf37db4d746681a5bb218891f4e218650146271a61b03a67b9fd316594",
+      "sha256": "30404afc4267cdca9e3d860ab5477d9471e828c7890069c5f7626f554db36540"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-bridge",
+      "path": "sboms/sbom-cedar-server-bridge.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-bridge@sha256:79b4814e8d6b2d68725147a316143eebae4431c001bd5c5555e322131d5094b7",
+      "sha256": "4d9724377af067a3230372e08e493ebea93d8381be0045c452e9d7263ae16743"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-group",
+      "path": "sboms/sbom-cedar-server-group.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-group@sha256:9b7e31b436a5b5a7e0f28331b02b90507b41e985721780aef747ecd29a1e1ca6",
+      "sha256": "fe8392c3681fc0c204151355fca277a6193e0cfe196c47c0fe2143159ee8fb29"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-messaging",
+      "path": "sboms/sbom-cedar-server-messaging.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-messaging@sha256:beb1895df4a045fab5b96a149c0f48cfa70ec097d5a47cd98909d934df0cdc17",
+      "sha256": "7c744579318be40448ae66d48aff40c34a99a9a09024cdf3208c335ae0c18e7d"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-monitor",
+      "path": "sboms/sbom-cedar-server-monitor.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-monitor@sha256:3c5f2e0d148d0f5bba75bc53a0222de052058381a85b20f2931e8e2004547b06",
+      "sha256": "fe817de1e8ed788e9f049929c6b0a3e9ed873a7ef82fc13ef85d581e6013b0ca"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-openview",
+      "path": "sboms/sbom-cedar-server-openview.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-openview@sha256:2e532983a1cadbf1bf62567822ddeadaaf6c852a5cf145d01277b09e36f7f379",
+      "sha256": "877c10fd37ead0984763a26fc3590adc43632fee4e1073e9c8ff1e88d8251b87"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-repo",
+      "path": "sboms/sbom-cedar-server-repo.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-repo@sha256:afd6d5f3d2d96478058829d4d5ad540cda3ddaec0c1cda879c30ffcf769f132f",
+      "sha256": "99f3330c215757084eed9934de64e6c22d126a4e3b7af190828ecc5383dc0cd5"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-resource",
+      "path": "sboms/sbom-cedar-server-resource.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource@sha256:3b6446966e3d9b086879dcccfbcda76ee421fdd4ebb9804b8e75ba4c7b202ed4",
+      "sha256": "e07d1d472c29cd6398921e1aade3e409f760a2272de569f52f08188ef00d5390"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-terminology",
+      "path": "sboms/sbom-cedar-server-terminology.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-terminology@sha256:e45a8d08c471fc3d2356bf05ff0513315284d1aa72184372889ffcaccb050bfe",
+      "sha256": "7132ef62a357f7a62c56d7261cb4f116d1d5d77fd9e376e4fe6e5f0974d3cb46"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-user",
+      "path": "sboms/sbom-cedar-server-user.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-user@sha256:053e7942353202606abfc0fee09a2dc549161aaf33d6749cf5c49a64f0246ac3",
+      "sha256": "2df2385345c1ad3e9cf77d776d94a24b0826b2f627f59dc88fd17767f0241828"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-server-worker",
+      "path": "sboms/sbom-cedar-server-worker.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-worker@sha256:80975c5034b0596809231ecd5d150112503e1b41e6616260a60b7406a4683fc7",
+      "sha256": "d721eafe68004913e8ae8a51ed31b64b379b645fb258789b03bd0c617053a9cc"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-content",
+      "path": "sboms/sbom-cedar-frontend-content.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-content@sha256:71805ce2ea058584521ef6effeb0dcd6bd246f3183023919beecf8032586429e",
+      "sha256": "cfd2f2e2058d45aca221d4cd3c6e8739c59f7b479db18864688438675a7f1e3f"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-main",
+      "path": "sboms/sbom-cedar-frontend-main.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-main@sha256:e8a3d161f6c9bda8a869ceaa828f0cffe02828fefd529ad8c88078f8dc26e569",
+      "sha256": "4288bc1066408386e4cf69386938eea1adb9264d9346234c27250b3032e55337"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-monitoring",
+      "path": "sboms/sbom-cedar-frontend-monitoring.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-monitoring@sha256:1f91101d65a368c9e9b3f28de1648aa743061c45159e7cf300bc07b48f19d244",
+      "sha256": "2ad871789ebfbb1122e9fd1ec8c1a9eda86fc9ea2be06f67f7ba5c7cf30430a9"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-bridging",
+      "path": "sboms/sbom-cedar-frontend-bridging.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-bridging@sha256:1b0a0dba180f8244de319aa47b3b87f543a1c26c2484c1d4c24e9496a6ebb0be",
+      "sha256": "de0ff754ceed43ae7965fa1d8df49bf2dab37e4887553e2c53ba20279f592e3a"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-openview",
+      "path": "sboms/sbom-cedar-frontend-openview.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-openview@sha256:ff64708faed129faab5d62813c4c7a2abff3c4605df631a457762557f40c5477",
+      "sha256": "05688381f0c7cf2e0e05bceba84e8c5cf2a17ebdbfb90a3f0ba051f321d24737"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-workspace",
+      "path": "sboms/sbom-cedar-frontend-workspace.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-workspace@sha256:a3660cede39f19a02aa872de0746d72ffcee86205439ea1bd2db333c1155f46c",
+      "sha256": "1a7bea23f7002e5f2d1bd16df3dfb01f698a4c374568f4b6bffc6b80083db00c"
+    },
+    {
+      "format": "CycloneDX-JSON",
+      "image": "cedar-frontend-template-designer",
+      "path": "sboms/sbom-cedar-frontend-template-designer.cdx.json",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-template-designer@sha256:ae3760250a8f51277e0afd5b285d6462445961fba2a8f4efe46c76d1db2d14be",
+      "sha256": "02ca01171d57c1cb3afd870106fe45fe38574b115dea45e976e2d8415cfd66e4"
+    }
+  ],
+  "schemaVersion": 1,
+  "trivyScans": [
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-java",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-java@sha256:ce717c8a84ae95b2252fb90a1a71742742deaf4fad24a1b6c1bbb2160da21638",
+      "report": "trivy/trivy-cedar-java.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-microservice",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-microservice@sha256:d673059871497f66e521b2cff00f52e0f2449bc518c89fc27a0f45051134f973",
+      "report": "trivy/trivy-cedar-microservice.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 53,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-keycloak",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-keycloak@sha256:a237c563df890b94a6a728b640206e5d8ab2f40f1965d807ee90e24cbc7e0b16",
+      "report": "trivy/trivy-cedar-infra-keycloak.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 85,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-mongo",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mongo@sha256:0c442d9591cbb10d1d237da0c2bba08e7b3934feecd77424d932cc51a6cf3945",
+      "report": "trivy/trivy-cedar-infra-mongo.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 42,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-mysql",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mysql@sha256:36cfba10720e17f46ee2cdf090706cf214a228d48cab3eb72e0c0f89fb52a4df",
+      "report": "trivy/trivy-cedar-infra-mysql.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-neo4j",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-neo4j@sha256:baeee970cb341c6dfa815b41421954c7aa1825f2348cdbd64f6a5cce109c871a",
+      "report": "trivy/trivy-cedar-infra-neo4j.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-nginx",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-nginx@sha256:842343dc2e89130e00e1da8639eec7a867d80a8dfd177e05e0ce59af81d4fbdf",
+      "report": "trivy/trivy-cedar-infra-nginx.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 14,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-opensearch",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-opensearch@sha256:d602b59707707c3f658a77fc1620b6f9623d7d947cac0771e42856dd150f6b9f",
+      "report": "trivy/trivy-cedar-infra-opensearch.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-infra-redis-persistent",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-redis-persistent@sha256:b75da0bd9de2ecef783ac649c15040408d3164f84f4905056e08b6ae3921890c",
+      "report": "trivy/trivy-cedar-infra-redis-persistent.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-artifact",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-artifact@sha256:c4e01bbf37db4d746681a5bb218891f4e218650146271a61b03a67b9fd316594",
+      "report": "trivy/trivy-cedar-server-artifact.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-bridge",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-bridge@sha256:79b4814e8d6b2d68725147a316143eebae4431c001bd5c5555e322131d5094b7",
+      "report": "trivy/trivy-cedar-server-bridge.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-group",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-group@sha256:9b7e31b436a5b5a7e0f28331b02b90507b41e985721780aef747ecd29a1e1ca6",
+      "report": "trivy/trivy-cedar-server-group.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-messaging",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-messaging@sha256:beb1895df4a045fab5b96a149c0f48cfa70ec097d5a47cd98909d934df0cdc17",
+      "report": "trivy/trivy-cedar-server-messaging.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-monitor",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-monitor@sha256:3c5f2e0d148d0f5bba75bc53a0222de052058381a85b20f2931e8e2004547b06",
+      "report": "trivy/trivy-cedar-server-monitor.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-openview",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-openview@sha256:2e532983a1cadbf1bf62567822ddeadaaf6c852a5cf145d01277b09e36f7f379",
+      "report": "trivy/trivy-cedar-server-openview.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-repo",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-repo@sha256:afd6d5f3d2d96478058829d4d5ad540cda3ddaec0c1cda879c30ffcf769f132f",
+      "report": "trivy/trivy-cedar-server-repo.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-resource",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource@sha256:3b6446966e3d9b086879dcccfbcda76ee421fdd4ebb9804b8e75ba4c7b202ed4",
+      "report": "trivy/trivy-cedar-server-resource.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-terminology",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-terminology@sha256:e45a8d08c471fc3d2356bf05ff0513315284d1aa72184372889ffcaccb050bfe",
+      "report": "trivy/trivy-cedar-server-terminology.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-user",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-user@sha256:053e7942353202606abfc0fee09a2dc549161aaf33d6749cf5c49a64f0246ac3",
+      "report": "trivy/trivy-cedar-server-user.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 9,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-server-worker",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-worker@sha256:80975c5034b0596809231ecd5d150112503e1b41e6616260a60b7406a4683fc7",
+      "report": "trivy/trivy-cedar-server-worker.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-content",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-content@sha256:71805ce2ea058584521ef6effeb0dcd6bd246f3183023919beecf8032586429e",
+      "report": "trivy/trivy-cedar-frontend-content.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 35,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-main",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-main@sha256:e8a3d161f6c9bda8a869ceaa828f0cffe02828fefd529ad8c88078f8dc26e569",
+      "report": "trivy/trivy-cedar-frontend-main.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-monitoring",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-monitoring@sha256:1f91101d65a368c9e9b3f28de1648aa743061c45159e7cf300bc07b48f19d244",
+      "report": "trivy/trivy-cedar-frontend-monitoring.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-bridging",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-bridging@sha256:1b0a0dba180f8244de319aa47b3b87f543a1c26c2484c1d4c24e9496a6ebb0be",
+      "report": "trivy/trivy-cedar-frontend-bridging.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-openview",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-openview@sha256:ff64708faed129faab5d62813c4c7a2abff3c4605df631a457762557f40c5477",
+      "report": "trivy/trivy-cedar-frontend-openview.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 22,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-workspace",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-workspace@sha256:a3660cede39f19a02aa872de0746d72ffcee86205439ea1bd2db333c1155f46c",
+      "report": "trivy/trivy-cedar-frontend-workspace.json"
+    },
+    {
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 22,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "UNKNOWN": 0
+      },
+      "gateSeverity": [
+        "CRITICAL"
+      ],
+      "ignoreUnfixed": true,
+      "image": "cedar-frontend-template-designer",
+      "passed": true,
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-template-designer@sha256:ae3760250a8f51277e0afd5b285d6462445961fba2a8f4efe46c76d1db2d14be",
+      "report": "trivy/trivy-cedar-frontend-template-designer.json"
+    }
+  ],
+  "version": "3.0.16-dev.20270102.1420"
+}

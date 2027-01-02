@@ -1,0 +1,200 @@
+{
+  "certificateIdentityRegexp": "^https://github\\.com/metadatacenter/cedar-development/\\.github/workflows/build-train\\.yml@",
+  "dryRun": false,
+  "oidcIssuer": "https://token.actions.githubusercontent.com",
+  "schemaVersion": 1,
+  "signed": true,
+  "signedAt": "2027-01-02T15:23:37.825278+00:00",
+  "subjects": [
+    {
+      "digest": "sha256:ce717c8a84ae95b2252fb90a1a71742742deaf4fad24a1b6c1bbb2160da21638",
+      "dryRun": false,
+      "image": "cedar-java",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-java@sha256:ce717c8a84ae95b2252fb90a1a71742742deaf4fad24a1b6c1bbb2160da21638",
+      "signed": true
+    },
+    {
+      "digest": "sha256:d673059871497f66e521b2cff00f52e0f2449bc518c89fc27a0f45051134f973",
+      "dryRun": false,
+      "image": "cedar-microservice",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar-internal/cedar-microservice@sha256:d673059871497f66e521b2cff00f52e0f2449bc518c89fc27a0f45051134f973",
+      "signed": true
+    },
+    {
+      "digest": "sha256:a237c563df890b94a6a728b640206e5d8ab2f40f1965d807ee90e24cbc7e0b16",
+      "dryRun": false,
+      "image": "cedar-infra-keycloak",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-keycloak@sha256:a237c563df890b94a6a728b640206e5d8ab2f40f1965d807ee90e24cbc7e0b16",
+      "signed": true
+    },
+    {
+      "digest": "sha256:0c442d9591cbb10d1d237da0c2bba08e7b3934feecd77424d932cc51a6cf3945",
+      "dryRun": false,
+      "image": "cedar-infra-mongo",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mongo@sha256:0c442d9591cbb10d1d237da0c2bba08e7b3934feecd77424d932cc51a6cf3945",
+      "signed": true
+    },
+    {
+      "digest": "sha256:36cfba10720e17f46ee2cdf090706cf214a228d48cab3eb72e0c0f89fb52a4df",
+      "dryRun": false,
+      "image": "cedar-infra-mysql",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-mysql@sha256:36cfba10720e17f46ee2cdf090706cf214a228d48cab3eb72e0c0f89fb52a4df",
+      "signed": true
+    },
+    {
+      "digest": "sha256:baeee970cb341c6dfa815b41421954c7aa1825f2348cdbd64f6a5cce109c871a",
+      "dryRun": false,
+      "image": "cedar-infra-neo4j",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-neo4j@sha256:baeee970cb341c6dfa815b41421954c7aa1825f2348cdbd64f6a5cce109c871a",
+      "signed": true
+    },
+    {
+      "digest": "sha256:842343dc2e89130e00e1da8639eec7a867d80a8dfd177e05e0ce59af81d4fbdf",
+      "dryRun": false,
+      "image": "cedar-infra-nginx",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-nginx@sha256:842343dc2e89130e00e1da8639eec7a867d80a8dfd177e05e0ce59af81d4fbdf",
+      "signed": true
+    },
+    {
+      "digest": "sha256:d602b59707707c3f658a77fc1620b6f9623d7d947cac0771e42856dd150f6b9f",
+      "dryRun": false,
+      "image": "cedar-infra-opensearch",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-opensearch@sha256:d602b59707707c3f658a77fc1620b6f9623d7d947cac0771e42856dd150f6b9f",
+      "signed": true
+    },
+    {
+      "digest": "sha256:b75da0bd9de2ecef783ac649c15040408d3164f84f4905056e08b6ae3921890c",
+      "dryRun": false,
+      "image": "cedar-infra-redis-persistent",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-infra-redis-persistent@sha256:b75da0bd9de2ecef783ac649c15040408d3164f84f4905056e08b6ae3921890c",
+      "signed": true
+    },
+    {
+      "digest": "sha256:c4e01bbf37db4d746681a5bb218891f4e218650146271a61b03a67b9fd316594",
+      "dryRun": false,
+      "image": "cedar-server-artifact",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-artifact@sha256:c4e01bbf37db4d746681a5bb218891f4e218650146271a61b03a67b9fd316594",
+      "signed": true
+    },
+    {
+      "digest": "sha256:79b4814e8d6b2d68725147a316143eebae4431c001bd5c5555e322131d5094b7",
+      "dryRun": false,
+      "image": "cedar-server-bridge",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-bridge@sha256:79b4814e8d6b2d68725147a316143eebae4431c001bd5c5555e322131d5094b7",
+      "signed": true
+    },
+    {
+      "digest": "sha256:9b7e31b436a5b5a7e0f28331b02b90507b41e985721780aef747ecd29a1e1ca6",
+      "dryRun": false,
+      "image": "cedar-server-group",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-group@sha256:9b7e31b436a5b5a7e0f28331b02b90507b41e985721780aef747ecd29a1e1ca6",
+      "signed": true
+    },
+    {
+      "digest": "sha256:beb1895df4a045fab5b96a149c0f48cfa70ec097d5a47cd98909d934df0cdc17",
+      "dryRun": false,
+      "image": "cedar-server-messaging",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-messaging@sha256:beb1895df4a045fab5b96a149c0f48cfa70ec097d5a47cd98909d934df0cdc17",
+      "signed": true
+    },
+    {
+      "digest": "sha256:3c5f2e0d148d0f5bba75bc53a0222de052058381a85b20f2931e8e2004547b06",
+      "dryRun": false,
+      "image": "cedar-server-monitor",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-monitor@sha256:3c5f2e0d148d0f5bba75bc53a0222de052058381a85b20f2931e8e2004547b06",
+      "signed": true
+    },
+    {
+      "digest": "sha256:2e532983a1cadbf1bf62567822ddeadaaf6c852a5cf145d01277b09e36f7f379",
+      "dryRun": false,
+      "image": "cedar-server-openview",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-openview@sha256:2e532983a1cadbf1bf62567822ddeadaaf6c852a5cf145d01277b09e36f7f379",
+      "signed": true
+    },
+    {
+      "digest": "sha256:afd6d5f3d2d96478058829d4d5ad540cda3ddaec0c1cda879c30ffcf769f132f",
+      "dryRun": false,
+      "image": "cedar-server-repo",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-repo@sha256:afd6d5f3d2d96478058829d4d5ad540cda3ddaec0c1cda879c30ffcf769f132f",
+      "signed": true
+    },
+    {
+      "digest": "sha256:3b6446966e3d9b086879dcccfbcda76ee421fdd4ebb9804b8e75ba4c7b202ed4",
+      "dryRun": false,
+      "image": "cedar-server-resource",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-resource@sha256:3b6446966e3d9b086879dcccfbcda76ee421fdd4ebb9804b8e75ba4c7b202ed4",
+      "signed": true
+    },
+    {
+      "digest": "sha256:e45a8d08c471fc3d2356bf05ff0513315284d1aa72184372889ffcaccb050bfe",
+      "dryRun": false,
+      "image": "cedar-server-terminology",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-terminology@sha256:e45a8d08c471fc3d2356bf05ff0513315284d1aa72184372889ffcaccb050bfe",
+      "signed": true
+    },
+    {
+      "digest": "sha256:053e7942353202606abfc0fee09a2dc549161aaf33d6749cf5c49a64f0246ac3",
+      "dryRun": false,
+      "image": "cedar-server-user",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-user@sha256:053e7942353202606abfc0fee09a2dc549161aaf33d6749cf5c49a64f0246ac3",
+      "signed": true
+    },
+    {
+      "digest": "sha256:80975c5034b0596809231ecd5d150112503e1b41e6616260a60b7406a4683fc7",
+      "dryRun": false,
+      "image": "cedar-server-worker",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-server-worker@sha256:80975c5034b0596809231ecd5d150112503e1b41e6616260a60b7406a4683fc7",
+      "signed": true
+    },
+    {
+      "digest": "sha256:71805ce2ea058584521ef6effeb0dcd6bd246f3183023919beecf8032586429e",
+      "dryRun": false,
+      "image": "cedar-frontend-content",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-content@sha256:71805ce2ea058584521ef6effeb0dcd6bd246f3183023919beecf8032586429e",
+      "signed": true
+    },
+    {
+      "digest": "sha256:e8a3d161f6c9bda8a869ceaa828f0cffe02828fefd529ad8c88078f8dc26e569",
+      "dryRun": false,
+      "image": "cedar-frontend-main",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-main@sha256:e8a3d161f6c9bda8a869ceaa828f0cffe02828fefd529ad8c88078f8dc26e569",
+      "signed": true
+    },
+    {
+      "digest": "sha256:1f91101d65a368c9e9b3f28de1648aa743061c45159e7cf300bc07b48f19d244",
+      "dryRun": false,
+      "image": "cedar-frontend-monitoring",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-monitoring@sha256:1f91101d65a368c9e9b3f28de1648aa743061c45159e7cf300bc07b48f19d244",
+      "signed": true
+    },
+    {
+      "digest": "sha256:1b0a0dba180f8244de319aa47b3b87f543a1c26c2484c1d4c24e9496a6ebb0be",
+      "dryRun": false,
+      "image": "cedar-frontend-bridging",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-bridging@sha256:1b0a0dba180f8244de319aa47b3b87f543a1c26c2484c1d4c24e9496a6ebb0be",
+      "signed": true
+    },
+    {
+      "digest": "sha256:ff64708faed129faab5d62813c4c7a2abff3c4605df631a457762557f40c5477",
+      "dryRun": false,
+      "image": "cedar-frontend-openview",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-openview@sha256:ff64708faed129faab5d62813c4c7a2abff3c4605df631a457762557f40c5477",
+      "signed": true
+    },
+    {
+      "digest": "sha256:a3660cede39f19a02aa872de0746d72ffcee86205439ea1bd2db333c1155f46c",
+      "dryRun": false,
+      "image": "cedar-frontend-workspace",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-workspace@sha256:a3660cede39f19a02aa872de0746d72ffcee86205439ea1bd2db333c1155f46c",
+      "signed": true
+    },
+    {
+      "digest": "sha256:ae3760250a8f51277e0afd5b285d6462445961fba2a8f4efe46c76d1db2d14be",
+      "dryRun": false,
+      "image": "cedar-frontend-template-designer",
+      "reference": "nexus.bmir.stanford.edu/docker-cedar/cedar-frontend-template-designer@sha256:ae3760250a8f51277e0afd5b285d6462445961fba2a8f4efe46c76d1db2d14be",
+      "signed": true
+    }
+  ],
+  "version": "3.0.16-dev.20270102.1420"
+}
