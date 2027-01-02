@@ -40,6 +40,19 @@ class YamlLockdownRepairsTest(unittest.TestCase):
         self.assertNotIn("actions", after["properties"]["b"]["items"]["_valueConstraints"])
         self.assertIsNone(repair.only_dropped_constraint_actions(doc, after))
 
+    def test_drop_value_recommendation_removes_retired_ui_flag(self):
+        doc = {
+            "@type": TEMPLATE_TYPE,
+            "properties": {
+                "a": {"@type": FIELD_TYPE, "_ui": {"inputType": "textfield", "valueRecommendationEnabled": True}},
+                "b": {"@type": FIELD_TYPE, "_ui": {"inputType": "textfield"}},
+            },
+        }
+        after, changes = repair.drop_value_recommendation(doc)
+        self.assertEqual(len(changes), 1)
+        self.assertNotIn("valueRecommendationEnabled", after["properties"]["a"]["_ui"])
+        self.assertIsNone(repair.only_dropped_value_recommendation(doc, after))
+
     def test_drop_empty_default_and_regex_leaves_nonempty_values_alone(self):
         doc = {
             "@type": TEMPLATE_TYPE,

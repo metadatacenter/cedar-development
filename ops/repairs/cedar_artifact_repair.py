@@ -11022,6 +11022,30 @@ def only_dropped_constraint_actions(before: Any, after: Any) -> Optional[str]:
     return None
 
 
+def drop_value_recommendation(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove retired _ui.valueRecommendationEnabled flags from every schema field."""
+    result = copy.deepcopy(artifact)
+    changes = []
+    for path, node in schema_context_nodes(result):
+        ui = node.get("_ui")
+        if isinstance(ui, dict) and "valueRecommendationEnabled" in ui:
+            removed = ui.pop("valueRecommendationEnabled")
+            changes.append({"path": path + "/_ui/valueRecommendationEnabled", "replaced": removed, "wrote": None})
+    return result, changes
+
+
+def only_dropped_value_recommendation(before: Any, after: Any) -> Optional[str]:
+    allowed = {
+        path + "/_ui/valueRecommendationEnabled"
+        for path, node in schema_context_nodes(before)
+        if isinstance(node.get("_ui"), dict) and "valueRecommendationEnabled" in node["_ui"]
+    }
+    for path, _old, new in differences(before, after):
+        if path not in allowed or new is not ABSENT:
+            return path or "/"
+    return None
+
+
 def drop_empty_default_and_regex(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
     """Remove empty-string defaultValue and regex keys from every schema field."""
     result = copy.deepcopy(artifact)
@@ -11130,6 +11154,11 @@ REPAIRS = {
         name="drop-constraint-actions", condition="constraint-actions",
         summary="remove retired _valueConstraints.actions arrays from schema fields",
         transform=drop_constraint_actions, invariant=only_dropped_constraint_actions,
+    ),
+    "drop-value-recommendation": Repair(
+        name="drop-value-recommendation", condition="value-recommendation-enabled",
+        summary="remove retired _ui.valueRecommendationEnabled flags from schema fields",
+        transform=drop_value_recommendation, invariant=only_dropped_value_recommendation,
     ),
     "drop-empty-default-and-regex": Repair(
         name="drop-empty-default-and-regex", condition="empty-default-or-regex",
