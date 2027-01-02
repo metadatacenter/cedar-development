@@ -420,7 +420,27 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 12. Take the Held Frontend Dependency Upgrades
+### 12. Turn On Compression for the Browser Sites on Production
+
+nginx on production compresses nothing. Cloudflare, in front of its OpenView, Monitoring, Bridging,
+Content and Shared sites, compresses their answers itself. A browser therefore receives uncompressed
+files from production's legacy editor, Workspace and Template Designer. On 2027-01-01 the Template
+Designer sent its editors file as 3,509,870 bytes, and Workspace sent its main script as 811,567
+bytes and the CEE bundle as 2,315,789.
+
+Staging compresses its eight browser sites through `snippets/cedar-compression.conf`, where the same
+editors file now arrives as 772,743 bytes. `ops/tests/test_nginx_staging.py` checks that every
+browser site compresses and that no service does. The change is to nginx alone and needs no release.
+[Compression on the Browser Sites](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites) gives the
+steps and the two requests that confirm them.
+
+- On staging, sign in to the legacy editor, Workspace and the Template Designer, and open and save an
+  artifact in each. A save shows that the services still accept the ETag a browser sends back.
+- Install it on production and repeat those checks there.
+
+The item is complete when production answers the runbook's two requests as it describes.
+
+### 13. Take the Held Frontend Dependency Upgrades
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream

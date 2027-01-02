@@ -363,10 +363,10 @@ python3 -m unittest discover -s ops/tests -p test_nginx_staging.py
 ### Compression on the Browser Sites
 
 Each browser application's site includes `snippets/cedar-compression.conf` in its server block. nginx then
-compresses HTML, scripts, stylesheets, JSON and SVG with gzip for a browser that accepts it. Through a local
-nginx serving the repository's copy on 2027-01-01, the Template Designer's editors file arrived as 781,187
-bytes instead of 3,541,116, and Workspace's main script as 233,555 instead of 818,653. Cloudflare, in front of
-production's OpenView, Monitoring, Bridging, Content and Shared sites, compresses their answers itself.
+compresses HTML, scripts, stylesheets, JSON and SVG with gzip for a browser that accepts it. On staging on
+2027-01-01, the Template Designer's editors file arrived as 772,743 bytes instead of 3,509,870, and Workspace's
+main script as 229,203 instead of 811,567. Cloudflare, in front of production's OpenView, Monitoring, Bridging,
+Content and Shared sites, compresses their answers itself.
 
 No service's site may include the snippet. nginx weakens the ETag of an answer it compresses, so `"1"` arrives
 as `W/"1"`, and a save is accepted only when it sends the strong ETag back as `If-Match`. nginx compresses an
@@ -374,19 +374,23 @@ answer marked `Cache-Control: no-transform` all the same. `ops/tests/test_nginx_
 other than a browser site turns compression on, and when a service's answer arrives compressed.
 
 To install it on a host, copy the snippet to `/etc/nginx/snippets` and add one `include` line to the server
-block of each browser site. Keep a copy of each site outside `sites-enabled`, because nginx may load every
-file in that folder. A site that carries Puppet's marker has to be changed in Puppet, or the next agent run
-reverts it. The `perl` command adds the line after each certificate include and leaves a file that already has
-it unchanged. Where a host's browser sites carry other names, find them with
-`grep -l -E "openview|monitoring|bridging|workspace|designer|cedar" /etc/nginx/sites-enabled/*`.
+block of each browser site. The change is to nginx alone, so it needs no release and can go in at any time. A
+host's `cedar-development` checkout holds the snippet only from the first release that carries it, so before
+then copy the file from a workstation. Keep a copy of each site outside `sites-enabled`, because nginx may load
+every file in that folder. A site that carries Puppet's marker has to be changed in Puppet, or the next agent
+run reverts it. The `perl` command adds the line after each certificate include and leaves a file that already
+has it unchanged. A host can hold browser sites the repository's copy lacks, as staging does with four, and the
+commands leave those alone. Staging has had the change since 2027-01-01.
 
 ```bash
+sudo install -m 644 cedar-compression.conf /etc/nginx/snippets/   # from the folder that holds the snippet
 cd /etc/nginx/sites-enabled
-grep -il puppet frontend-*.inc.conf          # must print nothing
+sites=$(echo frontend-{bridging,content,designer,main,monitoring,openview,shared,workspace}.inc.conf)
+grep -il puppet $sites                       # must print nothing
 sudo mkdir -p /root/nginx-before-compression
-sudo cp -p frontend-*.inc.conf /root/nginx-before-compression/
-sudo perl -0pi -e 's/^([ \t]*include[ \t]+)conf\.d\/letsencrypt_ssl;\n/$&$1snippets\/cedar-compression.conf;\n/mg unless /cedar-compression/' frontend-*.inc.conf
-grep -c cedar-compression frontend-*.inc.conf  # one for each server block in the file
+sudo cp -p $sites /root/nginx-before-compression/
+sudo perl -0pi -e 's/^([ \t]*include[ \t]+)conf\.d\/letsencrypt_ssl;\n/$&$1snippets\/cedar-compression.conf;\n/mg unless /cedar-compression/' $sites
+grep -c cedar-compression $sites             # 1 for each site
 ```
 
 Then [test and reload nginx](#when-to-reload-nginx). The host has it when the first command prints
