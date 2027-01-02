@@ -2078,10 +2078,10 @@ on-demand `cedar-rdf-*.js` chunks loaded only on RDF export; standalone scripts 
 
 ### Shared Token Vocabulary and Consumer Contract
 
-`cedar-design-tokens` (`@org.metadatacenter/cedar-design-tokens`) owns the 54-token design
+`cedar-design-tokens` (`@org.metadatacenter/cedar-design-tokens`) owns the 57-token design
 vocabulary (font stack, 4 type sizes, 400/500 weights with 12px floor, theme/text/rule/surface
 colors, WCAG-checked semantic status pairs such as `status-error-text` `#b42318`, compact 36px and
-`density="authoring"` 32px control metrics, 4/8/12/16/24px spacing, corner radii, shadow, motion,
+`density="authoring"` 32px control metrics, 2/4/6/8/12/16/24px spacing, corner radii, shadow, motion,
 layers), embedded/hosted Roboto faces, shared Sass recipes and the curated Lucide `icons` SVG
 registry (16/20/24px, 2-unit stroke; CEE uses `cedarIcon` and ships no icon font). Its
 [README](../../cedar-design-tokens/README.md) is the canonical reference and
