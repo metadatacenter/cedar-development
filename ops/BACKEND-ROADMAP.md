@@ -97,25 +97,25 @@ for this extension before accepting either document in CEDAR.
 
 ```yaml
 type: value-constraint
-name: Epithelial cell types
-description: Cell Ontology branch used for epithelial cell typing.
-id: https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003
+name: "Epithelial cell types"
+description: "Cell Ontology branch used for epithelial cell typing."
+id: "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000003"
 status: published
 version: 1.0.0
 modelVersion: 1.7.0
 datatype: iri
 values:
   - type: branch
+    termBaseIri: "http://purl.obolibrary.org/obo/CL_0000066"
+    termBaseLabel: "epithelial cell"
     vocabulary:
-      acronym: CL
-      system: bioportal
-      name: Cell Ontology
+      acronym: "CL"
+      system: "bioportal"
+      name: "Cell Ontology"
       version:
-        id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         effectiveDate: "2026-07-01"
         declaredVersion: "2026-07-01"
-    termBaseIri: http://purl.obolibrary.org/obo/CL_0000066
-    termBaseLabel: epithelial cell
     termMaxDepth: 0
 
 provenance:

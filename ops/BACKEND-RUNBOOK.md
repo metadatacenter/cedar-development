@@ -1977,10 +1977,10 @@ printf 'type: template\nname: Minimal\n' | curl -sk -X POST -H "Authorization: a
 - **`?format=` overrides `Accept`** on reads and downloads (`jsonld`, `json`, `yaml`, `rdf-nquad`;
   `rdf-nquad` returns 406 for schema artifacts).
 - **Canonical plain scalars (`YamlPlainScalarPolicy`):** Both writers leave scalars unquoted only
-  for the nine controlled-vocabulary keys `type`, `modelVersion`, `status`, `version` (`N.N.N`),
-  `datatype`, `action`, `granularity` and `inputTimeFormat` when their value belongs to
-  that key's model vocabulary; everything else (IRIs, timestamps, user text, `sourceSystem`) stays
-  double-quoted. Readers accept both quoted and plain forms.
+  for the controlled-vocabulary keys `type`, `modelVersion`, `status`, `version` (`N.N.N`),
+  `datatype`, `action`, `granularity`, `coarsestGranularity`, `finestGranularity`, `operator` and
+  `inputTimeFormat` when their value belongs to that key's model vocabulary; everything else (IRIs,
+  timestamps, user text, `vocabulary.system`) stays double-quoted. Readers accept both quoted and plain forms.
 
 ### The Meta-Schemas Are Generated
 
@@ -2059,7 +2059,7 @@ npm run test:concordance
     requiring one (explicit attribute-value IRIs are still validated and preserved), compact YAML
     (`isCompact = true`) remains exempt as the read-only display form, and pre-minting server paths
     use `JsonArtifactReader.forAuthoring()`.
-  - **Ontology service addresses & attribute-value group IRIs:** The ontology service address (`uri` or `sourceUri` in JSON and `sourceServiceUri` in YAML) is
+  - **Ontology service addresses & attribute-value group IRIs:** The ontology service address (`uri` or `sourceUri` in JSON and `vocabulary.serviceUri` in YAML) is
     optional, preserved verbatim when present and never synthesized when absent. Explicitly mapped
     attribute-value group property IRIs are preserved in `properties.@context.properties` (outside
     `@context.required` and instance inflation). Standalone attribute-value writers emit the
@@ -2081,8 +2081,8 @@ npm run test:concordance
     element occurrences. Both readers tell the three apart by their keys alone: `children` or `type`
     makes a mapping an element occurrence, any other key an answer can have makes it an answer, and a
     mapping with none of them is a group. An attribute therefore also may not be named `value`, `id`,
-    `label`, `notation`, `prefLabel`, `language`, `datatype`, `instanceType`, `vocabulary`,
-    `type`, `children` or `annotations`. `isReservedAttributeName` answers for an attribute and
+    `label`, `notation`, `language`, `datatype`, `instanceType`, `vocabulary`, `type`, `children` or
+    `annotations`. `isReservedAttributeName` answers for an attribute and
     `isReservedName` for every child, an attribute-value field included. Both readers refuse a
     mapping beside `children`, and the message says where a group is written.
   - **Unicode IRIs (RFC 3987):** Field readers preserve exact lexical Unicode IRIs (including
@@ -2095,10 +2095,9 @@ npm run test:concordance
     Both readers require the canonical draft-04 `$schema` at artifact roots while allowing nested
     legacy fields/elements to omit it on input and restoring it on write (artifact server requires
     it on all wire writes).
-  - **Two intentional harmless reader differences:** Java accepts (and TS refuses) hybrid documents
-    with `modelVersion` only at root; compact YAML root metadata defaults to Draft `0.0.1` in Java
-    while TS preserves absence; empty arrays in instances classify as empty multi-instance field in
-    Java vs empty list in TS while emitting identical bytes.
+  - **`modelVersion` and root metadata in YAML:** Both readers accept a child that omits
+    `modelVersion` and write it back with one. A full document must state it at the root. Reading the
+    compact form supplies `status: draft` and `version: 0.0.1` at the root in both.
 
 ## Shared text and identifier contract
 

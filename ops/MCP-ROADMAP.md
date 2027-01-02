@@ -53,7 +53,8 @@ by name in commits.
   Once `cedar-artifact-library` `3.0.16` and the next public `cedar-embeddable-editor` release
   built on the stricter `cedar-model-typescript-library` land, move `cedar-artifact-mcp` and
   `cedar-cee-mcp` off `3.0.16-SNAPSHOT` onto the released library and bundle pins, rebuild, and
-  restart affected MCP consumers together.
+  restart affected MCP consumers together. Until then their GitHub Actions runs fail, because their
+  only extra repository holds releases.
 
 - **3. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
   tools return the expanded exchange form, and `compact` survives only on the render tools. Whether

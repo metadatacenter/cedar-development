@@ -863,7 +863,7 @@ reference map fixed. Compare eligibility, diagnostics, exported rules and code m
 
 ### Targeted EPA PFAS branches
 
-`EPA-PFAS` is a vocabulary with `sourceSystem: epa`. Choose a method in the **Branches**
+`EPA-PFAS` is a vocabulary in the `epa` system, which YAML states as `vocabulary.system: epa`. Choose a method in the **Branches**
 tab. To accept only the chemicals directly under that method, use `operator: descendant-of`
 and `termMaxDepth: 1` in YAML. Each selected method retains its EPA SRS link. The instance
 records the chemical's CompTox IRI and label.
@@ -2073,9 +2073,9 @@ credentials, and carries no provider-specific members. A failed icon image falls
 link icon. (The EPA adapter currently supplies `landingPage` without `icon`.)
 
 Version identity stays in the top-level constraint `version` object; a public landing page may show
-a publisher's current record even when CEDAR pins an older snapshot. Canonical `sourceIri`, service
-`sourceUri` (JSON `uri` for an ontology), and term identifiers keep their existing meanings and
-spelling — never substitute a landing page for any of them.
+a publisher's current record even when CEDAR pins an older snapshot. Never substitute a landing page
+for the vocabulary's own IRI (`iri` in JSON, `vocabulary.iri` in YAML), for an ontology's service
+address (`uri` in JSON, `vocabulary.serviceUri` in YAML) or for a term's identifier.
 
 The canonical schema is `cedar-model-validation-library/schema/valueConstraintsLinksFieldContent.json`,
 referenced by all four constraint items. Both the Java artifact/validation libraries and the

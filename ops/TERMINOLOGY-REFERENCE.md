@@ -435,17 +435,13 @@ on actions and nested operands. Without it the list admits that exact IRI. Optio
 records list provenance and defaults to `CEDAR`. It never selects a terminology
 service. JSON retains its explicit kind, including on actions and in intersections.
 
-For example, replace the old `sourceAcronym: LOCAL` on an ordinary new list choice
-by omitting the key. When carrying forward known provenance, use `source: caDSR`
-or the appropriate provider. To preserve an existing JSON source verbatim, keep
-`source: LOCAL` as plain text. Replace `sourceAcronym: CL` on a vocabulary term by
-`vocabulary: {acronym: CL, system: bioportal}`. An acronym of `LOCAL` inside that mapping would request
-a vocabulary lookup. For a branch or ontology, also move `sourceName` to `vocabulary.name`.
-Move `sourceSystem`, `sourceIri` and `sourceVersion` to `system`, `iri` and `version`
-under `vocabulary`. Supply `system: bioportal` for an implicit BioPortal source.
-An ontology's service address becomes `vocabulary.serviceUri`.
-An instance answer's `vocabulary` holds `system`, `iri` and `version` only. The system in a
-definition is a lowercase token of letters, digits and hyphens that begins with a letter.
+An ordinary list choice states no `source`. A choice carried from a known list states its
+provider, as in `source: caDSR`. A JSON source of `LOCAL` stays `source: LOCAL`, which is plain
+text. An acronym of `LOCAL` inside `vocabulary` would request a lookup. A branch or an ontology
+also states `vocabulary.name`, and an ontology can state its service address as
+`vocabulary.serviceUri`. An instance answer's `vocabulary` holds `system`, `iri` and `version` only.
+The system is a lowercase token of letters, digits and hyphens that begins with a letter, in a
+definition and in an answer.
 JSON API names stay unchanged. See the
 [YAML mapping](https://metadatacenter.readthedocs.io/en/latest/yaml-mapping/).
 
