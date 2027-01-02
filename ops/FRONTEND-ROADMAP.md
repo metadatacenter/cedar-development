@@ -434,9 +434,9 @@ browser site compresses and that no service does. The change is to nginx alone a
 [Compression on the Browser Sites](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites) gives the
 steps and the two requests that confirm them.
 
-- On staging, sign in to the legacy editor, Workspace and the Template Designer, and open and save an
+- Install it on production.
+- There, sign in to the legacy editor, Workspace and the Template Designer, and open and save an
   artifact in each. A save shows that the services still accept the ETag a browser sends back.
-- Install it on production and repeat those checks there.
 
 The item is complete when production answers the runbook's two requests as it describes.
 
