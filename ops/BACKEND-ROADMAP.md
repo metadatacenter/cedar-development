@@ -737,10 +737,15 @@ provenance:
   - A rule for incomplete requests. A row still missing a filter timestamp once the replay horizon
     has passed can no longer be completed, so it is either aggregated as incomplete or deleted with
     its window, rather than kept for good.
-  - A retention window chosen and turned on. `LogPruneJob` deletes aggregated rows past a window in
-    bounded batches, defaulting to thirty days, and stays off behind `CEDAR_LOG_PRUNE_ENABLED`
-    because deletion is the irreversible step. What remains is trusting the rollups enough to
-    enable it, and saying which window each environment keeps.
+  - **Turn on the 30-day cleanup on production.** Set `CEDAR_LOG_PRUNE_ENABLED="true"` and
+    `CEDAR_LOG_PRUNE_RETENTION_DAYS="30"` in production's `set-env-internal.sh` and restart the
+    worker, as [the pruning rollout](PROD-DEPLOY-RUNBOOK.md#log-aggregation-backfill-and-pruning-rollout)
+    describes. Staging already keeps thirty days. `LogPruneJob` deletes only aggregated rows, in
+    bounded batches. Live aggregation is on in production, but its batches failed while the log
+    database was full, so confirm first that it has caught up and that its rollups can be trusted.
+    Until the cleanup is on, the raw tables grow without limit. On 2027-01-01 the log database that
+    both hosts share refused writes as full, and production dropped about nine million log messages.
+  - A stated retention window for every other environment.
 
   **Production database migration — a separate, explicitly controlled workstream.** Reducing the
   `log_request` index set is not an annotation cleanup and must not ride silently inside the consumer
