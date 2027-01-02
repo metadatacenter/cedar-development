@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { observerIdentity } from './observer.mjs';
-import { withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, requirePrivateStack, maintenanceChecks } from './maintenance.mjs';
+import { controlNativeWorker, withStoppedWorker, requireEmptyDeployment, requireLocalMaintenance, requirePrivateStack, maintenanceChecks } from './maintenance.mjs';
 import { corpus, definitions, materialize, byAlias } from './corpus.mjs';
 import { queries, expectedAliases, hiddenFromReader, journeyScenarios } from './queries.mjs';
 import { contentMatrix, accessMatrix, pagingMatrix, protocolMatrix, plan, validateInventory } from './matrix.mjs';
@@ -20,6 +20,30 @@ import { valueConstraintChecks, requireLocalStack, localStackAddresses,
 
 const response = (ids, totalCount = ids.length) => ({ status: 200,
   body: { resources: ids.map(id => ({ '@id': id, 'schema:name': id })), totalCount } });
+
+test('native maintenance forwards the same lock to stop and start, including after a failed stop', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'search-control-'));
+  const fd = openSync(join(home, 'lock'), 'w+');
+  try {
+    mkdirSync(join(home, 'cedar-cli'));
+    writeFileSync(join(home, 'cedar-cli/cli.sh'), [
+      'set -eu',
+      'if [ -n "${CEDAR_SEARCH_LOCK_FD:-}" ]; then',
+      '  test "$CEDAR_SEARCH_LOCK_FD" = 3 && echo "$2" >&3 || exit 2',
+      'fi',
+      'echo "$* ${CEDAR_SEARCH_LOCK_FD:-standalone}" >> "$CEDAR_HOME/calls"',
+      'if [ "$2" = stop ]; then exit 7; fi',
+    ].join('\n'));
+    const env = { CEDAR_HOME: home, CEDAR_SEARCH_LOCK_FD: String(fd) };
+    await assert.rejects(withStoppedWorker(operation => controlNativeWorker(operation, env),
+      () => assert.fail('Stop failed')), /stop the native worker \(7\)/);
+    await controlNativeWorker('start', { CEDAR_HOME: home });
+    assert.equal(readFileSync(join(home, 'lock'), 'utf8'), 'stop\nstart\n');
+    assert.deepEqual(readFileSync(join(home, 'calls'), 'utf8').trim().split('\n'), [
+      'native stop microservice worker 3', 'native start microservice worker 3', 'native start microservice worker standalone',
+    ]);
+  } finally { closeSync(fd); rmSync(home, { recursive: true, force: true }); }
+});
 
 test('maintenance restores the worker after a failed assertion or partial stop', async () => {
   for (const failure of ['stop', 'action']) {

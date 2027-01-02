@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { exactResults, assertNoDisclosure, converge, searchPath } from './assertions.mjs';
 
 export const maintenanceChecks = ['revocation-during-outage', 'worker-recovery', 'rebuild-complete', 'rebuild-content', 'rebuild-permissions']
@@ -56,11 +56,24 @@ export async function withStoppedWorker(control, action) {
   finally { await control('start'); }
 }
 
+export async function controlNativeWorker(operation, env = process.env) {
+  // Node closes extra descriptors on spawn. Map the enclosing CLI's lock to fd 3
+  // for these two calls only. Standalone runs let each CLI acquire its own lock.
+  const stdio = ['ignore', 'inherit', 'inherit'];
+  if (env.CEDAR_SEARCH_LOCK_FD !== undefined) {
+    const fd = Number(env.CEDAR_SEARCH_LOCK_FD);
+    assert.ok(Number.isSafeInteger(fd) && fd >= 3, 'Invalid search lock descriptor');
+    stdio.push(fd);
+    env = { ...env, CEDAR_SEARCH_LOCK_FD: '3' };
+  }
+  const child = spawn('bash', [join(env.CEDAR_HOME, 'cedar-cli/cli.sh'), 'native', operation, 'microservice', 'worker'],
+    { env, stdio, timeout: 180000 });
+  const [code, signal] = await once(child, 'close');
+  if (code !== 0) throw new Error(`Failed to ${operation} the native worker (${signal ?? code})`);
+}
+
 export async function runMaintenance({ fixtures: f, request, scope, check, report, checkpoint, interrupted = () => false,
-  control = async operation => {
-    await promisify(execFile)('bash', [join(process.env.CEDAR_HOME, 'cedar-cli/cli.sh'), 'native', operation, 'microservice', 'worker'],
-      { env: process.env, timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
-  }, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  control = controlNativeWorker, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   const alias = 'SearchMaintenance';
   await f.mutable(alias);
   await f.permissions(alias, { direct: 'viewer' });
