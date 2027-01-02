@@ -103,11 +103,11 @@ async function schemaReports(auth, admin, folderId) {
   if (!checkStatus(served, 200, 'read the template as YAML')) return null;
   const yaml = withoutYamlId(served.text);
   const yamlDamaged = [
-    ['an unknown key', text => `${text}bogusKey: 1\n`, ['unknown key', 'bogusKey']],
+    ['an unknown key', text => `${text}bogusKey: 1\n`, ['Unknown key', 'bogusKey']],
     ['a misspelled configuration key', text => text.replace(/^(\s+)configuration:\n/m, '$1configuration:\n$1  requird: true\n'),
-      ['unknown key', 'requird']],
+      ['Unknown key', 'requird']],
     ["a numeric field's unit on a text field", text => text.replace(/^(\s+)name: "?Code"?\n/m, '$1name: "Code"\n$1unit: "cm"\n'),
-      ['unknown key', 'unit']],
+      ['Unknown key', 'unit']],
   ];
   for (const [what, damage, phrases] of yamlDamaged) {
     const damagedYaml = damage(yaml);
@@ -204,7 +204,7 @@ async function instanceReports(auth, admin, folderId, templateId) {
     const create = await call(auth, 'POST', at('/template-instances'), damaged, { contentType: 'application/yaml' });
     if (checkStatus(create, 400, `instance YAML create, ${what}: the write is refused`)) {
       const { message } = reported(create);
-      check(message.includes('unknown key') && message.includes(key), `instance YAML create, ${what}: the answer names the key`, message.slice(0, 300));
+      check(message.includes('Unknown key') && message.includes(key), `instance YAML create, ${what}: the answer names the key`, message.slice(0, 300));
     }
   }
 }
