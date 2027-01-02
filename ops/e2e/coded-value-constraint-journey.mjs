@@ -429,9 +429,10 @@ export async function codedValueConstraintJourney({ page, base, designer, user, 
   await candidate.first().waitFor();
   assert.equal(await candidate.count(), 1, "binding picker must list the published coded definition once");
   const badges = (await candidate.locator(".vc-badge").allTextContents()).map(text => text.trim());
-  assert.ok(badges.includes("Version " + VERSION) && badges.includes("Controlled term"),
-    `binding picker badges should include Version ${VERSION} and Controlled term, got ${JSON.stringify(badges)}`);
-  await candidate.getByRole("button", { name: "Bind", exact: true }).click();
+  assert.ok(badges.includes("Version " + VERSION) && badges.includes("Listed terms, Branch"),
+    `binding picker should show Version ${VERSION} and both rule kinds, got ${JSON.stringify(badges)}`);
+  await candidate.click();
+  await bindDialog.getByRole("button", { name: "Done", exact: true }).click();
   await page.locator(PICKER).waitFor({ state: "detached" });
 
   await shownBinding(page, { name: names.constraint, version: VERSION });

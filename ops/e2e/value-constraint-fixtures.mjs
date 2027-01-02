@@ -413,7 +413,8 @@ export async function pickerCandidate(page, { name, version = VERSION, ok }) {
 
 export async function bindInPicker(page, { name, version = VERSION, ok }) {
   const candidates = await pickerCandidate(page, { name, version, ok });
-  await candidates.getByRole("button", { name: "Bind", exact: true }).click();
+  await candidates.click();
+  await page.locator(PICKER).getByRole("button", { name: "Done", exact: true }).click();
   await page.locator(PICKER).waitFor({ state: "detached" });
   await shownBinding(page, { name, version });
 }
