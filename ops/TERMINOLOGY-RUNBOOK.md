@@ -2438,8 +2438,8 @@ thread (write jobs still keep a single transactional connection), raising concur
 bounded to control per-connection SQLite page-cache memory:
 
 - Snapshot files unused for 60 s close once more than 64 are open (excluding the store just handed
-  out), and snapshot read connections cap at 96 across all snapshots combined (overflow threads share
-  that store's first connection). Tune with `-Dcedar.terminology.openSnapshots.max`,
+  out), and snapshot read connections cap at 96 across all snapshots combined (an overflow thread
+  shares whichever of that store's connections the fewest threads use). Tune with `-Dcedar.terminology.openSnapshots.max`,
   `-Dcedar.terminology.openSnapshots.quietMillis`, and `-Dcedar.terminology.readConnections.total`.
 - `catalog.sqlite` and `search-index.sqlite` sit outside the snapshot cap with up to 64 connections
   each so fast scoped/exact lookups never queue behind slow corpus-wide searches (typical resident

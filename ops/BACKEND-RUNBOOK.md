@@ -1192,8 +1192,9 @@ answer.
   512 events, coalesces overlapping targets, projects across up to 8 workers in up to 4 concurrent
   32-document OpenSearch bulks (preserving indexed content while updating graph-derived fields,
   cleaning legacy generated-ID copies, and re-checking Neo4j after full rebuilds so concurrent
-  deletes cannot resurrect stale hits). Keep OpenSearch's 1 s refresh interval; single-target
-  updates refresh immediately. After a failure the worker asks Neo4j and OpenSearch for a resource that
+  deletes cannot resurrect stale hits). Keep OpenSearch's 1 s refresh interval. A
+  single-document write is searchable when it returns: in each server up to eight at once refresh the
+  index themselves, and any more wait together for one refresh. After a failure the worker asks Neo4j and OpenSearch for a resource that
   does not exist. If either fails to answer, the worker holds what it has claimed, asks again every
   second, and applies the events when both answer. During such an outage its health check fails, the
   queue grows and nothing is dead-lettered. Exercise the Redis-outage boundary locally (stops/restores Homebrew
