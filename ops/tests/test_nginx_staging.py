@@ -5,6 +5,7 @@ The Workspace and Designer sites are also run from the CentOS mirror, which hold
 CEDAR_NGINX_STAGING_CONFIG names another copy of /etc/nginx to test, such as one fetched from the host.
 """
 import concurrent.futures
+import gzip
 import http.client
 import http.server
 import json
@@ -50,6 +51,7 @@ FRONTEND_SECURITY_HEADERS = {
     'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
 }
 FRONTEND_SNIPPET = 'snippets/cedar-security-headers-frontend.conf'
+COMPRESSION_SNIPPET = 'snippets/cedar-compression.conf'
 MACOS_FRONTEND_HEADERS = ROOT / 'os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/inc/security-headers-frontend.conf'
 
 BUNDLE = 'main-ABCD2345.js'
@@ -95,6 +97,23 @@ FRONTEND_SITES = {
     'shared': ('shared', 'cedar-shared-data'),
     'workspace': ('workspace', 'cedar-workspace/app'),
 }
+# A file long enough to compress, and where each site serves one: as a script, a stylesheet, a drawing and data
+# wherever the site has a place for them, and as the entry page of the site that serves nothing else.
+LARGE = 'export const value = "a browser application ships text like this";\n' * 200
+EVERYWHERE = (f'/large-{BUNDLE[5:]}', '/large.css', '/large.svg', '/config/large.json')
+COMPRESSED = {
+    'bridging': EVERYWHERE,
+    'content': ('/index.html',),
+    'designer': (*EVERYWHERE, '/components/large.js', '/scripts/large.mjs'),
+    'main': EVERYWHERE,
+    'monitoring': EVERYWHERE,
+    'openview': EVERYWHERE,
+    'shared': ('/large.json',),
+    'workspace': (*EVERYWHERE, '/workspace-build/large.js'),
+}
+# A font is compressed already, so a site sends one as it is, whatever its length.
+FONT = '/fonts/large.woff2'
+
 # The requests that reach each location a site declares, one that finds a file and one that does not where the
 # location can answer both. A location missing here fails the header test, so a new one cannot go unchecked.
 LOCATION_PATHS = {
@@ -151,6 +170,14 @@ def frontend_payloads(srv):
             path = srv / root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f'{root}/{name}')
+    for site, (_, root) in FRONTEND_SITES.items():
+        for name in COMPRESSED[site]:
+            path = srv / root / name.lstrip('/')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(LARGE)
+    font = srv / FRONTEND_SITES['workspace'][1] / FONT.lstrip('/')
+    font.parent.mkdir(parents=True, exist_ok=True)
+    font.write_text(LARGE)
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -160,7 +187,10 @@ class Echo(http.server.BaseHTTPRequestHandler):
             return
         body = json.dumps([[name.lower(), value] for name, value in self.headers.items()]).encode()
         self.send_response(502 if self.path == '/refused' else 200)
+        self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
+        # A service names the revision it read, and a save sends the name back as If-Match.
+        self.send_header('ETag', '"1"')
         self.end_headers()
         self.wfile.write(body)
 
@@ -180,6 +210,11 @@ class Sites:
     """Requests to an isolated nginx that serves staging's sites."""
 
     def get(self, name, path='/', headers=None, method='GET'):
+        response, body = self.read(name, path, headers, method)
+        return response, body.decode()
+
+    def read(self, name, path='/', headers=None, method='GET'):
+        """The answer and its body as sent, which is not text when the answer is compressed."""
         context = ssl._create_unverified_context()
         host = f'{name}.staging.metadatacenter.org'
         client = http.client.HTTPSConnection('127.0.0.1', self.port, timeout=5, context=context)
@@ -189,7 +224,7 @@ class Sites:
         try:
             client.request(method, path, headers={'Host': host, **(headers or {})})
             response = client.getresponse()
-            return response, response.read().decode()
+            return response, response.read()
         finally:
             client.close()
 
@@ -259,6 +294,18 @@ class StagingFilesTest(unittest.TestCase):
                     with self.subTest(site=site, block=name):
                         self.assertEqual(1, directives.count(f'include {FRONTEND_SNIPPET}'))
 
+    def test_every_browser_site_compresses_and_no_service_does(self):
+        # nginx weakens the ETag of an answer it compresses, and a save needs the strong one as If-Match.
+        for site in FRONTEND_SITES:
+            with self.subTest(site=site):
+                server = next(directives for name, directives in site_blocks(site) if name == 'server')
+                self.assertEqual(1, server.count(f'include {COMPRESSION_SNIPPET}'))
+        others = [path for path in (CONFIG / 'snippets').glob('*.conf') if path.name != pathlib.Path(COMPRESSION_SNIPPET).name]
+        for path in (*(CONFIG / 'sites-enabled').glob('*.conf'), *others):
+            if not path.name.startswith('frontend-'):
+                with self.subTest(file=path.name):
+                    self.assertNotRegex(path.read_text(), r'gzip|cedar-compression')
+
     def test_staging_and_development_send_the_same_browser_headers(self):
         def headers(path):
             return dict(re.findall(r'^add_header (\S+) "([^"]*)" always;$', path.read_text(), re.M))
@@ -281,7 +328,8 @@ class StagingProxyTest(Sites, unittest.TestCase):
         cls.addClassCleanup(backend.server_close)
         cls.addClassCleanup(backend.shutdown)
         cls.port, plain = free_port(), free_port()
-        (etc / 'mime.types').write_text('types { text/html html; }\n')
+        (etc / 'mime.types').write_text('types { text/html html; text/css css; application/javascript js; '
+                                        'application/json json; image/svg+xml svg; font/woff2 woff2; }\n')
         (etc / 'modules-enabled').mkdir(exist_ok=True)
         for path in etc.rglob('*'):
             if not path.is_file():
@@ -354,6 +402,41 @@ class StagingProxyTest(Sites, unittest.TestCase):
                         self.assertIn(response.status, (200, 404))
                         for header, expected in FRONTEND_SECURITY_HEADERS.items():
                             self.assertEqual([expected], response.headers.get_all(header, []), header)
+
+    def test_every_browser_site_compresses_what_it_serves(self):
+        for site, (host, _) in FRONTEND_SITES.items():
+            for path in COMPRESSED[site]:
+                with self.subTest(site=site, path=path):
+                    plain, body = self.get(host, path)
+                    self.assertEqual((200, None, LARGE), (plain.status, plain.headers['Content-Encoding'], body))
+                    response, sent = self.read(host, path, {'Accept-Encoding': 'gzip'})
+                    self.assertEqual((200, 'gzip', 'Accept-Encoding'), (
+                        response.status, response.headers['Content-Encoding'], response.headers['Vary']))
+                    self.assertEqual(LARGE, gzip.decompress(sent).decode())
+                    self.assertLess(len(sent), len(LARGE) // 10)
+                    for header in ('Cache-Control', 'Content-Type', *FRONTEND_SECURITY_HEADERS):
+                        self.assertEqual(plain.headers.get_all(header), response.headers.get_all(header), header)
+
+    def test_a_short_script_and_a_font_are_sent_as_they_are(self):
+        for path, expected in (('/scripts/main.js', 'cedar-workspace/app/scripts/main.js'), (FONT, LARGE)):
+            with self.subTest(path=path):
+                response, body = self.read('workspace', path, {'Accept-Encoding': 'gzip'})
+                self.assertEqual((200, None, expected), (response.status, response.headers['Content-Encoding'], body.decode()))
+
+    def test_a_browser_still_learns_that_its_compressed_copy_is_current(self):
+        # The Designer's editors file carries no hash in its name, so a browser asks about its copy on every load.
+        asking = {'Accept-Encoding': 'gzip'}
+        response, _ = self.read('designer', '/components/large.js', asking)
+        again, body = self.read('designer', '/components/large.js', {**asking, 'If-None-Match': response.headers['ETag']})
+        self.assertEqual((304, b''), (again.status, body))
+
+    def test_no_service_compresses_an_answer(self):
+        # A long request makes the service's answer, which repeats it, long enough to compress.
+        for service in SERVICES:
+            with self.subTest(service=service):
+                response, body = self.read(service, '/', {'Accept-Encoding': 'gzip', 'X-Padding': 'p' * 2000})
+                self.assertGreater(len(body), 2000)
+                self.assertEqual((200, None, '"1"'), (response.status, response.headers['Content-Encoding'], response.headers['ETag']))
 
     def burst(self, name, path, count=45, method='GET'):
         with concurrent.futures.ThreadPoolExecutor(count) as pool:

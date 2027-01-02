@@ -360,6 +360,46 @@ Test the repository's copy after a change. Set `CEDAR_NGINX_STAGING_CONFIG` to a
 python3 -m unittest discover -s ops/tests -p test_nginx_staging.py
 ```
 
+### Compression on the Browser Sites
+
+Each browser application's site includes `snippets/cedar-compression.conf` in its server block. nginx then
+compresses HTML, scripts, stylesheets, JSON and SVG with gzip for a browser that accepts it. Through a local
+nginx serving the repository's copy on 2027-01-01, the Template Designer's editors file arrived as 781,187
+bytes instead of 3,541,116, and Workspace's main script as 233,555 instead of 818,653. Cloudflare, in front of
+production's OpenView, Monitoring, Bridging, Content and Shared sites, compresses their answers itself.
+
+No service's site may include the snippet. nginx weakens the ETag of an answer it compresses, so `"1"` arrives
+as `W/"1"`, and a save is accepted only when it sends the strong ETag back as `If-Match`. nginx compresses an
+answer marked `Cache-Control: no-transform` all the same. `ops/tests/test_nginx_staging.py` fails when a file
+other than a browser site turns compression on, and when a service's answer arrives compressed.
+
+To install it on a host, copy the snippet to `/etc/nginx/snippets` and add one `include` line to the server
+block of each browser site. Keep a copy of each site outside `sites-enabled`, because nginx may load every
+file in that folder. A site that carries Puppet's marker has to be changed in Puppet, or the next agent run
+reverts it. The `perl` command adds the line after each certificate include and leaves a file that already has
+it unchanged. Where a host's browser sites carry other names, find them with
+`grep -l -E "openview|monitoring|bridging|workspace|designer|cedar" /etc/nginx/sites-enabled/*`.
+
+```bash
+cd /etc/nginx/sites-enabled
+grep -il puppet frontend-*.inc.conf          # must print nothing
+sudo mkdir -p /root/nginx-before-compression
+sudo cp -p frontend-*.inc.conf /root/nginx-before-compression/
+sudo perl -0pi -e 's/^([ \t]*include[ \t]+)conf\.d\/letsencrypt_ssl;\n/$&$1snippets\/cedar-compression.conf;\n/mg unless /cedar-compression/' frontend-*.inc.conf
+grep -c cedar-compression frontend-*.inc.conf  # one for each server block in the file
+```
+
+Then [test and reload nginx](#when-to-reload-nginx). The host has it when the first command prints
+`Content-Encoding: gzip` and the second prints a strong ETag and no `Content-Encoding`. The second asks the
+resource service's site for a file large enough to compress.
+
+```bash
+curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' \
+  https://designer.staging.metadatacenter.org/components/cedar-editors.js | grep -iE '^(content-encoding|vary)'
+curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' \
+  https://resource.staging.metadatacenter.org/api/swagger-ui-bundle.js | grep -iE '^(content-encoding|etag)'
+```
+
 ## Personal SSH key setup on macOS
 
 Confirm that personal keys are permitted under the

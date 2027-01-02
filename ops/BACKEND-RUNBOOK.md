@@ -1657,9 +1657,10 @@ Do **not** use the retired two-step graph-then-verbatim manual procedure.
 - **Proxy strong-ETag preservation & browser guards:** `StrongEtagResponseFilter` adds
   `Cache-Control: no-transform` to every strong-ETag response so edge proxies (Cloudflare Brotli)
   cannot weaken `"1"` to `W/"1"` and break `If-Match`; verify strong `ETag` + `no-transform` on
-  proxied group/ACL responses after shared-library deploys. CORS allows `If-Match` and exposes
-  `ETag`. For browser per-representation ETag storage and synchronous reentrancy guards, see
-  [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md).
+  proxied group/ACL responses after shared-library deploys. nginx's own gzip ignores `no-transform`,
+  so [only the browser sites compress](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites).
+  CORS allows `If-Match` and exposes `ETag`. For browser per-representation ETag storage and
+  synchronous reentrancy guards, see [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md).
 - **Caller group membership:** `GET /groups/{id}/membership/me` (requires `GROUP_READ`, 404 if
   missing) returns only the caller's own `member` and `administrator` booleans with
   `Cache-Control: private, no-store` and no ETag, without reading the full group roster.
