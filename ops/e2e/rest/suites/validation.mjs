@@ -185,7 +185,10 @@ async function semanticVerification(auth) {
   const missingRelease = await verify({ontologies:[{acronym:'CEDAR_E2E_MISSING_RELEASE',version:{id:'missing-release'}}]});
   check(missingRelease.status === 200 && missingRelease.body?.status === 'unavailable' && missingRelease.body?.code === 'semanticUnavailable',
     'an unavailable pinned release is not an invalid term and cannot fall back to latest',missingRelease.text);
-  const excluded = await verify({actions:[{termUri:iri,action:'delete',type:'OntologyClass',source:'ISSVA'}]});
+  const excluded = await verify({
+    values: [{type:'class',sourceAcronym:'ISSVA',termIri:iri,termType:'class',termLabel:'Probe'}],
+    exclude: [{type:'class',sourceAcronym:'ISSVA',termIri:iri,termType:'class',termLabel:'Probe'}],
+  });
   check(excluded.status === 200 && excluded.body?.status === 'failed' && excluded.body?.code === 'controlledTermMembership' && excluded.body?.iri === iri,
     'an exact identifier exclusion is a failed membership fact without a label lookup',excluded.text);
   checkStatus(await verify({futureConstraint:true}),400,'unknown semantic constraint fields are rejected rather than silently omitted');

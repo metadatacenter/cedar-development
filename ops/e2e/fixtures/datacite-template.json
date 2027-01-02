@@ -7831,8 +7831,7 @@
                   "maxDepth": 0
                 }
               ],
-              "multipleChoice": false,
-              "actions": []
+              "multipleChoice": false
             },
             "properties": {
               "@type": {
@@ -10340,8 +10339,7 @@
                         "maxDepth": 0
                       }
                     ],
-                    "multipleChoice": false,
-                    "actions": []
+                    "multipleChoice": false
                   },
                   "properties": {
                     "@type": {

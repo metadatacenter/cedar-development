@@ -250,7 +250,7 @@ export function compositionChecks({ call, mutate, enc, user, other, folderId, na
 
       // The metadata editor sends a controlled-term field's rules to the terminology server verbatim.
       const valueConstraints = { ontologies: rules.ontologies ?? [],
-        classes: rules.classes ?? [], branches: rules.branches ?? [], actions: rules.actions ?? [],
+        classes: rules.classes ?? [], branches: rules.branches ?? [],
         values: rules.values, exclude: rules.exclude };
       const search = async inputText => {
         const reply = expect(`search the bound field for "${inputText}"`, await call(auth, "POST", "/bioportal/integrated-search",
