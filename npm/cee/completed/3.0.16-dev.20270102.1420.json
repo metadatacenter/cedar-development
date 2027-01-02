@@ -1,0 +1,22 @@
+{
+  "completedAt": "2027-01-02T14:25:49.601626+00:00",
+  "expected": {
+    "name": "@org.metadatacenter/cedar-embeddable-editor",
+    "repository": "cedar-embeddable-editor",
+    "revision": "9102869382c292307a91d2172cbeb1c8243e3582",
+    "version": "2.0.56-dev.20270102.g9102869382c2.t1420"
+  },
+  "package": {
+    "integrity": "sha512-lSgV8C4X0Un4syqSWOXhmOEu9yBX+ZtQBZPA786S/wVvlBQl6hrGPDmNBnE7sIGo7sg9v0kYumXfUkjJQ8UfoQ==",
+    "name": "@org.metadatacenter/cedar-embeddable-editor",
+    "repository": "cedar-embeddable-editor",
+    "revision": "9102869382c292307a91d2172cbeb1c8243e3582",
+    "tarball": "https://nexus.bmir.stanford.edu/repository/npm-cedar/@org.metadatacenter/cedar-embeddable-editor/-/cedar-embeddable-editor-2.0.56-dev.20270102.g9102869382c2.t1420.tgz",
+    "tarballSha256": "bc2e73b319a28b7be58c80ee00e6ba9bb821fdc1426989abe325a61f02545973",
+    "version": "2.0.56-dev.20270102.g9102869382c2.t1420"
+  },
+  "schemaVersion": 1,
+  "sourceManifestSha256": "695b3c8213d4d2b7c352a7b44931c3d96ff1e10fc0c138b2b8d68e9fda6da022",
+  "stage": "cee",
+  "version": "3.0.16-dev.20270102.1420"
+}
