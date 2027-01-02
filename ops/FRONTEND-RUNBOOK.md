@@ -13,7 +13,7 @@ browser applications.
 
 > **Toolchain baseline (read once):** All modern frontend repositories run **Node 26.15.1** and
 > **Angular 22.3** (framework 22.3.4, CLI and build tool 22.3.2 with Vite 8.3.8, CDK and
-> Material 22.3.5). `cedarcli` provisions Node 26.15.1
+> Material 22.3.6). `cedarcli` provisions Node 26.15.1
 > automatically under `$CEDAR_HOME/.cedar/toolchains` (verified by SHA-256) and puts it on `PATH`
 > for builds and native frontend starts. When running `npm` or `ng` directly outside `cedarcli`,
 > prepend it yourself (use `darwin-x64`, `linux-x64` or `linux-arm64` on other platforms):
