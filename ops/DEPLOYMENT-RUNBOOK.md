@@ -363,7 +363,7 @@ python3 -m unittest discover -s ops/tests -p test_nginx_staging.py
 ### Compression on the Browser Sites
 
 Each browser application's site includes `snippets/cedar-compression.conf` in its server block. nginx then
-compresses HTML, scripts, stylesheets, JSON and SVG with gzip for a browser that accepts it. On staging on
+compresses HTML, scripts, stylesheets, JSON and SVG with gzip for a browser that accepts it. On both hosts on
 2027-01-01, the Template Designer's editors file arrived as 772,743 bytes instead of 3,509,870, and Workspace's
 main script as 229,203 instead of 811,567. Cloudflare, in front of production's OpenView, Monitoring, Bridging,
 Content and Shared sites, compresses their answers itself.
@@ -380,7 +380,8 @@ then copy the file from a workstation. Keep a copy of each site outside `sites-e
 every file in that folder. A site that carries Puppet's marker has to be changed in Puppet, or the next agent
 run reverts it. The `perl` command adds the line after each certificate include and leaves a file that already
 has it unchanged. A host can hold browser sites the repository's copy lacks, as staging does with four, and the
-commands leave those alone. Staging has had the change since 2027-01-01.
+commands leave those alone. Staging and production have had the change since 2027-01-01. Their earlier site
+files are in `/root/nginx-before-compression-20270101-180032` and `/root/nginx-before-compression-20270101-182744`.
 
 ```bash
 sudo install -m 644 cedar-compression.conf /etc/nginx/snippets/   # from the folder that holds the snippet

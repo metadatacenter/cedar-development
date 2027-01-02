@@ -420,25 +420,15 @@ The item is complete when both hosts pass the header check on every frontend ori
 consecutive code deployments need no modifier, and a rollback works by restoring payloads and
 routing without inventing one.
 
-### 12. Turn On Compression for the Browser Sites on Production
+### 12. Confirm Saves on Production After Compression
 
-nginx on production compresses nothing. Cloudflare, in front of its OpenView, Monitoring, Bridging,
-Content and Shared sites, compresses their answers itself. A browser therefore receives uncompressed
-files from production's legacy editor, Workspace and Template Designer. On 2027-01-01 the Template
-Designer sent its editors file as 3,509,870 bytes, and Workspace sent its main script as 811,567
-bytes and the CEE bundle as 2,315,789.
+Production's eight browser sites compress since 2027-01-01, as
+[Compression on the Browser Sites](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites) describes.
+No save has been tested there since. Sign in to the legacy editor, Workspace and the Template
+Designer on production, and open and save an artifact in each. A save shows that the services still
+accept the ETag a browser sends back.
 
-Staging compresses its eight browser sites through `snippets/cedar-compression.conf`, where the same
-editors file now arrives as 772,743 bytes. `ops/tests/test_nginx_staging.py` checks that every
-browser site compresses and that no service does. The change is to nginx alone and needs no release.
-[Compression on the Browser Sites](DEPLOYMENT-RUNBOOK.md#compression-on-the-browser-sites) gives the
-steps and the two requests that confirm them.
-
-- Install it on production.
-- There, sign in to the legacy editor, Workspace and the Template Designer, and open and save an
-  artifact in each. A save shows that the services still accept the ETag a browser sends back.
-
-The item is complete when production answers the runbook's two requests as it describes.
+The item is complete when those saves succeed.
 
 ### 13. Take the Held Frontend Dependency Upgrades
 
