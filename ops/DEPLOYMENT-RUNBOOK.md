@@ -90,6 +90,11 @@ repository that the host does not have, and names it. Clone it on `main` and dep
 
 ### Production approval
 
+**Do not deploy 3.0.16 to production. Wait for 3.0.17.** In 3.0.16 the search permission queue can
+grow without limit once the worker falls more than 30 seconds behind, and permission changes then
+reach search late. The fixes are `d22722ed` and `28d21882` in `cedar-microservice-libraries`. Staging
+runs 3.0.16, so the deployment command would accept that release for production.
+
 1. Verify the successful staging run, release and browser acceptance. Staging writes the run ID,
    release version and SHA-256 of the repository commit map to `/srv/cedar/.cedar/staging-release.json`
    (readable by local users). Starting another automated staging run clears this record. After any
