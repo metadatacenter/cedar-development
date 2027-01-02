@@ -115,7 +115,7 @@ export async function collectFilterWorkflows(session,record){
       const filters=[
         ['filter-owner','Owner',async dialog=>{
           await setChecked(session,dialog.getByRole('checkbox',{name:'Me',exact:true}),true);
-          await dialog.getByRole('combobox',{name:'Add a person by name',exact:true}).fill(other);
+          await dialog.getByRole('combobox',{name:'Add a user by name',exact:true}).fill(other);
           await tap(dialog.getByRole('option',{name:other,exact:true}));
           await dialog.getByRole('checkbox',{name:other,exact:true,checked:true}).waitFor();
         }],

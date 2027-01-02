@@ -946,7 +946,7 @@
     },
     {
       "id": "filter-link-unknown-person",
-      "promise": "An address that names a person with nothing the second person can see lists nothing and says the person is unknown, without reading the directory of every user"
+      "promise": "An owner filter link for a missing user shows “Owner: Name unavailable” and no results without enumerating the user directory"
     }
   ],
   "workspace-pagination": [

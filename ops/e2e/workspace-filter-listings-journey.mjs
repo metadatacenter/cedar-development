@@ -71,7 +71,7 @@ async function resourceFilters(args) {
   await lists({
     filter: "Owner", asks: { owned_by: pathOf(second), folder_id: root }, chip: `Owner: ${person}`, lists: ["theirs", "handed"],
     async set(dialog) {
-      await dialog.getByRole("combobox", { name: "Add a person by name", exact: true }).fill(person);
+      await dialog.getByRole("combobox", { name: "Add a user by name", exact: true }).fill(person);
       await dialog.getByRole("option", { name: person, exact: true }).click();
       await dialog.getByRole("checkbox", { name: person, exact: true, checked: true }).waitFor();
     },
@@ -318,9 +318,9 @@ async function filterLink(args) {
     // No one holds this identity. A page that reads the user directory to name it fails the journey.
     closed.search = new URLSearchParams({ view: "list", search: fixtures.word, owned_by: randomUUID() });
     await searched(reader, () => navigate(reader, closed.href));
-    await chipsRead(reader, ["Owner: unknown"], "A person with nothing the reader can see");
+    await chipsRead(reader, ["Owner: Name unavailable"], "A person with nothing the reader can see");
     assert.deepEqual(await ids(reader), []);
-    pass("filter-link-unknown-person", "An address that names a person with nothing the second person can see lists nothing and says the person is unknown, without reading the directory of every user");
+    pass("filter-link-unknown-person", "An owner filter link for a missing user shows “Owner: Name unavailable” and no results without enumerating the user directory");
   } finally {
     await context.close();
   }
