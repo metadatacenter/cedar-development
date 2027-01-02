@@ -9,7 +9,7 @@ procedures are in [DOCKER-RUNBOOK.md](./DOCKER-RUNBOOK.md).
 1. **Activate live infrastructure for the Docker release, promotion, and rollback pipeline.**
    Provision an 8-vCPU Linux CI runner with 32 GB of RAM and 300 GB of SSD storage (or equivalent
    self-hosted capacity) to run the 18-container backend (`~7.4 GB` compressed transfer,
-   `~19.1 GB` unpacked, `~11.3 GiB` idle RAM), all 19 REST suites, and credential-free frontend
+   `~19.1 GB` unpacked, `~11.3 GiB` idle RAM), the full REST suite inventory, and credential-free frontend
    checks in CI, and wire the authenticated navigation and long-request checks against a live
    staging environment. Provision the dedicated Nexus Docker release repository
    (`docker-cedar-releases`) with no age-based cleanup policy, and execute the first live

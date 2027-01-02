@@ -91,7 +91,7 @@ depending on wall-clock speed. Verify the ancestor order, depth limit and source
 **Preserve the revision when migrating answers.** The [direct importer](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#repeated-codes-in-one-domain-revision) uses the domain ID, the lowest numeric meaning ID in each group and the exact code for every answer IRI. A code alone can name several choices. A historical code-based IRI can resolve to different meaning IDs across revisions. Use the original domain public ID and version together with the full historical IRI, and withhold uncertain matches. Compare revision histories as well as rules. An earlier revision becoming eligible can shift later publication numbers in an empty destination.
 
 **Established for duration text.** A clock reading cannot express elapsed time such as
-`1 day, 2 hours`. The [duration text trial](https://github.com/metadatacenter/cedar-cadsr-tools/blob/develop/docs/direct-cadsr-import.md#experimental-duration-text)
+`1 day, 2 hours`. The [duration text trial](../../cedar-adapters/cadsr/docs/direct-cadsr-import.md#experimental-duration-text)
 preserves written units. A pattern mismatch marks a value invalid while still allowing a save.
 Test both verdicts. Generic instance readers can preserve a typed `xsd:duration` literal, but that
 round trip alone establishes neither a field type nor an enforceable value constraint. Check which

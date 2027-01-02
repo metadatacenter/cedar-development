@@ -374,7 +374,7 @@ current release (a new `version_id`), which is a catalog update, not a label bac
 
 #### Coverage
 
-Run against the served catalog on 2026-08-01 (`ops/label-coverage`-style aggregate over every
+Run against the served catalog on 2026-08-01 (`ops/terminology/label-coverage.py`-style aggregate over every
 snapshot):
 
 Of 1,281 served BioPortal snapshots, **1,142 were backfilled** (967 with at least one real label;
@@ -765,7 +765,8 @@ reporting one of those against a row that reads *melanoma* explains a row needin
 and picks an arbitrary synonym to do it with. Matching folds diacritics, so a label can answer a
 query it does not contain — `aquifere` reaches `aquifère`, which is reported.
 
-`obsolete` and `replacedBy` are recorded by the ingest and served by nothing today.
+`obsolete` and `replacedBy` are recorded by the ingest and returned on `POST /search` hits (not on
+the legacy `/bioportal/search` route).
 `replacedBy` is `{ "termIri": …, "termLabel": … }` when the source names a replacement.
 
 `hasChildren` and `descendantCount` are what make the branch results computable without a call
@@ -840,7 +841,7 @@ one consumer of a general capability.
 ## The Term Picker
 
 What the picker is, what it replaces and how it behaves. This is the agreed design, not a plan;
-the work still open is in the numbered items.
+open work is tracked in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 ### What It Replaces, and Why
 
@@ -862,16 +863,12 @@ therefore a value constraint on the field, which keeps the result contract to on
 the component to one server, and leaves field reuse to whatever surface in the Template
 Designer owns it.
 
-**The Template Designer is the only host.** The picker belongs to template authoring, where
-constraints are written; CEE is the metadata viewing and entry surface and does its own
-value lookup at fill time. The two never load on one page, so the picker ships as a custom
-element rather than a library some other component imports, and the Angular runtime it
-carries is paid once by the page that uses it. CEE's fill-time term lookup stays where it
-is and is not a consumer of this component.
-
-The host being the AngularJS Template Designer has a consequence worth stating: the
-integration is DOM-level, setting properties and listening for events on the element, with
-no framework interop between AngularJS and Angular 22 in either direction.
+**Template authoring hosts embed it; CEE does not.** The picker belongs to template and
+value-constraint authoring (embedded in CED / Template Designer and Workspace via the
+`cedar-embeddable-value-constraint-designer` bundle); CEE is the metadata viewing and entry surface
+and keeps its own fill-time term lookup. Shipping the picker as a custom element keeps integration
+at the DOM boundary — setting properties and listening for events — without framework coupling in
+either direction.
 
 **The picker assembles the field's constraint set.** In `constraints` mode the host
 supplies `constraintSet`, and `constraintsSelected` returns the complete draft on
@@ -967,12 +964,8 @@ follows one of them, the first by IRI. That is why a chain is "a" path rather th
 concept is the one an author meant, and they are worth nothing at a round trip a row. Shown eight
 at a time and then a count, because a source decides what a synonym is and some decide oddly: BPT
 records "Description: Melanoma is the most aggressive form of skin cancer…" and a URL as exact
-synonyms of Melanoma, twenty-one names in all.
-
-What is still missing is a definition. The ingest captures labels and synonyms and no definition at
-all — the index holds ten name properties, `prefLabel` and `rdfs:label` through the four
-`oboInOwl:has*Synonym` — so a definition is an ingest change and a re-run across 1,215 ontologies,
-not a display one.
+synonyms of Melanoma, twenty-one names in all. Definitions are likewise captured at ingest (and
+backfilled from retained archives) and stored in the cross-snapshot index.
 
 **A term row carries nothing about the subtree beneath the term.** It showed a descendant count,
 which answers the branches tab's question: a class constraint is that term, and what sits under it
@@ -1050,35 +1043,15 @@ term by the name they know and not finding it at all.
 tab.** One filter constrains terms and branches together, which is also the
 cheapest way to make a query with hundreds of thousands of hits usable.
 
-**The repository publishes itself**, as CEE and the TypeScript model library do. Its version
-moves when the component changes rather than with the platform release run. `cedar-cli` has
-no entry for it and needs none: `skip_from_release` filters repos that are already
-registered, so a repository the CLI does not know is excluded already. Registering it later
-would buy the estate-wide checkout, pull and status commands, which run over the unfiltered
-list, and the entry would carry `skip_from_release` to stay out of the release run.
+**The repository publishes itself**, as CEE, CED and the TypeScript model library do. Its version
+moves when the component changes rather than with the platform release run; it is registered in
+`cedar-cli` with `skip_from_release`, publishes to public npmjs through `cedarcli release npm`, and
+participates in development pin updates (`cedarcli publish components`) and build trains.
 
-**The component renders in shadow DOM** and exposes a small set of CSS custom properties for
-the host to theme it through, which is the contract CEE arrived at.
-
-**It takes CEE's design values, by copying them.** `_cee-tokens.scss` and the three embedded
-Roboto weights are copied into the picker verbatim, under CEE's filenames and with its `$cee-`
-prefixes, so a `diff` against the original is one command. CEE publishes only a built bundle to
-npm, so consuming the values from the package is not available, and a shared package is the
-thing to consider the first time a value has to change in both rather than work to do now. The
-controls themselves stay ours: Angular Material would make the two genuinely match, at the cost
-of a large dependency, and CEE's own M2-to-M3 migration is still open.
-
-**The neutrals are gathered rather than copied.** CEE has no neutral palette: its greys are
-literals written where each is used. So `_cedar-neutrals.scss` collects the recurring ones from
-what CEE renders — `#777` for a control border, `#555` for secondary text, `#f5f5f5` for a panel,
-`#d7e0df` for the tinted rule under its header — with each value's source noted. Body text is
-`rgba(0, 0, 0, 0.87)`, which CEE renders by inheriting Material's default rather than by stating
-it. That file is picker-owned and has nothing upstream to diff against. Consolidating these back
-into CEE would improve both and is not this repository's to do.
-
-Still open is spacing, which neither repository has as a scale. Embedding all three font weights
-also costs about 184 kB, most of the bundle; what that does to the budget is in
-[TERMINOLOGY-RUNBOOK.md](./TERMINOLOGY-RUNBOOK.md).
+**The component renders in shadow DOM** and consumes `@org.metadatacenter/cedar-design-tokens` for
+its shared palette, typography, spacing scale and Roboto font helpers (with a standalone embedded
+font bundle and a `host-fonts` variant; see [TERMINOLOGY-RUNBOOK.md](./TERMINOLOGY-RUNBOOK.md)),
+while keeping a small public CSS custom-property surface for host overrides.
 
 **Terms is the tab the picker opens on**, every time, so the landing place never moves under
 an author who is typing.
@@ -1087,19 +1060,23 @@ an author who is typing.
 reading the first handful of hits and recognizing one, so it does not ship on ordering that
 leaves the head of the list arbitrary.
 
-**Search and source availability.** The picker uses `POST /search` with the
-author’s CEDAR credentials. A missing catalog makes search unavailable. A missing
+**Search and source availability.** The picker uses `POST /search` (unauthenticated, so embedded
+hosts need no credentials). A missing catalog makes search unavailable. A missing
 release never changes the selected source. Display the warning on each affected
 source, including when an unversioned choice is reopened. Exact pins remain
 accessible under their original source.
 
-The legacy `/bioportal/search` route has no version selector. Its remaining
-consumers are tracked on the [roadmap](TERMINOLOGY-ROADMAP.md#search-and-ranking).
+The legacy `/bioportal/search` route has no version selector. Unversioned BioPortal discovery
+decisions are tracked in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md), and withdrawing the
+first-generation terminology routes when the legacy Template Editor retires is tracked in
+[BACKEND-ROADMAP.md](BACKEND-ROADMAP.md).
 Integrated search evaluates a field’s allowed choices. It cannot replace
 version-aware authoring search.
 
-**Property search and relation-type selection are retired**, on the same terms as
-provisional creation: the picker keeps to the configured search categories.
+**Provisional creation is retired; property search is opt-in via `termTypes`.** The picker keeps to
+the search categories the embedding host configures: constraint authoring passes
+`['ontology', 'class', 'branch']`, while property-IRI picking enables `'property'` backed by the
+local `/properties` API.
 
 **Ontologies are found by name first, then by the vocabularies the query landed in.** Name and
 acronym matches lead, ordered by match quality and then alphabetically. After them come the
@@ -1258,7 +1235,7 @@ a host that changes one. Escape leaves a clean picker. The modal table exposes
 time Escape keeps the dialog open even when focus is on a host control. Apply saves
 the selection and explicit Cancel discards it. Inline edits take effect immediately.
 
-**Twenty-nine browser tests drive the built bundle**, with the terminology server stubbed, so the
+**A hermetic browser suite drives the built bundle**, with the terminology server stubbed, so the
 suite is hermetic and says what the component does with an answer rather than whether the answer
 was good. They hold the faults this work found by hand, which is every fault it found: a fold that
 swallowed a group, a panel that cleared the list an author was choosing from, rows reading "BERO
@@ -1291,7 +1268,7 @@ alphabetically and never reached the vocabularies that hold the terms.
 one release, opening the history described above. Choosing the newest unpins rather than pinning to
 today's version, so a constraint records a version only when the author chose one.
 
-Three things the work measured that the plan below rests on:
+Three baseline measurements that informed the search contract:
 
 - A corpus-wide query needs at least two characters. One matched a large fraction of 24 million
   names and took 18.6 seconds where "melanoma" takes 0.11.

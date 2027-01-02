@@ -30,7 +30,7 @@
 
 Settle the YAML contract before starting caDSR reingestion or deciding on FHIR reimports.
 
-1. **Verify the standalone importer.** Record the separate `cedar-adapters`
+4. **Verify the standalone importer.** Record the separate `cedar-adapters`
    revision and build it with Java 21. From the CEDAR workspace run
    `python3 cedar-test-artifacts/contracts/value-constraints/coverage/connected/check.py "$CEDAR_HOME" --cadsr "$CEDAR_HOME/cedar-adapters/cadsr"`.
    Require a successful publication, unchanged bindings on repeat imports and
@@ -39,13 +39,13 @@ Settle the YAML contract before starting caDSR reingestion or deciding on FHIR r
    whether to defer the taxonomy CDE where the reviewed OBO release is unavailable.
    Check the deployed writers before
    applying any plan. Updating the core build alone does not update the adapter.
-2. **Inventory each destination.** Record the server, folder IDs, owners,
+5. **Inventory each destination.** Record the server, folder IDs, owners,
    permissions, categories, source export checksum and importer version. Suspend
    scheduled imports during the change. Keep a separate private ledger, pending
    journal, plan, crosswalk and preimages per installation. Take a restorable
    backup of content and graph state and test restoration. Include the search
    rebuild procedure and retained versions. Never reuse plan digests across hosts.
-3. **Map dependencies before deleting anything.** Enumerate every CDE field,
+6. **Map dependencies before deleting anything.** Enumerate every CDE field,
    published domain revision, template and element copy, bound snapshot,
    reference and saved answer. Join by CDE and domain public ID plus version and
    compare the full answer IRI and exact submitted code. Separate importer-owned
@@ -60,7 +60,7 @@ Settle the YAML contract before starting caDSR reingestion or deciding on FHIR r
    Retain a referenced revision and its ledger on that conflict. Compare a clean
    import in a separate destination and plan any successor bindings explicitly.
    Never erase the ledger to bypass a conflict or invent an upstream version.
-4. **Rehearse locally on S1, S2 and L, in order.** Run the direct importer's
+7. **Rehearse locally on S1, S2 and L, in order.** Run the direct importer's
    connected dry run on the existing installation. Compare in-place revision and
    replacement plans. Rehearse a clean import in isolated local folders with a fresh
    ledger and a pinned export. Refresh categories first. Where a clean reset is
@@ -68,7 +68,7 @@ Settle the YAML contract before starting caDSR reingestion or deciding on FHIR r
    constraints in reverse dependency order. Preserve referenced published IDs.
    The importer never deletes resources. Treat deletion as a distinct reviewed
    operation and stop when any incoming reference is unexplained.
-5. **Reingest and prove equivalence.** Dry-run against the actual target folders
+8. **Reingest and prove equivalence.** Dry-run against the actual target folders
    after any inventory change. Review `plan.json`, `crosswalk.json`, omissions,
    retirements, collisions and proposed successors. Apply only the matching
    digest. Publish domain definitions before binding fields. Compare all codes,
@@ -77,7 +77,7 @@ Settle the YAML contract before starting caDSR reingestion or deciding on FHIR r
    produce JSON `Value` or `termType: value`. Require zero lost or remapped
    answers and no unexpected changes on a repeat dry run. Exercise interruption
    recovery with the journal. Restore and repeat before promoting the procedure.
-6. **Rehearse on staging, then schedule production separately.** Use a new
+9. **Rehearse on staging, then schedule production separately.** Use a new
    destination-specific inventory, backup, dry run, digest and approval on each.
    Prefer new revisions or successors for anything referenced. Keep the old
    resources accessible through verification and retire only proven orphans.
@@ -90,13 +90,13 @@ Settle the YAML contract before starting caDSR reingestion or deciding on FHIR r
 
 ## FHIR Decision
 
-1. Inventory the FHIR vocabulary bindings and release pins at each destination.
-   Confirm the terminology service can resolve each source and exact release.
-   The standalone adapter can exchange a ValueSet even when a deployment lacks
-   the code system that would verify its concepts. Restore missing vocabulary
-   content or review the affected bindings before changing any definition.
-2. Replay representative and pinned FHIR ValueSets with `cedar-adapters/fhir`
-   in each rehearsal. Compare code system, canonical URI, version, code,
-   expansion, exclusions and exported compose rules. Leave matching definitions
-   in place. Investigate a difference at its source before proposing a targeted
-   reimport. Keep a separate inventory and rollback plan for any affected data.
+10. Inventory the FHIR vocabulary bindings and release pins at each destination.
+    Confirm the terminology service can resolve each source and exact release.
+    The standalone adapter can exchange a ValueSet even when a deployment lacks
+    the code system that would verify its concepts. Restore missing vocabulary
+    content or review the affected bindings before changing any definition.
+11. Replay representative and pinned FHIR ValueSets with `cedar-adapters/fhir`
+    in each rehearsal. Compare code system, canonical URI, version, code,
+    expansion, exclusions and exported compose rules. Leave matching definitions
+    in place. Investigate a difference at its source before proposing a targeted
+    reimport. Keep a separate inventory and rollback plan for any affected data.

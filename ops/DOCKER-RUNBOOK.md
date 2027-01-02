@@ -668,12 +668,12 @@ docker run --rm --network cedarnet "${hosts[@]}" "${services[@]}" \
   -e CEDAR_FRONTEND_local_USER1_PASSWORD \
   -e CEDAR_FRONTEND_local_USER2_LOGIN \
   -e CEDAR_FRONTEND_local_USER2_PASSWORD \
-  node:20-alpine node rest-smoke.mjs --exclude=mcp
+  node:26-alpine node rest-smoke.mjs --exclude=mcp
 ```
 
 Resource, User, Group and Terminology go through containerized nginx (covering their published API and Swagger
 UI routes); Artifact and Worker are addressed directly. Because the MCP suite launches the REST MCP
-server with `java` (absent from `node:20-alpine`), run it from the host in the same shell using
+server with `java` (absent from `node:26-alpine`), run it from the host in the same shell using
 published ports:
 
 ```bash

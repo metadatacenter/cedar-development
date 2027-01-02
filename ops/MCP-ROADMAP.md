@@ -50,21 +50,10 @@ by name in commits.
 <a id="property-iri-authoring"></a>
 
 - **2. Advance MCP consumers to the stricter child-property-IRI library releases.**
-  MCP authoring (`cedar-artifact-mcp`), CEE YAML handoffs (`cedar-cee-mcp`), and REST handoff
-  descriptions (`cedar-artifact-rest-mcp`) assign and preserve child property IRIs automatically on
-  ordinary fields and elements (while leaving static fields and attribute-value groups un-minted
-  and rejecting conflicting `@context` identities), and production coverage (`121,397/121,397`
-  ordinary fields and `18,352/18,352` child elements) plus strict enforcement across both
-  validators (`CedarValidator`, `SchemaArtifactValidator`), both JSON readers (`JsonArtifactReader`,
-  `JsonContainerArtifactReader`), and both expanded/full YAML readers (leaving compact YAML
-  read-only display exempt) are now in place and verified on the full production corpus.
-
-  Remaining rollout step (coordinate with item 4):
-
-  - Advance MCP library dependencies, rebuild, and restart affected MCP consumers together once
-    the stricter `cedar-artifact-library` 3.0.16 and `cedar-model-typescript-library` releases land.
-    `cedar-artifact-mcp` and `cedar-cee-mcp` already pin `3.0.16-SNAPSHOT`. Their GitHub Actions
-    runs fail until the release, because their only extra repository holds releases.
+  Once `cedar-artifact-library` `3.0.16` and the next public `cedar-embeddable-editor` release
+  built on the stricter `cedar-model-typescript-library` land, move `cedar-artifact-mcp` and
+  `cedar-cee-mcp` off `3.0.16-SNAPSHOT` onto the released library and bundle pins, rebuild, and
+  restart affected MCP consumers together.
 
 - **3. Decide whether one render-if-present YAML form replaces compact and expanded.** Mutating
   tools return the expanded exchange form, and `compact` survives only on the render tools. Whether
@@ -82,22 +71,13 @@ by name in commits.
   single form can no longer hide provenance that does exist, such as a server-loaded artifact's
   timestamps, which `compact: true` can.
 
-- **4. Align `cedar-artifact-mcp` temporal vocabulary and parameter with `cedar-artifact-library` 3.0.16.**
-  `cedar-artifact-library` 3.0.16 replaces `inputTimeZone` with `timezoneEnabled` in YAML (matching
-  `create_value_constraint`, which already exposes `timezone_enabled`). When bumping
-  `cedar-artifact-library.version` in `cedar-artifact-mcp/pom.xml` to `3.0.16` (once released to
-  BMIR Nexus), update `YamlVocabulary.java` (`inputTimeZone` → `timezoneEnabled`),
-  `CreateFieldTool.java` + `README.md` (`input_time_zone` → `timezone_enabled`), and
-  `CreateFieldToolTest.java` (`yaml.get("timezoneEnabled")`). Both `cedar-artifact-mcp` (383 tests)
-  and `cedar-cee-mcp` (56 tests) are already verified green against `3.0.16-SNAPSHOT`.
-
 ## cedar-cee-mcp
 
-- **5. Serve successive calls from one persistent browser tab.** A single tab receiving show and
+- **4. Serve successive calls from one persistent browser tab.** A single tab receiving show and
   fill calls over SSE or polling, in place of a tab per session, would suit repeated
   demonstrations. Tab-per-call is adequate meanwhile, so this waits on the ergonomics mattering.
 
-- **6. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
+- **5. Render the editor inside the chat client.** The MCP extension for `ui://` tool-result
   resources would put the editor in the conversation. Revisit when client support is broad and the
   sandbox and CSP story accommodates a 2 MB component bundle that needs network access to the
   terminology service. The localhost-tab approach works in every client today, terminal ones
@@ -105,12 +85,11 @@ by name in commits.
 
 ## bioportal-term-mcp
 
-- **7. Move BioPortal client to async only if latency becomes a real concern.** TTL caching in
-  `_bioportal_get`, RFC 3987 absolute IRI syntax validation in `_require_iri`, and `page`
-  pagination on `find_class` and `find_ontology` are in place. Moving to async remains deferred
-  until latency warrants it.
+- **6. Move BioPortal client to async only if latency becomes a real concern.** Keeping the
+  BioPortal client synchronous remains adequate today; revisit async I/O only if measured lookup
+  latency warrants it.
 
-- **8. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
+- **7. Put a recommender in front of the ranked candidates.** `find_class` ranks by BioPortal's
   string relevance and `find_ontology` by acronym and name overlap. Both surface candidates and
   neither judges which term fits a field, so several related terms searched one at a time can each
   land in whichever ontology matched lexically rather than in one coherent set. Choosing well —

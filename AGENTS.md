@@ -100,13 +100,14 @@ below have no CLI front end yet, so call them directly:
   artifact files or a Mongo store, reports by default, writes only under `--apply`.
 - `artifacts/cedar_artifact_rest_audit.py` — GET-only, permission-scoped production inventory for the hardened
   identifier and attribute-name rules. Defaults to the template/element schema-safety pass and can
-  enumerate all four artifact kinds through `/search-deep` with `--types all`; it streams JSONL
+  enumerate all five artifact kinds through `/search-deep` with `--types all`; it streams JSONL
   findings and checkpoints `processed/total` every 300 artifacts. It never writes an artifact and
   never stores or prints the API key.
 - `artifacts/cedar_artifact_validation_audit.py` — the same GET-only walk, with the verdict of
   `cedar-model-validation-library` on every template, element, field and instance, each instance
   validated against the template it names. One JVM, `artifacts/bridges/cedar_validation_bridge.java`, stays up for the
-  whole pass. It also counts the legacy shapes the backend roadmap's production-data item lists and
+  whole pass. It also counts the legacy shapes listed in
+  [BACKEND-RUNBOOK.md](ops/BACKEND-RUNBOOK.md#validating-every-stored-artifact-with-the-library) and
   splits each count by verdict, since a valid artifact may still carry one. Each template, element and
   field is also read with `cedar-artifact-library`'s reader, which the artifact server applies on
   write; a valid artifact the reader refuses is counted as stored and openable by nothing. Streams one
@@ -133,7 +134,7 @@ below have no CLI front end yet, so call them directly:
   this path. One JVM, `artifacts/bridges/cedar_instance_roundtrip_bridge.java`, stays up for the pass. It re-reads
   every failed read at the end, because a share of reads fail as a socket timeout rather than an
   answer and asking again settles them. Streams one record per instance, resumes, never writes.
-- `artifacts/cedar_snapshot.py` — the same GET-only walk over all four artifact types, keeping every body
+- `artifacts/cedar_snapshot.py` — the same GET-only walk over all five artifact types, keeping every body
   exactly as the deployment served it in one zstd-compressed tar archive under
   `$CEDAR_HOME/.cedar/snapshots/<deployment>/`, with `latest.tar.zst` linking to the newest. A test
   that needs production data reads the archive offline, as a stream, through the module's `Snapshot`
@@ -248,7 +249,8 @@ The backend — the microservices, the shared Java libraries, the stack itself:
   rollback, image-verification and persistence work.
 
 The browser applications and embeddable components — `cedar-workspace`,
-`cedar-template-editor`, `cedar-metadata-editor`, `cedar-profile-editor`,
+`cedar-template-designer`, `cedar-openview`, `cedar-monitoring`, `cedar-bridging`,
+`cedar-content-distribution`, legacy `cedar-template-editor`,
 `cedar-embeddable-editor` (CEE/CEF), and `cedar-embeddable-designer` (CED):
 - [FRONTEND-RUNBOOK.md](ops/FRONTEND-RUNBOOK.md) — CEE/CEF and CED setup, builds,
   test gates, visual baselines, packaging, embedding and sibling integration; the
@@ -283,6 +285,8 @@ and its sibling `<cedar-embeddable-term-picker>`):
   the terminology server, and building, testing and running the picker.
 - [TERMINOLOGY-ROADMAP.md](ops/TERMINOLOGY-ROADMAP.md) — open decisions and work across
   source admission, the store, value constraints, ranking, the picker and resource links.
+- [TERMINOLOGY-YAML-ROADMAP.md](ops/TERMINOLOGY-YAML-ROADMAP.md) — controlled-term YAML cutover,
+  caDSR reimport rehearsal and FHIR reimport decisions.
 - [TERMINOLOGY-REFERENCE.md](ops/TERMINOLOGY-REFERENCE.md) — the versioning model, constraint
   shape, multilingual labels, search and hierarchy contracts, picker design and comparison
   inventories. The private research notebook records the underlying investigations.
@@ -308,6 +312,10 @@ The rest:
   the Keycloak upgrade, split-frontend cutover/rollback and host gotchas.
 - [LOG-QUEUE-RUNBOOK.md](ops/LOG-QUEUE-RUNBOOK.md) — diagnosing application-log backlogs, dead
   letters and queue shedding.
+- [UI-REVIEW-RUNBOOK.md](ops/UI-REVIEW-RUNBOOK.md) — auditing a UI feature through ordinary browser
+  tasks before comparing against implementation details.
+- [REMOTE-AGENTS-RUNBOOK.md](ops/REMOTE-AGENTS-RUNBOOK.md) — machine isolation and delegating
+  bounded tasks to another authorized Mac over SSH.
 - [WORDPRESS-RUNBOOK.md](ops/WORDPRESS-RUNBOOK.md) — the CEDAR WordPress site.
 
 ## The four things that bite first (don't skip)

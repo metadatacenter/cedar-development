@@ -486,7 +486,7 @@ the core build and release train.
 
 - **Legacy core OpenSearch (Homebrew) stuck in `error`, port 9200 closed** → Homebrew's `openjdk`
   breaks OpenSearch 2.19 (`JvmErgonomics` parse failure). Point launchd at JDK 21 (or move to the
-  locked `cedar-opensearch` formula under [Native Infrastructure Pinning](#native-infrastructure-pinning-opensearch-mongodb-mysql)):
+  locked `cedar-opensearch` formula under [Native Infrastructure Pinning](#native-infrastructure-pinning-opensearch-mongodb-mysql-redis)):
 
   ```bash
   launchctl setenv OPENSEARCH_JAVA_HOME "$(/usr/libexec/java_home -v 21)"
@@ -2850,11 +2850,11 @@ without modifying production configs, run `./rehearse-routing-switch.sh` from
   `mcp` (runs built `cedar-artifact-rest-mcp` jar over stdio; fails if stale/missing; train/release
   gates require clean MCP commits), `messaging`, `negotiation`, `openness`, `pagination` (live ROR
   paging stays outside release smoke in `npm run smoke:rest:live-authorities`), `profiles`,
-  `pull-versions`, `search`, `sharing`, `term-search` (validates answers against term picker's
+  `pull-versions`, `search`, `search-filters`, `sharing`, `term-search` (validates answers against term picker's
   `response-validation.ts`), `validation` and `versioning`. `rest/response-contract.mjs` validates
   selected success responses and all `CedarError` responses against committed OpenAPI 3.0 schemas
-  via Ajv. Fifteen audited suites overlap across `--workers=1..4` (9 state-sensitive suites run
-  exclusively afterward). Update committed check inventory only from a full clean pass:
+  via Ajv. Fifteen audited suites overlap across `--workers=1..4`, and the remaining state-sensitive
+  suites run exclusively afterward. Update committed check inventory only from a full clean pass:
 
 ```bash
 npm run smoke:rest -- --update-inventory   # fails on partial runs or unnamed removals (rest/retired-checks.json)
@@ -3660,9 +3660,9 @@ same fresh-enumeration comparison to build safe target lists for context-require
 
 Direct file-tree or MongoDB scanner/patcher for ten settled stored-artifact defects (empty
 `pav:derivedFrom`, blank occurrence `@id`, forbidden `_ui.pages`, unnamed attribute-value entry,
-missing `temporalType`, orphan `@context` term [Item 30, template-aware], legacy constraints,
-object-shaped inherently multiple field [Check 32], static field in `required`, and legacy
-translation-key `schema:description` [Check 34]). Reports by default; `--apply` requires explicit
+missing `temporalType`, orphan `@context` term [`--items 30`, template-aware], legacy constraints,
+object-shaped inherently multiple field [`--items 32`], static field in `required`, and legacy
+translation-key `schema:description` [`--items 34`]). Reports by default; `--apply` requires explicit
 `--items`:
 
 ```bash
@@ -3682,11 +3682,11 @@ python3 -m venv /tmp/cedar-patch && /tmp/cedar-patch/bin/pip install pymongo
   Leaves unsettled defects untouched. Mongo `--apply` saves canonical Extended JSON pre-images +
   SHA-256 to a new `--backup-dir`, re-hashes before writing, matches the full pre-image atomically
   and increments `_cedarRevision` (exiting `2` without overwriting on concurrent edits).
-- **Special checks:** Check 32 wraps embedded multi-select fields as arrays (leaving standalone
+- **Special checks:** Rule 32 (`--items 32`) wraps embedded multi-select fields as arrays (leaving standalone
   fields object-shaped, supplying absent `minItems: 0`, refusing contradictory bounds; Designer
-  never auto-repairs on load). Check 34 edits `schema:description`, which Neo4j and OpenSearch also
+  never auto-repairs on load). Rule 34 (`--items 34`) edits `schema:description`, which Neo4j and OpenSearch also
   copy — follow Mongo writes with `PUT ?verbatim=true` through resource to refresh graph and search.
-  Item 30 resolves each instance's template to avoid false positives on unfilled template fields.
+  Rule 30 (`--items 30`) resolves each instance's template to avoid false positives on unfilled template fields.
   Do **not** patch `cee-suite/086` or `templates/003` (deliberate corpus failure fixtures).
 
 ## Repairing a Defect Across the Stored Population

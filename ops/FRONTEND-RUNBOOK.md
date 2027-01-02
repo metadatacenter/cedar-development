@@ -150,8 +150,11 @@ This contract does not require a release, production deployment, or Git commit/p
   missing/stale baselines still fail. `cedarcli build all` runs the same preflight unless
   `--skip-tests` is passed.
 - **Frontend build input guard:** Checks frontend source repos and CLI tooling; inside
-  `cedar-development`, only `bin/`, `ops/build/frontend-train.json`, `ops/runtime/cedar-services.sh`
-  and `ops/runtime/frontend_reactor_runtime.py` invalidate a build. Concurrent edits to backend
+  `cedar-development`, only `bin/`, `ops/build/frontend-train.json`,
+  `ops/build/frontend_inventory.py`, `ops/build/frontend_payload.py`,
+  `ops/build/build-native-split-frontend.sh`, `ops/build/write-native-frontend-build-info.mjs`,
+  `ops/runtime/cedar-services.sh`, `ops/runtime/frontend_reactor_runtime.py` and
+  `ops/runtime/frontend_ready.py` invalidate a build. Concurrent edits to backend
   audits, repairs or docs do not invalidate a frontend build.
 - **Automatic post-smoke UI capture:** After smoke passes, `build frontends` captures UI review
   evidence if Designer, Workspace, CEE, CED, CEVCD, OpenView or design tokens changed since the
@@ -1231,8 +1234,8 @@ cedarcli test ui-review --app all --profile webkit-touch --output /absolute/path
   hover; tap activation; Option-Tab on macOS Safari keyboard settings) and verifies the browser
   engine matches the profile.
 - **Stack lock & provenance:** Capture holds the shared local-stack lock from provenance check
-  through cleanup; finish capture before running `cedarcli native start|stop|restart`, which
-  currently bypass that lock. Acceptance capture requires a current reactor selection matching
+  through cleanup (`cedarcli native start|stop|restart` shares that lock and waits while capture
+  runs; avoid invoking lower-level service scripts directly during capture). Acceptance capture requires a current reactor selection matching
   product source content and verified served bytes before and after. `--diagnostic` allows
   capturing a previously deployed runtime while sources are newer, but a diagnostic packet can
   never receive an acceptance pass. `--plan`, sealing, validation and coordinated review run
@@ -1910,7 +1913,7 @@ server mode it stops after writing `app/config` and staging bundles).
   legacy branches, annotations, identifiers and single/repeated array wrappers survive (matching
   renamed child keys by definition identity and property IRI). Immediately before create, update or
   new-version writes, `saveArtifact` sends the exact merged body to
-  `POST /command/validate?resource_type=...` (mandatory Java reader included); failed/stale
+  `POST /artifact-validations/{resource_type}` (mandatory Java reader included); failed/stale
   preflights never send a write or trigger uncertain-create recovery.
 - **Pending save, findings & recovery:** Designer freezes editing while a save is pending. Server
   findings pass into CED/CEFD via `validationFindings` (`source: 'host'`) and navigate via
@@ -1929,7 +1932,7 @@ server mode it stops after writing `app/config` and staging bundles).
   `captureDraft()` / `restoreDraft()` APIs, and **Restore changes** banners have been removed from
   Designer and the Workspace Metadata Editor (see [FRONTEND-ROADMAP.md](FRONTEND-ROADMAP.md#ced)).
   In-session recovery state stays in memory while the tab remains open.
-- **Atomic version creation:** **Create new draft** sends `If-Match` plus client-minted `draft_id`;
+- **Atomic version creation:** **Create new draft** sends `If-Match` plus client-minted `draftId`;
   the resource server atomically publishes the source snapshot, creates the successor draft and
   applies the submitted definition (400/403/412/428 refuse before publication so the opened ETag
   stays valid; post-publication failures are rolled back).
@@ -1941,7 +1944,7 @@ server mode it stops after writing `app/config` and staging bundles).
 Before the first create or new-draft attempt, the host mints
 `https://repo.<domain>/<collection>/<random UUID>` and keeps it in memory for the open tab, reusing
 it on every attempt (`PUT /<collection>/<identity>?folder_id=<folder>` without `If-Match`, or
-`draft_id` on Create new draft). A 412 or 428 means only that the identity is occupied. After an
+`draftId` on Create new draft). A 412 or 428 means only that the identity is occupied. After an
 uncertain reply, the save check reads that identity and settles one of three outcomes:
 
 - **Committed:** The identity exists (and for a new draft names the source as `pav:previousVersion`

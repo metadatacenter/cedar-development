@@ -106,16 +106,17 @@ modelVersion: 1.7.0
 datatype: iri
 values:
   - type: branch
-    sourceAcronym: CL
-    sourceName: Cell Ontology
-    sourceSystem: bioportal
+    vocabulary:
+      acronym: CL
+      system: bioportal
+      name: Cell Ontology
+      version:
+        id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        effectiveDate: "2026-07-01"
+        declaredVersion: "2026-07-01"
     termBaseIri: http://purl.obolibrary.org/obo/CL_0000066
     termBaseLabel: epithelial cell
     termMaxDepth: 0
-    version:
-      id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-      effectiveDate: "2026-07-01"
-      declaredVersion: "2026-07-01"
 
 provenance:
   authors:
@@ -239,29 +240,19 @@ provenance:
   endorsement and purpose, including how to associate a role with a particular revision.
 
 - **3. Complete live CTX fetch, terminology ingest, and value-constraint verification for the
-  settled CompTox vocabularies.** `cedar-bridge-server` is upgraded to pinned `PFASSTRUCTV6`
-  (21,029 substances, never the floating `PFASSTRUCT` alias). All four CompTox decisions and
-  licensing guardrails are settled and implemented in
-  [`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters) under
-  `comptox/` (emitting [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files) for
-  `IngestJob --source neutral-file --source-system epa`; see
-  [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#comptox-pfas-registry-and-vocabulary-adapter)):
-
-  - **Settled scope and policies:** ship `EPAPFASCAT` (112 category DTXSIDs) now and defer
-    per-category Markush child lists pending `USEPA/ccte-api-chemical#10` and `#104`; ingest the
-    chosen EPA PFAS (`EPA-PFAS`, `EPAPFASCAT`, `PFASTRIV2`, `PFOAPFOSCERCLAV1`, `PFASDEV5`) and
-    Exposure/Bioactivity (`CPDAT-PUC`, `CPDAT-LPT`, `MMDB-MEDIA`, `CPDAT-FUNC-USE`,
-    `TOXCAST-ASSAYS`) vocabularies as content-hashed snapshots; defer adding a live all-DSSTox
-    proxy to `cedar-bridge-server`; default the Beilstein synonym policy to `drop`
-    (`BeilsteinSynonymFilter`, opt-in `--beilstein keep`); and enforce the copyright/licensing
-    allowlist (`ComptoxLicensePolicy`, refusing restricted third-party and CC BY-SA Wikipedia lists
-    without trusting CTX `type: "federal"` alone).
-
-  **Remaining work:** run live CTX fetch and archiving against EPA CTX API v1.2.0 with
-  `CEDAR_COMP_TOX_API_KEY` on the target host, ingest the resulting `CEDAR-VOCAB-JSON` v1 files into
-  the terminology server's SQLite catalog/search index, and verify for every chosen CompTox
-  vocabulary that an author can bind its versioned value constraint to a field and a user can save
-  an instance with an answer from it.
+  settled CompTox vocabularies.** Using the `comptox/` adapter in
+  [`metadatacenter/cedar-adapters`](https://github.com/metadatacenter/cedar-adapters) (policies and
+  vocabulary list in
+  [BACKEND-RUNBOOK.md](BACKEND-RUNBOOK.md#comptox-pfas-registry-and-vocabulary-adapter)), run live
+  CTX fetch and archiving against EPA CTX API v1.2.0 with `CEDAR_COMP_TOX_API_KEY` on the target
+  host, ingest the resulting [`CEDAR-VOCAB-JSON` v1](TERMINOLOGY-RUNBOOK.md#neutral-vocabulary-files)
+  files (`IngestJob --source neutral-file --source-system epa`) into the terminology server's SQLite
+  catalog and search index, and verify for each of the ten chosen vocabularies (`EPA-PFAS`,
+  `EPAPFASCAT`, `PFASTRIV2`, `PFOAPFOSCERCLAV1`, `PFASDEV5`, `CPDAT-PUC`, `CPDAT-LPT`,
+  `MMDB-MEDIA`, `CPDAT-FUNC-USE`, `TOXCAST-ASSAYS`) that an author can bind its versioned value
+  constraint to a field and a user can save an instance with an answer from it. Revisit
+  per-category `EPAPFASCAT` Markush child lists once `USEPA/ccte-api-chemical#10` and `#104`
+  resolve.
 
 ## Security
 
@@ -531,9 +522,8 @@ provenance:
   cannot be relied on to open the files afterwards. Each one needs a backup, a rehearsal on a copy of
   production data and a maintenance window.
 
-  This item owns the upgrades of the servers on the native hosts. The
-  [Docker roadmap](./DOCKER-ROADMAP.md) owns the shared build and deployment lock, and governs where
-  the two disagree on order.
+  This item owns the upgrades of the servers on the native hosts, matching the shared server pins in
+  `toolchain.json` and `cedar-docker-build/bin/cedar-images-base.sh`.
 
   Staging and production ran the same versions on 2026-12-24, and both have since moved Keycloak to
   26.8.4. Each target is the newest patch of the chosen release line at the end of December 2026,

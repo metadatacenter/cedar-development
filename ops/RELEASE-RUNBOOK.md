@@ -154,7 +154,7 @@ The plan settles four groups of checks:
   `PATH`, Git author name/email and the CEDAR profile are set, and free disk covers the
   manifest-derived estimate for clean checkouts, release/next builds, caches and logs plus
   headroom. When the shell offers another Java or Node, the CLI resolves `/usr/libexec/java_home -v
-  17` and Homebrew `node` (or provisions SHA-256-verified Node 26.15.1 under
+  21` and Homebrew `node` (or provisions SHA-256-verified Node 26.15.1 under
   `$CEDAR_HOME/.cedar/toolchains`), puts them first on `PATH`, and prints a `Toolchain:` line
   (failing with the required export if unavailable). No leftover `~/.embedmongo` `mongod` may be
   running (`cedarcli test status` inventories them and `cedarcli test cleanup` stops only embedded

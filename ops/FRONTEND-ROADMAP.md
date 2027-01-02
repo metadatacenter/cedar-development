@@ -196,18 +196,10 @@ attribute when no declaration remains. It admits `data:` images only for raster 
 
 ### 7. Revisit Cross-Reload Work Preservation and Unexpected Validation Failures
 
-**Current state (not in the UI).** Tab-reload draft retention (`sessionStorage` drafts, the
-component `captureDraft()` / `restoreDraft()` APIs, and the **Restore changes** / **Discard
-changes** and **Restore draft** / **Discard recovery draft** banners) has been removed from
-Template, Element, Field, and Value Constraint Designer and from the Workspace Metadata Editor.
-The reload-recovery banners and restore/discard prompts proved confusing during ordinary editing
-and reloading.
-
-In-session recovery controls remain in place while the page stays open: **Check whether it saved**
-/ **Check save status**, **Recheck access**, **Sign in again**, **Reload designer** / **Reload
-metadata**, and unsaved-change leave/discard confirmations.
-
-**Direction going forward.**
+Designer and the Workspace Metadata Editor keep in-session recovery controls while a tab stays open
+(see [FRONTEND-RUNBOOK.md](FRONTEND-RUNBOOK.md#metadata-editor-host-contract) and
+[Split Designer Host](FRONTEND-RUNBOOK.md#ced-in-the-split-designer-host)); cross-reload draft
+retention is intentionally absent.
 
 - **Cross-reload work preservation:** Do not reintroduce tab-reload draft-recovery banners or
   `sessionStorage` restore/discard prompts without a simpler, user-tested design that cannot
@@ -344,16 +336,17 @@ the 404 for a missing bundle with `max-age=14400`, so a browser can reuse them f
 without asking.
 
 The canonical policy is in the `os-mirror` vhosts, with
-`staging-ubuntu/etc/nginx/sites-enabled/frontend-openview.inc.conf`, which staging serves, as the
-model. `ops/tests/test_nginx_staging.py` runs staging's nginx files and holds Workspace and the
-Designer to the policy. Staging's frontend vhosts send no security headers yet, so its cache
-locations have none to repeat. When the [backend roadmap](BACKEND-ROADMAP.md)'s work to send security
-headers from the browser applications adds them, each cache location must include them again.
+`staging-ubuntu/etc/nginx/sites-enabled/frontend-openview.inc.conf` as the model; each cache
+location in `os-mirror/staging-ubuntu` also includes `snippets/cedar-security-headers-frontend.conf`,
+and `ops/tests/test_nginx_staging.py` holds the staging mirror to both the cache policy and those
+headers. Because neither live host runs the frontend security-header files yet (see the
+[backend roadmap](BACKEND-ROADMAP.md)), keep any existing `add_header` directives repeated in each
+cache location when editing live vhosts.
 
 `CEDAR_VERSION_MODIFIER` exists to tell apart two builds of one source commit, and no cached file
 needs it. Every file whose bytes depend on the deployment is written under `app/config/` and served
 from `/config/` with `no-store`, and Workspace's cache keys already contain the source commit.
-Production still sets one. Release 2.9.29 carries `-2026-10-03-1`, the modifier chosen for 2.9.23.
+Production still sets one, which tends to stay stale across subsequent releases.
 Once every stable-name file revalidates, remove it from Workspace's build tooling, the Designer's
 host script, the native build-info writer, the three Docker build entrypoints, the microservices
 Compose file, the config library's environment descriptor and `CedarBuildInfo`, Monitoring's deploy
@@ -363,7 +356,7 @@ modifier. Workspace's Settings page loses its "Version modifier" row with it, as
 variable can leave the deployment only after that editor is retired. Operators read a build's source
 commit from `/config/build-info.json` and from Monitoring's deploy matrix.
 
-On production (`cedr-prd-app-05`), compare each frontend vhost with its `staging-ubuntu`
+On production (`cedr-prd-app-07`), compare each frontend vhost with its `staging-ubuntu`
 counterpart and apply the policy where they differ, as root:
 
 1. Find the vhost with `grep -l -E "openview|monitoring|bridging|workspace|designer|cedar" /etc/nginx/sites-enabled/*`.
@@ -424,7 +417,7 @@ routing without inventing one.
 
 The legacy Template Editor's npm dependencies are frozen. The other frontends take routine
 releases as they appear, and the upgrades below are held. Most of them wait on an upstream
-release, one waits on CEDAR's choice of Node runtime, one is held by a design decision, and the
+release, one is held by a design decision, and the
 Keycloak realm compatibility shims wait on retiring the legacy Template Editor.
 The upstream figures were measured on 2026-12-29.
 
@@ -450,7 +443,7 @@ The upstream figures were measured on 2026-12-29.
   TypeScript 7.1.2 or later, so it moves with TypeScript. Measure the three ranges again before
   acting on any of these dates.
 - **Sass 2.** `@angular/build` 22.3.2 pins Sass 1.108.2 exactly, its 22.4.0 pre-releases pin
-  1.109.0, and Vite 8.4.6 accepts only `^1.70.0`. The design tokens and OpenView declare Sass
+  1.109.0, and upstream Vite 8.4.6 accepts only `^1.70.0`. The design tokens and OpenView declare Sass
   themselves and stay on 1.x, so that the tokens are tested with the major version that compiles
   them. Under Sass 2.3.0 every stylesheet
   in the tokens' `css`, `scss` and `surfaces` directories compiled to the same CSS as under

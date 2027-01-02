@@ -1085,7 +1085,7 @@ jobs before upgrading. Schema initialization drops legacy per-name full-text tri
 batched postings; never run an older index writer against a migrated index.
 
 Run the focused publication correctness suite from `$CEDAR_HOME/cedar-terminology-server` with Java
-17 and the native profile loaded (offline; uses temporary stores):
+21 and the native profile loaded (offline; uses temporary stores):
 
 ```bash
 ./mvnw -o -pl cedar-terminology-server-ingest -am test \
@@ -1868,7 +1868,8 @@ rsync -a --partial-dir=.rsync-partial --files-from=serving-snapshots.txt . <host
 rsync -a --partial-dir=.rsync-partial catalog.sqlite search-index.sqlite serving-manifest.sha256 <host>:<store>/
 ```
 
-Verify every file on the destination before enabling the store. With the same revision of the\nchecker available on that host, run without `--source` to require exact names.
+Verify every file on the destination before enabling the store. With the same revision of the
+checker available on that host, run without `--source` to require exact names.
 
 ```bash
 cd <store>
@@ -2117,9 +2118,9 @@ expires validated descriptions after 15 minutes even without a source signal (bo
 presentation edits on older pins). Against legacy servers without revision validators, floating
 descriptions expire after one minute and pins after five minutes. Multiple selected sets keep
 separate links while integrated search computes and deduplicates their union. Description resolution
-establishes neither field membership nor scientific suitability. Consolidating the reduced API
-reference projection and cross-surface invalidation remain tracked in
-[TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
+establishes neither field membership nor scientific suitability. Verifying public resource links in
+deployed hosts (background tabs, account changes, retries, conditional-request measurement and
+shared-poll isolation) remains tracked in [TERMINOLOGY-ROADMAP.md](TERMINOLOGY-ROADMAP.md).
 
 **Regenerating client link types.** The endpoint schema is
 `cedar-terminology-server-core/src/main/resources/contracts/terminology-links.schema.json`.
