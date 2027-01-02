@@ -16,7 +16,7 @@ import urllib.request
 
 from cedar_search_readonly_probe import NoRedirect, origin
 
-TYPES = ['folder', 'field', 'element', 'template', 'instance']
+TYPES = ['folder', 'field', 'element', 'template', 'instance', 'value-constraint']
 SCHEMA_TYPES = ['field', 'element', 'template']
 # Modification-time bounds are ISO-8601 instants, written as the server writes them into a paging link.
 EPOCH = '1970-01-01T00:00:00Z'
@@ -78,6 +78,15 @@ def metadata_errors(params, resources):
                     reasons.append('modified-before')
             except (KeyError, ValueError, TypeError):
                 reasons.append('missing-modified-time')
+        if 'created_after' in params or 'created_before' in params:
+            try:
+                timestamp = instant_ms(resource['pav:createdOn'])
+                if 'created_after' in params and timestamp < instant_ms(params['created_after']):
+                    reasons.append('created-after')
+                if 'created_before' in params and timestamp >= instant_ms(params['created_before']):
+                    reasons.append('created-before')
+            except (KeyError, ValueError, TypeError):
+                reasons.append('missing-created-time')
         if resource.get('activeUserCanRead') is False:
             reasons.append('unreadable-hit')
         if reasons:
@@ -261,8 +270,15 @@ def run(a):
                {'version': 'latest', 'publication_status': 'bibo:published'},
                {'version': 'latest-by-status', 'publication_status': 'bibo:draft'},
                {'sharing': 'shared-with-everybody'}, {'sharing': 'shared-with-me'},
+               {'sharing': 'owned-by-me'},
                {'modified_after': EPOCH, 'modified_before': Y2020},
                {'modified_after': Y2020},
+               {'created_after': Y2020},
+               {'q_fields': 'name'}, {'q_fields': 'name,description'},
+               {'min_version': '1'}, {'max_version': '0'},
+               {'is_open': 'true'}, {'is_open': 'false'},
+               {'datatype': 'iri'}, {'rule_kind': 'enumerated'},
+               {'source_system': 'bioportal'}, {'min_values': '1'},
                {'resource_types': 'field', 'version': 'latest', 'publication_status': 'bibo:published',
                 'modified_after': Y2020, 'sharing': 'shared-with-everybody'}]
     for q in ['"Rad"', '"Moles/volume"', '"Dried blood spot"', 'Sex:Male', 'ALT:']:
@@ -276,8 +292,8 @@ def run(a):
                 counts[i] = pair[0]['totalCount']
                 if i and 0 in counts:
                     a.check('filter-count-subset', counts[i] <= counts[0], query=q, filters=f)
-        if all(i in counts for i in range(6)):
-            a.check('type-count-partition', sum(counts[i] for i in range(1, 6)) == counts[0], query=q, counts=counts)
+        if all(i in counts for i in range(len(TYPES) + 1)):
+            a.check('type-count-partition', sum(counts[i] for i in range(1, len(TYPES) + 1)) == counts[0], query=q, counts=counts)
 
     # Independent Boolean set algebra on bounded, fully enumerated production cohorts.
     A, B, C = '"Rad"', '"ALT"', '"Moles/volume"'
@@ -304,7 +320,8 @@ def run(a):
 
     # Follow the server's links with small pages, every supported sort and both modes.
     sorts = ['name', '-name', 'lastUpdatedOnTS', '-lastUpdatedOnTS',
-             'createdOnTS', '-createdOnTS', 'foldersFirst,name']
+             'createdOnTS', '-createdOnTS', 'version', '-version',
+             'foldersFirst,name', 'foldersFirst,-lastUpdatedOnTS']
     for sort in sorts:
         for ep, cont in [('/search', False), ('/search-deep', False), ('/search-deep', True)]:
             rows = a.walk('"Rad"', {'sort': sort}, endpoint=ep, continuation=cont, limit=7,
@@ -331,7 +348,15 @@ def run(a):
                       ({'sharing': 'no-such-sharing'}, 400), ({'modified_after': 'yesterday'}, 400),
                       ({'modified_after': 1577836800000}, 400), ({'modified_before': '2020-01-01'}, 400),
                       ({'modified_after': Y2020, 'modified_before': Y2020}, 400),
-                      ({'modified_after': '2020-01-01T00:00:00.020Z', 'modified_before': '2020-01-01T00:00:00.010Z'}, 400)]
+                      ({'modified_after': '2020-01-01T00:00:00.020Z', 'modified_before': '2020-01-01T00:00:00.010Z'}, 400),
+                      ({'created_after': Y2020, 'created_before': Y2020}, 400),
+                      ({'q_fields': 'bogus'}, 400),
+                      ({'min_version': '2', 'max_version': '1'}, 400),
+                      ({'is_open': 'yes'}, 400),
+                      ({'rule_kind': 'bogus'}, 400),
+                      ({'category_match': 'xor'}, 400),
+                      ({'min_values': '0'}, 400),
+                      ({'min_values': '3', 'max_values': '2'}, 400)]
     for ep, cont in [('/search', {}), ('/search-deep', {}), ('/search-deep', {'continuation': 'start'})]:
         for q in bad_queries:
             a.search(q, {'limit': 1, **cont}, 'invalid-syntax/' + repr(q), ep, 400)
@@ -349,7 +374,10 @@ def run(a):
         token = start['continuation']
         for mutation in [{'q': '"ALT"'}, {'sort': '-name'}, {'resource_types': 'field'},
                          {'version': 'latest'}, {'publication_status': 'bibo:published'},
-                         {'sharing': 'shared-with-everybody'}, {'modified_after': EPOCH}]:
+                         {'sharing': 'shared-with-everybody'}, {'modified_after': EPOCH},
+                         {'created_after': EPOCH}, {'q_fields': 'name'}, {'min_version': '1'},
+                         {'is_open': 'true'}, {'datatype': 'iri'}, {'rule_kind': 'enumerated'},
+                         {'source_system': 'bioportal'}, {'min_values': '1'}, {'owned_by': 'me'}]:
             a.search('"Rad"', {'limit': 7, 'continuation': token, **mutation}, 'token/binding', '/search-deep', 400)
         finish = a.search('"Rad"', {'limit': 100, 'continuation': token}, 'token/change-page-size', '/search-deep')
         if finish:

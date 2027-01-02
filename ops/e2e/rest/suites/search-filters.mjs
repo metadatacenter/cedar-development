@@ -207,6 +207,131 @@ export async function run({ user1, user2, admin, folderId }) {
         `${endpoint}: the links from page to page keep every filter`, `${pages} pages listed ${JSON.stringify(fixtures.keys(walked))}, totals ${[...totals]}`);
   }
 
+  suite('search filters: sorting');
+  for (const endpoint of ['/search', '/search-deep']) {
+    const foldersFirst = await call(user1.auth, 'GET',
+        `${endpoint}?folder_id=${enc(fixtures.root)}&sort=foldersFirst,name&limit=50`);
+    if (checkStatus(foldersFirst, 200, `${endpoint}: foldersFirst,name returns`)) {
+      const resources = foldersFirst.body?.resources ?? [];
+      let sawNonFolder = false, misordered = false;
+      for (const r of resources) {
+        if (r.resourceType === 'folder') { if (sawNonFolder) misordered = true; }
+        else sawNonFolder = true;
+      }
+      const folderCount = resources.filter(r => r.resourceType === 'folder').length;
+      check(!misordered && folderCount === 2 && resources.length === ALL.length,
+          `${endpoint}: foldersFirst places folders ahead of artifacts`,
+          `folders=${folderCount}, total=${resources.length}, misordered=${misordered}`);
+    }
+    for (const [sortParam, scoresAt] of [['version', 2], ['-version', 0]]) {
+      const byVer = await call(user1.auth, 'GET',
+          `${endpoint}?folder_id=${enc(fixtures.root)}&min_version=1&sort=${enc(sortParam)}&limit=50`);
+      if (checkStatus(byVer, 200, `${endpoint}: sort=${sortParam} returns`)) {
+        const resources = byVer.body?.resources ?? [];
+        const actualKeys = resources
+            .map(r => Object.entries(fixtures.ids).find(([, id]) => id === r['@id'])?.[0])
+            .filter(Boolean);
+        const versions = resources.map(r => r['pav:version'] ?? '');
+        const monotonic = versions.every((v, i) => i === 0
+            || (sortParam.startsWith('-') ? versions[i - 1] >= v : versions[i - 1] <= v));
+        check(actualKeys.length === 3 && actualKeys[scoresAt] === 'scores' && monotonic
+                && new Set(actualKeys).size === 3 && ['study', 'branch', 'scores'].every(k => actualKeys.includes(k)),
+            `${endpoint}: sort=${sortParam} orders versions accurately`,
+            `got keys=${JSON.stringify(actualKeys)} versions=${JSON.stringify(versions)}`);
+      }
+    }
+  }
+
+  suite('search filters: continuation binding');
+  {
+    const baseQuery = new URLSearchParams({ ...filtered, continuation: 'start' });
+    const firstPage = await call(user1.auth, 'GET', `/search-deep?${baseQuery}`);
+    if (checkStatus(firstPage, 200, 'filtered /search-deep continuation starts')) {
+      const token = firstPage.body?.continuation;
+      check(!!token, 'filtered continuation returns a resume token', 'missing continuation token');
+      if (token) {
+        // Mutating any V1 filter parameter mid-walk must be refused with 400.
+        const mutations = [
+          ['q_fields', { q_fields: 'name' }],
+          ['min_version', { min_version: '0' }],
+          ['max_version', { max_version: '1' }],
+          ['created_after', { created_after: '2020-01-01T00:00:00Z' }],
+          ['owned_by', { owned_by: second }],
+          ['created_by', { created_by: second }],
+          ['category_id', { category_id: fixtures.categories[0] }],
+          ['category_match', { category_id: fixtures.categories.join(','), category_match: 'all' }],
+          ['datatype', { datatype: 'iri' }],
+          ['min_values', { min_values: '1' }],
+          ['term_source', { term_source: fixtures.vocabularies[0] }],
+          ['source_system', { source_system: 'bioportal' }],
+          ['rule_kind', { rule_kind: 'enumerated' }],
+          ['folder_id', { folder_id: fixtures.ids.shared }],
+          ['is_open', { is_open: 'true' }],
+          ['sort', { sort: 'foldersFirst,name' }],
+        ];
+        const badMutations = [];
+        for (const [label, override] of mutations) {
+          const tampered = new URLSearchParams({ ...filtered, ...override, continuation: token });
+          const res = await call(user1.auth, 'GET', `/search-deep?${tampered}`);
+          if (res.status !== 400) badMutations.push(`${label}:${res.status}`);
+        }
+        check(!badMutations.length, 'mutating any V1 filter parameter mid-continuation is refused with 400',
+            badMutations.join(', '));
+
+        // Completing the untampered walk returns the exact same filtered set.
+        const walked = [...(firstPage.body?.resources ?? []).map(r => r['@id'])];
+        const totals = new Set([firstPage.body?.totalCount]);
+        let nextToken = token, steps = 1;
+        while (nextToken && steps < 10) {
+          const page = await call(user1.auth, 'GET',
+              `/search-deep?${new URLSearchParams({ ...filtered, continuation: nextToken })}`);
+          if (page.status !== 200) break;
+          steps++;
+          totals.add(page.body?.totalCount);
+          walked.push(...(page.body?.resources ?? []).map(r => r['@id']));
+          nextToken = page.body?.continuation;
+        }
+        check(JSON.stringify(fixtures.keys(walked)) === JSON.stringify(expected) && totals.size === 1 && totals.has(expected.length),
+            'untampered filtered continuation walk completes with the exact set',
+            `${steps} pages listed ${JSON.stringify(fixtures.keys(walked))}, totals ${[...totals]}`);
+      }
+    }
+  }
+
+  suite('search filters: sharing views');
+  {
+    const ownOnly = await lists(user1.auth, { q: fixtures.word, sharing: 'owned-by-me' },
+        [...but('theirs', 'handed'), 'root']);
+    check(!ownOnly.length, 'sharing=owned-by-me excludes artifacts handed to another user', ownOnly.join('; '));
+    const sharedSearch = await lists(user2.auth, { q: fixtures.word, sharing: 'shared-with-me', created_by: me },
+        SHARED.filter(key => !['theirs', 'handed'].includes(key)));
+    check(!sharedSearch.length, 'sharing=shared-with-me with created_by excludes artifacts the caller owns in a readable folder',
+        sharedSearch.join('; '));
+  }
+
+  suite('search filters: term sources');
+  {
+    const [A, B, C] = fixtures.vocabularies;
+    const ownerTerms = await call(user1.auth, 'GET', `/search/term-sources?q=${enc(fixtures.word.toLowerCase())}&limit=50`);
+    if (checkStatus(ownerTerms, 200, 'owner /search/term-sources returns with case-insensitive filter')) {
+      const acronyms = [...(ownerTerms.body?.termSources ?? [])].sort();
+      check(JSON.stringify(acronyms) === JSON.stringify([A, B, C].sort()),
+          'owner sees all three fixture vocabularies', `got ${JSON.stringify(acronyms)}`);
+    }
+    const readerTerms = await call(user2.auth, 'GET', `/search/term-sources?q=${enc(fixtures.word)}&limit=50`);
+    if (checkStatus(readerTerms, 200, 'second user /search/term-sources returns')) {
+      const acronyms = [...(readerTerms.body?.termSources ?? [])];
+      check(JSON.stringify(acronyms) === JSON.stringify([B]),
+          'second user sees only the vocabulary on the shared constraint', `got ${JSON.stringify(acronyms)}`);
+    }
+    const badLimits = [];
+    for (const badLimit of ['0', '101']) {
+      const res = await call(user1.auth, 'GET', `/search/term-sources?limit=${badLimit}`);
+      if (res.status !== 400) badLimits.push(`${badLimit}:${res.status}`);
+    }
+    check(!badLimits.length, '/search/term-sources refuses out-of-range limit values with 400', badLimits.join(', '));
+  }
+
   // Workspace shows such a filter as unavailable beside the one it does not go with. These are the
   // refusals behind that, and each must say what was wrong rather than list something else.
   suite('search filters: combinations the server refuses');

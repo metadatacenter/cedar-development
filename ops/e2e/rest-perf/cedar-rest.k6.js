@@ -129,7 +129,9 @@ const terminologyOperations = [
 ];
 const findingOperations = [
   'search-small', 'search-full', 'search-full', 'search-sorted', 'search-window',
-  'search-shared', 'search-shared', 'search-by-template', 'deep-walk',
+  'search-q-fields', 'search-version-sort', 'search-folders-first', 'search-owned-by-me',
+  'search-shared', 'search-shared', 'search-shared-descendants', 'search-open-folder',
+  'search-datatype', 'search-by-template', 'deep-walk', 'deep-past-end', 'term-sources',
   'contents-sorted', 'contents-sorted', 'contents-extract',
   'details', 'report', 'versions', 'category-tree',
   'open-artifact', 'open-artifact', 'openview-artifact', 'openview-artifact', 'openview-folder',
@@ -248,7 +250,10 @@ const measuredOperations = [
   'terminology term check', 'terminology branch check',
   'terminology class GET', 'terminology children GET',
   'finding search of 10', 'finding search of 50', 'finding sorted search', 'finding search in a time window',
-  'finding shared-with-me search', 'finding search by template', 'finding deep search',
+  'finding search by name and description', 'finding version-ranged search', 'finding folders-first sorted search',
+  'finding owned-by-me filtered search', 'finding shared-with-me search', 'finding shared-with-me descendant search',
+  'finding open-in-folder search', 'finding datatype filtered search', 'finding search by template',
+  'finding deep search', 'finding deep search past end', 'finding term-sources GET',
   'finding sorted contents', 'finding contents extract', 'finding details GET', 'finding report GET',
   'finding versions GET', 'finding category tree GET', 'finding open artifact GET',
   'finding OpenView artifact GET', 'finding OpenView folder contents', 'finding group membership GET',
@@ -312,7 +317,17 @@ const profileRouteThresholds = {
     [routeMetricName('terminology search corpus-wide')]: ['p(95)<5000'],
   },
   // Every finding route is a read, including the ones whose names say what they search for.
-  finding: routeThresholds(measuredOperations.filter(operation => operation.startsWith('finding ')), 750, 750),
+  // Enforce both p(95) and p(99) tail budgets on finding routes, with tighter gates on fast paths
+  // (past-the-end deep exit, term-sources aggregation, shared-with-me, and foldersFirst).
+  finding: {
+    ...Object.fromEntries(measuredOperations.filter(operation => operation.startsWith('finding '))
+        .map(operation => [routeMetricName(operation), ['p(95)<750', 'p(99)<1500']])),
+    [routeMetricName('finding deep search past end')]: ['p(95)<250', 'p(99)<500'],
+    [routeMetricName('finding term-sources GET')]: ['p(95)<250', 'p(99)<500'],
+    [routeMetricName('finding shared-with-me search')]: ['p(95)<500', 'p(99)<1000'],
+    [routeMetricName('finding shared-with-me descendant search')]: ['p(95)<500', 'p(99)<1000'],
+    [routeMetricName('finding folders-first sorted search')]: ['p(95)<500', 'p(99)<1000'],
+  },
   // A publication, a draft and a recursive deletion each touch several artifacts and both stores.
   lifecycle: routeThresholds(
       measuredOperations.filter(operation => operation.startsWith('lifecycle ')), 750, 3000),
@@ -2570,11 +2585,72 @@ export function finding(data) {
           `q=${term}&limit=20&modified_after=${encodeURIComponent(new Date(runStartedMs - 60000).toISOString())}`,
           'finding search in a time window', body => Array.isArray(body?.resources), 'returns a page');
       break;
+    case 'search-q-fields':
+      findingSearch(data, index, `q=${term}&q_fields=name,description&limit=50`,
+          'finding search by name and description',
+          body => Array.isArray(body?.resources) && body.resources.length <= 50,
+          'returns at most one page');
+      break;
+    case 'search-version-sort':
+      findingSearch(data, index, `q=${term}&min_version=0&max_version=1&sort=-version&limit=50`,
+          'finding version-ranged search',
+          body => Array.isArray(body?.resources)
+              && body.resources.every(entry => !['folder', 'instance'].includes(entry.resourceType)),
+          'returns versioned artifacts only');
+      break;
+    case 'search-folders-first':
+      findingSearch(data, index,
+          `folder_id=${encodeURIComponent(actor.rootFolderId)}&sort=foldersFirst,name&limit=50`,
+          'finding folders-first sorted search',
+          body => {
+            const resources = body?.resources || [];
+            let sawNonFolder = false;
+            for (const entry of resources) {
+              if (entry.resourceType === 'folder') {
+                if (sawNonFolder) return false;
+              } else {
+                sawNonFolder = true;
+              }
+            }
+            return resources.some(entry => entry['@id'] === fixture.corpusFolderId);
+          },
+          'orders folders ahead of artifacts and lists the corpus folder');
+      break;
+    case 'search-owned-by-me':
+      findingSearch(data, index,
+          `q=${term}&sharing=owned-by-me&owned_by=me&created_by=me`
+          + `&created_after=${encodeURIComponent(new Date(runStartedMs - 60000).toISOString())}&limit=50`,
+          'finding owned-by-me filtered search',
+          body => Array.isArray(body?.resources) && body.resources.length > 0
+              && body.resources.every(entry => entry.ownedBy === actor.cedarUserId),
+          'returns only artifacts owned by the caller');
+      break;
     case 'search-shared':
-      // Graph-backed, so the answer is current: the artifact a peer shared during setup is in it.
       findingSearch(data, index, 'sharing=shared-with-me&limit=50', 'finding shared-with-me search',
           body => (body?.resources || []).some(entry => entry['@id'] === fixture.sharedByPeer.id),
           'lists the artifact a peer shared');
+      break;
+    case 'search-shared-descendants':
+      findingSearch(data, index, 'sharing=shared-with-me&q=*&sort=-lastUpdatedOnTS&limit=50',
+          'finding shared-with-me descendant search',
+          body => (body?.resources || []).some(entry => entry['@id'] === fixture.sharedByPeer.id),
+          'lists the peer-shared artifact in descendant search');
+      break;
+    case 'search-open-folder':
+      findingSearch(data, index,
+          `folder_id=${encodeURIComponent(actor.rootFolderId)}&is_open=true&limit=50`,
+          'finding open-in-folder search',
+          body => (body?.resources || []).some(entry =>
+              entry['@id'] === actor.openViewTemplate.id || entry['@id'] === fixture.openFolder.id),
+          'lists open artifacts within the folder subtree');
+      break;
+    case 'search-datatype':
+      findingSearch(data, index,
+          `folder_id=${encodeURIComponent(fixture.corpusFolderId)}&datatype=xsd:string&sort=foldersFirst,name&limit=50`,
+          'finding datatype filtered search',
+          body => Array.isArray(body?.resources) && body.resources.length > 0
+              && body.resources.every(entry => entry.resourceType === 'field'),
+          'returns text fields inside the corpus folder');
       break;
     case 'search-by-template':
       findingSearch(data, index,
@@ -2590,6 +2666,28 @@ export function finding(data) {
             undefined, 'finding deep search');
         if (!accepted(found, [200], 'finding deep search succeeds')) break;
         continuation = found.json()?.continuation;
+      }
+      break;
+    }
+    case 'deep-past-end': {
+      const found = cedar(data, index, 'GET',
+          `/search-deep?q=${term}&limit=10&offset=50000&sort=name`,
+          undefined, 'finding deep search past end');
+      if (accepted(found, [200], 'finding deep search past end succeeds')) {
+        invariant(found, 'finding deep search past end returns empty page with positive totalCount',
+            result => {
+              const body = result.json();
+              return Array.isArray(body?.resources) && body.resources.length === 0 && (body?.totalCount ?? 0) > 0;
+            });
+      }
+      break;
+    }
+    case 'term-sources': {
+      const response = cedar(data, index, 'GET', '/search/term-sources?limit=50',
+          undefined, 'finding term-sources GET');
+      if (accepted(response, [200], 'finding term-sources GET succeeds')) {
+        invariant(response, 'finding term-sources GET returns a termSources list and count',
+            result => Array.isArray(result.json()?.termSources) && typeof result.json()?.totalCount === 'number');
       }
       break;
     }

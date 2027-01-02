@@ -71,6 +71,15 @@ class SearchMatrixAuditTest(unittest.TestCase):
         self.assertNotEqual(audit.comparable_params({'q': '"C%2B%2B"'}),
                             audit.comparable_params({'q': '"C++"'}))
 
+    def test_types_include_value_constraint_and_created_bounds_are_checked(self):
+        self.assertIn('value-constraint', audit.TYPES)
+        resource = {'@id': 'vc', 'resourceType': 'value-constraint',
+                    'pav:createdOn': '2020-01-01T00:00:00Z'}
+        self.assertEqual([], audit.metadata_errors(
+            {'resource_types': 'value-constraint', 'created_after': '2020-01-01T00:00:00Z'}, [resource]))
+        self.assertEqual(['created-before'], audit.metadata_errors(
+            {'created_before': '2020-01-01T00:00:00Z'}, [resource])[0]['reasons'])
+
 
 if __name__ == '__main__':
     unittest.main()
