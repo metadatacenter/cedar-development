@@ -10983,14 +10983,169 @@ def only_dropped_rejected_term_defaults(before: Any, after: Any) -> Optional[str
     return None
 
 
+STANDALONE_IRI_PATTERN = re.compile(
+    r"^(?:https?://[^/?#]+|(?!https?:)[a-z][a-z0-9+.-]*:/|urn:[^/?#]|mailto:[^@]+@.+|"
+    r"did:[a-z0-9]+:.+|doi:10\.[0-9]+/.+|tag:[^,]+,[0-9]{4}[^:]*:.+|tel:\+[0-9]|data:[^,]*,)",
+    re.IGNORECASE,
+)
+
+REVIEWED_CURIE_ID_EXPANSIONS = {
+    "EPSG:4326": "http://www.opengis.net/def/crs/EPSG/0/4326",
+    "HP:123": "http://purl.obolibrary.org/obo/HP_0000123",
+    "HP:234": "http://purl.obolibrary.org/obo/HP_0000234",
+    "HP:456": "http://purl.obolibrary.org/obo/HP_0000456",
+    "HP:1234": "http://purl.obolibrary.org/obo/HP_0001234",
+}
+
+
+def drop_constraint_actions(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove retired _valueConstraints.actions arrays from every schema field."""
+    result = copy.deepcopy(artifact)
+    changes = []
+    for path, node in schema_context_nodes(result):
+        constraints = node.get("_valueConstraints")
+        if isinstance(constraints, dict) and "actions" in constraints:
+            removed = constraints.pop("actions")
+            changes.append({"path": path + "/_valueConstraints/actions", "replaced": removed, "wrote": None})
+    return result, changes
+
+
+def only_dropped_constraint_actions(before: Any, after: Any) -> Optional[str]:
+    allowed = {
+        path + "/_valueConstraints/actions"
+        for path, node in schema_context_nodes(before)
+        if isinstance(node.get("_valueConstraints"), dict) and "actions" in node["_valueConstraints"]
+    }
+    for path, _old, new in differences(before, after):
+        if path not in allowed or new is not ABSENT:
+            return path or "/"
+    return None
+
+
+def drop_empty_default_and_regex(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Remove empty-string defaultValue and regex keys from every schema field."""
+    result = copy.deepcopy(artifact)
+    changes = []
+    for path, node in schema_context_nodes(result):
+        constraints = node.get("_valueConstraints")
+        if not isinstance(constraints, dict):
+            continue
+        for key in ("defaultValue", "regex"):
+            if constraints.get(key) == "":
+                constraints.pop(key)
+                changes.append({"path": f"{path}/_valueConstraints/{key}", "replaced": "", "wrote": None})
+    return result, changes
+
+
+def only_dropped_empty_default_and_regex(before: Any, after: Any) -> Optional[str]:
+    allowed = set()
+    for path, node in schema_context_nodes(before):
+        constraints = node.get("_valueConstraints")
+        if not isinstance(constraints, dict):
+            continue
+        for key in ("defaultValue", "regex"):
+            if constraints.get(key) == "":
+                allowed.add(f"{path}/_valueConstraints/{key}")
+    for path, old, new in differences(before, after):
+        if path not in allowed or old != "" or new is not ABSENT:
+            return path or "/"
+    return None
+
+
+def _has_invalid_static_image_content(node: Any) -> bool:
+    if not isinstance(node, dict):
+        return False
+    ui = node.get("_ui")
+    if not isinstance(ui, dict) or ui.get("inputType") != "image":
+        return False
+    content = ui.get("_content")
+    return isinstance(content, str) and content != "" and not STANDALONE_IRI_PATTERN.match(content)
+
+
+def clear_invalid_static_image_content(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Clear non-standalone static-image _content URLs to null so the required key remains schema-valid."""
+    result = copy.deepcopy(artifact)
+    changes = []
+    for path, node in schema_context_nodes(result):
+        if _has_invalid_static_image_content(node):
+            old = node["_ui"]["_content"]
+            node["_ui"]["_content"] = None
+            changes.append({"path": path + "/_ui/_content", "replaced": old, "wrote": None})
+    return result, changes
+
+
+def only_cleared_invalid_static_image_content(before: Any, after: Any) -> Optional[str]:
+    allowed = {
+        path + "/_ui/_content"
+        for path, node in schema_context_nodes(before)
+        if _has_invalid_static_image_content(node)
+    }
+    for path, _old, new in differences(before, after):
+        if path not in allowed or new is not None:
+            return path or "/"
+    return None
+
+
+def expand_reviewed_curie_ids(artifact: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Expand reviewed CURIE @id values in stored instance answers to full standalone IRIs."""
+    result = copy.deepcopy(artifact)
+    changes = []
+
+    def walk(node: Any, path: str) -> None:
+        if isinstance(node, dict):
+            current = node.get(AT_ID)
+            if isinstance(current, str) and current in REVIEWED_CURIE_ID_EXPANSIONS:
+                expanded = REVIEWED_CURIE_ID_EXPANSIONS[current]
+                node[AT_ID] = expanded
+                changes.append({"path": f"{path}/{AT_ID}", "replaced": current, "wrote": expanded})
+            for key, value in node.items():
+                if key in ("@context", "_annotations"):
+                    continue
+                walk(value, f"{path}/{rest.json_pointer_component(key)}")
+        elif isinstance(node, list):
+            for index, item in enumerate(node):
+                walk(item, f"{path}/{index}")
+
+    walk(result, "")
+    return result, changes
+
+
+def only_expanded_reviewed_curie_ids(before: Any, after: Any) -> Optional[str]:
+    for path, old, new in differences(before, after):
+        if not path.endswith("/@id") or REVIEWED_CURIE_ID_EXPANSIONS.get(old) != new:
+            return path or "/"
+    return None
+
+
 # The repairs that delete something a person entered, and so apply only under --allow-value-deletion
 # with an explicit --only-ids scope.
 VALUE_DELETING_REPAIRS = {"drop-undeclared-keys", "drop-term-field-text", "drop-unlisted-term-class",
                           "drop-stamped-class-list", "drop-text-beside-term", "apply-reviewed-instance-mapping",
                           "cut-link-at-quotation-mark", "choose-reviewed-joined-link",
-                          "drop-rejected-term-defaults"}
+                          "drop-rejected-term-defaults", "drop-constraint-actions",
+                          "clear-invalid-static-image-content", "expand-reviewed-curie-ids"}
 
 REPAIRS = {
+    "drop-constraint-actions": Repair(
+        name="drop-constraint-actions", condition="constraint-actions",
+        summary="remove retired _valueConstraints.actions arrays from schema fields",
+        transform=drop_constraint_actions, invariant=only_dropped_constraint_actions,
+    ),
+    "drop-empty-default-and-regex": Repair(
+        name="drop-empty-default-and-regex", condition="empty-default-or-regex",
+        summary="remove empty-string defaultValue and regex keys from schema fields",
+        transform=drop_empty_default_and_regex, invariant=only_dropped_empty_default_and_regex,
+    ),
+    "clear-invalid-static-image-content": Repair(
+        name="clear-invalid-static-image-content", condition="invalid-static-image-content",
+        summary="clear non-standalone static-image _content values to null",
+        transform=clear_invalid_static_image_content, invariant=only_cleared_invalid_static_image_content,
+    ),
+    "expand-reviewed-curie-ids": Repair(
+        name="expand-reviewed-curie-ids", condition="curie-instance-id",
+        summary="expand reviewed CURIE answer @id values to full standalone IRIs",
+        transform=expand_reviewed_curie_ids, invariant=only_expanded_reviewed_curie_ids,
+    ),
     "drop-noncedar-schema-extensions": Repair(
         name="drop-noncedar-schema-extensions", condition="noncedar-schema-extensions",
         summary="remove non-CEDAR openminds extensions, Draft-07 if/then/dependentRequired, and unused template skos context",
