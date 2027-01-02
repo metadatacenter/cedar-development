@@ -83,7 +83,8 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const theme={};
 const dockerTheme=new URL('../../../cedar-docker-build/cedar-infra-keycloak/config/themes/cedar-03/login/',import.meta.url);
 const docker=await readFile(new URL('template.ftl',dockerTheme)).then(()=>true,()=>false);
-for(const file of ['template.ftl','login.ftl','login-reset-password.ftl','register.ftl','theme.properties','resources/css/login.css']) {
+for(const file of ['template.ftl','login.ftl','login-reset-password.ftl','register.ftl','theme.properties','resources/css/login.css',
+ 'resources/fonts/LICENSE.txt', ...['Light','Regular','Semibold','Bold'].map(weight=>'resources/fonts/OpenSans-'+weight+'.woff2')]) {
  const source=await readFile(new URL('../../os-mirror/development-macos/CEDAR_HOME/keycloak/themes/cedar-03/login/'+file,import.meta.url));
  // The Docker image carries its own copy of the theme, which must not fall behind the native one.
  if(docker)assert.deepEqual(source,await readFile(new URL(file,dockerTheme)),'The Docker image must carry the same theme: '+file);

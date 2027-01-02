@@ -1,3 +1,34 @@
+/* The bundled Open Sans faces have one oversized legacy kern subtable.
+   These copies keep the same outlines and pairs in two valid subtables. */
+@font-face {
+    font-family: "Open Sans";
+    font-style: normal;
+    font-weight: 300;
+    src: local("Open Sans Light"), local("OpenSans-Light"),
+         url('../fonts/OpenSans-Light.woff2') format('woff2');
+}
+@font-face {
+    font-family: "Open Sans";
+    font-style: normal;
+    font-weight: 400;
+    src: local("Open Sans"), local("OpenSans"),
+         url('../fonts/OpenSans-Regular.woff2') format('woff2');
+}
+@font-face {
+    font-family: "Open Sans";
+    font-style: normal;
+    font-weight: 600;
+    src: local("Open Sans Semibold"), local("OpenSans-Semibold-webfont"),
+         url('../fonts/OpenSans-Semibold.woff2') format('woff2');
+}
+@font-face {
+    font-family: "Open Sans";
+    font-style: normal;
+    font-weight: 700;
+    src: local("Open Sans Bold"), local("OpenSans-Bold"),
+         url('../fonts/OpenSans-Bold.woff2') format('woff2');
+}
+
 .login-pf body {
     background:url('../img/cedar-bg-smaller.jpg') top left repeat;
     background-size: 200px;

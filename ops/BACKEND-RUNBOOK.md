@@ -2532,6 +2532,13 @@ python3 cedar-keycloak-event-listener/scripts/check_keycloak_platform.py   # fro
 `os-mirror/development-macos/CEDAR_HOME/keycloak/themes/cedar-03` on either native server.
 The `virtualbox-ubuntu` mirror lacks `login/register.ftl` and has different login templates.
 Check the whole theme, including classic registration field order, before copying it.
+Include `resources/fonts/` with the stylesheet. It holds the four PatternFly v3 Open Sans faces
+from the Keycloak vendor themes jar with the oversized kerning table split for Firefox.
+To refresh them, read `theme/keycloak/common/resources/vendor/patternfly-v3/fonts/OpenSans-*-webfont.woff2`
+with fontTools TTFont (WOFF2 support, `recalcTimestamp=False`). Split the format 0 `kern` pairs
+in glyph ID order into subtables of at most 10,000 entries with the original coverage flags.
+Check equal glyph order, character map, horizontal metrics and kerning pairs after saving.
+Keep the license and change notice alongside the fonts in all three theme copies.
 For a local deployment follow these steps.
 
 1. Stop Keycloak: `cedarcli native stop keycloak`.

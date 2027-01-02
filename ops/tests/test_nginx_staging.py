@@ -41,7 +41,7 @@ SECURITY_HEADERS = {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'no-store',
 }
-# Every browser application's site answers with these six, whatever the path and status.
+# The passive sign-in callback below has a narrower policy than the normal browser pages.
 FRONTEND_SECURITY_HEADERS = {
     'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'X-Content-Type-Options': 'nosniff',
@@ -50,6 +50,14 @@ FRONTEND_SECURITY_HEADERS = {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
 }
+SSO_PATH = '/silent-sso-return.html'
+SSO_HEADERS = {
+    **FRONTEND_SECURITY_HEADERS,
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+}
+del SSO_HEADERS['X-Frame-Options']  # Firefox warns when this duplicates frame-ancestors in a frame.
 FRONTEND_SNIPPET = 'snippets/cedar-security-headers-frontend.conf'
 COMPRESSION_SNIPPET = 'snippets/cedar-compression.conf'
 MACOS_FRONTEND_HEADERS = ROOT / 'os-mirror/development-macos/opt/homebrew/etc/nginx/cedar/inc/security-headers-frontend.conf'
@@ -58,7 +66,7 @@ BUNDLE = 'main-ABCD2345.js'
 IMMUTABLE = 'public, max-age=31536000, immutable'
 # Each application's payload and what its site must answer: path, status, Cache-Control, the file served.
 FRONTENDS = {
-    'workspace': ('cedar-workspace/app', ('workspace-build/index.html', 'workspace-build/polyfills.js', f'workspace-build/{BUNDLE}'), (
+    'workspace': ('cedar-workspace/app', (SSO_PATH[1:], 'workspace-build/index.html', 'workspace-build/polyfills.js', f'workspace-build/{BUNDLE}'), (
         ('/workspace-build/index.html', 200, 'no-store', 'workspace-build/index.html'),
         ('/workspace-build/polyfills.js', 200, 'no-cache', 'workspace-build/polyfills.js'),
         ('/workspace-build/missing.js', 404, 'no-cache', None),
@@ -122,6 +130,7 @@ LOCATION_PATHS = {
     '^~ /config/': ('/config/build-info.json', '/config/missing.json'),
     r'~ "-[A-Z2-7]{8}\.(js|css)$"': (f'/{BUNDLE}', '/main-ZYXW7654.js'),
     r'~* \.mjs$': ('/scripts/host.mjs', '/scripts/missing.mjs'),
+    '= ' + SSO_PATH: (SSO_PATH,),
     '= /workspace-build/index.html': ('/workspace-build/index.html',),
     '/workspace-build/': ('/workspace-build/polyfills.js', '/workspace-build/missing.js'),
     '/': ('/', '/favicon.ico', '/some/deep/link'),
@@ -292,7 +301,23 @@ class StagingFilesTest(unittest.TestCase):
             for name, directives in site_blocks(site):
                 if name == 'server' or any(directive.startswith('add_header ') for directive in directives):
                     with self.subTest(site=site, block=name):
-                        self.assertEqual(1, directives.count(f'include {FRONTEND_SNIPPET}'))
+                        if site == 'workspace' and name == 'location = ' + SSO_PATH:
+                            for header, value in SSO_HEADERS.items():
+                                self.assertEqual(1, directives.count(f'add_header {header} "{value}" always'))
+                        else:
+                            self.assertEqual(1, directives.count(f'include {FRONTEND_SNIPPET}'))
+
+    def test_silent_callback_has_the_same_policy_in_all_workspace_sites(self):
+        sites = [CONFIG / 'sites-enabled', MACOS_FRONTEND_HEADERS.parent.parent / 'domains']
+        docker = ROOT.parent / 'cedar-docker-build/cedar-infra-nginx/config'
+        if docker.is_dir():
+            sites.append(docker)
+        for directory in sites:
+            with self.subTest(directory=directory):
+                config = (directory / 'frontend-workspace.inc.conf').read_text()
+                body = config.split('location = ' + SSO_PATH + ' {', 1)[1].split('}', 1)[0]
+                values = re.findall(r'add_header (\S+) "([^"]*)" always;', body)
+                self.assertCountEqual(SSO_HEADERS.items(), values)
 
     def test_every_browser_site_compresses_and_no_service_does(self):
         # nginx weakens the ETag of an answer it compresses, and a save needs the strong one as If-Match.
@@ -398,9 +423,14 @@ class StagingProxyTest(Sites, unittest.TestCase):
             for block in (name for name, _ in site_blocks(site) if name.startswith('location ')):
                 for path in LOCATION_PATHS[block.removeprefix('location ')]:
                     with self.subTest(site=site, location=block, path=path):
-                        response, _ = self.get(host, path)
+                        response, body = self.get(host, path)
                         self.assertIn(response.status, (200, 404))
-                        for header, expected in FRONTEND_SECURITY_HEADERS.items():
+                        headers = FRONTEND_SECURITY_HEADERS
+                        if site == 'workspace' and path == SSO_PATH:
+                            self.assertEqual((200, 'cedar-workspace/app' + SSO_PATH), (response.status, body))
+                            self.assertIsNone(response.headers.get('X-Frame-Options'))
+                            headers = SSO_HEADERS
+                        for header, expected in headers.items():
                             self.assertEqual([expected], response.headers.get_all(header, []), header)
 
     def test_every_browser_site_compresses_what_it_serves(self):
